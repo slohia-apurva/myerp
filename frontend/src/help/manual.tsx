@@ -5755,6 +5755,15 @@ export const MANUAL: Chapter[] = [
             A cancelled entry shows twice: once as made and once, greyed and
             marked "(cancelled)", taking it back out.
           </li>
+          <li>
+            "Actions ▾" › "Print" opens the statement for the ledger and dates picked, ready to print;
+            "Download PDF" saves the same file. At the top is the company heading with "LEDGER STATEMENT" and
+            the period. Below it, the "Ledger" box gives a party's address, GSTIN, PAN and code, or for any other
+            ledger its group and where that group sits. The "Summary" box gives the opening balance, "Total
+            Debit", "Total Credit" and the closing balance. Then come the entries as on the screen, with the
+            entry's type under its number and its note under "Particulars", and the table headings repeat on
+            every page.
+          </li>
         </ul>
         <Note>
           To check a goods receipt: its Stock ledger (set on the item's main

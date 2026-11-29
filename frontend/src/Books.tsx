@@ -3,7 +3,7 @@ import { api } from "./api";
 import { Chevron, LevelPicker, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { ErrorNote } from "./ErrorNote";
-import { usePrintMenu } from "./Exchange";
+import { ActionsMenu, type MenuItem, usePrintMenu } from "./Exchange";
 import { openTab } from "./Master";
 import { dmy, EntryLink, rupees } from "./Reports";
 import { useItemSearch } from "./ItemSearch";
@@ -235,19 +235,27 @@ export function LedgerStatementPage({ companyId }: { companyId: number }) {
     }, setError);
   }, [companyId, ledger, from, to]);
   const title = data ? `Ledger Statement: ${data.ledger_name}` : "Ledger Statement";
-  const printing = usePrintMenu({
-    title,
-    scope: [data?.company_name, data?.group_name, data && `${dmy(data.from)} to ${dmy(data.to)}`].filter(Boolean).join(" · "),
-  });
+  // The print is made on the server in the coloured look of the other prints
+  // (Sidharth, 2026-11-29, mockups/ledger-statement/4): heading, "Ledger" and
+  // "Summary" boxes, then every entry with the balance after it.
+  const pdfUrl = (download = false) => {
+    const q = new URLSearchParams({ ledger, to });
+    if (from) q.set("from", from);
+    if (download) q.set("download", "1");
+    return `/api/v1/companies/${companyId}/ledger-statement/pdf/?${q}`;
+  };
+  const printItems: MenuItem[] = [
+    { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !data },
+    { label: "Download PDF", href: pdfUrl(true), disabled: !data },
+  ];
 
   return (
     <section className="page">
       <PageHeader
         title={title}
         sub={data ? `${data.group_name}: every entry, with the balance after each.` : "Pick a ledger to see every entry to it."}
-        actions={printing.buttons}
+        actions={<ActionsMenu items={printItems} />}
       />
-      {printing.panel}
       <Section title="Show">
         <div className="row report-filters">
           <label>

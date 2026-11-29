@@ -1,6 +1,6 @@
 from django.urls import path
 
-from posting import api, books, connections, reports, trace
+from posting import api, books, connections, ledger_pdf, reports, trace
 
 urlpatterns = [
     path("postings/", api.PostingsView.as_view(), name="postings"),
@@ -36,5 +36,10 @@ urlpatterns = [
         "companies/<int:pk>/ledger-statement/",
         books.LedgerStatementView.as_view(),
         name="ledger-statement",
+    ),
+    path(
+        "companies/<int:pk>/ledger-statement/pdf/",
+        ledger_pdf.LedgerStatementPdfView.as_view(),
+        name="ledger-statement-pdf",
     ),
 ]
