@@ -1,6 +1,39 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # MyERP: notes for Claude sessions
 
 MyERP is Apurvam's own web ERP (books, stock, production, purchase, sales, GST, payroll), built to replace ERPNext and later sold as SaaS. Read `docs/specs/00-architecture-and-roadmap.md` (the plan, design rules 1-18, roadmap) and `docs/decisions/` before changing anything structural.
+
+## Commands
+
+```sh
+# Backend (from backend/, venv as below; PLATFORM_DATABASE_URL as in .env.example / CI)
+ruff check . && ruff format --check .
+python manage.py makemigrations --check --dry-run
+pytest tests/test_batches.py                      # one file
+pytest tests/test_batches.py::test_name -x        # one test
+python manage.py migrate                          # platform database only
+python manage.py migrate_tenants                  # every tenant database (deploy runs deploy_migrate = both)
+python manage.py create_tenant apurvam "Apurvam group"
+python manage.py runserver                        # tenant from Host: apurvam.localhost:8000
+
+# Frontend (from frontend/)
+npm ci && npm run dev                             # http://apurvam.localhost:5173, /api proxied keeping Host
+npm run build                                     # tsc -b + vite build (the only frontend check)
+```
+
+The full pytest suite is slow; run the affected test files locally and let GitHub CI (`.github/workflows/ci.yml`: backend, frontend, terraform, image) run the rest on the pushed branch. Bill Check tests need `tesseract-ocr`.
+
+## Architecture
+
+- **Tenancy.** One platform database (app `tenancy`: tenants, plans, central masters such as HSN, GST rates, PIN codes) plus one database per tenant (a group of companies) for every other app. `TenantMiddleware` picks the tenant from the subdomain; `tenancy.router.TenantRouter` sends each model to the platform alias or the current tenant's alias from `tenancy.context`. Tenant databases are created and migrated by `tenancy/provisioning.py`. Scheduled jobs run hourly through `run_scheduled` (Cloud Scheduler), looping over tenants.
+- **Backend apps.** `core` (masters: companies, branches, items, parties, ledgers, units, price lists, plus the shared frameworks `exchange`, `locks`, `duplicates`, `attachments`, `printout`, `paging`, `numbering`, `notifications`, `mail`), `accounts` (users, roles, Google sign-in), `audit`, `buying`, `selling`, `stock`, `manufacturing`, `shipping`, `insurance`, and `posting`. All APIs mount under `/api/v1/` from each app's `urls_v1.py`.
+- **Posting.** `posting/service.py` is the only writer of GL entries and stock moves: documents call `post(...)` on Submit and `cancel(...)` on Cancel. It checks open fiscal months, balanced GL, no negative stock (per place and batch, also for later dates), FIFO lots, and takes per-item locks. `posting/connections.py` builds the linked-documents box (and feeds "Open Saved Draft"); `posting/reports.py` and `books.py` read the ledgers.
+- **Tests.** `backend/tests/conftest.py` creates two real tenant databases (`alpha`, `beta`) once per session; each test is rolled back. Tests drive the API with Django's client and `HTTP_HOST="alpha.localhost"`; `logged_in("alpha")` gives a signed-in client. An autouse fixture gives items posted without a group the group "General".
+- **Frontend.** React 18 + TypeScript + Vite, no router or UI library: `App.tsx` routes on `location.hash` (`#/page/id/sub`), one `.tsx` per screen in `frontend/src/`, shared pieces in `Brand.tsx`, `Master.tsx`, `Combobox.tsx`, `Exchange.tsx`, `Connections.tsx`, `Keep.ts`, API calls in `api.ts`, styles in `app.css`.
+- **Deploy.** Merges to main auto-deploy the app to staging on Cloud Run (`deploy-staging.yml`, GCP Mumbai); `deploy/terraform` changes need a manual `terraform apply`. See `deploy/gcp/README.md`.
 
 ## Rules that code must keep
 
