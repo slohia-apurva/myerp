@@ -8,6 +8,8 @@ from selling import (
     hold,
     invoices,
     pick_lists,
+    receivables,
+    receivables_pdf,
     scan_picking,
 )
 
@@ -32,6 +34,26 @@ urlpatterns = [
         "companies/<int:pk>/sales-orders/credit/",
         api.CreditView.as_view(),
         name="sales-order-credit",
+    ),
+    path(
+        "companies/<int:pk>/accounts-receivable/",
+        receivables.ReceivablesView.as_view(),
+        name="accounts-receivable",
+    ),
+    path(
+        "companies/<int:pk>/accounts-receivable/pdf/",
+        receivables_pdf.ReceivablesPdfView.as_view(),
+        name="accounts-receivable-pdf",
+    ),
+    path(
+        "companies/<int:pk>/accounts-receivable/customers/<int:ledger>/pdf/",
+        receivables_pdf.CustomerPdfView.as_view(),
+        name="accounts-receivable-customer-pdf",
+    ),
+    path(
+        "companies/<int:pk>/accounts-receivable/customers/<int:ledger>/mail/",
+        receivables_pdf.CustomerMailView.as_view(),
+        name="accounts-receivable-customer-mail",
     ),
     path("sales-orders/<int:pk>/", api.OrderDetailView.as_view(), name="sales-order"),
     path("sales-orders/<int:pk>/submit/", api.OrderSubmitView.as_view(), name="sales-order-submit"),

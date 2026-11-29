@@ -495,7 +495,7 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
 }
 
 /** Several rows under one key (a supplier's heading and its first bill). */
-function FragmentRows({ children }: { children: ReactNode }) {
+export function FragmentRows({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
@@ -606,9 +606,11 @@ type MailDraft = {
   attachment: string;
 };
 
-/** "Email Outstanding Statement": the Outstanding Bills PDF to the supplier, from the company's mailbox. */
-function StatementMail(props: { companyId: number; ledger: number; query: string; pdf: string; onClose: () => void; onSent: (to: string[]) => void }) {
-  const link = `v1/companies/${props.companyId}/accounts-payable/suppliers/${props.ledger}/mail/`;
+/** "Email Outstanding Statement": the Outstanding Bills PDF to the supplier (or, with `customer`, the customer), from the company's mailbox. */
+export function StatementMail(props: { companyId: number; ledger: number; query: string; pdf: string; onClose: () => void; onSent: (to: string[]) => void; customer?: boolean }) {
+  const link = props.customer
+    ? `v1/companies/${props.companyId}/accounts-receivable/customers/${props.ledger}/mail/`
+    : `v1/companies/${props.companyId}/accounts-payable/suppliers/${props.ledger}/mail/`;
   const [draft, setDraft] = useState<MailDraft | null>(null);
   const [to, setTo] = useState<Person[]>([]);
   const [cc, setCc] = useState<Person[]>([]);

@@ -5456,3 +5456,8 @@ table.report .tick-col {
 .side-buttons.wrap {
   flex-wrap: wrap;
 }
+
+/* Accounts Receivable: the red "Over Limit" tag beside a customer's Total Due. */
+table.report .over-limit {
+  margin-left: 6px;
+}

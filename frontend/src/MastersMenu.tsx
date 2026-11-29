@@ -190,7 +190,7 @@ export function SalesMenu(props: { active: boolean; company: Company }) {
 
 /** "Reports" in the top menu (Sidharth, 2026-11-18): reports read straight from the
  * stock ledger and the books, for the company picked at the top right. */
-export function ReportsMenu(props: { active: boolean; company: Company; stock: boolean; books: boolean; purchase?: boolean }) {
+export function ReportsMenu(props: { active: boolean; company: Company; stock: boolean; books: boolean; purchase?: boolean; sales?: boolean }) {
   const id = props.company.id;
   // Related reports sit in their own list to the right (Sidharth, 2026-11-27, preview
   // mockups/purchase-reports/4), as "Entry" does.
@@ -212,6 +212,7 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
         ["Accounts Payable", `#/companies/${id}/accounts-payable`, !!props.purchase],
       ],
     ],
+    ["Sales", [["Accounts Receivable", `#/companies/${id}/accounts-receivable`, !!props.sales]]],
     [
       "Books",
       [
