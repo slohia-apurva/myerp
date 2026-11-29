@@ -156,61 +156,65 @@ class LedgerStatementView(APIView):
         if ledger is None:
             raise NotFound("No such ledger.")
         start, end = _period(request, company)
-        mine = GLEntry.objects.filter(ledger=ledger, date__lte=end)
-        earlier = mine.filter(date__lt=start).aggregate(d=Sum("debit"), c=Sum("credit"))
-        opening = ledger.opening_signed + (earlier["d"] or ZERO) - (earlier["c"] or ZERO)
-        lines = list(mine.filter(date__gte=start))
+        return Response(statement(company, ledger, start, end))
 
-        # The other side of each entry: the ledgers on the opposite side of the same voucher.
-        keys = {(e.voucher_type, e.voucher_id) for e in lines}
-        others: dict[tuple, list[GLEntry]] = defaultdict(list)
-        if keys:
-            types = {k[0] for k in keys}
-            ids = {k[1] for k in keys}
-            for o in (
-                GLEntry.objects.filter(company=company, voucher_type__in=types, voucher_id__in=ids)
-                .exclude(ledger=ledger)
-                .select_related("ledger")
-            ):
-                others[(o.voucher_type, o.voucher_id, o.is_reversal)].append(o)
 
-        balance = opening
-        out = []
-        total_d = total_c = ZERO
-        for e in lines:
-            balance += e.debit - e.credit
-            total_d += e.debit
-            total_c += e.credit
-            side = [
-                o
-                for o in others.get((e.voucher_type, e.voucher_id, e.is_reversal), [])
-                if (o.credit > 0) == (e.debit > 0)
-            ]
-            names = list(dict.fromkeys(o.ledger.name for o in side))
-            out.append(
-                {
-                    "date": e.date,
-                    "entry": entry(e.voucher_type, e.voucher_id, e.voucher_no),
-                    "cancel": e.is_reversal,
-                    "particulars": ", ".join(names),
-                    "remarks": e.remarks,
-                    "debit": str(e.debit),
-                    "credit": str(e.credit),
-                    "balance": str(balance),
-                }
-            )
-        return Response(
+def statement(company, ledger: Ledger, start: date, end: date) -> dict:
+    """The Ledger Statement of one ledger in a period: the screen and its print
+    (posting/ledger_pdf.py) read the same figures."""
+    mine = GLEntry.objects.filter(ledger=ledger, date__lte=end)
+    earlier = mine.filter(date__lt=start).aggregate(d=Sum("debit"), c=Sum("credit"))
+    opening = ledger.opening_signed + (earlier["d"] or ZERO) - (earlier["c"] or ZERO)
+    lines = list(mine.filter(date__gte=start))
+
+    # The other side of each entry: the ledgers on the opposite side of the same voucher.
+    keys = {(e.voucher_type, e.voucher_id) for e in lines}
+    others: dict[tuple, list[GLEntry]] = defaultdict(list)
+    if keys:
+        types = {k[0] for k in keys}
+        ids = {k[1] for k in keys}
+        for o in (
+            GLEntry.objects.filter(company=company, voucher_type__in=types, voucher_id__in=ids)
+            .exclude(ledger=ledger)
+            .select_related("ledger")
+        ):
+            others[(o.voucher_type, o.voucher_id, o.is_reversal)].append(o)
+
+    balance = opening
+    out = []
+    total_d = total_c = ZERO
+    for e in lines:
+        balance += e.debit - e.credit
+        total_d += e.debit
+        total_c += e.credit
+        side = [
+            o
+            for o in others.get((e.voucher_type, e.voucher_id, e.is_reversal), [])
+            if (o.credit > 0) == (e.debit > 0)
+        ]
+        names = list(dict.fromkeys(o.ledger.name for o in side))
+        out.append(
             {
-                "company_name": company.name,
-                "ledger": ledger.pk,
-                "ledger_name": ledger.name,
-                "group_name": ledger.group.name,
-                "from": start,
-                "to": end,
-                "opening": str(opening),
-                "rows": out,
-                "total_debit": str(total_d),
-                "total_credit": str(total_c),
-                "closing": str(balance),
+                "date": e.date,
+                "entry": entry(e.voucher_type, e.voucher_id, e.voucher_no),
+                "cancel": e.is_reversal,
+                "particulars": ", ".join(names),
+                "remarks": e.remarks,
+                "debit": str(e.debit),
+                "credit": str(e.credit),
+                "balance": str(balance),
             }
         )
+    return {
+        "company_name": company.name,
+        "ledger": ledger.pk,
+        "ledger_name": ledger.name,
+        "group_name": ledger.group.name,
+        "from": start,
+        "to": end,
+        "opening": str(opening),
+        "rows": out,
+        "total_debit": str(total_d),
+        "total_credit": str(total_c),
+        "closing": str(balance),
+    }

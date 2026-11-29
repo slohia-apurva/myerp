@@ -100,3 +100,38 @@ def test_books_need_the_right_to_see_accounts(store, grn):  # noqa: F811
 def test_the_statement_needs_a_ledger_of_the_company(owner, grn):  # noqa: F811
     assert report(owner, grn, "ledger-statement").status_code == 400
     assert report(owner, grn, "ledger-statement", ledger=999999).status_code == 404
+
+
+def _pdf_text(content: bytes) -> str:
+    import pypdfium2
+
+    doc = pypdfium2.PdfDocument(content)
+    return "\n".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
+
+
+def test_ledger_statement_print_is_a_pdf_of_the_same_figures(owner, grn, received):  # noqa: F811
+    res = report(owner, grn, "ledger-statement/pdf", ledger=grn["stock"])
+    assert res.status_code == 200
+    assert res["Content-Type"] == "application/pdf"
+    assert res.content.startswith(b"%PDF")
+    assert res["Content-Disposition"].startswith('inline; filename="ledger-statement-')
+    text = _pdf_text(res.content)
+    for words in ("LEDGER STATEMENT", "Opening Balance", received["number"], "Goods Receipt"):
+        assert words in text
+    assert "1,56,900.00 Dr" in text
+    assert "Closing Balance" in text and "Totals for the period" in text
+    got = report(owner, grn, "ledger-statement/pdf", ledger=grn["stock"], download=1)
+    assert got["Content-Disposition"].startswith("attachment;")
+
+
+def test_a_party_ledger_prints_its_address_box(owner, grn):  # noqa: F811
+    res = report(owner, grn, "ledger-statement/pdf", ledger=grn["local"])
+    assert res.status_code == 200
+    text = _pdf_text(res.content)
+    assert "LEDGER" in text and "Group" in text and "Code" in text
+
+
+def test_ledger_statement_print_keeps_the_screen_rules(store, owner, grn):  # noqa: F811
+    assert report(store, grn, "ledger-statement/pdf", ledger=grn["stock"]).status_code == 403
+    assert report(owner, grn, "ledger-statement/pdf").status_code == 400
+    assert report(owner, grn, "ledger-statement/pdf", ledger=999999).status_code == 404
