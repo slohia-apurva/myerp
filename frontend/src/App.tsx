@@ -48,6 +48,7 @@ const OwnUsePage = lazy(() => import("./OwnUse").then((m) => ({ default: m.OwnUs
 const ManufacturingOrdersPage = lazy(() => import("./ManufacturingOrders").then((m) => ({ default: m.ManufacturingOrdersPage })));
 const StockLedgerPage = lazy(() => import("./Reports").then((m) => ({ default: m.StockLedgerPage })));
 const ProcurementTrackerPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.ProcurementTrackerPage })));
+const ReceivablesPage = lazy(() => import("./Receivables").then((m) => ({ default: m.ReceivablesPage })));
 const PayablesPage = lazy(() => import("./Payables").then((m) => ({ default: m.PayablesPage })));
 const PendingPurchaseOrdersPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.PendingPurchaseOrdersPage })));
 const StockSummaryPage = lazy(() => import("./Reports").then((m) => ({ default: m.StockSummaryPage })));
@@ -72,7 +73,7 @@ const SupplierReplyPage = lazy(() => import("./SupplierReply").then((m) => ({ de
 
 type Page = "home" | "users" | "roles" | "companies" | "credit-terms" | "price-lists" | "terms" | "mail-templates" | "reminder-schedule" | "units" | "item-groups" | "brands" | "sales-people" | "batches" | "items" | "boms" | "hsn" | "reset" | "bill-reading" | "migration" | "central" | "request-addition" | "countries" | "pin-codes" | "help" | "bins";
 /** The screens under "Reports" in the top menu. */
-const REPORTS = ["stock-summary", "stock-ledger", "trial-balance", "ledger-statement", "pending-purchase-orders", "procurement-tracker", "accounts-payable"];
+const REPORTS = ["stock-summary", "stock-ledger", "trial-balance", "ledger-statement", "pending-purchase-orders", "procurement-tracker", "accounts-payable", "accounts-receivable"];
 type Route = { page: Page; id?: number; sub?: string; subId?: number; topic?: string };
 
 function routeFromHash(): Route {
@@ -186,7 +187,7 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <SalesMenu active={page === "companies" && sub === "shipments"} company={current.company} />
           )}
           {(canSeeStock || canSeeBooks || (canSeePurchase && current.company?.modules.includes("purchase"))) && current.company && (
-            <ReportsMenu active={page === "companies" && REPORTS.includes(sub ?? "")} company={current.company} stock={canSeeStock} books={canSeeBooks} purchase={canSeePurchase && current.company.modules.includes("purchase")} />
+            <ReportsMenu active={page === "companies" && REPORTS.includes(sub ?? "")} company={current.company} stock={canSeeStock} books={canSeeBooks} purchase={canSeePurchase && current.company.modules.includes("purchase")} sales={canSeeSales && current.company.modules.includes("sales")} />
           )}
           {(session.user.is_owner || canMigrate) && (
             <AdminMenu
@@ -230,6 +231,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <PendingPurchaseOrdersPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "accounts-payable" && canSeePurchase ? (
             <PayablesPage key={id} companyId={id} canMail={session.permissions.includes("purchase.submit")} />
+          ) : page === "companies" && id && sub === "accounts-receivable" && canSeeSales ? (
+            <ReceivablesPage key={id} companyId={id} canMail={session.permissions.includes("sales.submit")} />
           ) : page === "companies" && id && sub === "procurement-tracker" && canSeePurchase ? (
             <ProcurementTrackerPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "stock-summary" && canSeeStock ? (

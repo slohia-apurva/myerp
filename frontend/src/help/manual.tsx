@@ -5704,6 +5704,103 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "sales-reports",
+    title: "Sales reports",
+    summary: "Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+    body: (
+      <>
+        <p>
+          Click "Reports" in the top menu and point at "Sales". These reports
+          show the company picked at the top right. Anyone whose role may see
+          sales entries can open them. Each one has the "Actions ▾" button with
+          "Choose Columns…", "Print", "Download PDF" and "Export to Excel".
+          Print, PDF and Excel take every row that matches, not only the page on
+          screen.
+        </p>
+        <h3>Accounts Receivable</h3>
+        <ul>
+          <li>
+            What customers owe the company on a day, invoice by invoice. An
+            invoice is a submitted sales invoice or a customer's bill brought
+            from the old books on the ledger's opening balance. What is still
+            owed on it is the invoice amount less credit notes against it, less
+            receipts. Receipts (with any TDS the customer deducted) will count
+            once the Receipt entry is built; until then the "Received" column
+            stays empty.
+          </li>
+          <li>
+            In the "Show" box: "As On" is the day the report is for (today when
+            you start). "View" picks "Customers" (one line per customer) or
+            "Bills" (every open invoice). "Age By" picks "Due Date" (days past
+            the due date, where you start) or "Invoice Date" (days since the
+            invoice). "Branch" keeps the invoices of one branch (bills from the
+            old books show only with "All branches"), "Salesman" the customers
+            of one salesman, "Overdue Only" only invoices past their due date,
+            and "Over Credit Limit Only" only customers who owe more than their
+            credit limit.
+          </li>
+          <li>
+            Due dates come from the invoice's credit term, counted from the
+            invoice date; a term in parts ages each part on its own. A credit
+            note comes off the latest due date first.
+          </li>
+          <li>
+            "Customers" view: "Customer", "Code", "Credit Term", "Credit Limit
+            ₹" (from the customer's ledger; "No limit" when none is set),
+            "Bills", the ageing columns "Not Due ₹", "1-30 ₹", "31-60 ₹", "61-90
+            ₹" and "Over 90 ₹" (61 days and more in red), "Total Due ₹" and
+            "Oldest Overdue". A red "Over Limit" tag beside Total Due marks a
+            customer who owes more than the credit limit. "Salesman" can be
+            added with "Choose Columns…".
+          </li>
+          <li>
+            Click a customer to see its ageing at the right, with its credit
+            limit, "Over Limit By" when it is over, and its overdue invoices.
+            There, "Show Bills" opens the Bills view for that customer alone
+            ("Show All Customers" goes back to all), "Open Ledger Statement"
+            opens its ledger, "Print Outstanding Statement" prints the customer's
+            open invoices to send to them, and "Email Outstanding Statement"
+            mails that print to the customer's contacts from the company's
+            mailbox (contacts marked "Accounting" are offered first).
+          </li>
+          <li>
+            "Bills" view: the invoices grouped under each customer, with the
+            customer's totals on its heading line. The columns are "Invoice No"
+            (click it to open the sales invoice), "Customer PO" (from the sales
+            order), "Invoice Date", "Due Date", "Invoice Amount ₹", "Credit Notes
+            ₹", "Received ₹", "Balance ₹", "Days Overdue" and "Age". The small
+            grey line under "Credit Notes" names the credit notes.
+          </li>
+          <li>
+            Tick the box at the left of an invoice to add it to the green line
+            above the list, which counts the invoices ticked and what they come
+            to ("To Receive"). Ticks stay as you move between pages; "Clear
+            Ticks" removes them. "Make Receipt" there will use the ticks once
+            the Receipt entry is built.
+          </li>
+          <li>
+            Both views show 25 lines a page, with a "Search" box under each
+            heading and a click on a heading to sort. "Actions ▾" also holds two
+            prints for management: "Print Summary with Ageing" (the ageing boxes
+            and one line per customer with its credit limit) and "Print Summary
+            with Bills" (the same, then each customer's open invoices).
+          </li>
+          <li>
+            The customer's "Outstanding Bills" print shows the company heading,
+            the customer's name, address, GSTIN, code and credit limit, a
+            summary ending in "Balance Receivable", a line saying what the
+            customer owes us, the open invoices with their
+            credit notes and receipts, the ageing boxes, "Please Pay" (the
+            company's bank account from "Bank Account for Payment" under
+            Printing, and a request for Form 16A when the customer deducts TDS),
+            "Please Confirm" asking them to confirm the balance within 15 days,
+            and the signature.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
     id: "accounts-reports",
     title: "Accounts reports",
     summary:

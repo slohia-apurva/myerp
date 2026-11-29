@@ -39,6 +39,7 @@ export function helpTopicFor(hash: string): string {
   if (sub === "stock-summary" || sub === "stock-ledger") return "stock-reports";
   if (sub === "trial-balance" || sub === "ledger-statement") return "accounts-reports";
   if (sub === "pending-purchase-orders" || sub === "procurement-tracker" || sub === "accounts-payable") return "purchase-reports";
+  if (sub === "accounts-receivable") return "sales-reports";
   if (sub === "numbering") return "numbering";
   if (sub === "branches" || sub === "certificates" || sub === "modules") return sub;
   return "companies";
