@@ -106,6 +106,11 @@ MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", 
 NOTHING = Q(pk__in=[])
 
 
+def draft_number(word: str) -> Q:
+    """A draft has no number yet and the lists show "Draft" for it."""
+    return Q(number="") if "draft".startswith(word.lower()) else NOTHING
+
+
 def date_search(field: str) -> Callable[[str], Q]:
     """A date column's search box: "25-08-2026", "25-08", "08-2026", "2026", "aug" or "25"
     (as the list shows "25-08-2026"), or "25 Aug 2026" word by word."""
@@ -167,23 +172,36 @@ def entry_page(
     sorts: dict[str, str],
     then: tuple[str, ...],
     totals: dict[str, str] | None = None,
+    more_totals: Callable[[QuerySet], dict] | None = None,
+    searched_many: bool = False,
 ) -> dict:
     """One page of 25 of an entry list: {count, page, pages, page_size, results, totals}.
     Like `one_page` but with no inactive rows to hide, newest first unless a heading is
     clicked (?sort=key / -key), and `totals` (column key -> amount field) added up over
     every row found, not just the page. ?page=all gives every row (up to ALL_LIMIT),
-    for Print and Download PDF."""
+    for Print and Download PDF. `more_totals` adds sums worked out in Python (over the
+    rows found); `searched_many`: a search goes through a list, so rows are made
+    distinct."""
     rows = search(rows, params, searches)
     key = params.get("sort", "")
     field = sorts.get(key.removeprefix("-"))
     by = []
     if field:
-        expr = F(field)
-        by = [expr.desc(nulls_last=True) if key.startswith("-") else expr.asc(nulls_last=True)]
+        # A field written "-name" sorts the other way round ("Days Waiting" by the date).
+        down = key.startswith("-") != field.startswith("-")
+        expr = F(field.removeprefix("-"))
+        by = [expr.desc(nulls_last=True) if down else expr.asc(nulls_last=True)]
     rows = rows.order_by(*by, *then)
+    if searched_many:
+        rows = rows.distinct()
     count = rows.count()
-    sums = rows.order_by().aggregate(**{k: Sum(f) for k, f in (totals or {}).items()})
+    # Summed over each entry once, though a search through a list (its orders, its
+    # lines) can meet one entry more than once.
+    once = rows.model.objects.filter(pk__in=rows.order_by().values("pk"))
+    sums = once.aggregate(**{k: Sum(f) for k, f in (totals or {}).items()})
     out_totals = {k: str(v or 0) for k, v in sums.items()}
+    if more_totals:
+        out_totals.update({k: str(v) for k, v in more_totals(once).items()})
     if params.get("page") == "all":
         shown = serialize(rows[:ALL_LIMIT])
         return {"count": count, "page": 1, "pages": 1, "page_size": len(shown),

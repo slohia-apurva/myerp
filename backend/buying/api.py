@@ -905,11 +905,6 @@ VIEWS = {
 }
 
 
-def _draft_number(word: str) -> Q:
-    """A draft has no number yet and the list shows "Draft"."""
-    return Q(number="") if "draft".startswith(word.lower()) else paging.NOTHING
-
-
 def _not_required(word: str) -> Q:
     # "Not required": received in full and never mailed (PurchaseOrder.supplier_status_label).
     if word.lower() in "not required" and word.lower() not in "not sent":
@@ -923,7 +918,7 @@ def _by_supplier(word: str) -> Q:
 
 # Each column search of the Purchase Order list (PurchaseOrders.tsx COLUMNS) and what it looks in.
 ORDER_SEARCHES = {
-    "number": ["number", _draft_number],
+    "number": ["number", paging.draft_number],
     "date": [paging.date_search("order_date")],
     "supplier": ["supplier__name"],
     "branch": ["branch__name"],
