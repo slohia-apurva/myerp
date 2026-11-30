@@ -148,11 +148,18 @@ def test_one_bill_number_once_per_supplier_and_no_over_billing(buyer, received):
     again = call(buyer, "post", _inv_url(g), _body(g, tea_only))
     assert again.status_code == 400 and "still to be billed" in str(again.json())
 
+    # The same bill number is refused on Save already, written any way
+    # (capitals and spaces ignored), and the refusal links to the entry.
     box_only = {**draft, "lines": draft["lines"][1:], "charges": []}
-    second = call(buyer, "post", _inv_url(g), _body(g, box_only)).json()
-    clash = call(buyer, "patch", f"purchase-invoices/{second['id']}/",
-                 _body(g, box_only, bill_total=second["total"], submit=True))  # fmt: skip
+    clash = call(buyer, "post", _inv_url(g), _body(g, box_only, bill_no=" dtt / 1201 "))
     assert clash.status_code == 400 and "already entered" in str(clash.json())
+    assert f"already entered as {done.json()['number']}" in clash.json()["bill_no"][0]
+    number = done.json()["number"]
+    assert clash.json()["existing"] == {
+        "kind": "purchase_invoice", "id": str(first["id"]), "name": number,
+        "company": str(g["company"]),
+    }  # fmt: skip
+    second = call(buyer, "post", _inv_url(g), _body(g, box_only, bill_no="DTT/1202")).json()
     other = call(buyer, "patch", f"purchase-invoices/{second['id']}/",
                  _body(g, box_only, bill_no="DTT/1202", bill_total=second["total"],
                        submit=True))  # fmt: skip

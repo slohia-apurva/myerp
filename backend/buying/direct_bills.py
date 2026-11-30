@@ -211,6 +211,7 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
     inv.bill_date = data.get("bill_date")
     inv.posting_date = data.get("posting_date") or inv.bill_date
     inv.bill_total = data.get("bill_total")
+    bill_clash(inv, drafts=True)
     inv.notes = data.get("notes", "").strip()
     inv.interstate = interstate
     inv.taxable_total = sum((r.taxable for r in rows), ZERO)

@@ -46,6 +46,8 @@ export function existingHref(e: Existing): string | null {
       return company && `${company}/warehouses?open=${e.id}`;
     case "courier_account":
       return company && `${company}/couriers?open=${e.id}`;
+    case "purchase_invoice":
+      return company && `${company}/purchase-invoices?view=${e.id}`;
     case "insurance_policy":
       return company && `${company}/insurance?open=${e.id}`;
     default:
@@ -67,7 +69,10 @@ export function ErrorNote({ error }: { error: unknown }) {
       {href && (
         <>
           {" "}
-          <a href={href}>Open “{existing.name}”</a>
+          {/* An entry refused on Save keeps its unsaved form: the other entry opens in a new tab. */}
+          <a href={href} {...(existing.kind === "purchase_invoice" ? { target: "_blank", rel: "noopener" } : {})}>
+            Open “{existing.name}”
+          </a>
         </>
       )}
     </p>

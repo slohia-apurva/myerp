@@ -4293,6 +4293,18 @@ export const MANUAL: Chapter[] = [
             supplier's invoice date.
           </li>
           <li>
+            A supplier's bill number is entered only once in a financial year.
+            "Save" and "Submit" refuse a "Supplier Invoice No" that this
+            supplier's bill already has on another purchase invoice, bill
+            without goods receipt or supplementary bill of the same year,
+            submitted or still a saved draft, however it is written (capitals
+            and spaces do not count: "DTT/1201" and "dtt / 1201" are the same).
+            The message names that entry, with an "Open" link to it. A
+            cancelled bill does not count, so its number can be entered again;
+            another supplier, or the same number in another financial year, is
+            another bill.
+          </li>
+          <li>
             "Items" lists each receipt line still to bill ("To Bill"), at the
             order's rate. Change "Bill Qty", "Bill Rate" or "GST %" to match the
             bill; a line whose rate differs is shaded and says by how much.
@@ -4421,6 +4433,14 @@ export const MANUAL: Chapter[] = [
             reason is kept in Activity and the red note stays on the Bill Check.
             Its input credit will show in the other company's GSTR-2B, so ask
             the supplier for a credit note and a fresh invoice.
+          </li>
+          <li>
+            The Bill Check also looks up the invoice number it reads from the
+            bill (from the QR code or the page). When that bill of this supplier
+            is already entered on another purchase invoice, the box says "Wrong
+            bill?" with "This bill may be entered twice", naming the other
+            entry, and "Submit" is refused, for an Owner too: check whether the
+            wrong file was attached or the bill was entered before.
           </li>
           <li>
             <b>TDS.</b> Every purchase bill (against goods receipts, without goods
