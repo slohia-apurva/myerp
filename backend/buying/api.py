@@ -11,7 +11,7 @@ Nothing here posts to the ledgers.
 import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -905,6 +905,79 @@ VIEWS = {
 }
 
 
+def _draft_number(word: str) -> Q:
+    """A draft has no number yet and the list shows "Draft"."""
+    return Q(number="") if "draft".startswith(word.lower()) else paging.NOTHING
+
+
+def _not_required(word: str) -> Q:
+    # "Not required": received in full and never mailed (PurchaseOrder.supplier_status_label).
+    if word.lower() in "not required" and word.lower() not in "not sent":
+        return Q(status=PurchaseOrder.RECEIVED, supplier_status="")
+    return paging.NOTHING
+
+
+def _by_supplier(word: str) -> Q:
+    return Q(transporter__isnull=True) if word.lower() in "by supplier" else paging.NOTHING
+
+
+# Each column search of the Purchase Order list (PurchaseOrders.tsx COLUMNS) and what it looks in.
+ORDER_SEARCHES = {
+    "number": ["number", _draft_number],
+    "date": [paging.date_search("order_date")],
+    "supplier": ["supplier__name"],
+    "branch": ["branch__name"],
+    "expected": [paging.date_search("expected_date")],
+    "ref": ["supplier_ref"],
+    "total": [paging.amount_search("total")],
+    "status": [paging.choice_search("status", PurchaseOrder.STATUSES)],
+    "reply": [
+        paging.choice_search("supplier_status", PurchaseOrder.SUPPLIER_STATUSES),
+        _not_required,
+    ],
+    "taxable": [paging.amount_search("taxable_total")],
+    "items": [lambda w: Q(line_count=int(w)) if w.isdigit() else paging.NOTHING],
+    "term": ["credit_term__name"],
+    "transporter": ["transporter__name", _by_supplier],
+    "purchaser": ["purchaser__name"],
+    "gstin": ["supplier__party__gstin"],
+    "made_by": ["created_by__full_name", "created_by__email"],
+}
+ORDER_SORTS = {
+    "number": "number",
+    "date": "order_date",
+    "supplier": "supplier__name",
+    "branch": "branch__name",
+    "expected": "expected_date",
+    "ref": "supplier_ref",
+    "total": "total",
+    "status": "status",
+    "reply": "supplier_status",
+    "taxable": "taxable_total",
+    "items": "line_count",
+    "term": "credit_term__name",
+    "transporter": "transporter__name",
+    "purchaser": "purchaser__name",
+    "gstin": "supplier__party__gstin",
+    "made_by": "created_by__full_name",
+}
+
+
+def _order_page(rows, params) -> dict:
+    """?page=N: one page of 25 for the Purchase Order list (core/paging.py entry_page)."""
+    if params.get("items") or params.get("sort", "").removeprefix("-") == "items":
+        rows = rows.annotate(line_count=Count("lines", distinct=True))
+    return paging.entry_page(
+        rows,
+        params,
+        lambda shown: [_order_out(o, lines=False) for o in shown],
+        searches=ORDER_SEARCHES,
+        sorts=ORDER_SORTS,
+        then=("-order_date", "-pk"),
+        totals={"total": "total", "taxable": "taxable_total"},
+    )
+
+
 class OrderListView(APIView):
     """GET ?view=open|draft|done|cancelled|all&q=text&branch=ID. POST makes a draft
     (or, with "submit": true, an order)."""
@@ -933,6 +1006,8 @@ class OrderListView(APIView):
                 | Q(supplier_ref__icontains=word)
                 | Q(lines__item__name__icontains=word)
             ).distinct()
+        if "page" in request.query_params:
+            return Response(_order_page(rows, request.query_params))
         return Response([_order_out(o, lines=False) for o in rows[:1000]])
 
     @tenant_atomic()

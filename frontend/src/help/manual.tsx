@@ -3616,14 +3616,23 @@ export const MANUAL: Chapter[] = [
         <p>
           The list runs across the whole screen. "Open (drafts and ordered)"
           shows first; pick "Drafts", "Received or closed", "Cancelled" or "All"
-          in the box above the list. Every column has its own "Search" box under
-          its heading: type in as many as you like, and only orders matching all
-          of them stay. "Clear searches" empties them. Click an order to see its
+          in the box above the list. The list shows 25 orders a page, newest
+          first, with "Showing 1–25 of …" and the page buttons under it. Every
+          column has its own "Search" box under its heading, which looks through
+          all the orders, not just this page: type in as many as you like, and
+          only orders matching all of them stay. Dates can be typed as they show
+          (25-08-2026, 08-2026 or Aug), amounts with or without commas, and
+          "Draft" in "PO No" finds the drafts. "Clear searches" empties them.
+          Click a heading to sort by it (▲ A to Z), again for Z to A (▼). The
+          "Total" line adds up every order found, on all pages. Coming back to
+          the list shows it at once and brings it up to date as you look.
+          Click an order to see its
           details and activity at the right, with "Open" and "Print"; click it again to
           close the panel. With a draft clicked, "Edit" beside "New purchase
           order" at the top opens it for changes. Double-click an order or
           press Enter to open it. "Duplicate" is on the order's own page. Print
-          and PDF of the list are under "Actions".
+          and PDF of the list are under "Actions"; they hold every order found,
+          not just the page shown.
         </p>
         <h3>Make a purchase order</h3>
         <ol>
