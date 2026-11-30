@@ -179,7 +179,7 @@ def _draft_bills(receipt_ids: list[int]) -> dict[int, list[dict]]:
 def _putaway_out(p: GoodsReceiptPutaway) -> dict:
     return {
         "location": p.location_id,
-        "location_name": str(p.location),
+        "location_name": str(p.location) if p.location_id else "",
         "batch": p.batch_id,
         "batch_number": p.batch.number if p.batch_id else p.batch_number,
         "new_batch": p.batch_id is None and bool(p.batch_number),
@@ -299,7 +299,7 @@ def pending_lines(order: PurchaseOrder) -> list[dict]:
 
 
 class PutawaySerializer(serializers.Serializer):
-    location = serializers.IntegerField()
+    location = serializers.IntegerField(required=False, allow_null=True)
     batch = serializers.IntegerField(required=False, allow_null=True)
     batch_number = serializers.CharField(required=False, allow_blank=True, max_length=60)
     mfg_date = serializers.DateField(required=False, allow_null=True)
@@ -462,8 +462,10 @@ def _save(r: GoodsReceipt, data: dict) -> None:
             accepted_qty=line["received_qty"] - line["rejected_qty"],
         )
         for m, p in enumerate(line["putaways"], start=1):
-            place = places.get(p["location"])
-            if place is None:
+            # A part with no bin yet is kept on the draft (a part receipt is saved
+            # while the bins are still being filled); Submit asks for it.
+            place = places.get(p["location"]) if p.get("location") else None
+            if p.get("location") and place is None:
                 errors.setdefault("lines", []).append(
                     f"Line {n}: pick a bin or area of {branch} for each part."
                 )
@@ -690,6 +692,8 @@ def _submit(r: GoodsReceipt, user) -> None:
                 "the bin quantities must add up to the accepted quantity."
             )
         for p in puts:
+            if p.location_id is None:
+                errors.append(f"Line {n}, {ln.item.name}: pick a bin or area for each part.")
             has_batch = p.batch_id or p.batch_number
             if ln.item.batch_tracked and not has_batch:
                 errors.append(f"{ln.item.name}: give the batch for each bin.")

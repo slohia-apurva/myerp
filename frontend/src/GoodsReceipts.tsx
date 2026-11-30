@@ -25,7 +25,7 @@ import { Connections, draftOr, useSavedDrafts, type SavedDraft } from "./Connect
  * but Bills not Received) at the order rates plus the order's charges to stock. */
 
 export type Putaway = {
-  location: number;
+  location: number | null;
   location_name: string;
   batch: number | null;
   batch_number: string;
@@ -540,6 +540,7 @@ const binProblem = (l: LineDraft) => {
   if (accepted(l) <= 0) return "";
   const gap = putGap(l);
   if (gap) return gap;
+  if (l.puts.some((p) => num(p.qty) && !p.location)) return "Bin missing";
   if (l.info.batch_tracked && l.puts.some((p) => num(p.qty) && !p.batch)) return "Batch No missing";
   return "";
 };
@@ -609,7 +610,7 @@ function ReceiptForm(props: {
       rejected: num(l.rejected_qty) ? qty(l.rejected_qty) : "",
       puts: l.putaways.map((p) => ({
         key: nextKey++,
-        location: String(p.location),
+        location: p.location ? String(p.location) : "",
         batch: p.batch ? `b${p.batch}` : p.batch_number ? `n${p.batch_number}` : "",
         mfg: p.new_batch ? (p.mfg_date ?? "") : "",
         expiry: p.new_batch ? (p.expiry_date ?? "") : "",
@@ -777,7 +778,7 @@ function ReceiptForm(props: {
         putaways: l.puts
           .filter((p) => p.location || num(p.qty))
           .map((p) => ({
-            location: Number(p.location) || 0,
+            location: Number(p.location) || null,
             batch: p.batch.startsWith("b") ? Number(p.batch.slice(1)) : null,
             batch_number: p.batch.startsWith("n") ? p.batch.slice(1) : "",
             mfg_date: p.batch.startsWith("n") && p.mfg ? p.mfg : null,
@@ -1304,12 +1305,13 @@ function BinsLine(props: { line: LineDraft; batches: BatchRow[]; packageTypes: [
 /** Submit with bins that do not add up: one row per line, with a way to get to it (Sidharth, 2026-11-17). */
 function BinCheckPopup(props: { lines: LineDraft[]; all: LineDraft[]; onGo: (l: LineDraft) => void; onClose: () => void }) {
   const noBatch = props.lines.some((l) => binProblem(l) === "Batch No missing");
+  const noBin = props.lines.some((l) => binProblem(l) === "Bin missing");
   return (
     <div className="popup-back" role="presentation">
       <div className="popup grn-check" role="dialog" aria-modal="true" aria-label="The bins don't add up">
         <h3>Can't submit yet: the bins don't add up</h3>
         <p>
-          Each line's bins must hold exactly its "Accepted" quantity{noBatch ? ', and each bin of a batch-tracked item needs its "Batch No"' : ""}.
+          Each line's bins must hold exactly its "Accepted" quantity{noBin ? ", each part needs its bin or area" : ""}{noBatch ? ', and each bin of a batch-tracked item needs its "Batch No"' : ""}.
         </p>
         <table className="grid">
           <thead>

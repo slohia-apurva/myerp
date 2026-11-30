@@ -201,6 +201,23 @@ def test_everything_accepted_must_be_put_away_with_its_batch(store, grn):
     assert "pick a bin or area" in str(res.json())
 
 
+def test_a_part_receipt_saves_with_lines_still_without_bins(store, grn):
+    # Sidharth, 2026-11-30: the first line put away, the rest still to be binned.
+    nobin = [{"location": None, "batch_number": "DTT-26-118", "qty": "600"}]
+    lines = [tea_line(grn, puts=nobin), box_line(grn, puts=[{"location": None, "qty": "30"}])]
+    made = call(store, "post", url(grn), receipt(grn, lines))
+    assert made.status_code == 201, made.json()
+    draft = made.json()
+    tea = draft["lines"][0]["putaways"][0]
+    assert (tea["location"], tea["location_name"], tea["batch_number"]) == (
+        None, "", "DTT-26-118"
+    )  # fmt: skip
+    res = call(store, "post", f"goods-receipts/{draft['id']}/submit/")
+    assert res.status_code == 400
+    assert "Line 1, CTC Tea: pick a bin or area for each part." in str(res.json())
+    assert "Line 2, Tea Box: pick a bin or area for each part." in str(res.json())
+
+
 def test_an_existing_batch_is_reused_by_its_number(store, grn, alpha):
     with use_tenant(alpha):
         old = Batch.objects.create(item_id=grn["tea"], number="DTT-1")
