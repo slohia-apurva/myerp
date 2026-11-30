@@ -364,6 +364,11 @@ def _scope(company, a: payables.Asked) -> list[str]:
         bits.append(b.name if b else "")
     else:
         bits.append("All branches")
+    if a.group:
+        from core.models import LedgerGroup
+
+        g = LedgerGroup.objects.filter(pk=a.group, company=company).first()
+        bits.append(f"Group {g.name}" if g else "")
     if a.purchaser:
         from core.models import SalesPerson
 
@@ -586,6 +591,7 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
     a.supplier = ledger.pk
     a.branch = None
     a.purchaser = None
+    a.group = None
     a.overdue = False
     rows, totals, _g = payables.bills_view(company, {}, a)
     sums = payables.supplier_rows(payables.report_bills(company, a))

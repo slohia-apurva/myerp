@@ -5650,7 +5650,12 @@ export const MANUAL: Chapter[] = [
             you start; entries dated later are left out). "View" picks
             "Suppliers" (one line per supplier) or "Bills" (every open bill).
             "Age By" picks "Due Date" (days past the due date, where you start)
-            or "Bill Date" (days since the bill). "Branch" keeps the bills of one
+            or "Bill Date" (days since the bill). "Group" keeps the suppliers
+            whose ledger sits in one account group, say "Sundry Creditors - Tea"
+            or "Sundry Creditors - Packing Material"; a group takes in every
+            group under it, and "Sundry Creditors" (where you start) shows them
+            all. The totals and the prints follow it, and the print heading
+            names the group. "Branch" keeps the bills of one
             branch (bills from the old books have no branch, so they show only
             with "All branches"), "Purchaser" the suppliers of one purchaser,
             and "Overdue Only" only bills past their due date.
@@ -5744,7 +5749,10 @@ export const MANUAL: Chapter[] = [
             you start). "View" picks "Customers" (one line per customer) or
             "Bills" (every open invoice). "Age By" picks "Due Date" (days past
             the due date, where you start) or "Invoice Date" (days since the
-            invoice). "Branch" keeps the invoices of one branch (bills from the
+            invoice). "Group" keeps the customers whose ledger sits in one
+            account group under "Sundry Debtors" (or a group under that one);
+            "Sundry Debtors", where you start, shows them all. "Branch" keeps
+            the invoices of one branch (bills from the
             old books show only with "All branches"), "Salesman" the customers
             of one salesman, "Overdue Only" only invoices past their due date,
             and "Over Credit Limit Only" only customers who owe more than their

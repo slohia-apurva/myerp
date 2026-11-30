@@ -144,3 +144,65 @@ def test_parts_of_a_bill_age_on_their_own_and_notes_come_off_the_latest():
     assert b.buckets == [D("200"), 0, 0, D("500"), 0]
     assert b.due_date == datetime.date(2026, 9, 1) and b.late == 88
     assert [due_bucket(n) for n in (0, 1, 30, 31, 60, 61, 90, 91)] == [0, 1, 1, 2, 2, 3, 3, 4]
+
+
+def test_group_filter_takes_a_group_and_every_group_under_it(buyer, received, alpha):
+    """Sidharth, 2026-11-30 (previews mockups/accounts-payable/11, 12): outstanding
+    for one sub-group of Sundry Creditors, e.g. "Sundry Creditors - Tea"."""
+    from core.models import LedgerGroup
+
+    g = received
+    _bill(buyer, g)
+    with use_tenant(alpha):
+        supplier = Ledger.objects.get(pk=g["local"])
+        top = LedgerGroup.objects.get(company_id=g["company"], code="sundry_creditors")
+        tea = LedgerGroup.objects.create(
+            company_id=g["company"], name="Sundry Creditors - Tea", parent=top, nature=top.nature
+        )
+        assam = LedgerGroup.objects.create(
+            company_id=g["company"], name="Assam Tea Gardens", parent=tea, nature=top.nature
+        )
+        packing = LedgerGroup.objects.create(
+            company_id=g["company"],
+            name="Sundry Creditors - Packing",
+            parent=top,
+            nature=top.nature,
+        )
+        Ledger.objects.filter(pk=supplier.pk).update(group=assam)
+        LedgerOpeningBill.objects.create(
+            ledger=supplier, ref="OLD/7", bill_date=TODAY - datetime.timedelta(days=10),
+            amount=D("500"), side="cr",
+        )  # fmt: skip
+        other = LedgerGroup.objects.get(company_id=g["company"], code="sundry_debtors")
+
+    whole = _report(buyer, g)
+    names = [x["name"] for x in whole["account_groups"]]
+    assert names[0] == "Sundry Creditors"
+    assert names.index("Sundry Creditors - Tea") < names.index("Assam Tea Gardens")
+    assert next(x for x in whole["account_groups"] if x["name"] == "Assam Tea Gardens")["depth"] == 2
+
+    # The parent group takes in the supplier sitting two levels below it.
+    for gid in (top.pk, tea.pk, assam.pk):
+        got = _report(buyer, g, view="bills", group=gid)
+        assert {r["bill_no"] for r in got["results"]} >= {"OLD/7"}
+        assert _report(buyer, g, group=gid)["totals"]["due"] == whole["totals"]["due"]
+
+    none = _report(buyer, g, group=packing.pk)
+    assert none["count"] == 0 and none["totals"]["due"] == "0.00"
+    assert _report(buyer, g, view="bills", group=packing.pk)["count"] == 0
+
+    # Only Sundry Creditors and the groups under it may be picked.
+    bad = call(buyer, "get", f"companies/{g['company']}/accounts-payable/?group={other.pk}")
+    assert bad.status_code == 400
+
+    # The prints follow it, and their header names the group.
+    pdf = call(
+        buyer, "get", f"companies/{g['company']}/accounts-payable/pdf/?group={tea.pk}&layout=bills"
+    )
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    from buying import payables, payables_pdf
+
+    with use_tenant(alpha):
+        a = payables.asked({"group": str(tea.pk)})
+        company = supplier.company
+        assert "Group Sundry Creditors - Tea" in payables_pdf._scope(company, a)

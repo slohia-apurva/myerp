@@ -38,7 +38,9 @@ from buying.payables import (
     _search,
     _sort,
     dmy,
+    group_ids,
     money,
+    party_groups,
 )
 from core.api import Signed
 from core.models import DR, Ledger, LedgerOpeningBill, SalesPerson
@@ -55,6 +57,7 @@ class Asked:
     customer: int | None
     overdue: bool
     over_limit: bool
+    group: int | None = None
 
     @property
     def labels(self) -> list[str]:
@@ -75,6 +78,7 @@ def asked(params) -> Asked:
         customer=_number(params, "ledger"),
         overdue=params.get("overdue") == "1",
         over_limit=params.get("over_limit") == "1",
+        group=_number(params, "group"),
     )
 
 
@@ -97,6 +101,10 @@ def open_bills(company, a: Asked) -> list[Bill]:
     if a.customer:
         invoices = invoices.filter(customer_id=a.customer)
         ledgers = ledgers.filter(pk=a.customer)
+    within = group_ids(company, "sundry_debtors", a.group)
+    if within is not None:
+        invoices = invoices.filter(customer__group_id__in=within)
+        ledgers = ledgers.filter(group_id__in=within)
     bills: dict[int, Bill] = {}
     for inv in invoices:
         pos = []
@@ -283,7 +291,7 @@ def _limited(company, a: Asked) -> set[int] | None:
     every branch and bill, overdue or not) is above their limit."""
     if not a.over_limit:
         return None
-    whole = Asked(a.as_on, a.by_bill, None, a.salesman, a.customer, False, False)
+    whole = Asked(a.as_on, a.by_bill, None, a.salesman, a.customer, False, False, a.group)
     return {r["id"] for r in customer_rows(open_bills(company, whole)) if r["over_limit"]}
 
 
@@ -349,6 +357,7 @@ def _choices(company) -> dict:
     )
     return {
         "branches": [{"id": b.pk, "name": b.name} for b in company.branches.order_by("name", "pk")],
+        "account_groups": party_groups(company, "sundry_debtors"),
         "salesmen": [
             {"id": p.pk, "name": p.name}
             for p in SalesPerson.objects.filter(pk__in=used).order_by("name", "pk")

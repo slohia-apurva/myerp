@@ -44,7 +44,7 @@ from buying.models import (
 )
 from core import paging
 from core.api import Signed
-from core.models import CR, Ledger, LedgerOpeningBill, SalesPerson
+from core.models import CR, Ledger, LedgerGroup, LedgerOpeningBill, SalesPerson
 
 ZERO = Decimal("0")
 PAISE = Decimal("0.01")
@@ -134,6 +134,40 @@ class Bill:
         return self.balance - self.buckets[0] if self.late else ZERO
 
 
+def party_groups(company, code: str) -> list[dict]:
+    """The standard party group (Sundry Creditors or Sundry Debtors) and every
+    group under it, in tree order, for the "Group" picker (Sidharth, 2026-11-30)."""
+    groups = list(
+        LedgerGroup.objects.filter(company=company).values("id", "name", "parent_id", "code")
+    )
+    kids: dict[int | None, list[dict]] = defaultdict(list)
+    for g in groups:
+        kids[g["parent_id"]].append(g)
+    out: list[dict] = []
+
+    def walk(g: dict, depth: int) -> None:
+        out.append({"id": g["id"], "name": g["name"], "depth": depth})
+        for k in sorted(kids[g["id"]], key=lambda x: x["name"].lower()):
+            walk(k, depth + 1)
+
+    for g in groups:
+        if g["code"] == code:
+            walk(g, 0)
+    return out
+
+
+def group_ids(company, code: str, group: int | None) -> set[int] | None:
+    """The group asked for and every group under it, or None for no filter.
+    Only the party group and its sub-groups may be picked."""
+    if not group:
+        return None
+    for g in party_groups(company, code):
+        if g["id"] == group:
+            found = LedgerGroup(pk=group).descendant_ids()
+            return found | {group}
+    raise ValidationError({"group": ["Pick a group from the list."]})
+
+
 def open_bills(
     company,
     as_on: datetime.date,
@@ -142,6 +176,7 @@ def open_bills(
     branch: int | None = None,
     purchaser: int | None = None,
     supplier: int | None = None,
+    group: int | None = None,
 ) -> list[Bill]:
     """Every supplier bill with something still owed (or overpaid) on `as_on`."""
     invoices = PurchaseInvoice.objects.filter(
@@ -156,6 +191,10 @@ def open_bills(
     if supplier:
         invoices = invoices.filter(supplier_id=supplier)
         ledgers = ledgers.filter(pk=supplier)
+    within = group_ids(company, "sundry_creditors", group)
+    if within is not None:
+        invoices = invoices.filter(supplier__group_id__in=within)
+        ledgers = ledgers.filter(group_id__in=within)
     bills: dict[int, Bill] = {}
     for inv in invoices.prefetch_related("dues"):
         b = Bill(
@@ -393,6 +432,7 @@ class Asked:
     purchaser: int | None
     supplier: int | None
     overdue: bool
+    group: int | None = None
 
     @property
     def labels(self) -> list[str]:
@@ -410,6 +450,7 @@ def asked(params) -> Asked:
         purchaser=_number(params, "purchaser"),
         supplier=_number(params, "ledger"),
         overdue=params.get("overdue") == "1",
+        group=_number(params, "group"),
     )
 
 
@@ -421,6 +462,7 @@ def report_bills(company, a: Asked) -> list[Bill]:
         branch=a.branch,
         purchaser=a.purchaser,
         supplier=a.supplier,
+        group=a.group,
     )
     if a.overdue:
         bills = [b for b in bills if b.late > 0 and b.balance > 0]
@@ -504,6 +546,7 @@ def _choices(company) -> dict:
     )
     return {
         "branches": [{"id": b.pk, "name": b.name} for b in company.branches.order_by("name", "pk")],
+        "account_groups": party_groups(company, "sundry_creditors"),
         "purchasers": [
             {"id": p.pk, "name": p.name}
             for p in SalesPerson.objects.filter(Q(pk__in=used)).order_by("name", "pk")
@@ -513,7 +556,7 @@ def _choices(company) -> dict:
 
 class PayablesView(APIView):
     """GET companies/<id>/accounts-payable/?view=suppliers|bills&as_on=&age_by=due|bill
-    &branch=&purchaser=&ledger=&overdue=1&page=&sort= and a search per column.
+    &branch=&purchaser=&group=&ledger=&overdue=1&page=&sort= and a search per column.
     ?all=1 gives every row, for Print, PDF and Excel."""
 
     permission_classes = [Signed]
