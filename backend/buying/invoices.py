@@ -26,7 +26,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.db.models import F, Q
+from django.db.models import F, Q, Value
+from django.db.models.functions import Replace, Upper
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, ValidationError
@@ -45,7 +46,7 @@ from buying.models import (
     PurchaseOrder,
 )
 from buying.receipts import _draft_bills, _factor
-from core import attachments, mail, numbering
+from core import attachments, duplicates, mail, numbering
 from core.api import Signed
 from core.companies import visible_companies
 from core.credit_terms import summary as term_summary
@@ -467,6 +468,7 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
     inv.bill_date = data.get("bill_date")
     inv.posting_date = data.get("posting_date") or inv.bill_date
     inv.bill_total = data.get("bill_total")
+    bill_clash(inv, drafts=True)
     inv.notes = data.get("notes", "").strip()
     inv.interstate = interstate
     both = [*rows, *charges]
@@ -557,25 +559,66 @@ def system_ledger(company, code, preview: bool):
     return accounts.system_ledger(company, code)
 
 
-def bill_clash(inv: PurchaseInvoice) -> None:
-    """One supplier's bill number is entered once a fiscal year."""
-    year = _fiscal_year(inv.company, inv.bill_date)
-    same = PurchaseInvoice.objects.filter(
-        company=inv.company,
-        supplier=inv.supplier,
-        bill_no__iexact=inv.bill_no,
-        status=PurchaseInvoice.SUBMITTED,
-    ).exclude(pk=inv.pk)
-    if year is not None:
-        same = same.filter(bill_date__gte=year.start_date, bill_date__lte=year.end_date)
-    if clash := same.first():
-        raise ValidationError(
-            {
-                "bill_no": [
-                    f"{inv.supplier.name}'s bill {inv.bill_no} is already entered "
-                    f"as {clash.number}."
-                ]
-            }
+def bill_key(bill_no: str) -> str:
+    """A supplier's bill number as compared: capitals and spaces ignored."""
+    return "".join((bill_no or "").split()).upper()
+
+
+def same_bill(inv: PurchaseInvoice, bill_no: str | None = None, drafts: bool = False):
+    """Another entry of this supplier's bill `bill_no` (the entry's own number
+    by default) in the fiscal year of its bill date, or None. Cancelled
+    entries never count; drafts count only when `drafts` is set."""
+    key = bill_key(inv.bill_no if bill_no is None else bill_no)
+    if not key or not inv.supplier_id:
+        return None
+    statuses = [PurchaseInvoice.SUBMITTED] + ([PurchaseInvoice.DRAFT] if drafts else [])
+    same = (
+        PurchaseInvoice.objects.filter(
+            company_id=inv.company_id, supplier_id=inv.supplier_id, status__in=statuses
+        )
+        .exclude(pk=inv.pk)
+        .annotate(key=Replace(Upper("bill_no"), Value(" "), Value("")))
+        .filter(key=key)
+        .order_by("-status", "id")  # a submitted one first
+    )
+    if inv.bill_date is not None:
+        year = _fiscal_year(inv.company, inv.bill_date)
+        if year is not None:
+            same = same.filter(
+                Q(bill_date__gte=year.start_date, bill_date__lte=year.end_date)
+                | Q(bill_date__isnull=True)
+            )
+    for found in same:
+        if bill_key(found.bill_no) == key:  # tabs and other spaces too
+            return found
+    return None
+
+
+def bill_clash_message(inv: PurchaseInvoice, clash: PurchaseInvoice, bill_no: str = "") -> str:
+    bill_no = bill_no or inv.bill_no
+    if clash.status == PurchaseInvoice.SUBMITTED:
+        where = f"as {clash.number}"
+        if clash.bill_date:
+            where += f" (bill date {clash.bill_date:%d-%m-%Y})"
+    else:
+        where = "in a saved draft, not yet submitted"
+    return f"{inv.supplier.name}'s bill {bill_no} is already entered {where}."
+
+
+def bill_clash(inv: PurchaseInvoice, drafts: bool = False) -> None:
+    """One supplier's bill number is entered once a fiscal year (Sidharth,
+    2026-11-30): refused on Save against submitted bills and other drafts, and
+    on Submit against submitted bills. The refusal links to the other entry."""
+    if not drafts and inv.supplier_id:
+        # Two people submitting the same bill at once: one waits for the other.
+        Ledger.objects.select_for_update().filter(pk=inv.supplier_id).first()
+    if clash := same_bill(inv, drafts=drafts):
+        duplicates.refuse(
+            "bill_no",
+            bill_clash_message(inv, clash),
+            clash,
+            "purchase_invoice",
+            name=clash.number or f"Draft bill {clash.bill_no}",
         )
 
 

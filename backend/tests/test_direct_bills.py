@@ -3,11 +3,14 @@
 services and goods not kept in stock, booked to the item's Expense Account or
 to an expense ledger. No stock moves."""
 
+import datetime
 from decimal import Decimal as D
 
 import pytest
 
+from buying.models import PurchaseInvoice
 from core.models import (
+    FiscalYear,
     Item,
     ItemGroup,
     ItemGroupAccount,
@@ -150,3 +153,57 @@ def test_stock_items_and_asset_ledgers_are_refused(buyer, office):
     asset = {"ledger": office["printer"], "qty": "1", "rate": "13500", "gst_rate": "18"}
     res = call(buyer, "post", _url(office), _body(office, lines=[asset]))
     assert res.status_code == 400 and "expense ledger" in str(res.json())
+
+
+def test_a_supplier_bill_number_is_entered_once(buyer, owner, office, alpha):
+    """Sidharth (2026-11-30): a supplier's bill number cannot be entered twice
+    in a fiscal year, refused already on Save, written any way."""
+    first = call(buyer, "post", _url(office), _body(office))
+    assert first.status_code == 201, first.json()
+    first = first.json()
+    # A second draft of the same bill is refused and links to the first.
+    again = call(buyer, "post", _url(office), _body(office, bill_no="sos / 0418"))
+    assert again.status_code == 400
+    assert "already entered in a saved draft" in again.json()["bill_no"][0]
+    assert again.json()["existing"]["id"] == str(first["id"])
+    assert again.json()["existing"]["kind"] == "purchase_invoice"
+    # Saving the same draft again is fine; another supplier may use the number.
+    assert call(buyer, "patch", f"direct-bills/{first['id']}/", _body(office)).status_code == 200
+    far = call(buyer, "post", _url(office), _body(office, supplier=office["far"]))
+    assert far.status_code == 201, far.json()
+    # Last year's bill of the same number is another bill.
+    with use_tenant(alpha):
+        year = FiscalYear.objects.filter(company_id=office["company"]).order_by("start_date")[0]
+        start = year.start_date.replace(year=year.start_date.year - 1)
+        FiscalYear.objects.get_or_create(
+            company_id=office["company"], start_date=start,
+            defaults={"name": "old", "end_date": year.start_date - datetime.timedelta(days=1)},
+        )  # fmt: skip
+    old = (TODAY.replace(year=TODAY.year - 1)).isoformat()
+    last_year = call(buyer, "post", _url(office), _body(office, bill_date=old, posting_date=old))
+    assert last_year.status_code == 201, last_year.json()
+
+    # Submitted: refused, also on Submit of a draft saved earlier.
+    total = first["total"]
+    done = call(buyer, "patch", f"direct-bills/{first['id']}/",
+                _body(office, bill_total=total, submit=True))  # fmt: skip
+    assert done.status_code == 200, done.json()
+    number = done.json()["number"]
+    again = call(buyer, "post", _url(office), _body(office, bill_no="SOS/0418 "))
+    assert f"already entered as {number}" in again.json()["bill_no"][0]
+    with use_tenant(alpha):
+        PurchaseInvoice.objects.create(
+            company_id=office["company"], supplier_id=office["local"], branch_id=office["branch"],
+            kind="direct", bill_no="SOS/0418", bill_date=TODAY, bill_total=total,
+        )  # fmt: skip
+        legacy = PurchaseInvoice.objects.order_by("-id").first()
+    refused = call(buyer, "patch", f"direct-bills/{legacy.pk}/",
+                   _body(office, bill_total=total, submit=True))  # fmt: skip
+    assert refused.status_code == 400 and number in str(refused.json())
+
+    # Once cancelled, the number is free again.
+    gone = call(owner, "post", f"purchase-invoices/{first['id']}/cancel/", {"reason": "Wrong"})
+    assert gone.status_code == 200, gone.json()
+    free = call(buyer, "patch", f"direct-bills/{legacy.pk}/",
+                _body(office, bill_total=total, submit=True))  # fmt: skip
+    assert free.status_code == 200, free.json()

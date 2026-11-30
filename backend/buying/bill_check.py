@@ -276,6 +276,15 @@ def _day_row(key, label, day, qr, text):
     return _row(key, label, entry, "", NOT_READ)
 
 
+def _entered_already(inv, row) -> PurchaseInvoice | None:
+    """Sidharth (2026-11-30): a supplier's bill number is entered once, also as
+    read from the attached bill (QR or text): the other entry that has it."""
+    from buying.invoices import same_bill
+
+    number = row["bill"] if row["result"] != NOT_READ else ""
+    return same_bill(inv, number, drafts=True) if number else None
+
+
 def _date_row(inv, qr, text):
     return _day_row("bill_date", "Supplier Invoice Date", inv.bill_date, qr, text)
 
@@ -437,7 +446,14 @@ def compare(inv: PurchaseInvoice, reading: dict) -> dict:
     text = reading.get("text", "")
     gstin_rows, refuse = _gstin_rows(inv, qr, text)
     rows = list(gstin_rows)
-    rows.append(_bill_no_row(inv, qr, text))
+    bill_no_row = _bill_no_row(inv, qr, text)
+    rows.append(bill_no_row)
+    entered = _entered_already(inv, bill_no_row)
+    if entered:
+        from buying.invoices import bill_clash_message
+
+        said = bill_clash_message(inv, entered, bill_no_row["bill"])
+        refuse.append(f"This bill may be entered twice: {said}")
     rows.append(_date_row(inv, qr, text))
     if qr and qr.get("irn"):
         irn = qr["irn"]
@@ -500,7 +516,15 @@ def compare(inv: PurchaseInvoice, reading: dict) -> dict:
         # Owner with a reason (Sidharth, 2026-11-28): the supplier raised the
         # e-invoice to the wrong GSTIN and will not correct it in time. A bill
         # from another supplier is always refused.
-        "owner_may_override": bool(refuse) and keys.get("supplier_gstin") != DIFFERS,
+        # A bill already entered is never overridden either (Sidharth, 2026-11-30).
+        "owner_may_override": bool(refuse)
+        and keys.get("supplier_gstin") != DIFFERS
+        and not entered,
+        "entered_as": (
+            {"id": entered.pk, "name": entered.number or f"Draft bill {entered.bill_no}"}
+            if entered
+            else None
+        ),
         "headline": headline.strip(),
         "short": short,
     }

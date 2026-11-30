@@ -17,7 +17,7 @@ from reportlab.pdfgen import canvas
 
 from audit.models import AuditEntry
 from buying import bill_reading
-from buying.models import BillCheckSetting, BillReading
+from buying.models import BillCheckSetting, BillReading, PurchaseInvoice
 from core.models import Company
 from tenancy.context import use_tenant
 from tests.test_goods_receipts import box_line, grn, receipt, store, tea_line, url  # noqa: F401
@@ -278,3 +278,27 @@ def test_a_photo_is_read_by_ocr():
     assert read["source"] == "ocr"
     assert SUPPLIER in bill_reading.gstins(read["text"])
     assert D("1000") in bill_reading.amounts_in_words(read["text"])
+
+
+def test_a_bill_already_entered_is_refused_as_read(owner, received, alpha):  # noqa: F811
+    """Sidharth (2026-11-30): the bill number read from the attached bill (here
+    the e-invoice QR) is already entered for this supplier: refused, also for
+    an Owner, naming the other entry."""
+    g = received
+    draft, inv = _draft(owner, g, alpha)
+    with use_tenant(alpha):
+        PurchaseInvoice.objects.create(
+            company_id=g["company"], supplier_id=g["local"], branch_id=g["branch"],
+            kind="direct", number="PB-0007", status="submitted", total=D("1000"),
+            bill_no="dtt/1201/2026-27", bill_date=TODAY,
+        )  # fmt: skip
+    _attach(owner, inv["id"], _bill_pdf(["Tax Invoice"] * 6, qr=_qr_token()))
+    link = f"purchase-invoices/{inv['id']}/"
+    checked = call(owner, "post", f"{link}bill-check/", {}).json()
+    assert any("already entered as PB-0007" in r for r in checked["refuse"])
+    assert checked["owner_may_override"] is False
+    assert checked["entered_as"]["name"] == "PB-0007"
+    body = _body(g, draft, bill_total=inv["total"], submit=True, bill_check_reason="It is fine")
+    refused = call(owner, "patch", link, body)
+    assert refused.status_code == 400 and refused.json()["override"] is False
+    assert "PB-0007" in refused.json()["detail"]
