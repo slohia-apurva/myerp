@@ -179,7 +179,8 @@ def test_group_filter_takes_a_group_and_every_group_under_it(buyer, received, al
     names = [x["name"] for x in whole["account_groups"]]
     assert names[0] == "Sundry Creditors"
     assert names.index("Sundry Creditors - Tea") < names.index("Assam Tea Gardens")
-    assert next(x for x in whole["account_groups"] if x["name"] == "Assam Tea Gardens")["depth"] == 2
+    assam_row = next(x for x in whole["account_groups"] if x["name"] == "Assam Tea Gardens")
+    assert assam_row["depth"] == 2
 
     # The parent group takes in the supplier sitting two levels below it.
     for gid in (top.pk, tea.pk, assam.pk):
