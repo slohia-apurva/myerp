@@ -56,6 +56,11 @@ def _scope(company, a: receivables.Asked) -> list[str]:
         bits.append(b.name if b else "")
     else:
         bits.append("All branches")
+    if a.group:
+        from core.models import LedgerGroup
+
+        g = LedgerGroup.objects.filter(pk=a.group, company=company).first()
+        bits.append(f"Group {g.name}" if g else "")
     if a.salesman:
         p = SalesPerson.objects.filter(pk=a.salesman).first()
         bits.append(f"Salesman {p.name}" if p else "")
@@ -307,7 +312,7 @@ def customer_pdf(company, ledger: Ledger, params) -> bytes:
     kit.size, kit.pad = 7.6, 3
     a = receivables.asked(params)
     a.customer = ledger.pk
-    a.branch = a.salesman = None
+    a.branch = a.salesman = a.group = None
     a.overdue = a.over_limit = False
     rows, totals, _g = receivables.bills_view(company, {}, a)
     sums = receivables.customer_rows(receivables.report_bills(company, a))

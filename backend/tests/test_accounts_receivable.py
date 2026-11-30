@@ -115,3 +115,30 @@ def test_prints_and_the_statement_are_pdfs(seller, books):  # noqa: F811
     draft = call(seller, "get", f"{base}customers/{cid}/mail/")
     assert draft.status_code == 200 and draft.json()["attachment"].endswith(".pdf")
     assert call(seller, "get", f"{base}customers/999999/pdf/").status_code == 404
+
+
+def test_group_filter_on_customers(seller, books):  # noqa: F811
+    """Sidharth, 2026-11-30: the same "Group" picker as Accounts Payable, over
+    Sundry Debtors and the groups under it."""
+    from core.models import LedgerGroup
+
+    w = books
+    inv = billed(seller, w)
+    with use_tenant(w["tenant"]):
+        top = LedgerGroup.objects.get(company_id=w["company"], code="sundry_debtors")
+        export = LedgerGroup.objects.create(
+            company_id=w["company"], name="Sundry Debtors - Export", parent=top, nature=top.nature
+        )
+        local = LedgerGroup.objects.create(
+            company_id=w["company"], name="Sundry Debtors - Local", parent=top, nature=top.nature
+        )
+        Ledger.objects.filter(pk=inv["customer"]).update(group=local)
+        creditors = LedgerGroup.objects.get(company_id=w["company"], code="sundry_creditors")
+
+    whole = _report(seller, w)
+    assert [x["name"] for x in whole["account_groups"]][0] == "Sundry Debtors"
+    assert _report(seller, w, group=top.pk)["totals"]["due"] == whole["totals"]["due"]
+    assert _report(seller, w, view="bills", group=local.pk)["count"] == 1
+    assert _report(seller, w, view="bills", group=export.pk)["count"] == 0
+    bad = call(seller, "get", f"companies/{w['company']}/accounts-receivable/?group={creditors.pk}")
+    assert bad.status_code == 400

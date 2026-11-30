@@ -64,6 +64,8 @@ type Report<T> = Paged<T> & {
   labels: string[];
   branches: Choice[];
   salesmen: Choice[];
+  /** The party group and every group under it, in tree order; the first is the party group itself. */
+  account_groups: (Choice & { depth: number })[];
   totals: Record<string, string | number | string[]>;
   groups?: Record<string, Group>;
 };
@@ -88,6 +90,8 @@ export function ReceivablesPage({ companyId, canMail }: { companyId: number; can
   const [ageBy, setAgeBy] = useKept("Receivables.ageBy", "due");
   const [branch, setBranch] = useKept("Receivables.branch", "");
   const [salesman, setSalesman] = useKept("Receivables.salesman", "");
+  // Account group (Sidharth, 2026-11-30): a group takes in every group under it.
+  const [group, setGroup] = useKept("Receivables.group", "");
   const [overdue, setOverdue] = useKept("Receivables.overdue", false);
   const [overLimit, setOverLimit] = useKept("Receivables.overLimit", false);
   // "Show Bills" from a customer: the Bills view for that customer alone.
@@ -246,10 +250,11 @@ export function ReceivablesPage({ companyId, canMail }: { companyId: number; can
     q.set("age_by", ageBy);
     if (branch) q.set("branch", branch);
     if (salesman) q.set("salesman", salesman);
+    if (group) q.set("group", group);
     if (overdue) q.set("overdue", "1");
     if (overLimit) q.set("over_limit", "1");
     return q;
-  }, [asOn, ageBy, branch, salesman, overdue, overLimit]);
+  }, [asOn, ageBy, branch, salesman, group, overdue, overLimit]);
   const query = useCallback(
     (more: Record<string, string>) => {
       const q = new URLSearchParams(filters);
@@ -270,10 +275,12 @@ export function ReceivablesPage({ companyId, canMail }: { companyId: number; can
 
   const title = "Accounts Receivable";
   const branchName = data?.branches.find((b) => String(b.id) === branch)?.name;
+  const groupName = data?.account_groups.find((g) => String(g.id) === group)?.name;
   const salesmanName = data?.salesmen.find((p) => String(p.id) === salesman)?.name;
   const scope = [
     data?.company_name,
     branchName ?? "All branches",
+    groupName && `Group ${groupName}`,
     salesmanName && `Salesman ${salesmanName}`,
     bills && onlyCustomer ? onlyCustomer.name : "",
     `As on ${dmy(asOn)}`,
@@ -385,6 +392,16 @@ export function ReceivablesPage({ companyId, canMail }: { companyId: number; can
           <label>
             Age By
             <Combobox ariaLabel="Age By" options={AGE_BY} value={ageBy} onChange={(v) => change(setAgeBy)(v || "due")} />
+          </label>
+          <label>
+            Group
+            <Combobox
+              ariaLabel="Group"
+              options={(data?.account_groups ?? []).slice(1).map((g) => ({ value: String(g.id), label: g.name }))}
+              value={group}
+              empty={data?.account_groups[0]?.name ?? "All groups"}
+              onChange={change(setGroup)}
+            />
           </label>
           <label>
             Branch

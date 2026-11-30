@@ -60,6 +60,8 @@ type Report<T> = Paged<T> & {
   labels: string[];
   branches: Choice[];
   purchasers: Choice[];
+  /** The party group and every group under it, in tree order; the first is the party group itself. */
+  account_groups: (Choice & { depth: number })[];
   totals: Record<string, string | number | string[]>;
   groups?: Record<string, Group>;
 };
@@ -84,6 +86,8 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
   const [ageBy, setAgeBy] = useKept("Payables.ageBy", "due");
   const [branch, setBranch] = useKept("Payables.branch", "");
   const [purchaser, setPurchaser] = useKept("Payables.purchaser", "");
+  // Account group (Sidharth, 2026-11-30): a group takes in every group under it.
+  const [group, setGroup] = useKept("Payables.group", "");
   const [overdue, setOverdue] = useKept("Payables.overdue", false);
   // "Show Bills" from a supplier: the Bills view for that supplier alone.
   const [onlySupplier, setOnlySupplier] = useKept<{ id: number; name: string } | null>("Payables.onlySupplier", null);
@@ -214,9 +218,10 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
     q.set("age_by", ageBy);
     if (branch) q.set("branch", branch);
     if (purchaser) q.set("purchaser", purchaser);
+    if (group) q.set("group", group);
     if (overdue) q.set("overdue", "1");
     return q;
-  }, [asOn, ageBy, branch, purchaser, overdue]);
+  }, [asOn, ageBy, branch, purchaser, group, overdue]);
   const query = useCallback(
     (more: Record<string, string>) => {
       const q = new URLSearchParams(filters);
@@ -237,10 +242,12 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
 
   const title = "Accounts Payable";
   const branchName = data?.branches.find((b) => String(b.id) === branch)?.name;
+  const groupName = data?.account_groups.find((g) => String(g.id) === group)?.name;
   const purchaserName = data?.purchasers.find((p) => String(p.id) === purchaser)?.name;
   const scope = [
     data?.company_name,
     branchName ?? "All branches",
+    groupName && `Group ${groupName}`,
     purchaserName && `Purchaser ${purchaserName}`,
     bills && onlySupplier ? onlySupplier.name : "",
     `As on ${dmy(asOn)}`,
@@ -351,6 +358,16 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
           <label>
             Age By
             <Combobox ariaLabel="Age By" options={AGE_BY} value={ageBy} onChange={(v) => change(setAgeBy)(v || "due")} />
+          </label>
+          <label>
+            Group
+            <Combobox
+              ariaLabel="Group"
+              options={(data?.account_groups ?? []).slice(1).map((g) => ({ value: String(g.id), label: g.name }))}
+              value={group}
+              empty={data?.account_groups[0]?.name ?? "All groups"}
+              onChange={change(setGroup)}
+            />
           </label>
           <label>
             Branch
