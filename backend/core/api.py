@@ -25,7 +25,7 @@ from audit import recorder
 from core import duplicates, india, print_mark
 from core import modules as company_modules
 from core.companies import create_company, visible_companies
-from core.locks import lock_status, refuse_key_changes
+from core.locks import lock_status, refuse_key_changes, refuse_ledger_move, standard_group
 from core.models import (
     BILL_WISE_GROUP_CODES,
     CR,
@@ -296,7 +296,10 @@ class LedgerSerializer(serializers.ModelSerializer):
         status = lock_status("ledger", ledger)
         if _fixed(ledger):
             # A fixed system ledger keeps its name but may change group even in use.
-            status["locked"] = [f for f in status["locked"] if f != "group"] + ["name"]
+            status["locked"] = [*status["locked"], "name"]
+        elif status["in_use"]:
+            # In use, it may move only within its standard group: the screen offers those.
+            status["group_within"] = standard_group(ledger.group).pk
         return status
 
     def get_system(self, ledger) -> str:
@@ -982,10 +985,11 @@ def change_ledger(request, ledger: Ledger, data: dict) -> Ledger:
             raise ValidationError(
                 {"name": ["This is a fixed system ledger; its name cannot be changed."]}
             )
-        # Its group may change even once in use, so the CA can place it.
-        refuse_key_changes("ledger", ledger, {k: v for k, v in data.items() if k != "group"})
-    else:
-        refuse_key_changes("ledger", ledger, data)
+    refuse_key_changes("ledger", ledger, data)
+    # A fixed system ledger may change group even once in use, so the CA can place it;
+    # any other ledger in use moves only within its standard group.
+    if "group" in data and not _fixed(ledger):
+        refuse_ledger_move(ledger, data["group"])
     if ledger.system_code and data.get("is_active") is False:
         raise ValidationError(
             {"is_active": ["MyERP posts to this ledger itself, so it cannot be disabled."]}

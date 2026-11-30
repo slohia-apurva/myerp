@@ -686,6 +686,15 @@ function LedgerForm(props: {
     Math.round((Number(fc) || 0) * (Number(r) || 0) * 100) / 100;
   const [error, setError] = useState<unknown>("");
   const chosen = groupOf(group);
+  // In use, a ledger moves only within its standard group (Sidharth, 2026-11-30).
+  const within = l?.lock?.group_within ? groupOf(String(l.lock.group_within)) : undefined;
+  const moveTo = useMemo(() => {
+    if (!within) return props.groups;
+    const keep = new Set([within.id]);
+    // Tree order lists parents before children, so one pass finds every group under it.
+    for (const { group: g } of props.groups) if (g.parent !== null && keep.has(g.parent)) keep.add(g.id);
+    return props.groups.filter(({ group: g }) => keep.has(g.id));
+  }, [props.groups, within]);
   // Only customers have the "Labels" tab: leave it if the group is changed to suppliers.
   useEffect(() => {
     if (chosen?.nature === "liability" && tab === "labels") setTab("general");
@@ -999,9 +1008,8 @@ function LedgerForm(props: {
         <div className="item-fields">
           <label>
             <span className="req">Under Group</span>
-            <Locked on={locked("group")}>
-              <GroupSelect groups={props.groups} value={group} onChange={pickGroup} create={props.createGroup} />
-            </Locked>
+            <GroupSelect groups={moveTo} value={group} onChange={pickGroup} create={props.createGroup} />
+            {within && <span className="small">In use: can move only to {within.name} or a group under it.</span>}
           </label>
           {isParty && <PartyNumber party={party} supplier={chosen?.nature === "liability"} onChange={setParty} />}
           {isParty && (

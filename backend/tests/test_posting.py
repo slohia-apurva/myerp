@@ -396,7 +396,7 @@ def test_other_ledgers_in_use_still_keep_their_group(books, logged_in):
         content_type="application/json",
         HTTP_HOST="alpha.localhost",
     )
-    assert res.status_code == 400 and "Cannot change the group" in str(res.json())
+    assert res.status_code == 400 and "Cannot move this ledger out of" in str(res.json())
 
 
 def test_data_reset_clears_postings(books, settings):

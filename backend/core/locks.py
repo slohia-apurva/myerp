@@ -38,7 +38,8 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
     "mail_template": {},  # nothing refers to a template; every field stays open
     "sales_person": {},  # name, ticks and contact stay open
     "ledger_group": {"parent": "the group it sits under"},
-    "ledger": {"group": "group", "currency": "currency", "bill_wise": "bill-wise"},
+    # group is not here: a ledger in use may move, but only within its standard group.
+    "ledger": {"currency": "currency", "bill_wise": "bill-wise"},
     "party": {
         "gst_type": "GST type",
         "gstin": "GSTIN",
@@ -153,6 +154,39 @@ def refuse_move_outside_top(kind: str, record, field: str, old_group, new_group,
                 field: [
                     f"Cannot move the {label} out of {top.name}: this is in use "
                     f"({', '.join(uses(kind, record))}). Pick a group under {top.name}."
+                ]
+            }
+        )
+
+
+def standard_group(group):
+    """The standard group (one with a code: Sundry Creditors, Bank Accounts, ...) a
+    ledger group is, or sits under. People's own groups are never standard."""
+    while not group.code and group.parent_id is not None:
+        group = group.parent
+    return group
+
+
+def refuse_ledger_move(ledger, new_group) -> None:
+    """A ledger in use may move to another group only within its standard group:
+    Sundry Creditors to "Sundry Creditors - Tea" under it, say, but not to Duties &
+    Taxes (Sidharth, 2026-11-30). Posting rules, the customer or supplier side and
+    the balance sheet line all follow the standard group, so they stay as they are."""
+    if ledger is None or not ledger.pk or new_group is None:
+        return
+    if new_group.pk == ledger.group_id:
+        return
+    main = standard_group(ledger.group)
+    if standard_group(new_group).pk == main.pk:
+        return
+    why = uses("ledger", ledger)
+    if why:
+        raise ValidationError(
+            {
+                "group": [
+                    f"Cannot move this ledger out of {main.name}: it is in use "
+                    f"({', '.join(why)}), and entries already posted are reported under "
+                    f"{main.name}. Pick {main.name} or a group under it."
                 ]
             }
         )

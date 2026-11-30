@@ -6,7 +6,7 @@ from django.test import Client
 from accounts.models import Role, User
 from core.companies import create_company
 from core.india import gstin_check_char
-from core.models import SalesPerson
+from core.models import Ledger, SalesPerson
 from tenancy.context import use_tenant
 from tenancy.models import PinCode, State
 
@@ -581,3 +581,50 @@ def test_a_party_has_a_preferred_transporter_of_its_own_company(accountant, comp
     )
     assert keep.status_code == 200, keep.json()
     assert "disabled" in str(party(mine.pk, name="Another Mart").json())
+
+
+def test_a_supplier_in_use_moves_only_within_sundry_creditors(accountant, company, alpha):
+    """An in-use supplier may move to a group under Sundry Creditors ("Sundry
+    Creditors - Tea"), keeping its side, number and bill-wise, but not out of
+    Sundry Creditors (Sidharth, 2026-11-30)."""
+    from core import locks
+
+    creditors = group_id(accountant, company, "Sundry Creditors")
+    tea = call(
+        accountant,
+        "post",
+        f"companies/{company}/ledger-groups/",
+        {"name": "Sundry Creditors - Tea", "parent": creditors},
+    )
+    assert tea.status_code == 201, tea.json()
+    made = add_ledger(accountant, company, "Sundry Creditors", name="BG Tea Vyapar")
+    assert made.status_code == 201, made.json()
+    url = f"ledgers/{made.json()['id']}/"
+
+    fn = lambda record: "2 purchase orders"  # noqa: E731
+    locks.register("ledger", fn)
+    try:
+        lock = call(accountant, "get", url).json()["lock"]
+        assert "group" not in lock["locked"] and lock["group_within"] == creditors
+
+        moved = call(accountant, "patch", url, {"group": tea.json()["id"]})
+        assert moved.status_code == 200, moved.json()
+        body = moved.json()
+        assert body["group_name"] == "Sundry Creditors - Tea" and body["bill_wise"]
+        assert body["party"]["vendor_number"] == "VEND-00001"
+        assert body["lock"]["group_within"] == creditors
+        # Still a supplier: purchase entries and Accounts Payable find it by its side.
+        with use_tenant(alpha):
+            assert Ledger.objects.get(pk=made.json()["id"]).party_side == "supplier"
+
+        back = call(accountant, "patch", url, {"group": creditors})
+        assert back.status_code == 200, back.json()
+
+        duties = group_id(accountant, company, "Duties & Taxes")
+        out = call(accountant, "patch", url, {"group": duties})
+        assert out.status_code == 400
+        message = out.json()["group"][0]
+        assert "out of Sundry Creditors" in message and "2 purchase orders" in message
+        assert "Pick Sundry Creditors or a group under it" in message
+    finally:
+        locks._USES["ledger"].remove(fn)
