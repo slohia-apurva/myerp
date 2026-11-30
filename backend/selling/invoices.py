@@ -36,7 +36,7 @@ import re
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.db.models import Q
+from django.db.models import Min, Q
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import serializers, status
@@ -45,7 +45,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from buying.api import _branch_address, _letterhead, _money, _plain
-from core import attachments, india, numbering, words
+from core import attachments, india, numbering, paging, words
 from core.api import Signed
 from core.companies import visible_companies
 from core.credit_terms import summary as term_summary
@@ -928,6 +928,75 @@ def _invoice(request, pk: int, lock: bool = False) -> SalesInvoice:
 VIEWS = (SalesInvoice.DRAFT, SalesInvoice.SUBMITTED, SalesInvoice.CANCELLED)
 
 
+def _einvoice_column(word: str) -> Q:
+    """ "e-Invoice": "Made" once it has an IRN; "Pending" for a submitted invoice to a
+    customer who needs one (einvoice_party) without it yet."""
+    w = word.lower()
+    found = paging.NOTHING
+    if w in "made":
+        found |= ~Q(irn="")
+    if w in "pending":
+        found |= Q(
+            status=SalesInvoice.SUBMITTED,
+            irn="",
+            customer__party__gst_type__in=[*Party.NEEDS_GSTIN, Party.OVERSEAS],
+        )
+    return found
+
+
+# Each column search of the Sales Invoice list (SalesInvoices.tsx COLUMNS).
+INVOICE_SEARCHES = {
+    "number": ["number", paging.draft_number],
+    "date": [paging.date_search("invoice_date")],
+    "customer": ["customer__name"],
+    "note": ["delivery_notes__number"],
+    "due": [paging.date_search("first_due")],
+    "einvoice": [_einvoice_column],
+    "total": [paging.amount_search("total")],
+    "status": [paging.choice_search("status", SalesInvoice.STATUSES)],
+    "taxable": [paging.amount_search("taxable_total")],
+    "order": ["delivery_notes__order__number"],
+    "po": ["delivery_notes__order__customer_po_no"],
+    "salesman": ["delivery_notes__order__salesman__name"],
+    "term": ["credit_term__name"],
+    "transporter": ["transporter__name", paging.empty_as("By Customer", "transporter")],
+    "vehicle": ["vehicle_no"],
+    "gstin": ["customer__party__gstin"],
+}
+INVOICE_SORTS = {
+    "number": "number",
+    "date": "invoice_date",
+    "customer": "customer__name",
+    "due": "first_due",
+    "einvoice": "irn",
+    "total": "total",
+    "status": "status",
+    "taxable": "taxable_total",
+    "term": "credit_term__name",
+    "transporter": "transporter__name",
+    "vehicle": "vehicle_no",
+    "gstin": "customer__party__gstin",
+}
+# Columns that look through the invoice's delivery notes (more than one row each).
+THROUGH_NOTES = ("note", "order", "po", "salesman")
+
+
+def _invoice_page(rows, params) -> dict:
+    """?page=N: one page of 25 for the Sales Invoice list (core/paging.py entry_page)."""
+    if params.get("due") or params.get("sort", "").removeprefix("-") == "due":
+        rows = rows.annotate(first_due=Min("dues__due_date"))
+    return paging.entry_page(
+        rows,
+        params,
+        lambda shown: [invoice_out(i, lines=False) for i in shown],
+        searches=INVOICE_SEARCHES,
+        sorts=INVOICE_SORTS,
+        then=("-invoice_date", "-pk"),
+        totals={"total": "total", "taxable": "taxable_total"},
+        searched_many=any(params.get(k) for k in THROUGH_NOTES),
+    )
+
+
 class InvoiceListView(APIView):
     """GET ?view=draft|submitted|cancelled|all&q=text: the company's invoices."""
 
@@ -947,6 +1016,8 @@ class InvoiceListView(APIView):
                 | Q(delivery_notes__number__icontains=word)
                 | Q(delivery_notes__order__number__icontains=word)
             ).distinct()
+        if "page" in request.query_params:
+            return Response(_invoice_page(rows, request.query_params))
         return Response([invoice_out(i, lines=False) for i in rows[:1000]])
 
 

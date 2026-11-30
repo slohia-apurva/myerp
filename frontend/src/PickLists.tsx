@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
@@ -9,8 +9,10 @@ import { announceSaved, closeThisTab, useCreated } from "./Create";
 import { makeDeliveryNote } from "./DeliveryNotes";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
-import { Cells, ListHeads, matching, useColumns, type Column } from "./Columns";
-import { Fold, hashParam, openTab, SidePanel, SideRows } from "./Master";
+import { Cells, ListHeads, type Column } from "./Columns";
+import { useEntryList } from "./EntryList";
+import { Pager } from "./Pager";
+import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useOnReturn } from "./Refresh";
 import { useKept } from "./Keep";
 import type { Check } from "./ScanPicking";
@@ -130,6 +132,7 @@ const COLUMNS: Column<PickList>[] = [
     key: "stock",
     label: "Stock",
     standard: true,
+    sort: false,
     text: (p) => (p.all_in ? "All in stock" : "Short"),
     cell: (p) => <span className={p.all_in ? "pill on" : "pill warn"}>{p.all_in ? "All in stock" : "Short"}</span>,
   },
@@ -138,54 +141,61 @@ const COLUMNS: Column<PickList>[] = [
 
 function PickListList({ companyId }: { companyId: number }) {
   const [view, setView] = useKept("PickLists.view", "open");
-  const [lists, setLists] = useState<PickList[]>([]);
-  const [search, setSearch] = useKept<Record<string, string>>("PickLists.search", {});
+  // 25 a page, searched and sorted on the server (Sidharth, 2026-11-30).
+  const list = useEntryList<PickList>({
+    name: "PickLists",
+    list: "pick-lists",
+    url: `v1/companies/${companyId}/pick-lists/?view=${view}`,
+    all: COLUMNS,
+    start: listStart("").search,
+  });
+  const { columns, rows: shown, reload } = list;
   const [selectedId, setSelectedId] = useKept<number | null>("PickLists.selectedId", null);
-  const [error, setError] = useState("");
-  const reload = useCallback(() => {
-    api<PickList[]>(`v1/companies/${companyId}/pick-lists/?view=${view}`)
-      .then(setLists)
-      .catch((err: Error) => setError(err.message));
-  }, [companyId, view]);
-  useEffect(reload, [reload]);
   useCreated("pick_list_saved", (c) => {
     reload();
     setSelectedId(c.id);
   });
-  const shown = useMemo(() => matching(lists, COLUMNS, search), [lists, search]);
-  const columns = useColumns("pick-lists", COLUMNS, { sort: false });
-  const selected = lists.find((p) => p.id === selectedId) ?? null;
-  const printing = usePrintMenu({ title: `Pick lists: ${VIEWS.find(([v]) => v === view)?.[1] ?? ""}`, scope: "" });
+  const selected = shown.find((r) => r.id === selectedId) ?? null;
+  const count = list.data?.count ?? 0;
+  const printing = usePrintMenu({ title: `Pick lists: ${VIEWS.find(([v]) => v === view)?.[1] ?? ""}`, scope: "", load: list.load });
   const open = (id: number) => openTab(`${base(companyId)}?view=${id}`);
   return (
     <section className="page">
       <PageHeader
         title="Pick List"
         crumbs={[{ label: "Entry › Sales", href: base(companyId) }]}
-        sub={`${shown.length} ${shown.length === 1 ? "pick list" : "pick lists"} · made when a sales order is submitted`}
+        sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "pick list" : "pick lists"} · made when a sales order is submitted`}
         actions={printing.menu([...printing.items, columns.item])}
       />
-      {error && <p className="error">{error}</p>}
+      {list.error && <p className="error">{list.error}</p>}
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
         <div className="side-main">
           <div className="row filters no-print">
             <span className="po-view">
-              <Combobox value={view} onChange={setView} ariaLabel="Show" options={VIEWS.map(([value, label]) => ({ value, label }))} />
+              <Combobox
+                value={view}
+                onChange={(v) => {
+                  setView(v);
+                  list.setPage(1);
+                }}
+                ariaLabel="Show"
+                options={VIEWS.map(([value, label]) => ({ value, label }))}
+              />
             </span>
-            {Object.values(search).some(Boolean) && (
-              <button type="button" className="link" onClick={() => setSearch({})}>
+            {list.filtered && (
+              <button type="button" className="link" onClick={() => list.setSearch({})}>
                 Clear searches
               </button>
             )}
           </div>
           <table className="pick po-list">
             <thead>
-              <ListHeads shown={columns.shown} search={search} setSearch={setSearch} />
+              <ListHeads shown={columns.shown} search={list.search} setSearch={list.setSearch} heading={columns.heading} />
             </thead>
             <tbody>
-              {shown.length === 0 && (
+              {list.data && shown.length === 0 && (
                 <tr>
                   <td colSpan={columns.shown.length} className="small">
                     No pick lists match.
@@ -208,6 +218,7 @@ function PickListList({ companyId }: { companyId: number }) {
               ))}
             </tbody>
           </table>
+          <Pager data={list.data} noun="pick lists" onPage={list.setPage} />
           {shown.length > 0 && <p className="small no-print">Click a pick list to see it at the right; double-click or press Enter to open it; "Close" there brings you back here.</p>}
         </div>
         {selected && (

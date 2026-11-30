@@ -12,7 +12,7 @@ Nothing here posts to the ledgers. Approved previews: mockups/sales 4 and 5
 import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -797,6 +797,60 @@ def order_status(o: SalesOrder) -> None:
 VIEWS = {"open", "draft", "hold", "done", "cancelled", "all"}
 
 
+# Each column search of the Sales Order list (SalesOrders.tsx COLUMNS) and what it looks in.
+ORDER_SEARCHES = {
+    "number": ["number", paging.draft_number],
+    "date": [paging.date_search("order_date")],
+    "customer": ["customer__name"],
+    "salesman": ["salesman__name"],
+    "despatch": ["branch__name", "area__name"],
+    "delivery": [paging.date_search("delivery_date")],
+    "po": ["customer_po_no"],
+    "total": [paging.amount_search("total")],
+    "status": [paging.choice_search("status", SalesOrder.STATUSES)],
+    "taxable": [paging.amount_search("taxable_total")],
+    "items": [paging.count_search("line_count")],
+    "area": ["area__name"],
+    "term": ["credit_term__name"],
+    "transporter": ["transporter__name", paging.empty_as("By Customer", "transporter")],
+    "gstin": ["customer__party__gstin"],
+    "made_by": ["created_by__full_name", "created_by__email"],
+}
+ORDER_SORTS = {
+    "number": "number",
+    "date": "order_date",
+    "customer": "customer__name",
+    "salesman": "salesman__name",
+    "despatch": "branch__name",
+    "delivery": "delivery_date",
+    "po": "customer_po_no",
+    "total": "total",
+    "status": "status",
+    "taxable": "taxable_total",
+    "items": "line_count",
+    "area": "area__name",
+    "term": "credit_term__name",
+    "transporter": "transporter__name",
+    "gstin": "customer__party__gstin",
+    "made_by": "created_by__full_name",
+}
+
+
+def _order_page(rows, params) -> dict:
+    """?page=N: one page of 25 for the Sales Order list (core/paging.py entry_page)."""
+    if params.get("items") or params.get("sort", "").removeprefix("-") == "items":
+        rows = rows.annotate(line_count=Count("lines", distinct=True))
+    return paging.entry_page(
+        rows,
+        params,
+        lambda shown: [_order_out(o, lines=False) for o in shown],
+        searches=ORDER_SEARCHES,
+        sorts=ORDER_SORTS,
+        then=("-order_date", "-pk"),
+        totals={"total": "total", "taxable": "taxable_total"},
+    )
+
+
 class OrderListView(APIView):
     """GET ?view=open|draft|done|cancelled|all. POST makes a draft (or, with
     "submit": true, an order)."""
@@ -818,6 +872,8 @@ class OrderListView(APIView):
             rows = rows.filter(status__in=[SalesOrder.DELIVERED, SalesOrder.CLOSED])
         elif view == "cancelled":
             rows = rows.filter(status=SalesOrder.CANCELLED)
+        if "page" in request.query_params:
+            return Response(_order_page(rows, request.query_params))
         return Response([_order_out(o, lines=False) for o in rows[:1000]])
 
     @tenant_atomic()

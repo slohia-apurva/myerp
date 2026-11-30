@@ -1,5 +1,5 @@
 import { deliveryBase, makeDeliveryNote } from "./DeliveryNotes";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
@@ -14,7 +14,9 @@ import { announceSaved, closeThisTab, creatable, useCreated, type Creatable } fr
 import { useCreditTerms } from "./CreditTerms";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
-import { Cells, ListHeads, matching, TotalRow, useColumns, type Column } from "./Columns";
+import { Cells, ListHeads, type Column } from "./Columns";
+import { PagedTotalRow, useEntryList } from "./EntryList";
+import { Pager } from "./Pager";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { AddressBlock, ContactTicks, PaymentPanel, TotalsPanel, type Contact, type Place } from "./PurchaseOrders";
 import { OrderMail } from "./SupplierMail";
@@ -323,32 +325,31 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
   const canCreate = session.permissions.includes("sales.create");
   const { setup } = useSetup(companyId);
   const [view, setView] = useKept("SalesOrders.view", () => listStart("open").view);
-  const [orders, setOrders] = useState<SalesOrder[]>([]);
-  const [search, setSearch] = useKept<Record<string, string>>("SalesOrders.search", () => listStart("").search);
+  // 25 a page, searched and sorted on the server (Sidharth, 2026-11-30).
+  const list = useEntryList<SalesOrder>({
+    name: "SalesOrders",
+    list: "sales-orders",
+    url: `v1/companies/${companyId}/sales-orders/?view=${view}`,
+    all: COLUMNS,
+    start: listStart("").search,
+  });
+  const { columns, rows: shown, reload } = list;
   const [selectedId, setSelectedId] = useKept<number | null>("SalesOrders.selectedId", null);
-  const [error, setError] = useState("");
-  const reload = useCallback(() => {
-    api<SalesOrder[]>(`v1/companies/${companyId}/sales-orders/?view=${view}`)
-      .then(setOrders)
-      .catch((err: Error) => setError(err.message));
-  }, [companyId, view]);
-  useEffect(reload, [reload]);
   useCreated("sales_order_saved", (c) => {
     reload();
     setSelectedId(c.id);
   });
-  const shown = useMemo(() => matching(orders, COLUMNS, search), [orders, search]);
-  const columns = useColumns("sales-orders", COLUMNS, { sort: false });
-  const selected = orders.find((o) => o.id === selectedId) ?? null;
+  const selected = shown.find((r) => r.id === selectedId) ?? null;
+  const count = list.data?.count ?? 0;
   const viewLabel = VIEWS.find(([v]) => v === view)?.[1] ?? "";
-  const printing = usePrintMenu({ title: `Sales orders: ${viewLabel}`, scope: setup?.company_name ?? "" });
+  const printing = usePrintMenu({ title: `Sales orders: ${viewLabel}`, scope: setup?.company_name ?? "", load: list.load });
 
   return (
     <section className="page">
       <PageHeader
         title="Sales Order"
         crumbs={[{ label: "Entry › Sales", href: base(companyId) }]}
-        sub={`${setup?.company_name ?? ""} · ${shown.length} ${shown.length === 1 ? "order" : "orders"}`}
+        sub={`${setup?.company_name ?? ""} · ${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "order" : "orders"}`}
         actions={
           <>
             {canCreate && (
@@ -367,27 +368,35 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
           </>
         }
       />
-      {error && <p className="error">{error}</p>}
+      {list.error && <p className="error">{list.error}</p>}
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
         <div className="side-main">
           <div className="row filters no-print">
             <span className="po-view">
-              <Combobox value={view} onChange={setView} ariaLabel="Show" options={VIEWS.map(([value, label]) => ({ value, label }))} />
+              <Combobox
+                value={view}
+                onChange={(v) => {
+                  setView(v);
+                  list.setPage(1);
+                }}
+                ariaLabel="Show"
+                options={VIEWS.map(([value, label]) => ({ value, label }))}
+              />
             </span>
-            {Object.values(search).some(Boolean) && (
-              <button type="button" className="link" onClick={() => setSearch({})}>
+            {list.filtered && (
+              <button type="button" className="link" onClick={() => list.setSearch({})}>
                 Clear searches
               </button>
             )}
           </div>
           <table className="pick po-list">
             <thead>
-              <ListHeads shown={columns.shown} search={search} setSearch={setSearch} />
+              <ListHeads shown={columns.shown} search={list.search} setSearch={list.setSearch} heading={columns.heading} />
             </thead>
             <tbody>
-              {shown.length === 0 && (
+              {list.data && shown.length === 0 && (
                 <tr>
                   <td colSpan={columns.shown.length} className="small">
                     No sales orders match.
@@ -409,8 +418,9 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
                 </tr>
               ))}
             </tbody>
-            {shown.length > 1 && <TotalRow shown={columns.shown} rows={shown} show={money} />}
+            <PagedTotalRow shown={columns.shown} data={list.data} show={money} />
           </table>
+          <Pager data={list.data} noun="orders" onPage={list.setPage} />
           {shown.length > 0 && (
             <p className="small no-print">Click an order to see it at the right (click it again to close the panel); double-click or press Enter to open it; "Close" there brings you back here.</p>
           )}

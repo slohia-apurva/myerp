@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
@@ -9,7 +9,9 @@ import { money } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
-import { Cells, ListHeads, matching, useColumns, type Column } from "./Columns";
+import { Cells, ListHeads, type Column } from "./Columns";
+import { useEntryList } from "./EntryList";
+import { Pager } from "./Pager";
 import { LedgerPosting, MissingLedgersPopup, missingLedgersOf, type MissingLedgers } from "./LedgerPosting";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { makeCreditNote } from "./CreditNotes";
@@ -207,15 +209,15 @@ const COLUMNS: Column<Invoice>[] = [
   { key: "number", label: "Invoice No", fixed: true, text: (i) => i.number || "Draft", cell: (i) => <b>{i.number || "Draft"}</b> },
   { key: "date", label: "Date", standard: true, nowrap: true, text: (i) => shortDate(i.invoice_date), cell: (i) => shortDate(i.invoice_date) },
   { key: "customer", label: "Customer", standard: true, text: (i) => i.customer_name, cell: (i) => i.customer_name },
-  { key: "note", label: "Delivery Note", standard: true, text: (i) => i.delivery_note_number, cell: (i) => i.delivery_note_number },
+  { key: "note", label: "Delivery Note", sort: false, standard: true, text: (i) => i.delivery_note_number, cell: (i) => i.delivery_note_number },
   { key: "due", label: "Due", standard: true, nowrap: true, text: (i) => shortDate(i.first_due), cell: (i) => shortDate(i.first_due) },
   { key: "einvoice", label: "e-Invoice", standard: true, text: einvoice, cell: einvoice },
   { key: "total", label: "Total ₹", standard: true, num: true, text: (i) => money(i.total), total: (i) => Number(i.total), cell: (i) => money(i.total) },
   { key: "status", label: "Status", standard: true, text: (i) => i.status_label, cell: (i) => <span className={pillClass(i.status)}>{i.status_label}</span> },
   { key: "taxable", label: "Taxable ₹", num: true, text: (i) => money(i.taxable_total), total: (i) => Number(i.taxable_total), cell: (i) => money(i.taxable_total) },
-  { key: "order", label: "Sales Order", text: (i) => i.order_number, cell: (i) => i.order_number },
-  { key: "po", label: "Customer PO", text: (i) => i.customer_po_no, cell: (i) => i.customer_po_no },
-  { key: "salesman", label: "Salesman", text: (i) => i.salesman_name, cell: (i) => i.salesman_name },
+  { key: "order", label: "Sales Order", sort: false, text: (i) => i.order_number, cell: (i) => i.order_number },
+  { key: "po", label: "Customer PO", sort: false, text: (i) => i.customer_po_no, cell: (i) => i.customer_po_no },
+  { key: "salesman", label: "Salesman", sort: false, text: (i) => i.salesman_name, cell: (i) => i.salesman_name },
   { key: "term", label: "Credit Term", text: (i) => i.credit_term_name, cell: (i) => i.credit_term_name },
   { key: "transporter", label: "Transporter", text: (i) => i.transporter_name, cell: (i) => i.transporter_name },
   { key: "vehicle", label: "Vehicle No", text: (i) => i.vehicle_no, cell: (i) => i.vehicle_no },
@@ -224,57 +226,61 @@ const COLUMNS: Column<Invoice>[] = [
 
 function InvoiceList({ companyId }: { companyId: number }) {
   const [view, setView] = useKept("SalesInvoices.view", () => listStart("all").view);
-  const [rows, setRows] = useState<Invoice[]>([]);
-  const [search, setSearch] = useKept<Record<string, string>>("SalesInvoices.search", () => listStart("").search);
+  // 25 a page, searched and sorted on the server (Sidharth, 2026-11-30).
+  const list = useEntryList<Invoice>({
+    name: "SalesInvoices",
+    list: "sales-invoices",
+    url: `v1/companies/${companyId}/sales-invoices/?view=${view}`,
+    all: COLUMNS,
+    start: listStart("").search,
+  });
+  const { columns, rows: shown, reload } = list;
   const [selectedId, setSelectedId] = useKept<number | null>("SalesInvoices.selectedId", null);
-  const [error, setError] = useState("");
-  const reload = useCallback(() => {
-    api<Invoice[]>(`v1/companies/${companyId}/sales-invoices/?view=${view}`)
-      .then(setRows)
-      .catch((err: Error) => setError(err.message));
-  }, [companyId, view]);
-  useEffect(reload, [reload]);
   useCreated("sales_invoice_saved", (c) => {
     reload();
     setSelectedId(c.id);
   });
-  const shown = useMemo(() => matching(rows, COLUMNS, search), [rows, search]);
-  const columns = useColumns("sales-invoices", COLUMNS, { sort: false });
-  const selected = rows.find((i) => i.id === selectedId) ?? null;
-  const printing = usePrintMenu({
-    title: `Sales invoices: ${VIEWS.find(([v]) => v === view)?.[1] ?? ""}`,
-    scope: "",
-  });
+  const selected = shown.find((r) => r.id === selectedId) ?? null;
+  const count = list.data?.count ?? 0;
+  const printing = usePrintMenu({ title: `Sales invoices: ${VIEWS.find(([v]) => v === view)?.[1] ?? ""}`, scope: "", load: list.load });
   const open = (id: number) => openTab(`${invoiceBase(companyId)}?view=${id}`);
   return (
     <section className="page">
       <PageHeader
         title="Sales Invoice"
         crumbs={[{ label: "Entry › Sales", href: invoiceBase(companyId) }]}
-        sub={`${shown.length} ${shown.length === 1 ? "invoice" : "invoices"} · made from a submitted delivery note ("Create ▾" on the note)`}
+        sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "invoice" : "invoices"} · made from a submitted delivery note ("Create ▾" on the note)`}
         actions={printing.menu([...printing.items, columns.item])}
       />
-      {error && <p className="error">{error}</p>}
+      {list.error && <p className="error">{list.error}</p>}
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
         <div className="side-main">
           <div className="row filters no-print">
             <span className="po-view">
-              <Combobox value={view} onChange={setView} ariaLabel="Show" options={VIEWS.map(([value, label]) => ({ value, label }))} />
+              <Combobox
+                value={view}
+                onChange={(v) => {
+                  setView(v);
+                  list.setPage(1);
+                }}
+                ariaLabel="Show"
+                options={VIEWS.map(([value, label]) => ({ value, label }))}
+              />
             </span>
-            {Object.values(search).some(Boolean) && (
-              <button type="button" className="link" onClick={() => setSearch({})}>
+            {list.filtered && (
+              <button type="button" className="link" onClick={() => list.setSearch({})}>
                 Clear searches
               </button>
             )}
           </div>
           <table className="pick po-list">
             <thead>
-              <ListHeads shown={columns.shown} search={search} setSearch={setSearch} />
+              <ListHeads shown={columns.shown} search={list.search} setSearch={list.setSearch} heading={columns.heading} />
             </thead>
             <tbody>
-              {shown.length === 0 && (
+              {list.data && shown.length === 0 && (
                 <tr>
                   <td colSpan={columns.shown.length} className="small">
                     No sales invoices match.
@@ -297,6 +303,7 @@ function InvoiceList({ companyId }: { companyId: number }) {
               ))}
             </tbody>
           </table>
+          <Pager data={list.data} noun="invoices" onPage={list.setPage} />
           {shown.length > 0 && <p className="small no-print">Click an invoice to see it at the right; double-click or press Enter to open it; "Close" there brings you back here.</p>}
         </div>
         {selected && (
