@@ -95,9 +95,12 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
   const [picked, setPicked] = useKept<number | null>("Payables.picked", null);
   // Bills ticked to pay (Sidharth, 2026-11-28): id -> balance, kept across pages.
   const [ticked, setTicked] = useKept<Record<string, string>>("Payables.ticked", {});
-  const [data, setData] = useState<Report<SupplierRow | BillRow> | null>(null);
+  // The report is kept with the view it was read for: right after the View changes, the rows
+  // still on hand have the other view's shape, and drawing them as this view's crashed the screen.
+  const [got, setGot] = useState<{ view: string; report: Report<SupplierRow | BillRow> } | null>(null);
   const [error, setError] = useState<unknown>("");
   const bills = view === "bills";
+  const data = got?.view === view ? got.report : null;
   const byBill = ageBy === "bill";
   const labels = data?.labels ?? (byBill ? ["0-30", "31-60", "61-90", "91-180", "Over 180"] : ["Not Due", "1-30", "31-60", "61-90", "Over 90"]);
 
@@ -236,9 +239,9 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
   );
   useEffect(() => {
     setError("");
-    setData(null);
-    api<Report<SupplierRow | BillRow>>(query({ page: String(page) })).then(setData, setError);
-  }, [query, page]);
+    setGot(null);
+    api<Report<SupplierRow | BillRow>>(query({ page: String(page) })).then((report) => setGot({ view, report }), setError);
+  }, [query, page, view]);
 
   const title = "Accounts Payable";
   const branchName = data?.branches.find((b) => String(b.id) === branch)?.name;
