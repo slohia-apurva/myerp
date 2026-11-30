@@ -875,6 +875,65 @@ def _receipt(request, pk: int, lock: bool = False) -> GoodsReceipt:
     return r
 
 
+def _receipts_out(rows) -> list[dict]:
+    out = [_receipt_out(r, lines=False) for r in rows]
+    drafts = _draft_bills([r["id"] for r in out if r["billed_state"] in ("none", "part")])
+    for r in out:
+        r["draft_bills"] = drafts.get(r["id"], [])
+    return out
+
+
+def _days_waiting(word: str) -> Q:
+    if not word.isdigit():
+        return paging.NOTHING
+    return Q(receipt_date=timezone.localdate() - datetime.timedelta(days=int(word)))
+
+
+# Each column search of the Goods Receipt list (GoodsReceipts.tsx COLUMNS) and what it looks in.
+RECEIPT_SEARCHES = {
+    "number": ["number", paging.draft_number],
+    "date": [paging.date_search("receipt_date")],
+    "supplier": ["supplier__name"],
+    "branch": ["branch__name"],
+    "orders": ["orders__number"],
+    "challan": ["challan_no"],
+    "value": [paging.amount_search("stock_value")],
+    "status": [paging.choice_search("status", GoodsReceipt.STATUSES)],
+    "days": [_days_waiting],
+}
+RECEIPT_SORTS = {
+    "number": "number",
+    "date": "receipt_date",
+    "supplier": "supplier__name",
+    "branch": "branch__name",
+    "challan": "challan_no",
+    "value": "stock_value",
+    "status": "status",
+    "days": "-receipt_date",
+}
+
+
+def _receipt_page(rows, params, unbilled: bool) -> dict:
+    """?page=N: one page of 25 for the Goods Receipt list (core/paging.py entry_page);
+    "Bills Pending" adds up what is still to be billed over every receipt found."""
+
+    def pending(found) -> dict:
+        found = found.prefetch_related("lines__item", "lines__unit")
+        return {"pending": sum((_billing(r)["bill_pending_value"] for r in found), ZERO)}
+
+    return paging.entry_page(
+        rows,
+        params,
+        _receipts_out,
+        searches=RECEIPT_SEARCHES,
+        sorts=RECEIPT_SORTS,
+        then=("-receipt_date", "-pk"),
+        totals={"value": "stock_value"},
+        more_totals=pending if unbilled else None,
+        searched_many=bool(params.get("orders")),
+    )
+
+
 class ReceiptListView(APIView):
     """GET ?view=draft|submitted|cancelled|all&q=text. POST makes a draft (or,
     with "submit": true, submits it)."""
@@ -902,11 +961,9 @@ class ReceiptListView(APIView):
                 | Q(orders__number__icontains=word)
                 | Q(lines__item__name__icontains=word)
             ).distinct()
-        out = [_receipt_out(r, lines=False) for r in rows[:1000]]
-        drafts = _draft_bills([r["id"] for r in out if r["billed_state"] in ("none", "part")])
-        for r in out:
-            r["draft_bills"] = drafts.get(r["id"], [])
-        return Response(_text(out))
+        if "page" in request.query_params:
+            return Response(_text(_receipt_page(rows, request.query_params, view == "unbilled")))
+        return Response(_text(_receipts_out(rows[:1000])))
 
     @tenant_atomic()
     def post(self, request, pk: int):

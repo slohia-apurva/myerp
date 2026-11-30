@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { TransitInsuranceView, type OrderInsurance } from "./Insurance";
 import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
@@ -11,7 +11,9 @@ import { longDate, money } from "./Companies";
 import { announceSaved, closeThisTab, creatable, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
-import { Cells, ListHeads, matching, TotalRow, useColumns, type Column } from "./Columns";
+import { Cells, ListHeads, type Column } from "./Columns";
+import { PagedTotalRow, useEntryList } from "./EntryList";
+import { Pager } from "./Pager";
 import { GrnPrint, PRINT_KINDS, type PrintKind } from "./GrnPrint";
 import { LedgerPosting, MissingLedgersPopup, missingLedgersOf, type MissingLedgers } from "./LedgerPosting";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
@@ -291,7 +293,7 @@ const COLUMNS: Column<GoodsReceipt>[] = [
   { key: "date", label: "Date", standard: true, nowrap: true, text: (r) => `${shortDate(r.receipt_date)} ${showDate(r.receipt_date)}`, cell: (r) => shortDate(r.receipt_date) },
   { key: "supplier", label: "Supplier", standard: true, text: (r) => r.supplier_name, cell: (r) => r.supplier_name },
   { key: "branch", label: "Warehouse", standard: true, text: (r) => r.branch_name, cell: (r) => r.branch_name },
-  { key: "orders", label: "Purchase Orders", standard: true, text: (r) => r.order_numbers.join(" "), cell: (r) => r.order_numbers.join(", ") },
+  { key: "orders", label: "Purchase Orders", standard: true, sort: false, text: (r) => r.order_numbers.join(" "), cell: (r) => r.order_numbers.join(", ") },
   { key: "challan", label: "Challan No", standard: true, text: (r) => r.challan_no, cell: (r) => r.challan_no },
   {
     key: "value",
@@ -325,7 +327,7 @@ const UNBILLED_COLUMNS: Column<GoodsReceipt>[] = [
     label: "Bill Pending ₹",
     standard: true,
     num: true,
-    text: (r) => `${r.bill_pending_value} ${money(r.bill_pending_value)}`,
+    sort: false,
     total: (r) => Number(r.bill_pending_value),
     cell: (r) => money(r.bill_pending_value),
   },
@@ -334,40 +336,41 @@ const UNBILLED_COLUMNS: Column<GoodsReceipt>[] = [
     label: "Billed",
     standard: true,
     nowrap: true,
-    text: (r) => draftBillsText(r) || (BILLED_LABELS[r.billed_state] ?? ""),
+    sort: false,
     cell: (r) => <BilledTag r={r} />,
   },
 ];
 
 function ReceiptList({ companyId, canCreate, canBill }: { companyId: number; canCreate: boolean; canBill: boolean }) {
   const [view, setView] = useKept("GoodsReceipts.view", () => listStart("all").view);
-  const [rows, setRows] = useState<GoodsReceipt[]>([]);
-  const [search, setSearch] = useKept<Record<string, string>>("GoodsReceipts.search", () => listStart("").search);
+  const unbilled = view === "unbilled";
+  // 25 receipts a page, searched and sorted on the server (Sidharth, 2026-11-30).
+  const list = useEntryList<GoodsReceipt>({
+    name: "GoodsReceipts",
+    list: unbilled ? "goods-receipts-unbilled" : "goods-receipts",
+    url: `v1/companies/${companyId}/goods-receipts/?view=${view}`,
+    all: unbilled ? UNBILLED_COLUMNS : COLUMNS,
+    start: listStart("").search,
+  });
+  const { columns, rows: shown, reload } = list;
   const [selectedId, setSelectedId] = useKept<number | null>("GoodsReceipts.selectedId", null);
-  const [error, setError] = useState<unknown>("");
-  const reload = useCallback(() => {
-    api<GoodsReceipt[]>(`v1/companies/${companyId}/goods-receipts/?view=${view}`).then(setRows, setError);
-  }, [companyId, view]);
-  useEffect(reload, [reload]);
   useCreated("goods_receipt_saved", (c) => {
     reload();
     setSelectedId(c.id);
   });
   useEffect(() => {
     const open = Number(hashParam("open"));
-    if (open && rows.some((r) => r.id === open)) setSelectedId(open);
-  }, [rows]);
-  const shown = useMemo(() => matching(rows, COLUMNS, search), [rows, search]);
-  const unbilled = view === "unbilled";
-  const columns = useColumns(unbilled ? "goods-receipts-unbilled" : "goods-receipts", unbilled ? UNBILLED_COLUMNS : COLUMNS, { sort: false });
-  const selected = rows.find((r) => r.id === selectedId) ?? null;
-  const printing = usePrintMenu({ title: `Goods receipts: ${VIEWS.find((v) => v.value === view)?.label ?? ""}`, scope: "" });
+    if (open && shown.some((r) => r.id === open)) setSelectedId(open);
+  }, [shown]);
+  const selected = shown.find((r) => r.id === selectedId) ?? null;
+  const count = list.data?.count ?? 0;
+  const printing = usePrintMenu({ title: `Goods receipts: ${VIEWS.find((v) => v.value === view)?.label ?? ""}`, scope: "", load: list.load });
   return (
     <section className="page">
       <PageHeader
         title="Goods Receipt"
         crumbs={[{ label: "Entry › Purchase", href: base(companyId) }]}
-        sub={`${shown.length} ${shown.length === 1 ? "receipt" : "receipts"}`}
+        sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "receipt" : "receipts"}`}
         actions={
           <>
             {canCreate && (
@@ -386,27 +389,35 @@ function ReceiptList({ companyId, canCreate, canBill }: { companyId: number; can
           </>
         }
       />
-      <ErrorNote error={error} />
+      <ErrorNote error={list.error} />
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
         <div className="side-main">
           <div className="row filters no-print">
             <span className="po-view">
-              <Combobox value={view} onChange={setView} ariaLabel="Show" options={VIEWS} />
+              <Combobox
+                value={view}
+                onChange={(v) => {
+                  setView(v);
+                  list.setPage(1);
+                }}
+                ariaLabel="Show"
+                options={VIEWS}
+              />
             </span>
-            {Object.values(search).some(Boolean) && (
-              <button type="button" className="link" onClick={() => setSearch({})}>
+            {list.filtered && (
+              <button type="button" className="link" onClick={() => list.setSearch({})}>
                 Clear searches
               </button>
             )}
           </div>
           <table className="pick po-list">
             <thead>
-              <ListHeads shown={columns.shown} search={search} setSearch={setSearch} />
+              <ListHeads shown={columns.shown} search={list.search} setSearch={list.setSearch} heading={columns.heading} />
             </thead>
             <tbody>
-              {shown.length === 0 && (
+              {list.data && shown.length === 0 && (
                 <tr>
                   <td colSpan={columns.shown.length} className="small">
                     No goods receipts match.
@@ -428,8 +439,9 @@ function ReceiptList({ companyId, canCreate, canBill }: { companyId: number; can
                 </tr>
               ))}
             </tbody>
-            {shown.length > 1 && <TotalRow shown={columns.shown} rows={shown} show={money} />}
+            <PagedTotalRow shown={columns.shown} data={list.data} show={money} />
           </table>
+          <Pager data={list.data} noun="receipts" onPage={list.setPage} />
           {shown.length > 0 && (
             <p className="small no-print">Click a receipt to see it at the right (click it again to close the panel); double-click or press Enter to open it; "Close" there brings you back here.</p>
           )}

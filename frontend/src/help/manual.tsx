@@ -3979,6 +3979,16 @@ export const MANUAL: Chapter[] = [
           bill)" or a "Purchase Return (goods sent back)". A receipt with goods
           sent back cannot be cancelled until the return is.
         </p>
+        <p>
+          The list shows 25 receipts a page, newest first, with the page buttons
+          under it. The "Search" box under each heading looks through all the
+          receipts, not just this page: dates as they show (25-08-2026, 08-2026
+          or Aug), amounts with or without commas, "Draft" under "GRN No" for
+          the drafts, and a number of days under "Days Waiting". Click a heading
+          to sort by it, again to reverse. The "Total" line adds up every receipt
+          found, on all pages, and Print or Download PDF under "Actions" holds
+          them all.
+        </p>
         <h3>Make a receipt</h3>
         <ol>
           <li>
