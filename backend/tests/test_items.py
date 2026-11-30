@@ -617,3 +617,46 @@ def test_the_dashboard_counts_items_without_a_brand(accountant, unit, alpha):
         Item.objects.filter(pk=first).update(is_active=False)
     # A disabled item is not asked about.
     assert call(accountant, "get", "items/counts/").json() == {"without_brand": 0}
+
+
+def test_an_item_unit_follows_the_units_whole_numbers_unless_told(accountant, unit):
+    # Bug found on staging (2026-11-30): a PO for 2.5 kg said "Kilogram is counted
+    # in whole numbers" although the Kilogram unit allows decimals.
+    made = call(
+        accountant,
+        "post",
+        "items/",
+        {
+            "name": "Loose tea",
+            "stock_unit": unit("Kilogram"),
+            "hsn": "0902",
+            "units": [
+                {"unit": unit("Kilogram")},
+                {"unit": unit("Carton"), "contains_qty": "20", "contains_unit": unit("Kilogram")},
+            ],
+        },
+    )
+    assert made.status_code == 201, made.json()
+    rows = {r["unit_name"]: r["whole_numbers"] for r in made.json()["units"]}
+    assert rows == {"Kilogram": False, "Carton": True}
+
+    bare = call(
+        accountant,
+        "post",
+        "items/",
+        {"name": "Dust tea", "stock_unit": unit("Kilogram"), "hsn": "0902"},
+    )
+    assert [r["whole_numbers"] for r in bare.json()["units"]] == [False]
+
+    told = call(
+        accountant,
+        "post",
+        "items/",
+        {
+            "name": "Tea sample",
+            "stock_unit": unit("Kilogram"),
+            "hsn": "0902",
+            "units": [{"unit": unit("Kilogram"), "whole_numbers": True}],
+        },
+    )
+    assert [r["whole_numbers"] for r in told.json()["units"]] == [True]

@@ -589,7 +589,8 @@ def _save_item(item: Item, data: dict) -> Item:
                 net_kg=r.get("net_kg"),
                 gross_kg=r.get("gross_kg"),
                 barcode=(r.get("barcode") or "").strip(),
-                whole_numbers=r.get("whole_numbers", True),
+                # Unsaid, it follows the unit master: kg takes 2.5, Nos does not.
+                whole_numbers=r.get("whole_numbers", r["unit"].whole_numbers),
                 used_for=r.get("used_for", []),
             )
             try:
