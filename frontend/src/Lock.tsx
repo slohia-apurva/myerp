@@ -1,7 +1,12 @@
 import type { ReactNode } from "react";
 
 /** What a record says of its use: why it is in use, and which key fields that locks. */
-export type LockInfo = { in_use: string[]; locked: string[] };
+export type LockInfo = {
+  in_use: string[];
+  locked: string[];
+  /** A ledger in use moves only within this standard group (it or a group under it). */
+  group_within?: number;
+};
 
 /** Whether `field` is locked on a record (a record being added has no lock). */
 export const isLocked = (lock: LockInfo | undefined, field: string) => !!lock && lock.locked.includes(field);

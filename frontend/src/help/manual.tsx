@@ -2839,10 +2839,21 @@ export const MANUAL: Chapter[] = [
         <Note>
           Once a ledger, customer or supplier is in use, a line at the top of
           its form says what uses it, and its key fields are greyed with a
-          "Locked" tag: "Under Group", "Currency" and the "Bill-Wise" tick on
-          a ledger, and "GST type", "GSTIN", "PAN" and "State" on a customer or
-          supplier. Everything else stays open, including the name, credit
-          terms and "Disabled".
+          "Locked" tag: "Currency" and the "Bill-Wise" tick on a ledger, and
+          "GST type", "GSTIN", "PAN" and "State" on a customer or supplier.
+          Everything else stays open, including the name, credit terms and
+          "Disabled".
+        </Note>
+        <Note>
+          A ledger in use can still move to another group, but only within the
+          main group it belongs to, such as "Sundry Creditors" or "Bank
+          Accounts". A supplier under "Sundry Creditors" can move to a group you
+          made under it, such as "Sundry Creditors - Tea", and back; it stays a
+          supplier with the same vendor number and bills. "Under Group" then
+          lists only those groups, with the line "In use: can move only to
+          Sundry Creditors or a group under it." Moving it anywhere else, such
+          as to "Duties & Taxes", is refused, because the entries already made
+          are reported under its main group.
         </Note>
         <p>
           To change many at once, use "Actions" at the top of the screen. See
