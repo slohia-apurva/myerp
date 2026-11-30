@@ -5,7 +5,8 @@ import { ColumnSearch } from "./ColumnSearch";
 import { useColumns, type Column } from "./Columns";
 import { Combobox } from "./Combobox";
 import { ErrorNote } from "./ErrorNote";
-import { usePrintMenu, type MenuItem, type PrintSheet } from "./Exchange";
+import { ActionsMenu, usePrintMenu, type MenuItem, type PrintSheet } from "./Exchange";
+import { openTab } from "./Master";
 import { useKept } from "./Keep";
 import { Pager, type Paged } from "./Pager";
 import { EntryLink, dmy, qty, rupees } from "./Reports";
@@ -464,6 +465,324 @@ export function ProcurementTrackerPage({ companyId }: { companyId: number }) {
       <Pager data={data} noun="lines" onPage={setPage} />
       <p className="small no-print">
         "Lines" picks "Pending only" (goods still to come), "Received" (received in full or closed) or "All". A late Expected Delivery shows in red. Click a PO or GRN number to open it; GRN No is the latest receipt against the line. "Choose Columns…" in Actions adds Rate, Pending Value, Purchaser, Branch and Closed Reason.
+      </p>
+    </section>
+  );
+}
+
+type RegisterRow = {
+  id: number;
+  doc: "bill" | "debit_note";
+  number: string;
+  date: string;
+  supplier: string;
+  gstin: string;
+  bill_no: string;
+  bill_date: string | null;
+  type: string;
+  branch: string;
+  term: string;
+  due: string | null;
+  rate: string | null;
+  taxable: string;
+  cgst: string;
+  sgst: string;
+  igst: string;
+  round_off: string;
+  total: string;
+  tds: string;
+};
+type RegisterTotals = Record<"taxable" | "cgst" | "sgst" | "igst" | "round_off" | "total" | "tds", string> & { bills: number; debit_notes: number };
+type RateSum = { rate: string; taxable: string; cgst: string; sgst: string; igst: string };
+type Register = Paged<RegisterRow> & {
+  company_name: string;
+  branches: { id: number; name: string }[];
+  totals: RegisterTotals;
+  by_rate: RateSum[];
+};
+
+const BILL_TYPES = [
+  { value: "grn", label: "Against GRN" },
+  { value: "direct", label: "Without GRN" },
+  { value: "supplementary", label: "Supplementary" },
+];
+const TYPE_PILL: Record<string, string> = { "Against GRN": "on", "Without GRN": "", Supplementary: "warn", "Debit Note": "bad" };
+const MONEY_COLUMNS: [keyof RegisterTotals & keyof RegisterRow, string, boolean][] = [
+  ["taxable", "Taxable ₹", true],
+  ["cgst", "CGST ₹", true],
+  ["sgst", "SGST ₹", true],
+  ["igst", "IGST ₹", true],
+  ["round_off", "Round Off ₹", false],
+  ["total", "Bill Total ₹", true],
+  ["tds", "TDS ₹", true],
+];
+const monthStart = () => `${today().slice(0, 8)}01`;
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
+
+/** Reports › Purchase › Purchase Register: every submitted purchase bill in the period with its GST
+ * and TDS, debit notes as minus when ticked (Sidharth, 2026-11-30, previews mockups/purchase-register/1
+ * and 2). 25 a page, searched and sorted on the server; the print is the coloured PDF. */
+export function PurchaseRegisterPage({ companyId }: { companyId: number }) {
+  const [from, setFrom] = useKept("PurchaseRegister.from", monthStart());
+  const [to, setTo] = useKept("PurchaseRegister.to", today());
+  const [branch, setBranch] = useKept("PurchaseRegister.branch", "");
+  const [kind, setKind] = useKept("PurchaseRegister.kind", "");
+  const [notes, setNotes] = useKept("PurchaseRegister.notes", true);
+  const [split, setSplit] = useKept("PurchaseRegister.split", false);
+  const [page, setPage] = useKept("PurchaseRegister.page", 1);
+  const [data, setData] = useState<Register | null>(null);
+  const [error, setError] = useState<unknown>("");
+
+  const all: ReportColumn<RegisterRow>[] = useMemo(() => {
+    const blank = (v: string) => (Number(v) === 0 ? "" : rupees(v));
+    const list: ReportColumn<RegisterRow>[] = [
+      {
+        key: "number",
+        label: "Entry No",
+        fixed: true,
+        search: "number",
+        nowrap: true,
+        cell: (r) => (
+          <EntryLink
+            companyId={companyId}
+            entry={
+              r.doc === "bill"
+                ? { type: "purchase_invoice", type_label: "Purchase Invoice", id: r.id, number: r.number, page: "purchase-invoices" }
+                : { type: "debit_note", type_label: "Debit Note", id: r.id, number: r.number, page: "debit-notes" }
+            }
+          />
+        ),
+        text: (r) => r.number,
+      },
+      { key: "date", label: "Posting Date", standard: true, search: "date", nowrap: true, cell: (r) => dmy(r.date), text: (r) => dmy(r.date) },
+      { key: "supplier", label: "Supplier", standard: true, search: "supplier", cell: (r) => r.supplier, text: (r) => r.supplier },
+      { key: "gstin", label: "Supplier GSTIN", standard: true, search: "gstin", cell: (r) => r.gstin, text: (r) => r.gstin },
+      { key: "bill_no", label: "Bill No", standard: true, search: "bill_no", cell: (r) => r.bill_no, text: (r) => r.bill_no },
+      { key: "bill_date", label: "Bill Date", standard: true, search: "bill_date", nowrap: true, cell: (r) => dmy(r.bill_date), text: (r) => dmy(r.bill_date) },
+      {
+        key: "type",
+        label: "Bill Type",
+        standard: true,
+        search: "type",
+        cell: (r) => <span className={`pill ${TYPE_PILL[r.type] ?? ""}`}>{r.type}</span>,
+        text: (r) => r.type,
+      },
+      { key: "branch", label: "Branch", search: "branch", cell: (r) => r.branch, text: (r) => r.branch },
+      { key: "term", label: "Credit Term", search: "term", cell: (r) => r.term, text: (r) => r.term },
+      { key: "due", label: "Due Date", nowrap: true, cell: (r) => dmy(r.due), text: (r) => dmy(r.due) },
+      { key: "rate", label: "GST %", standard: true, num: true, cell: (r) => (r.rate === null ? "" : `${r.rate}%`), text: (r) => (r.rate === null ? "" : `${r.rate}%`) },
+    ];
+    for (const [key, label, standard] of MONEY_COLUMNS) {
+      list.push({ key, label, standard, num: true, cell: (r) => blank(r[key] as string), text: (r) => blank(r[key] as string) });
+    }
+    return list;
+  }, [companyId]);
+  const columns = useColumns<RegisterRow>("purchase-register", all);
+  // "GST %" shows only with "One Line per GST Rate".
+  const shown = (columns.shown as ReportColumn<RegisterRow>[]).filter((c) => split || c.key !== "rate");
+  const { searches, onSearch } = useServerSearch("PurchaseRegister", shown, setPage);
+
+  const filters = useMemo(() => {
+    const q = new URLSearchParams();
+    if (from) q.set("from", from);
+    if (to) q.set("to", to);
+    if (branch) q.set("branch", branch);
+    if (kind) q.set("kind", kind);
+    if (notes) q.set("debit_notes", "1");
+    if (split) q.set("split", "1");
+    if (columns.sort) q.set("sort", columns.sort);
+    Object.entries(searches).forEach(([k, v]) => v && q.set(k, v));
+    return q.toString();
+  }, [from, to, branch, kind, notes, split, columns.sort, searches]);
+  const base = `v1/companies/${companyId}/purchase-register/`;
+  useEffect(() => {
+    setError("");
+    api<Register>(`${base}?${filters}&page=${page}`).then(setData, setError);
+  }, [base, filters, page]);
+
+  const title = "Purchase Register";
+  const branchName = data?.branches.find((b) => String(b.id) === branch)?.name;
+  const scope = [data?.company_name, branchName, `${dmy(from) || "start"} to ${dmy(to) || "today"}`].filter(Boolean).join(" · ");
+  // Excel takes every row in the chosen columns; Print and PDF are the coloured print.
+  const load = useCallback(async (): Promise<PrintSheet["sheets"]> => {
+    const d = await api<Register>(`${base}?${filters}&all=1`);
+    const rows = d.results.map((r) => shown.map((c) => c.text(r)));
+    const t = d.totals;
+    rows.push(shown.map((c, i) => (i === 0 ? "Total" : c.key in t && c.num ? rupees(String(t[c.key as keyof RegisterTotals])) : "")));
+    const text = shown.map((c, i) => (c.num ? -1 : i)).filter((i) => i >= 0);
+    return [{ title, columns: shown.map((c) => c.label), rows, text, right: shown.map((c) => !!c.num) }];
+  }, [base, filters, shown]);
+  const pdfUrl = (download = false) => `/api/${base}pdf/?${filters}${download ? "&download=1" : ""}`;
+  const menu: MenuItem[] = [
+    { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !data },
+    { label: "Download PDF", href: pdfUrl(true), disabled: !data },
+    excelItem(title, scope, load, setError),
+    columns.item,
+  ];
+
+  const t = data?.totals;
+  const change =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v);
+      setPage(1);
+    };
+  const totalCell = (c: ReportColumn<RegisterRow>, i: number) => {
+    if (!t) return "";
+    if (i === 0) return "Total";
+    if (i === 1) return `${plural(t.bills, "bill", "bills")}${t.debit_notes ? `, ${plural(t.debit_notes, "debit note", "debit notes")}` : ""}`;
+    return c.num && c.key in t ? rupees(String(t[c.key as keyof RegisterTotals])) : "";
+  };
+  const gst = t ? (Number(t.cgst) + Number(t.sgst) + Number(t.igst)).toFixed(2) : "0";
+  return (
+    <section className="page">
+      <PageHeader
+        title={title}
+        sub={`${data?.company_name ?? ""}: every submitted purchase bill in the period, with its GST and TDS. Cancelled bills are left out.`}
+        actions={<ActionsMenu items={menu} />}
+      />
+      {columns.panel}
+      <Section title="Show">
+        <div className="row report-filters narrow">
+          <label>
+            Posting Date From
+            <input type="date" value={from} max="9999-12-31" onChange={(e) => change(setFrom)(e.target.value)} />
+          </label>
+          <label>
+            To
+            <input type="date" value={to} max="9999-12-31" onChange={(e) => change(setTo)(e.target.value)} />
+          </label>
+          <label>
+            Branch
+            <Combobox
+              ariaLabel="Branch"
+              options={(data?.branches ?? []).map((b) => ({ value: String(b.id), label: b.name }))}
+              value={branch}
+              empty="All branches"
+              onChange={change(setBranch)}
+            />
+          </label>
+          <label>
+            Bill Type
+            <Combobox ariaLabel="Bill Type" options={BILL_TYPES} value={kind} empty="All bills" onChange={change(setKind)} />
+          </label>
+          <label className="report-tick">
+            <input type="checkbox" checked={notes} onChange={(e) => change(setNotes)(e.target.checked)} /> Include Debit Notes
+          </label>
+          <label className="report-tick">
+            <input type="checkbox" checked={split} onChange={(e) => change(setSplit)(e.target.checked)} /> One Line per GST Rate
+          </label>
+        </div>
+      </Section>
+      <ErrorNote error={error} />
+      {t && (
+        <div className="stats">
+          <div className="stat">
+            <span className="stat-label">Bills</span>
+            <span className="stat-value">{t.bills.toLocaleString("en-IN")}</span>
+            {t.debit_notes > 0 && <span className="stat-note">{plural(t.debit_notes, "debit note", "debit notes")}</span>}
+          </div>
+          <div className="stat">
+            <span className="stat-label">Taxable Value ₹</span>
+            <span className="stat-value">{rupees(t.taxable)}</span>
+          </div>
+          <div className="stat">
+            <span className="stat-label">CGST + SGST ₹</span>
+            <span className="stat-value">{rupees((Number(t.cgst) + Number(t.sgst)).toFixed(2))}</span>
+          </div>
+          <div className="stat">
+            <span className="stat-label">IGST ₹</span>
+            <span className="stat-value">{rupees(t.igst)}</span>
+          </div>
+          <div className="stat">
+            <span className="stat-label">Bill Total ₹</span>
+            <span className="stat-value">{rupees(t.total)}</span>
+            <span className="stat-note">GST {rupees(gst)}</span>
+          </div>
+          <div className="stat">
+            <span className="stat-label">TDS Deducted ₹</span>
+            <span className="stat-value">{rupees(t.tds)}</span>
+          </div>
+        </div>
+      )}
+      <table className="report pick" data-title={title}>
+        <thead>
+          <tr>
+            {shown.map((c) => (
+              <th key={c.key} className={c.num ? "num" : undefined} data-no-search={c.search ? undefined : ""}>
+                {columns.heading(c)}
+              </th>
+            ))}
+          </tr>
+          <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
+        </thead>
+        <tbody>
+          {data && data.results.length === 0 && (
+            <tr>
+              <td colSpan={shown.length} className="small">
+                {Object.values(searches).some(Boolean) ? "Nothing matches the column searches." : "No submitted bills in these dates."}
+              </td>
+            </tr>
+          )}
+          {data?.results.map((r, n) => (
+            <tr key={`${r.doc}-${r.id}-${r.rate ?? ""}-${n}`} className={r.doc === "debit_note" ? "minus" : undefined}>
+              {shown.map((c) => (
+                <td key={c.key} className={c.num ? "num" : c.nowrap ? "nowrap" : undefined}>
+                  {c.cell(r)}
+                </td>
+              ))}
+            </tr>
+          ))}
+          {data && data.results.length > 0 && (
+            <tr className="report-total">
+              {shown.map((c, i) => (
+                <td key={c.key} className={c.num ? "num" : undefined}>
+                  {totalCell(c, i)}
+                </td>
+              ))}
+            </tr>
+          )}
+        </tbody>
+      </table>
+      <Pager data={data} noun={split ? "lines" : "entries"} onPage={setPage} />
+      {data && data.by_rate.length > 0 && (
+        <Section title="By GST Rate">
+          <table className="report rate-box">
+            <thead>
+              <tr>
+                <th>GST Rate</th>
+                <th className="num">Taxable ₹</th>
+                <th className="num">CGST ₹</th>
+                <th className="num">SGST ₹</th>
+                <th className="num">IGST ₹</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.by_rate.map((r) => (
+                <tr key={r.rate}>
+                  <td>{r.rate}%</td>
+                  <td className="num">{rupees(r.taxable)}</td>
+                  <td className="num">{rupees(r.cgst)}</td>
+                  <td className="num">{rupees(r.sgst)}</td>
+                  <td className="num">{rupees(r.igst)}</td>
+                </tr>
+              ))}
+              {t && (
+                <tr className="report-total">
+                  <td>Total</td>
+                  <td className="num">{rupees(t.taxable)}</td>
+                  <td className="num">{rupees(t.cgst)}</td>
+                  <td className="num">{rupees(t.sgst)}</td>
+                  <td className="num">{rupees(t.igst)}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </Section>
+      )}
+      <p className="small no-print">
+        Click an entry number to open the bill or debit note. With "Include Debit Notes" ticked, debit notes show in red as minus, so the totals are the net purchases for the period, as GSTR-2B shows them. "One Line per GST Rate" splits a bill
+        that carries two rates into one line per rate; its round off and TDS stay on the first line. The totals and the "By GST Rate" box cover every page.
       </p>
     </section>
   );

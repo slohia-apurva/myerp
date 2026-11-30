@@ -5628,7 +5628,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, and Accounts Payable: what is owed to each supplier, bill by bill, aged.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, and Accounts Payable: what is owed to each supplier, bill by bill, aged.",
     body: (
       <>
         <p>
@@ -5696,6 +5696,60 @@ export const MANUAL: Chapter[] = [
           <li>
             25 lines a page, a "Search" box under each heading, and a click on a
             heading sorts by it. Click a PO or GRN number to open it.
+          </li>
+        </ul>
+        <h3>Purchase Register</h3>
+        <ul>
+          <li>
+            Every submitted purchase bill in the period, one line each, with its
+            GST and TDS: bills against goods receipts, bills without goods
+            receipt (expense bills) and supplementary bills. Drafts and
+            cancelled bills are left out. Use it to check the books against
+            GSTR-2B and to file GSTR-3B.
+          </li>
+          <li>
+            In the "Show" box, "Posting Date From" and "To" choose the bills by
+            their posting date (this month when you start), "Branch" keeps one
+            branch and "Bill Type" keeps "Against GRN", "Without GRN" or
+            "Supplementary" bills.
+          </li>
+          <li>
+            "Include Debit Notes" (ticked when you start) adds the submitted
+            debit notes, in red, with every amount minus, so the totals are the
+            net purchases for the period. A debit note goes with the type of the
+            bill it is against. Its "Bill No" is the supplier's note number, or
+            "Against" and the bill's number.
+          </li>
+          <li>
+            "One Line per GST Rate" splits a bill that carries more than one
+            GST rate (say goods at 5% and freight at 18%) into one line per
+            rate, and adds a "GST %" column. The bill's round off and TDS stay
+            on its first line, so the totals do not change.
+          </li>
+          <li>
+            The boxes above the list add up every page: "Bills", "Taxable
+            Value ₹", "CGST + SGST ₹", "IGST ₹", "Bill Total ₹" (with the GST
+            under it) and "TDS Deducted ₹". The "By GST Rate" box under the list
+            gives the taxable value and GST at each rate.
+          </li>
+          <li>
+            The columns are "Entry No" (click it to open the bill or debit
+            note), "Posting Date", "Supplier", "Supplier GSTIN", "Bill No",
+            "Bill Date", "Bill Type", "Taxable ₹", "CGST ₹", "SGST ₹", "IGST ₹",
+            "Bill Total ₹" and "TDS ₹". "Choose Columns…" can add "Branch",
+            "Credit Term", "Due Date" (the first due date of the bill) and
+            "Round Off ₹".
+          </li>
+          <li>
+            25 lines a page, a "Search" box under each heading (a date as
+            01-11-2026, or part of it) and a click on a heading sorts by it.
+          </li>
+          <li>
+            "Print" and "Download PDF" in "Actions ▾" make the coloured print:
+            the company heading, "Shown", "Totals" and "By GST Rate" boxes,
+            then every bill with the supplier's GSTIN and the bill date under
+            them, the headings on every page and "Page n of m". "Export to
+            Excel" gives every line in the columns you chose.
           </li>
         </ul>
         <h3>Accounts Payable</h3>
