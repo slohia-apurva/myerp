@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
@@ -14,9 +14,11 @@ import { announceSaved, closeThisTab, creatable, useCreated, type Creatable } fr
 import { useCreditTerms, type CreditTerm } from "./CreditTerms";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
-import { Cells, ListHeads, matching, TotalRow, useColumns, type Column } from "./Columns";
+import { Cells, ListHeads, type Column } from "./Columns";
+import { PagedTotalRow, useEntryList } from "./EntryList";
+import { Pager } from "./Pager";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
-import { STOCK_COST } from "./Items";
+import { STOCK_COST } from "./StockCost";
 import { defaultPolicy, TransitInsuranceFold, TransitInsuranceView, type OrderInsurance, type PolicyPick } from "./Insurance";
 import { PoPrint } from "./PoPrint";
 import { EmailSupplier } from "./SupplierMail";
@@ -242,11 +244,21 @@ const shortDate = (iso: string | null) => (iso ? iso.split("-").reverse().join("
 const pillClass = (status: string) =>
   status === "ordered" || status === "part_received" ? "pill on" : "pill";
 
+/** The last setup read for each company: a screen opened again shows at once. */
+const lastSetup = new Map<number, Setup>();
+
 function useSetup(companyId: number) {
-  const [setup, setSetup] = useState<Setup | null>(null);
+  const [setup, setSetup] = useState<Setup | null>(() => lastSetup.get(companyId) ?? null);
   // refresh returns the request, so "Create …" can wait for the new supplier.
   const refresh = useCallback(
-    () => api<Setup>(`v1/companies/${companyId}/purchase-orders/setup/?search=1`).then(setSetup, () => setSetup(null)),
+    () =>
+      api<Setup>(`v1/companies/${companyId}/purchase-orders/setup/?search=1`).then(
+        (s) => {
+          lastSetup.set(companyId, s);
+          setSetup(s);
+        },
+        () => setSetup(null),
+      ),
     [companyId],
   );
   useEffect(() => {
@@ -323,32 +335,31 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
   const canCreate = session.permissions.includes("purchase.create");
   const { setup } = useSetup(companyId);
   const [view, setView] = useKept("PurchaseOrders.view", () => listStart("open").view);
-  const [orders, setOrders] = useState<PurchaseOrder[]>([]);
-  const [search, setSearch] = useKept<Record<string, string>>("PurchaseOrders.search", () => listStart("").search);
+  // 25 orders a page, searched and sorted on the server (Sidharth, 2026-11-30).
+  const list = useEntryList<PurchaseOrder>({
+    name: "PurchaseOrders",
+    list: "purchase-orders",
+    url: `v1/companies/${companyId}/purchase-orders/?view=${view}`,
+    all: COLUMNS,
+    start: listStart("").search,
+  });
+  const { columns, rows: shown, reload } = list;
   const [selectedId, setSelectedId] = useKept<number | null>("PurchaseOrders.selectedId", null);
-  const [error, setError] = useState("");
-  const reload = useCallback(() => {
-    api<PurchaseOrder[]>(`v1/companies/${companyId}/purchase-orders/?view=${view}`)
-      .then(setOrders)
-      .catch((err: Error) => setError(err.message));
-  }, [companyId, view]);
-  useEffect(reload, [reload]);
   useCreated("purchase_order_saved", (c) => {
     reload();
     setSelectedId(c.id);
   });
-  const shown = useMemo(() => matching(orders, COLUMNS, search), [orders, search]);
-  const columns = useColumns("purchase-orders", COLUMNS, { sort: false });
-  const selected = orders.find((o) => o.id === selectedId) ?? null;
+  const selected = shown.find((o) => o.id === selectedId) ?? null;
   const viewLabel = VIEWS.find(([v]) => v === view)?.[1] ?? "";
-  const printing = usePrintMenu({ title: `Purchase orders: ${viewLabel}`, scope: setup?.company_name ?? "" });
+  const printing = usePrintMenu({ title: `Purchase orders: ${viewLabel}`, scope: setup?.company_name ?? "", load: list.load });
+  const count = list.data?.count ?? 0;
 
   return (
     <section className="page">
       <PageHeader
         title="Purchase Order"
         crumbs={[{ label: "Entry › Purchase", href: base(companyId) }]}
-        sub={`${setup?.company_name ?? ""} · ${shown.length} ${shown.length === 1 ? "order" : "orders"}`}
+        sub={`${setup?.company_name ?? ""} · ${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "order" : "orders"}`}
         actions={
           <>
             {canCreate && (
@@ -367,27 +378,35 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
           </>
         }
       />
-      {error && <p className="error">{error}</p>}
+      {list.error && <p className="error">{list.error}</p>}
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
         <div className="side-main">
           <div className="row filters no-print">
             <span className="po-view">
-              <Combobox value={view} onChange={setView} ariaLabel="Show" options={VIEWS.map(([value, label]) => ({ value, label }))} />
+              <Combobox
+                value={view}
+                onChange={(v) => {
+                  setView(v);
+                  list.setPage(1);
+                }}
+                ariaLabel="Show"
+                options={VIEWS.map(([value, label]) => ({ value, label }))}
+              />
             </span>
-            {Object.values(search).some(Boolean) && (
-              <button type="button" className="link" onClick={() => setSearch({})}>
+            {list.filtered && (
+              <button type="button" className="link" onClick={() => list.setSearch({})}>
                 Clear searches
               </button>
             )}
           </div>
           <table className="pick po-list">
             <thead>
-              <ListHeads shown={columns.shown} search={search} setSearch={setSearch} />
+              <ListHeads shown={columns.shown} search={list.search} setSearch={list.setSearch} heading={columns.heading} />
             </thead>
             <tbody>
-              {shown.length === 0 && (
+              {list.data && shown.length === 0 && (
                 <tr>
                   <td colSpan={columns.shown.length} className="small">
                     No purchase orders match.
@@ -409,8 +428,9 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
                 </tr>
               ))}
             </tbody>
-            {shown.length > 1 && <TotalRow shown={columns.shown} rows={shown} show={money} />}
+            <PagedTotalRow shown={columns.shown} data={list.data} show={money} />
           </table>
+          <Pager data={list.data} noun="orders" onPage={list.setPage} />
           {shown.length > 0 && (
             <p className="small no-print">Click an order to see it at the right (click it again to close the panel); double-click or press Enter to open it; "Close" there brings you back here.</p>
           )}

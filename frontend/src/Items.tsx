@@ -26,6 +26,7 @@ import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useKept } from "./Keep";
 import { useItemSearch } from "./ItemSearch";
 import { Connections } from "./Connections";
+import { STOCK_COST } from "./StockCost";
 
 /** Items: one catalogue for every company in the group, each item with its chain of units. */
 export type ItemUnit = {
@@ -154,12 +155,6 @@ const USED_FOR: [string, string][] = [
   ["sales", "Sales"],
   ["stock", "Stock"],
   ["production", "Production"],
-];
-/** How a purchase charge is spread into the cost of the goods received. */
-export const STOCK_COST: [string, string][] = [
-  ["no", "No"],
-  ["qty", "By Quantity"],
-  ["value", "By Value"],
 ];
 const stockCostLabel = (code: string) => STOCK_COST.find(([c]) => c === code)?.[1] ?? code;
 const typeLabel = (code: string) => TYPES.find(([c]) => c === code)?.[1] ?? code;

@@ -14,7 +14,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from django.db.models import F, Q, QuerySet
+from django.db.models import CharField, F, Q, QuerySet, Sum
+from django.db.models.functions import Cast
+from django.db.models.lookups import Contains
 
 PAGE_SIZE = 25
 
@@ -23,13 +25,17 @@ def words(text: str) -> list[str]:
     return [w for w in text.replace("%", " ").split() if w]
 
 
-def search(rows: QuerySet, params, columns: dict[str, list[str]]) -> QuerySet:
-    """`columns` maps a search name to the fields it looks in."""
+Finder = str | Callable[[str], Q]
+
+
+def search(rows: QuerySet, params, columns: dict[str, list[Finder]]) -> QuerySet:
+    """`columns` maps a search name to the fields it looks in; a field may also be a
+    function from the word typed to a filter (`date_search`, `amount_search`, ...)."""
     for name, fields in columns.items():
         for word in words(params.get(name, "")):
             match = Q()
             for field in fields:
-                match |= Q(**{f"{field}__icontains": word})
+                match |= field(word) if callable(field) else Q(**{f"{field}__icontains": word})
             rows = rows.filter(match)
     return rows
 
@@ -86,3 +92,112 @@ def lean_setup(params) -> bool:
     """An entry form's setup asked with ?search=1 leaves out the big master lists
     that the form's pickers fetch as the person types."""
     return params.get("search") == "1"
+
+
+# Entry lists ---------------------------------------------------------------------
+# Purchase orders, receipts, invoices and the other entry lists page on the server too
+# (Sidharth, 2026-11-30: "make sure these listing screens load faster"). Their column
+# searches match what the screen shows: dates as 25-08-2026 or "Aug 2026", amounts as
+# typed, a status by its label.
+
+ALL_LIMIT = 5000  # ?page=all: every row, for Print and Download PDF
+
+MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+NOTHING = Q(pk__in=[])
+
+
+def date_search(field: str) -> Callable[[str], Q]:
+    """A date column's search box: "25-08-2026", "25-08", "08-2026", "2026", "aug" or "25"
+    (as the list shows "25-08-2026"), or "25 Aug 2026" word by word."""
+
+    def match(word: str) -> Q:
+        w = word.strip().lower().replace("/", "-").replace(".", "-")
+        parts = w.split("-")
+        if all(p.isdigit() for p in parts) and len(parts) <= 3:
+            nums = [int(p) for p in parts]
+            if len(parts) == 3:
+                d, m, y = nums
+                return Q(**{f"{field}__day": d, f"{field}__month": m, f"{field}__year": y})
+            if len(parts) == 2:
+                a, b = nums
+                if len(parts[1]) == 4:  # 08-2026
+                    return Q(**{f"{field}__month": a, f"{field}__year": b})
+                return Q(**{f"{field}__day": a, f"{field}__month": b})
+            (n,) = nums
+            if len(parts[0]) == 4:
+                return Q(**{f"{field}__year": n})
+            return Q(**{f"{field}__day": n}) | Q(**{f"{field}__month": n})
+        for i, m in enumerate(MONTHS, start=1):
+            if len(w) >= 3 and m.startswith(w[:3]) and w.isalpha():
+                return Q(**{f"{field}__month": i})
+        return NOTHING
+
+    return match
+
+
+def amount_search(field: str) -> Callable[[str], Q]:
+    """An amount column: "24,80,625" or "2480625.5" finds 24,80,625.50."""
+
+    def match(word: str) -> Q:
+        w = word.replace(",", "").replace("₹", "").strip()
+        if not w or not all(ch.isdigit() or ch == "." for ch in w):
+            return NOTHING
+        return Q(Contains(Cast(field, CharField()), w))
+
+    return match
+
+
+def choice_search(field: str, choices: list[tuple[str, str]]) -> Callable[[str], Q]:
+    """A status column: the word typed is looked for in the labels the list shows."""
+
+    def match(word: str) -> Q:
+        w = word.lower()
+        values = [v for v, label in choices if w in label.lower()]
+        return Q(**{f"{field}__in": values}) if values else NOTHING
+
+    return match
+
+
+def entry_page(
+    rows: QuerySet,
+    params,
+    serialize: Callable[[QuerySet], list],
+    *,
+    searches: dict[str, list[Finder]],
+    sorts: dict[str, str],
+    then: tuple[str, ...],
+    totals: dict[str, str] | None = None,
+) -> dict:
+    """One page of 25 of an entry list: {count, page, pages, page_size, results, totals}.
+    Like `one_page` but with no inactive rows to hide, newest first unless a heading is
+    clicked (?sort=key / -key), and `totals` (column key -> amount field) added up over
+    every row found, not just the page. ?page=all gives every row (up to ALL_LIMIT),
+    for Print and Download PDF."""
+    rows = search(rows, params, searches)
+    key = params.get("sort", "")
+    field = sorts.get(key.removeprefix("-"))
+    by = []
+    if field:
+        expr = F(field)
+        by = [expr.desc(nulls_last=True) if key.startswith("-") else expr.asc(nulls_last=True)]
+    rows = rows.order_by(*by, *then)
+    count = rows.count()
+    sums = rows.order_by().aggregate(**{k: Sum(f) for k, f in (totals or {}).items()})
+    out_totals = {k: str(v or 0) for k, v in sums.items()}
+    if params.get("page") == "all":
+        shown = serialize(rows[:ALL_LIMIT])
+        return {"count": count, "page": 1, "pages": 1, "page_size": len(shown),
+                "results": shown, "totals": out_totals}  # fmt: skip
+    last = max(1, -(-count // PAGE_SIZE))
+    try:
+        page = min(max(1, int(params.get("page", 1))), last)
+    except ValueError:
+        page = 1
+    return {
+        "count": count,
+        "page": page,
+        "pages": last,
+        "page_size": PAGE_SIZE,
+        "results": serialize(rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]),
+        "totals": out_totals,
+    }
