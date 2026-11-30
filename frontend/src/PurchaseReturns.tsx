@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
@@ -9,7 +9,9 @@ import { longDate, money } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
-import { Cells, ListHeads, matching, TotalRow, useColumns, type Column } from "./Columns";
+import { Cells, ListHeads, type Column } from "./Columns";
+import { PagedTotalRow, useEntryList } from "./EntryList";
+import { Pager } from "./Pager";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { EntriesBox, type Entry } from "./PurchaseInvoices";
 import { useReturns } from "./Refresh";
@@ -151,6 +153,7 @@ const COLUMNS: Column<Return>[] = [
     key: "debit",
     label: "Debit Note",
     standard: true,
+    sort: false,
     text: debitText,
     cell: (r) => (
       <>
@@ -164,29 +167,30 @@ const COLUMNS: Column<Return>[] = [
 
 function ReturnList({ companyId, canCreate, canDebit }: { companyId: number; canCreate: boolean; canDebit: boolean }) {
   const [view, setView] = useKept("PurchaseReturns.view", () => listStart("submitted").view);
-  const [rows, setRows] = useState<Return[]>([]);
-  const [search, setSearch] = useKept<Record<string, string>>("PurchaseReturns.search", () => listStart("").search);
+  // 25 a page, searched and sorted on the server (Sidharth, 2026-11-30).
+  const list = useEntryList<Return>({
+    name: "PurchaseReturns",
+    list: "purchase-returns",
+    url: `v1/companies/${companyId}/purchase-returns/?view=${view}`,
+    all: COLUMNS,
+    start: listStart("").search,
+  });
+  const { columns, rows: shown, reload } = list;
   const [selectedId, setSelectedId] = useKept<number | null>("PurchaseReturns.selectedId", null);
-  const [error, setError] = useState<unknown>("");
-  const reload = useCallback(() => {
-    api<Return[]>(`v1/companies/${companyId}/purchase-returns/?view=${view}`).then(setRows, setError);
-  }, [companyId, view]);
-  useEffect(reload, [reload]);
   useCreated("purchase_return_saved", (c) => {
     reload();
     setSelectedId(c.id);
   });
-  const shown = useMemo(() => matching(rows, COLUMNS, search), [rows, search]);
-  const columns = useColumns("purchase-returns", COLUMNS, { sort: false });
-  const selected = rows.find((r) => r.id === selectedId) ?? null;
+  const selected = shown.find((r) => r.id === selectedId) ?? null;
+  const count = list.data?.count ?? 0;
   const selectedDrafts = useSavedDrafts(companyId, "purchase_return", selected?.status === "submitted" ? selected.id : null);
-  const printing = usePrintMenu({ title: `Purchase returns: ${VIEWS.find((v) => v.value === view)?.label ?? ""}`, scope: "" });
+  const printing = usePrintMenu({ title: `Purchase returns: ${VIEWS.find((v) => v.value === view)?.label ?? ""}`, scope: "", load: list.load });
   return (
     <section className="page">
       <PageHeader
         title="Purchase Return"
         crumbs={[{ label: "Entry › Purchase", href: base(companyId) }]}
-        sub={`${shown.length} ${shown.length === 1 ? "return" : "returns"}`}
+        sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "return" : "returns"}`}
         actions={
           <>
             {canCreate && (
@@ -205,27 +209,35 @@ function ReturnList({ companyId, canCreate, canDebit }: { companyId: number; can
           </>
         }
       />
-      <ErrorNote error={error} />
+      <ErrorNote error={list.error} />
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
         <div className="side-main">
           <div className="row filters no-print">
             <span className="po-view">
-              <Combobox value={view} onChange={setView} ariaLabel="Show" options={VIEWS} />
+              <Combobox
+                value={view}
+                onChange={(v) => {
+                  setView(v);
+                  list.setPage(1);
+                }}
+                ariaLabel="Show"
+                options={VIEWS}
+              />
             </span>
-            {Object.values(search).some(Boolean) && (
-              <button type="button" className="link" onClick={() => setSearch({})}>
+            {list.filtered && (
+              <button type="button" className="link" onClick={() => list.setSearch({})}>
                 Clear searches
               </button>
             )}
           </div>
           <table className="pick po-list">
             <thead>
-              <ListHeads shown={columns.shown} search={search} setSearch={setSearch} />
+              <ListHeads shown={columns.shown} search={list.search} setSearch={list.setSearch} heading={columns.heading} />
             </thead>
             <tbody>
-              {shown.length === 0 && (
+              {list.data && shown.length === 0 && (
                 <tr>
                   <td colSpan={columns.shown.length} className="small">
                     No purchase returns match.
@@ -247,8 +259,9 @@ function ReturnList({ companyId, canCreate, canDebit }: { companyId: number; can
                 </tr>
               ))}
             </tbody>
-            {shown.length > 1 && <TotalRow shown={columns.shown} rows={shown} show={(n) => money(String(n))} />}
+            <PagedTotalRow shown={columns.shown} data={list.data} show={(n) => money(String(n))} />
           </table>
+          <Pager data={list.data} noun="returns" onPage={list.setPage} />
           {shown.length > 0 && (
             <p className="small no-print">Click a return to see it at the right (click it again to close the panel); double-click or press Enter to open it; "Close" there brings you back here.</p>
           )}

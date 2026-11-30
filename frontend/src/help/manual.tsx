@@ -4320,6 +4320,16 @@ export const MANUAL: Chapter[] = [
           "Supplier" and click "Get items".
         </p>
         <p>
+          The list of invoices shows 25 a page, newest first, with the page
+          buttons under it. The "Search" box under each heading looks through
+          all the invoices, not just this page: dates as they show (25-08-2026,
+          08-2026 or Aug), amounts with or without commas, "Draft" under "PI
+          No", and a receipt number, "Supplementary" or "No GRN" under "Goods
+          Receipts". Click a heading to sort by it, again to reverse. The
+          "Total" line adds up every invoice found, on all pages, and Print or
+          Download PDF under "Actions" holds them all.
+        </p>
+        <p>
           The "Bill Type" at the top says what the bill is for. "Against goods
           receipts" is the usual bill for goods received into stock. "Without
           goods receipt" is for services and for goods not kept in stock (see
@@ -4553,6 +4563,14 @@ export const MANUAL: Chapter[] = [
           goods receipt's "Create ▾" button, "Purchase Return (goods sent
           back)". The Purchase team and the stores can both make returns.
         </p>
+        <p>
+          The list shows 25 returns a page, newest first, with the page buttons
+          under it. The "Search" box under each heading looks through all the
+          returns, not just this page (under "Debit Note" type, for example,
+          "Pending" or "Waiting"). Click a heading to sort by it, again to
+          reverse. The "Total" line adds up every return found, on all pages,
+          and Print or Download PDF under "Actions" holds them all.
+        </p>
         <ul>
           <li>
             "Return Details": pick the "Goods Receipt" (the supplier comes from
@@ -4637,6 +4655,13 @@ export const MANUAL: Chapter[] = [
           debit note for the 3. Open it from "Entry" in the top menu, then
           "Purchase", then "Debit Note"; or from "Create ▾" on a submitted
           purchase invoice or purchase return.
+        </p>
+        <p>
+          The list shows 25 debit notes a page, newest first, with the page
+          buttons under it. The "Search" box under each heading looks through
+          all the debit notes, not just this page. Click a heading to sort by
+          it, again to reverse. The "Total" line adds up every note found, on
+          all pages, and Print or Download PDF under "Actions" holds them all.
         </p>
         <p>
           When the bill deducted TDS, the debit note takes back TDS in

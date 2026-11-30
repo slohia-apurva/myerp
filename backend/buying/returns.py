@@ -34,7 +34,7 @@ from buying.models import (
     PurchaseReturnLine,
 )
 from buying.receipts import _factor, can
-from core import attachments, numbering
+from core import attachments, numbering, paging
 from core.api import Signed
 from core.companies import visible_companies
 from core.models import Batch, WarehouseLocation
@@ -537,6 +537,71 @@ def _return(request, pk: int, lock: bool = False) -> PurchaseReturn:
     return r
 
 
+def _returns_out(rows) -> list[dict]:
+    """List rows with their "Debit Note" column."""
+    rows = list(rows.prefetch_related("lines__receipt_line"))
+    notes: dict[int, list[str]] = {}
+    for ret_id, number in (
+        DebitNoteLine.objects.filter(return_line__ret__in=rows, note__status=DebitNote.SUBMITTED)
+        .values_list("return_line__ret_id", "note__number")
+        .order_by("note__number")
+        .distinct()
+    ):
+        notes.setdefault(ret_id, []).append(number)
+    out = []
+    for r in rows:
+        data = _return_out(r, lines=False)
+        data.update(debit_state(r, list(r.lines.all()), ", ".join(notes.get(r.pk, []))))
+        out.append(data)
+    return out
+
+
+# Each column search of the Purchase Return list (PurchaseReturns.tsx COLUMNS).
+RETURN_SEARCHES = {
+    "number": ["number", paging.draft_number],
+    "date": [paging.date_search("return_date")],
+    "supplier": ["supplier__name"],
+    "receipt": ["receipt__number"],
+    "reason": [paging.choice_search("reason", PurchaseReturn.REASONS)],
+    "value": [paging.amount_search("value")],
+    "status": [paging.choice_search("status", PurchaseReturn.STATUSES)],
+}
+RETURN_SORTS = {
+    "number": "number",
+    "date": "return_date",
+    "supplier": "supplier__name",
+    "receipt": "receipt__number",
+    "reason": "reason",
+    "value": "value",
+    "status": "status",
+}
+
+
+def _return_page(rows, params, pending_only: bool) -> dict:
+    """?page=N: one page of 25 for the Purchase Return list (core/paging.py entry_page).
+    The "Debit Note" column is worked out per return, so "Debit Note Pending" and a
+    search under that column pick the returns first (there are few of them)."""
+    words = [w.lower() for w in paging.words(params.get("debit", ""))]
+    if pending_only or words:
+        keep = []
+        for data in _returns_out(paging.search(rows, params, RETURN_SEARCHES)):
+            if pending_only and data["debit_state"] not in ("pending", "part"):
+                continue
+            text = f"{data['debit_label']} {data['debit_notes']}".lower()
+            if all(w in text for w in words):
+                keep.append(data["id"])
+        rows = rows.filter(pk__in=keep)
+    return paging.entry_page(
+        rows,
+        params,
+        _returns_out,
+        searches=RETURN_SEARCHES,
+        sorts=RETURN_SORTS,
+        then=("-return_date", "-pk"),
+        totals={"value": "value"},
+    )
+
+
 class ReturnListView(APIView):
     """GET ?view=submitted|draft|cancelled|all|debit_pending&q=text. POST makes a draft (or,
     with "submit": true, submits it)."""
@@ -559,24 +624,13 @@ class ReturnListView(APIView):
             ).distinct()
         if view == "debit_pending":
             rows = rows.filter(status=PurchaseReturn.SUBMITTED)
-        rows = list(rows.prefetch_related("lines__receipt_line")[:1000])
-        notes: dict[int, list[str]] = {}
-        for ret_id, number in (
-            DebitNoteLine.objects.filter(
-                return_line__ret__in=rows, note__status=DebitNote.SUBMITTED
-            )
-            .values_list("return_line__ret_id", "note__number")
-            .order_by("note__number")
-            .distinct()
-        ):
-            notes.setdefault(ret_id, []).append(number)
-        out = []
-        for r in rows:
-            data = _return_out(r, lines=False)
-            data.update(debit_state(r, list(r.lines.all()), ", ".join(notes.get(r.pk, []))))
-            if view == "debit_pending" and data["debit_state"] not in ("pending", "part"):
-                continue
-            out.append(data)
+        if "page" in request.query_params:
+            return Response(_return_page(rows, request.query_params, view == "debit_pending"))
+        out = [
+            data
+            for data in _returns_out(rows[:1000])
+            if view != "debit_pending" or data["debit_state"] in ("pending", "part")
+        ]
         return Response(out)
 
     @tenant_atomic()

@@ -42,7 +42,7 @@ from buying.models import (
     PurchaseReturn,
     PurchaseReturnLine,
 )
-from core import attachments, numbering
+from core import attachments, numbering, paging
 from core.api import Signed
 from core.companies import visible_companies
 from core.models import Item
@@ -818,6 +818,50 @@ def _note(request, pk: int, lock: bool = False) -> DebitNote:
     return note
 
 
+# Each column search of the Debit Note list (DebitNotes.tsx COLUMNS).
+NOTE_SEARCHES = {
+    "number": ["number", paging.draft_number],
+    "date": [paging.date_search("note_date")],
+    "supplier": ["supplier__name"],
+    "invoice": ["invoice__number", "invoice__bill_no"],
+    "reason": [paging.choice_search("reason", DebitNote.REASONS)],
+    "total": [paging.amount_search("total")],
+    "status": [paging.choice_search("status", DebitNote.STATUSES)],
+    "taxable": [paging.amount_search("taxable_total")],
+    "supplier_note": ["supplier_note_no"],
+    "gstin": ["supplier__party__gstin"],
+    "branch": ["branch__name"],
+    "made_by": ["created_by__full_name", "created_by__email"],
+}
+NOTE_SORTS = {
+    "number": "number",
+    "date": "note_date",
+    "supplier": "supplier__name",
+    "invoice": "invoice__number",
+    "reason": "reason",
+    "total": "total",
+    "status": "status",
+    "taxable": "taxable_total",
+    "supplier_note": "supplier_note_no",
+    "gstin": "supplier__party__gstin",
+    "branch": "branch__name",
+    "made_by": "created_by__full_name",
+}
+
+
+def _note_page(rows, params) -> dict:
+    """?page=N: one page of 25 for the Debit Note list (core/paging.py entry_page)."""
+    return paging.entry_page(
+        rows,
+        params,
+        lambda shown: [_note_out(n, lines=False) for n in shown],
+        searches=NOTE_SEARCHES,
+        sorts=NOTE_SORTS,
+        then=("-note_date", "-pk"),
+        totals={"total": "total", "taxable": "taxable_total"},
+    )
+
+
 class NoteListView(APIView):
     """GET ?view=submitted|draft|cancelled|all&q=text. POST makes a draft (or,
     with "submit": true, submits it)."""
@@ -838,6 +882,8 @@ class NoteListView(APIView):
                 | Q(invoice__number__icontains=word)
                 | Q(invoice__bill_no__icontains=word)
             ).distinct()
+        if "page" in request.query_params:
+            return Response(_note_page(rows, request.query_params))
         return Response([_note_out(n, lines=False) for n in rows[:1000]])
 
     @tenant_atomic()

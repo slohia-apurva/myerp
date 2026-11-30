@@ -26,7 +26,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.db.models import F, Q, Value
+from django.db.models import F, Min, Q, Value
 from django.db.models.functions import Replace, Upper
 from django.utils import timezone
 from rest_framework import serializers, status
@@ -46,7 +46,7 @@ from buying.models import (
     PurchaseOrder,
 )
 from buying.receipts import _draft_bills, _factor
-from core import attachments, duplicates, mail, numbering
+from core import attachments, duplicates, mail, numbering, paging
 from core.api import Signed
 from core.companies import visible_companies
 from core.credit_terms import summary as term_summary
@@ -987,6 +987,70 @@ def _invoice(request, pk: int, lock: bool = False) -> PurchaseInvoice:
     return inv
 
 
+def _receipts_column(word: str) -> Q:
+    """ "Goods Receipts" shows the receipt numbers, "Supplementary against <bill>" or
+    "No GRN"."""
+    w = word.lower()
+    found = Q(receipts__number__icontains=word) | Q(original__number__icontains=word)
+    if w in "supplementary against":
+        found |= Q(kind=PurchaseInvoice.SUPPLEMENTARY)
+    if w in "no grn":
+        found |= Q(kind=PurchaseInvoice.DIRECT)
+    return found
+
+
+# Each column search of the Purchase Invoice list (PurchaseInvoices.tsx COLUMNS).
+INVOICE_SEARCHES = {
+    "number": ["number", paging.draft_number],
+    "date": [paging.date_search("posting_date")],
+    "supplier": ["supplier__name"],
+    "bill": ["bill_no"],
+    "bill_date": [paging.date_search("bill_date")],
+    "receipts": [_receipts_column],
+    "total": [paging.amount_search("total")],
+    "due": [paging.date_search("first_due")],
+    "status": [paging.choice_search("status", PurchaseInvoice.STATUSES)],
+    "taxable": [paging.amount_search("taxable_total")],
+    "kind": [paging.choice_search("kind", PurchaseInvoice.KINDS)],
+    "term": ["credit_term__name"],
+    "gstin": ["supplier__party__gstin"],
+    "branch": ["branch__name"],
+    "made_by": ["created_by__full_name", "created_by__email"],
+}
+INVOICE_SORTS = {
+    "number": "number",
+    "date": "posting_date",
+    "supplier": "supplier__name",
+    "bill": "bill_no",
+    "bill_date": "bill_date",
+    "total": "total",
+    "due": "first_due",
+    "status": "status",
+    "taxable": "taxable_total",
+    "kind": "kind",
+    "term": "credit_term__name",
+    "gstin": "supplier__party__gstin",
+    "branch": "branch__name",
+    "made_by": "created_by__full_name",
+}
+
+
+def _invoice_page(rows, params) -> dict:
+    """?page=N: one page of 25 for the Purchase Invoice list (core/paging.py entry_page)."""
+    if params.get("due") or params.get("sort", "").removeprefix("-") == "due":
+        rows = rows.annotate(first_due=Min("dues__due_date"))
+    return paging.entry_page(
+        rows,
+        params,
+        lambda shown: [_invoice_out(inv, lines=False) for inv in shown],
+        searches=INVOICE_SEARCHES,
+        sorts=INVOICE_SORTS,
+        then=("-posting_date", "-pk"),
+        totals={"total": "total", "taxable": "taxable_total"},
+        searched_many=bool(params.get("receipts")),
+    )
+
+
 class InvoiceListView(APIView):
     """GET ?view=submitted|draft|cancelled|all&q=text. POST makes a draft (or,
     with "submit": true, submits it)."""
@@ -1007,6 +1071,8 @@ class InvoiceListView(APIView):
                 | Q(bill_no__icontains=word)
                 | Q(receipts__number__icontains=word)
             ).distinct()
+        if "page" in request.query_params:
+            return Response(_invoice_page(rows, request.query_params))
         return Response([_invoice_out(inv, lines=False) for inv in rows[:1000]])
 
     @tenant_atomic()
