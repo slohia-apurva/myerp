@@ -340,7 +340,10 @@ def receipt_pdf(r: GoodsReceipt) -> bytes:
         )
         for p in ln.putaways.all():
             loc = p.location
-            place = f"{loc.parent.name} / {loc.name}" if loc.parent_id else loc.name
+            if loc is None:
+                place = ""
+            else:
+                place = f"{loc.parent.name} / {loc.name}" if loc.parent_id else loc.name
             packs = (
                 f"{p.packages} {p.package_type or 'Bag'}{'s' if p.packages != 1 else ''}"
                 if p.packages

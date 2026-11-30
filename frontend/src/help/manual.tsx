@@ -4001,14 +4001,22 @@ export const MANUAL: Chapter[] = [
             items stays short.
           </li>
           <li>
-            The bins must add up to the "Accepted" quantity, and each bin of a
-            batch-tracked item needs its "Batch No". Until then the line shows
+            The bins must add up to the "Accepted" quantity, each part needs
+            its bin or area, and each bin of a batch-tracked item needs its
+            "Batch No". Until then the line shows
             in red, for example "Bins: 264 of 304 Kg · 40 Kg short". "Submit"
             then opens a box listing each such line with "Accepted", "In
             Bins" and "Difference"; "Go to line" takes you to it with its bins
             open. Nothing is submitted, and "Save" still keeps the draft. Fix
             the bin quantities (or the "Received" or "Rejected" quantity if
             that was wrong), then Submit again.
+          </li>
+          <li>
+            A part receipt can be saved at any stage. Put away the lines you
+            have done, leave the bin empty on the rest, and press "Save": the
+            draft keeps every line, its quantities and batches. Come back
+            later, pick the remaining bins, and Submit. A line without a bin
+            shows "Bin missing" and stops only "Submit", never "Save".
           </li>
           <li>
             If the goods came in bags, boxes or drums, say so on each bin row:

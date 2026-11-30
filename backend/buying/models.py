@@ -368,8 +368,10 @@ class GoodsReceiptPutaway(models.Model):
 
     line = models.ForeignKey(GoodsReceiptLine, on_delete=models.CASCADE, related_name="putaways")
     position = models.PositiveSmallIntegerField()
+    # Blank only on a draft: a part receipt is saved before every line has its
+    # bin (Sidharth, 2026-11-30); Submit needs a bin for every part.
     location = models.ForeignKey(
-        "core.WarehouseLocation", on_delete=models.PROTECT, related_name="+"
+        "core.WarehouseLocation", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     batch = models.ForeignKey(
         "core.Batch", null=True, blank=True, on_delete=models.PROTECT, related_name="+"

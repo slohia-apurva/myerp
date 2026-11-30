@@ -53,7 +53,7 @@ export function ranges(rows: PackageRow[]): string {
 export const binLink = (id: number) => `${window.location.origin}${window.location.pathname}#/bins/${id}`;
 
 /** One line per bin, item and batch: what the receipt put where. */
-type BinRow = { location: number; bin: string; line: ReceiptLine; batch: string; expiry: string | null; packs: string[]; bags: PackageRow[]; count: number; kind: string; qty: number };
+type BinRow = { location: number | null; bin: string; line: ReceiptLine; batch: string; expiry: string | null; packs: string[]; bags: PackageRow[]; count: number; kind: string; qty: number };
 function binRows(r: GoodsReceipt): BinRow[] {
   const rows: BinRow[] = [];
   for (const l of r.lines ?? []) {
@@ -343,7 +343,8 @@ function ReceiptNote({ r }: { r: Receipt }) {
 
 function BinSheets({ r }: { r: Receipt }) {
   const rows = binRows(r);
-  const bins = [...new Map(rows.map((x) => [x.location, x.bin])).entries()];
+  // A part of a draft with no bin yet has no sheet.
+  const bins = [...new Map(rows.flatMap((x) => (x.location === null ? [] : [[x.location, x.bin] as const]))).entries()];
   return (
     <>
       {bins.map(([location, bin], n) => {
