@@ -263,6 +263,23 @@ export const MANUAL: Chapter[] = [
           nothing is saved until you fix it.
         </p>
 
+        <h3>Sums in number boxes</h3>
+        <p>
+          Any box that takes a quantity, rate, amount or percentage can work out
+          a sum for you. Type, for example, "26-8.6", "19x26" or
+          "(511.4-20)*2": the answer shows in green under the box as you type
+          ("= 17.4"), and when you leave the box (Tab, Enter or a click
+          elsewhere) the box keeps the answer and the totals follow it. You can
+          use + - * / (or x for times) and brackets, and commas such as
+          "1,02,280" are fine. Answers keep up to 6 decimals.
+        </p>
+        <p>
+          If a sum is not complete, such as "26-", the box turns red with the
+          note "Not a complete sum" and the screen will not save until you
+          correct it. Boxes for whole numbers such as PIN codes and days are
+          left as typed.
+        </p>
+
         <h3>Duplicating a record</h3>
         <p>
           To make something that is much like an existing record, click

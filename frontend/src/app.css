@@ -5461,3 +5461,21 @@ table.report .tick-col {
 table.report .over-limit {
   margin-left: 6px;
 }
+
+/* Sums in number boxes (Calc.ts): the answer under the box while typing, red when it cannot be worked out. */
+.calc-note {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  text-align: right;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--green);
+}
+.calc-note.bad {
+  color: var(--red);
+}
+input[data-calc-bad] {
+  border-color: var(--red);
+  color: var(--red);
+}
