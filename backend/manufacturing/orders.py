@@ -671,6 +671,43 @@ def _order(request, pk: int, lock: bool = False) -> MO:
 # Views -----------------------------------------------------------------------------------
 
 
+# Each column search of the Manufacturing Order list (ManufacturingOrders.tsx COLUMNS).
+ORDER_SEARCHES = {
+    "number": ["number", paging.draft_number],
+    "date": [paging.date_search("order_date")],
+    "branch_name": ["branch__name"],
+    "item_name": ["item__name"],
+    "qty": [paging.amount_search("qty")],
+    "bom": ["bom__number", "bom__version"],
+    "batch": ["batch_no"],
+    "due": [paging.date_search("due_date")],
+    "status": [paging.choice_search("status", MO.STATUSES)],
+}
+ORDER_SORTS = {
+    "number": "number",
+    "date": "order_date",
+    "branch": "branch__name",
+    "item": "item__name",
+    "qty": "qty",
+    "bom": "bom__number",
+    "batch": "batch_no",
+    "due": "due_date",
+    "status": "status",
+}
+
+
+def _order_page(rows, params) -> dict:
+    """?page=N: one page of 25 for the Manufacturing Order list (core/paging.py entry_page)."""
+    return paging.entry_page(
+        rows,
+        params,
+        lambda shown: [order_out(mo, full=False) for mo in shown],
+        searches=ORDER_SEARCHES,
+        sorts=ORDER_SORTS,
+        then=("-order_date", "-pk"),
+    )
+
+
 class OrderListView(APIView):
     """GET ?view=draft|open|completed|closed|cancelled|all&q=text&branch=ID.
     POST: a new draft (with "submit": true, submitted at once)."""
@@ -697,6 +734,8 @@ class OrderListView(APIView):
                 | Q(batch_no__icontains=word)
                 | Q(notes__icontains=word)
             )
+        if "page" in request.query_params:
+            return Response(_order_page(rows, request.query_params))
         return Response([order_out(mo, full=False) for mo in rows[:1000]])
 
     @tenant_atomic()

@@ -3196,6 +3196,14 @@ export const MANUAL: Chapter[] = [
           "Entry" shows "Stock" when the company uses the Stock module and your
           role may see stock.
         </p>
+        <p>
+          The list shows 25 transfers a page, newest first, with the page buttons
+          under it. The "Search" box under each heading looks through all the
+          transfers, not just this page: dates as they show (25-08-2026, 08-2026 or
+          Aug), amounts with or without commas. Click a heading to sort by it,
+          again to reverse. Print or Download PDF under "Actions" holds every
+          entry found, on all pages.
+        </p>
         <h3>Make one</h3>
         <ol>
           <li>Click "New Transfer".</li>
@@ -3292,6 +3300,14 @@ export const MANUAL: Chapter[] = [
           that takes them out, takes only what that customer has. A Stock
           Transfer does not take a customer's goods.
         </p>
+        <p>
+          The list shows 25 entries a page, newest first, with the page buttons
+          under it. The "Search" box under each heading looks through all the
+          entries, not just this page: dates as they show (25-08-2026, 08-2026 or
+          Aug), amounts with or without commas. Click a heading to sort by it,
+          again to reverse. Print or Download PDF under "Actions" holds every
+          entry found, on all pages.
+        </p>
         <h3>Stock Receipt</h3>
         <ol>
           <li>Click "New Stock Receipt".</li>
@@ -3376,6 +3392,14 @@ export const MANUAL: Chapter[] = [
           "Entry", then "Stock", then "Own Use". The list shows each entry with
           "Branch", "Items", "Reason", "Cost ₹" and "Status".
         </p>
+        <p>
+          The list shows 25 entries a page, newest first, with the page buttons
+          under it. The "Search" box under each heading looks through all the
+          entries, not just this page: dates as they show (25-08-2026, 08-2026 or
+          Aug), amounts with or without commas. Click a heading to sort by it,
+          again to reverse. Print or Download PDF under "Actions" holds every
+          entry found, on all pages.
+        </p>
         <h3>Make one</h3>
         <ol>
           <li>Click "New Own Use".</li>
@@ -3441,6 +3465,14 @@ export const MANUAL: Chapter[] = [
           or all orders. The order posts nothing in the books or the stock:
           the materials leave with a Material Issue and the goods come in with
           a Production Entry (both coming later, under "Create ▾").
+        </p>
+        <p>
+          The list shows 25 orders a page, newest first, with the page buttons
+          under it. The "Search" box under each heading looks through all the
+          orders, not just this page: dates as they show (25-08-2026, 08-2026 or
+          Aug), amounts with or without commas. Click a heading to sort by it,
+          again to reverse. Print or Download PDF under "Actions" holds every
+          entry found, on all pages.
         </p>
         <h3>Make one</h3>
         <ol>
@@ -4730,6 +4762,14 @@ export const MANUAL: Chapter[] = [
           one, from the bill's date), to pay with the TDS challan; it is not
           posted. An adjustment dated on the bill's own date (entered
           backdated) deducts on time, so it has no interest.
+        </p>
+        <p>
+          The list shows 25 adjustments a page, newest first, with the page buttons
+          under it. The "Search" box under each heading looks through all the
+          adjustments, not just this page: dates as they show (25-08-2026, 08-2026 or
+          Aug), amounts with or without commas. Click a heading to sort by it,
+          again to reverse. Print or Download PDF under "Actions" holds every
+          entry found, on all pages.
         </p>
         <ul>
           <li>

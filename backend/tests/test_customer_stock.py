@@ -180,3 +180,24 @@ def test_customer_goods_stay_off_stock_transfers(stores, goods):  # noqa: F811
     }  # fmt: skip
     refused = call(stores, "post", f"companies/{w['company']}/stock-transfers/", body)
     assert refused.status_code == 400 and "customer's own goods" in str(refused.json())
+
+
+def _page_ids(client, base, **params):
+    """One page of the list as the screen asks for it (core/paging.py entry_page)."""
+    q = "&".join(f"{k}={v}" for k, v in {"view": "all", "page": 1, **params}.items())
+    r = call(client, "get", f"{base}{'&' if '?' in base else '?'}{q}")
+    assert r.status_code == 200, r.json()
+    assert r.json()["page_size"] == 25
+    return [x["id"] for x in r.json()["results"]]
+
+
+def test_list_pages_searches_and_sorts_on_the_server(stores, goods):  # noqa: F811
+    """Sidharth, 2026-11-30: 25 a page, every search and sort on the server."""
+    w = goods
+    e = call(stores, "post", url(w), receipt(w)).json()
+    base = f"{url(w)}?kind=receipt"
+    assert _page_ids(stores, base, transporter="by cust", sort="-customer") == [e["id"]]
+    name = e["customer_name"][:5]
+    assert _page_ids(stores, base, customer_name=name, number="draft") == [e["id"]]
+    assert _page_ids(stores, base, transporter="nobody") == []
+    assert _page_ids(stores, f"{url(w)}?kind=delivery") == []

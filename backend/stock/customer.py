@@ -665,6 +665,52 @@ def _kind(value) -> str:
     return value
 
 
+def _transporter_column(word: str) -> Q:
+    """ "Transporter" shows "By Customer" when there is none."""
+    found = Q(transporter__name__icontains=word)
+    if word.lower() in "by customer":
+        found |= Q(transporter__isnull=True)
+    return found
+
+
+# Each column search of the customer Stock Receipt and Stock Delivery lists
+# (CustomerStock.tsx listColumns).
+ENTRY_SEARCHES = {
+    "number": ["number", paging.draft_number],
+    "date": [paging.date_search("entry_date")],
+    "customer_name": ["customer__name"],
+    "place": ["branch__name", "area__name"],
+    "challan": ["challan_no"],
+    "items": ["lines__item__name"],
+    "status": [paging.choice_search("status", CustomerStock.STATUSES)],
+    "transporter": [_transporter_column],
+    "reason": ["reason"],
+}
+ENTRY_SORTS = {
+    "number": "number",
+    "date": "entry_date",
+    "customer": "customer__name",
+    "place": "branch__name",
+    "challan": "challan_no",
+    "status": "status",
+    "transporter": "transporter__name",
+    "reason": "reason",
+}
+
+
+def _entry_page(rows, params) -> dict:
+    """?page=N: one page of 25 for a customer stock list (core/paging.py entry_page)."""
+    return paging.entry_page(
+        rows,
+        params,
+        lambda shown: [entry_out(e, lines=False) for e in shown],
+        searches=ENTRY_SEARCHES,
+        sorts=ENTRY_SORTS,
+        then=("-entry_date", "-pk"),
+        searched_many=bool(params.get("items")),
+    )
+
+
 class EntryListView(APIView):
     """GET ?kind=receipt|delivery&view=draft|submitted|cancelled|all&q=text&
     customer=ID: the company's entries of that kind. POST: a new draft (with
@@ -689,6 +735,8 @@ class EntryListView(APIView):
                 | Q(challan_no__icontains=word)
                 | Q(lines__item__name__icontains=word)
             ).distinct()
+        if "page" in request.query_params:
+            return Response(_entry_page(rows, request.query_params))
         return Response([entry_out(e, lines=False) for e in rows[:1000]])
 
     @tenant_atomic()
