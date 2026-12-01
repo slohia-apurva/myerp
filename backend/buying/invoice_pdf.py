@@ -198,6 +198,33 @@ def print_data(inv: PurchaseInvoice) -> dict:
         ]
     ]
     after = []
+    if inv.reverse_charge:
+        # The supplier's bill has no GST: the print shows none, and names the
+        # GST we pay ourselves under reverse charge.
+        ours = [
+            (name, Decimal(data[key] or 0))
+            for name, key in (
+                ("CGST", "cgst_total"),
+                ("SGST", "sgst_total"),
+                ("IGST", "igst_total"),
+            )
+        ]
+        ours = [(n, v) for n, v in ours if v]
+        for row in data["lines"]:
+            for k in ("cgst", "sgst", "igst"):
+                row[k] = Decimal(0)
+        for k in ("cgst_total", "sgst_total", "igst_total"):
+            data[k] = Decimal(0)
+        data["print_meta"].append(("Reverse Charge", "Yes"))
+        if ours:
+            parts = " + ".join(f"{n} {_money(v)}" for n, v in ours)
+            after.append(
+                (
+                    f"GST payable by us under reverse charge ({parts})",
+                    f"₹{_money(sum(v for _, v in ours))}",
+                    False,
+                )
+            )
     box = data.get("tds") or {}
     # One line per section, named as the TDS Payable ledger names it.
     by_section: dict[str, Decimal] = {}

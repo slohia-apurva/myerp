@@ -38,6 +38,11 @@ INPUT_IGST = "input_igst"
 OUTPUT_CGST = "output_cgst"
 OUTPUT_SGST = "output_sgst"
 OUTPUT_IGST = "output_igst"
+# GST we owe on purchases under reverse charge: paid in cash, never set off
+# against input credit, so kept apart from GST on sales.
+RCM_CGST = "rcm_cgst"
+RCM_SGST = "rcm_sgst"
+RCM_IGST = "rcm_igst"
 
 # code: (name, standard group code)
 SYSTEM_LEDGERS = {
@@ -56,6 +61,9 @@ SYSTEM_LEDGERS = {
     OUTPUT_CGST: ("Output CGST", "duties_taxes"),
     OUTPUT_SGST: ("Output SGST", "duties_taxes"),
     OUTPUT_IGST: ("Output IGST", "duties_taxes"),
+    RCM_CGST: ("Output CGST (Reverse Charge)", "duties_taxes"),
+    RCM_SGST: ("Output SGST (Reverse Charge)", "duties_taxes"),
+    RCM_IGST: ("Output IGST (Reverse Charge)", "duties_taxes"),
 }
 
 # Made with every company; their names cannot change, their group can.

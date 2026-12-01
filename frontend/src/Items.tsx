@@ -74,6 +74,8 @@ export type Item = {
   batch_no: string;
   lead_time_days: number | null;
   tds_section?: string;
+  reverse_charge?: string;
+  rcm_input_credit?: boolean;
   min_order_qty: string | null;
   preferred_supplier: number | null;
   preferred_supplier_name: string | null;
@@ -131,6 +133,14 @@ const TYPES: [string, string][] = [
   ["goods", "Goods"],
   ["service", "Service"],
 ];
+/** GST reverse charge on buying a service (Sidharth, 2026-12-01; core Item.REVERSE_CHARGES). */
+export const REVERSE_CHARGES: [string, string][] = [
+  ["", "No"],
+  ["always", "Yes, always"],
+  ["unless_forward", "Yes, unless the supplier charges GST on his bill"],
+  ["non_company", "Yes, when the supplier is not a company"],
+];
+
 const REQUEST_TYPES: [string, string][] = [
   ["manufacture", "Manufacture"],
   ["purchase", "Purchase"],
@@ -746,6 +756,16 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                   ["Lead time", i.lead_time_days === null ? "" : `${i.lead_time_days} days`],
                   ["Minimum order qty", i.min_order_qty === null ? "" : plain(i.min_order_qty)],
                   ["TDS Section", i.tds_section || (i.item_type === "goods" ? "None (194Q when the company deducts it)" : "None (the supplier's default)")],
+                  ...(i.item_type === "service"
+                    ? ([
+                        [
+                          "Reverse Charge",
+                          i.reverse_charge
+                            ? `${REVERSE_CHARGES.find(([v]) => v === i.reverse_charge)?.[1] ?? i.reverse_charge} · input credit ${i.rcm_input_credit === false ? "cannot" : "can"} be claimed`
+                            : "No",
+                        ],
+                      ] as [string, string][])
+                    : []),
                 ]}
               />
               {i.purchase_description && <div className="rich">{i.purchase_description}</div>}
@@ -1043,6 +1063,8 @@ function ItemForm(props: {
   const [bestBeforeUnit, setBestBeforeUnit] = useState(from?.best_before_unit ?? "days");
   const [batchNo, setBatchNo] = useState(from?.batch_no ?? "");
   const [tdsSection, setTdsSection] = useState(from?.tds_section ?? "");
+  const [reverseCharge, setReverseCharge] = useState(from?.reverse_charge ?? "");
+  const [rcmCredit, setRcmCredit] = useState(from?.rcm_input_credit === false ? "no" : "yes");
   const [leadTime, setLeadTime] = useState(from?.lead_time_days == null ? "" : String(from.lead_time_days));
   const [minOrder, setMinOrder] = useState(from?.min_order_qty == null ? "" : plain(from.min_order_qty));
   const [supplier, setSupplier] = useState(from?.preferred_supplier == null ? "" : String(from.preferred_supplier));
@@ -1211,6 +1233,8 @@ function ItemForm(props: {
       batch_no: batchNo,
       lead_time_days: num(leadTime),
       tds_section: tdsSection,
+      reverse_charge: type === "service" ? reverseCharge : "",
+      rcm_input_credit: rcmCredit !== "no",
       min_order_qty: num(minOrder),
       preferred_supplier: supplier ? Number(supplier) : null,
       plans: plans
@@ -1535,6 +1559,32 @@ function ItemForm(props: {
                   <TdsSectionPicker value={tdsSection} onChange={setTdsSection} empty={type === "service" ? "None: the supplier's default" : "None: 194Q when the company deducts it"} />
                   <span className="small">e.g. 194C for an Annual Maintenance (AMC). Goods usually leave it empty.</span>
                 </label>
+                {type === "service" && (
+                  <>
+                    <label>
+                      Reverse Charge
+                      <Combobox value={reverseCharge} onChange={setReverseCharge} empty="No" options={REVERSE_CHARGES.filter(([v]) => v).map(([value, label]) => ({ value, label }))} />
+                      <span className="small">
+                        Whether we pay this service's GST to the government instead of the supplier: goods transport (unless the transporter charges GST himself),
+                        legal fees, security services from a non-company, services bought from abroad.
+                      </span>
+                    </label>
+                    {reverseCharge && (
+                      <label>
+                        Reverse Charge Input Credit
+                        <Combobox
+                          value={rcmCredit}
+                          onChange={setRcmCredit}
+                          options={[
+                            { value: "yes", label: "Can be claimed" },
+                            { value: "no", label: "Cannot be claimed (add to cost)" },
+                          ]}
+                        />
+                        <span className="small">When it cannot be claimed, the GST paid is added to the expense.</span>
+                      </label>
+                    )}
+                  </>
+                )}
               </div>
               <p className="small wide">The quantities are in the item's default unit. Safety stock and the level to refill to are set for each branch under "Stock Planning".</p>
             </div>

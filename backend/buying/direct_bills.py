@@ -9,6 +9,8 @@ assets are not bought on this bill.
 
 Submit posts: Dr each line's ledger, Dr Input GST, Round Off, Cr the supplier,
 with due dates from the credit term counted from the bill date. No stock moves.
+A reverse charge bill (buying/reverse_charge.py) credits the supplier without
+GST and the GST to Output CGST / SGST / IGST (Reverse Charge).
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from buying import tds
+from buying import reverse_charge, tds
 from buying.api import CREATE, SUBMIT, VIEW, _check, _company, _plain
 from buying.invoices import (
     _due_rows,
@@ -131,6 +133,12 @@ class BillSerializer(serializers.Serializer):
     )
     notes = serializers.CharField(required=False, allow_blank=True, default="")
     lines = LineSerializer(many=True, required=False, default=list)
+    # Empty: as the items and supplier say (buying/reverse_charge.py).
+    reverse_charge = serializers.BooleanField(required=False, allow_null=True, default=None)
+    reverse_charge_reason = serializers.CharField(
+        max_length=200, required=False, allow_blank=True, default=""
+    )
+    rcm_input_credit = serializers.BooleanField(required=False, allow_null=True, default=None)
     submit = serializers.BooleanField(required=False, default=False)
 
 
@@ -154,7 +162,11 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
         if term is None:
             raise ValidationError({"credit_term": ["Pick a credit term from the list."]})
     party = supplier.party
-    interstate = bool(party and party.state_code and party.state_code != branch.state_code)
+    overseas = party is not None and party.gst_type == party.OVERSEAS
+    # A service from abroad is an import: IGST.
+    interstate = overseas or bool(
+        party and party.state_code and party.state_code != branch.state_code
+    )
 
     rows, errors = [], []
     for n, line in enumerate(data.get("lines") or [], start=1):
@@ -204,6 +216,19 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
         )
     if errors:
         raise ValidationError({"lines": errors})
+    items = [r.item for r in rows]
+    suggested, _why = reverse_charge.suggested(items, party)
+    choice = data.get("reverse_charge")
+    rcm = suggested if choice is None else choice
+    inv.reverse_charge = rcm
+    inv.reverse_charge_reason = (
+        data.get("reverse_charge_reason", "").strip() if rcm != suggested else ""
+    )
+    credit = data.get("rcm_input_credit")
+    inv.rcm_input_credit = reverse_charge.input_credit(items) if credit is None else credit
+    if rcm:  # the supplier charges no GST: it is ours to pay
+        for r in rows:
+            r.amount = r.taxable
 
     inv.kind = PurchaseInvoice.DIRECT
     inv.supplier, inv.branch, inv.credit_term = supplier, branch, term
@@ -218,7 +243,9 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
     inv.cgst_total = sum((r.cgst for r in rows), ZERO)
     inv.sgst_total = sum((r.sgst for r in rows), ZERO)
     inv.igst_total = sum((r.igst for r in rows), ZERO)
-    exact = inv.taxable_total + inv.cgst_total + inv.sgst_total + inv.igst_total
+    exact = inv.taxable_total
+    if not rcm:
+        exact += inv.cgst_total + inv.sgst_total + inv.igst_total
     # The supplier's own rounding wins when it is within a rupee of ours.
     if inv.bill_total is not None and abs(inv.bill_total - exact) < RUPEE:
         inv.total = inv.bill_total
@@ -236,18 +263,37 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
 def plan(inv: PurchaseInvoice, preview: bool = False) -> list[GLLine]:
     company = inv.company
     gl: list[GLLine] = []
+    # Reverse charge GST that cannot be claimed back is a cost of each line.
+    cost_gst = inv.reverse_charge and not inv.rcm_input_credit
     for ln in inv.expense_lines.select_related("item", "ledger"):
         led = ln.ledger or accounts.expense_ledger(company, ln.item)
         name = ln.item.name if ln.item_id else ""
         why = " · ".join(x for x in (name, ln.description) if x)
-        gl.append(GLLine(led, debit=ln.taxable, remarks=why))
-    for code, value in (
-        (accounts.INPUT_CGST, inv.cgst_total),
-        (accounts.INPUT_SGST, inv.sgst_total),
-        (accounts.INPUT_IGST, inv.igst_total),
-    ):
-        if value:
-            gl.append(GLLine(system_ledger(company, code, preview), debit=value))
+        debit = ln.taxable + (ln.cgst + ln.sgst + ln.igst if cost_gst else ZERO)
+        gl.append(GLLine(led, debit=debit, remarks=why))
+    if not cost_gst:
+        why = "Reverse charge: input credit" if inv.reverse_charge else ""
+        for code, value in (
+            (accounts.INPUT_CGST, inv.cgst_total),
+            (accounts.INPUT_SGST, inv.sgst_total),
+            (accounts.INPUT_IGST, inv.igst_total),
+        ):
+            if value:
+                gl.append(GLLine(system_ledger(company, code, preview), debit=value, remarks=why))
+    if inv.reverse_charge:
+        for code, value in (
+            (accounts.RCM_CGST, inv.cgst_total),
+            (accounts.RCM_SGST, inv.sgst_total),
+            (accounts.RCM_IGST, inv.igst_total),
+        ):
+            if value:
+                gl.append(
+                    GLLine(
+                        system_ledger(company, code, preview),
+                        credit=value,
+                        remarks=f"Reverse charge on bill {inv.bill_no}".strip(),
+                    )
+                )
     if inv.round_off:
         gl.append(_side(system_ledger(company, accounts.ROUND_OFF, preview), inv.round_off, ""))
     gl += tds.bill_lines(inv, preview)
@@ -280,6 +326,13 @@ def submit(inv: PurchaseInvoice, user) -> None:
     lines = list(inv.expense_lines.select_related("item", "ledger"))
     if not lines:
         errors["lines"] = ["Add what is billed."]
+    suggested, _why = reverse_charge.suggested([ln.item for ln in lines], inv.supplier.party)
+    if inv.reverse_charge != suggested and not inv.reverse_charge_reason:
+        errors["reverse_charge_reason"] = [
+            "Say why this bill is "
+            + ("" if inv.reverse_charge else "not ")
+            + "under reverse charge, against what its items and supplier say."
+        ]
     if errors:
         raise ValidationError(errors)
     if inv.bill_total != inv.total:
@@ -391,6 +444,7 @@ class BillSetupView(APIView):
                     "unit_name": unit.short_name or unit.name,
                     "gst_rate": _plain(rate) if rate is not None else None,
                     "booked_to_name": booked.name if booked else "",
+                    "reverse_charge": i.get_reverse_charge_display() if i.reverse_charge else "",
                 }
             )
         ledgers = [
@@ -401,3 +455,35 @@ class BillSetupView(APIView):
             for u in Unit.objects.filter(is_active=True).order_by("name")
         ]
         return Response({"items": items, "ledgers": ledgers, "units": units})
+
+
+class ReverseChargeView(APIView):
+    """GET ?supplier=<ledger>&items=1,2: whether a bill of these items from this
+    supplier is under reverse charge, why, and whether its input credit can be
+    claimed; the bill form asks as lines are picked."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, VIEW)
+        company = _company(request, pk)
+        supplier = (
+            Ledger.objects.filter(pk=request.GET.get("supplier") or 0, company=company)
+            .select_related("party")
+            .first()
+        )
+        party = supplier.party if supplier else None
+        ids = [int(x) for x in request.GET.get("items", "").split(",") if x.strip().isdigit()]
+        found = {i.pk: i for i in Item.objects.filter(pk__in=ids)}
+        items: list[Item | None] = [found[i] for i in ids if i in found]
+        if request.GET.get("ledgers"):
+            items.append(None)
+        yes, why = reverse_charge.suggested(items, party)
+        return Response(
+            {
+                "reverse_charge": yes,
+                "why": why,
+                "input_credit": reverse_charge.input_credit(items),
+                "overseas": party is not None and party.gst_type == party.OVERSEAS,
+            }
+        )

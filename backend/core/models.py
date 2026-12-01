@@ -1090,6 +1090,26 @@ class Item(models.Model):
     # AMC). Blank: goods go by 194Q when the company deducts it, services by
     # the supplier's default.
     tds_section = models.CharField("TDS section", max_length=12, blank=True)
+    # GST reverse charge on buying this service (Sidharth, 2026-12-01, preview
+    # mockups/reverse-charge/1): we pay its GST to the government instead of the
+    # supplier. A bill without goods receipt follows it (buying/reverse_charge.py).
+    RCM_NO, RCM_ALWAYS, RCM_UNLESS_FORWARD, RCM_NON_COMPANY = (
+        "",
+        "always",
+        "unless_forward",
+        "non_company",
+    )
+    REVERSE_CHARGES = [
+        (RCM_NO, "No"),
+        (RCM_ALWAYS, "Yes, always"),
+        (RCM_UNLESS_FORWARD, "Yes, unless the supplier charges GST on his bill"),
+        (RCM_NON_COMPANY, "Yes, when the supplier is not a company"),
+    ]
+    reverse_charge = models.CharField(
+        max_length=15, choices=REVERSE_CHARGES, blank=True, default=RCM_NO
+    )
+    # Off: the GST paid under reverse charge is a cost (added to the expense).
+    rcm_input_credit = models.BooleanField("reverse charge input credit", default=True)
     notes = models.CharField(max_length=200, blank=True)
     is_active = models.BooleanField(default=True)
 
@@ -1395,6 +1415,9 @@ class Party(models.Model):
     ]
     deductee_type = models.CharField(max_length=10, choices=DEDUCTEE_TYPES, blank=True)
     tds_section = models.CharField("default TDS section", max_length=12, blank=True)
+    # A goods transport agency that charges GST on its own bill (forward charge,
+    # 12% or 18%): its bills are normal bills, not reverse charge.
+    forward_charge = models.BooleanField(default=False)
 
     class Meta:
         verbose_name_plural = "parties"
