@@ -267,6 +267,13 @@ def _fresh(r: GoodsReceipt) -> dict:
     return _text(_receipt_out(_receipts(r.company).get(pk=r.pk)))
 
 
+def _known_batch(ol: PurchaseOrderLine) -> int | None:
+    if not ol.batch_number:
+        return None
+    found = Batch.objects.filter(item=ol.item, number__iexact=ol.batch_number).first()
+    return found.pk if found else None
+
+
 def pending_lines(order: PurchaseOrder) -> list[dict]:
     """Stock lines of an order with what is still to come, for "Get items"."""
     out = []
@@ -283,6 +290,10 @@ def pending_lines(order: PurchaseOrder) -> list[dict]:
                 "item_name": ol.item.name,
                 "item_number": ol.item.item_number,
                 "batch_tracked": ol.item.batch_tracked,
+                # The batch asked for on the order: the receipt's bins start with
+                # it, the item's batch of that number if there is one already.
+                "batch_number": ol.batch_number,
+                "batch": _known_batch(ol),
                 "qc_required": ol.item.qc_required,
                 "unit": ol.unit_id,
                 "unit_name": ol.unit.short_name,

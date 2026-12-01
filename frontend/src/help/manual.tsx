@@ -3756,7 +3756,10 @@ export const MANUAL: Chapter[] = [
             "IT-005579 · HSN 481910". The box
             under the item fills in with the item's "Purchase
             description"; change it for this order if you like (plain text,
-            printed under the item name). The unit starts as the item's
+            printed under the item name). Under it, "Batch No" is optional:
+            type the supplier's batch or lot you want (for example a garden
+            invoice number) and it prints under the item name as "Batch No
+            HM/26/0412". The unit starts as the item's
             purchase unit. Type the "Qty".
             The "Rate" fills in from the supplier's own Item Prices, or else its
             "Buying" price list, and the line under it says which. Such a rate
@@ -4103,6 +4106,9 @@ export const MANUAL: Chapter[] = [
             (leave Expiry blank to have it worked out from the item's
             best-before). New batches are added to the Batches master on
             Submit. Batch numbers only need to be different within one item.
+            When the order line has a "Batch No", the bins start with it: the
+            item's batch of that number if there is one, else a new batch of
+            that number. Change it if the goods came in another batch.
             The bins open inside their line, so the items table keeps its
             width; on a narrow screen only the bins box scrolls sideways.
           </li>

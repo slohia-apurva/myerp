@@ -19,7 +19,7 @@ type Page = {
   deliver_to?: string;
   currency_symbol?: string;
   total?: string;
-  lines?: { item_name: string; description: string; qty: string; unit_name: string; rate: string; taxable: string }[];
+  lines?: { item_name: string; description: string; batch_number?: string; qty: string; unit_name: string; rate: string; taxable: string }[];
   replies?: Reply[];
 };
 
@@ -129,6 +129,7 @@ export function SupplierReplyPage({ token }: { token: string }) {
                   <td>{i + 1}</td>
                   <td>
                     {l.item_name}
+                    {l.batch_number && <div className="small">Batch No {l.batch_number}</div>}
                     {l.description && <div className="line-desc">{l.description}</div>}
                   </td>
                   <td className="num nowrap">

@@ -260,6 +260,7 @@ def _line_out(ln: PurchaseOrderLine) -> dict:
         "item_number": ln.item.item_number,
         "hsn": ln.item.hsn,
         "description": ln.description,
+        "batch_number": ln.batch_number,
         "unit": ln.unit_id,
         "unit_name": ln.unit.short_name or ln.unit.name,
         "qty": _plain(ln.qty),
@@ -488,6 +489,8 @@ class LineSerializer(serializers.Serializer):
     description = serializers.CharField(
         required=False, allow_blank=True, max_length=5000, trim_whitespace=False
     )
+    # Optional: the supplier's batch or lot wanted.
+    batch_number = serializers.CharField(required=False, allow_blank=True, max_length=60)
     unit = serializers.IntegerField()
     qty = serializers.DecimalField(max_digits=18, decimal_places=6)
     rate = serializers.DecimalField(max_digits=18, decimal_places=6)
@@ -726,6 +729,7 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
                 position=n,
                 item=item,
                 description=_description(line.get("description"), item),
+                batch_number=" ".join((line.get("batch_number") or "").split()),
                 unit_id=line["unit"],
                 qty=line["qty"],
                 rate=line["rate"],

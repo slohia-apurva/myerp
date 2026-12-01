@@ -129,7 +129,8 @@ export type GoodsReceipt = {
   packages?: PackageRow[];
 };
 type BillLine = { item_name: string; item_number: string; unit_name: string; accepted_qty: string; billed_qty: string; pending_qty: string };
-type PendingLine = LineInfo & { pending: string };
+/** batch_number: the batch asked for on the order; batch: the item's batch of that number, if any. */
+type PendingLine = LineInfo & { pending: string; batch_number?: string; batch?: number | null };
 type PendingOrder = {
   id: number;
   number: string;
@@ -675,6 +676,9 @@ function ReceiptForm(props: {
 
   const places = (setup?.locations ?? []).filter((p) => String(p.branch) === branch);
   const defaultPlace = places.find((p) => p.purpose === "receiving") ?? places.find((p) => p.is_default);
+  // The batch asked for on the order starts the line's bins (a batch-tracked item only).
+  const fromOrderBatch = (l: PendingLine) =>
+    l.batch_tracked && l.batch_number ? (l.batch ? `b${l.batch}` : `n${l.batch_number}`) : "";
   const newLine = (l: PendingLine): LineDraft => {
     const open = Math.max(num(l.pending), 0);
     return {
@@ -684,7 +688,7 @@ function ReceiptForm(props: {
       rejected: "",
       puts: [
         fitPacks(
-          { key: nextKey++, location: defaultPlace ? String(defaultPlace.id) : "", batch: "", mfg: "", expiry: "", qty: "", pkgs: "", pkgType: "", pkgQty: "" },
+          { key: nextKey++, location: defaultPlace ? String(defaultPlace.id) : "", batch: fromOrderBatch(l), mfg: "", expiry: "", qty: "", pkgs: "", pkgType: "", pkgQty: "" },
           open,
         ),
       ],

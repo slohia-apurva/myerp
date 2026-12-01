@@ -38,6 +38,7 @@ type Line = {
   item_number: string;
   hsn: string;
   description?: string;
+  batch_number?: string;
   unit: number;
   unit_name: string;
   qty: string;
@@ -476,6 +477,8 @@ type Draft = {
   key: number;
   item: string;
   description: string;
+  /** The supplier's batch or lot wanted (optional); the Goods Receipt starts with it. */
+  batch: string;
   unit: string;
   qty: string;
   rate: string;
@@ -488,7 +491,7 @@ type Draft = {
   locked: boolean;
 };
 let nextKey = 1;
-const blankLine = (): Draft => ({ key: nextKey++, item: "", description: "", unit: "", qty: "", rate: "", discount: "", rateTyped: false, source: "", locked: false });
+const blankLine = (): Draft => ({ key: nextKey++, item: "", description: "", batch: "", unit: "", qty: "", rate: "", discount: "", rateTyped: false, source: "", locked: false });
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 function work(line: Draft, gst: number) {
@@ -600,6 +603,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
       key: nextKey++,
       item: String(l.item),
       description: l.description ?? "",
+      batch: l.batch_number ?? "",
       unit: String(l.unit),
       qty: l.qty,
       rate: l.rate,
@@ -873,7 +877,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
       terms: termsText,
       ...(sup?.overseas ? { import_details: { ...imp, latest_shipment: imp.latest_shipment || null } } : {}),
       notes,
-      lines: filled.map((l) => ({ item: Number(l.item), description: l.description, unit: Number(l.unit), qty: l.qty || "0", rate: l.rate || "0", discount_pct: l.discount || "0" })),
+      lines: filled.map((l) => ({ item: Number(l.item), description: l.description, batch_number: l.batch.trim(), unit: Number(l.unit), qty: l.qty || "0", rate: l.rate || "0", discount_pct: l.discount || "0" })),
       charges: chargesOn.map((c) => ({
         item: Number(c.item),
         basis: c.basis,
@@ -1159,6 +1163,18 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                               value={l.description}
                               onChange={(e) => change(l.key, { description: e.target.value })}
                             />
+                          )}
+                          {l.item && (
+                            <label className="po-batch">
+                              <span>Batch No</span>
+                              <input
+                                maxLength={60}
+                                aria-label={`Batch No ${i + 1}`}
+                                placeholder="Optional"
+                                value={l.batch}
+                                onChange={(e) => change(l.key, { batch: e.target.value })}
+                              />
+                            </label>
                           )}
                         </td>
                         <td className="num">
@@ -1870,6 +1886,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                       <td>
                         <b>{l.item_name}</b>
                         <div className="small">{l.item_number}</div>
+                        {l.batch_number && <div className="small">Batch No {l.batch_number}</div>}
                         {l.description && <div className="line-desc">{l.description}</div>}
                       </td>
                       <td>{l.hsn}</td>
