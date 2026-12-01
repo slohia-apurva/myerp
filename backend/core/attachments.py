@@ -117,7 +117,7 @@ def _out(a: Attachment) -> dict:
         "kind_label": a.get_kind_display(),
         "filename": a.filename,
         "size": a.size,
-        "added_by_name": a.added_by.display_name if a.added_by_id else "",
+        "added_by_name": a.added_by.display_name if a.added_by_id else a.source,
         "added_at": a.added_at,
     }
 

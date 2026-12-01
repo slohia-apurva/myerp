@@ -20,6 +20,7 @@ const Dashboard = lazy(() => import("./Dashboard").then((m) => ({ default: m.Das
 const BomsPage = lazy(() => import("./Boms").then((m) => ({ default: m.BomsPage })));
 const ItemsPage = lazy(() => import("./Items").then((m) => ({ default: m.ItemsPage })));
 const LedgersPage = lazy(() => import("./Ledgers").then((m) => ({ default: m.LedgersPage })));
+const GstPortalPage = lazy(() => import("./GstPortal").then((m) => ({ default: m.GstPortalPage })));
 const BillReadingPage = lazy(() => import("./BillReading").then((m) => ({ default: m.BillReadingPage })));
 const DataResetPage = lazy(() => import("./DataReset").then((m) => ({ default: m.DataResetPage })));
 const MigrationToolsPage = lazy(() => import("./MigrationTools").then((m) => ({ default: m.MigrationToolsPage })));
@@ -54,6 +55,7 @@ const Gstr2bPage = lazy(() => import("./Gstr2b").then((m) => ({ default: m.Gstr2
 const TdsRegisterPage = lazy(() => import("./TdsRegister").then((m) => ({ default: m.TdsRegisterPage })));
 const RcmRegisterPage = lazy(() => import("./RcmRegister").then((m) => ({ default: m.RcmRegisterPage })));
 const PurchaseRegisterPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.PurchaseRegisterPage })));
+const ExpensesAgainstBillsPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.ExpensesAgainstBillsPage })));
 const StockSummaryPage = lazy(() => import("./Reports").then((m) => ({ default: m.StockSummaryPage })));
 const LedgerStatementPage = lazy(() => import("./Books").then((m) => ({ default: m.LedgerStatementPage })));
 const TrialBalancePage = lazy(() => import("./Books").then((m) => ({ default: m.TrialBalancePage })));
@@ -74,9 +76,9 @@ const TdsAdjustmentsPage = lazy(() => import("./TdsAdjustments").then((m) => ({ 
 const TdsCheckPage = lazy(() => import("./TdsCheck").then((m) => ({ default: m.TdsCheckPage })));
 const SupplierReplyPage = lazy(() => import("./SupplierReply").then((m) => ({ default: m.SupplierReplyPage })));
 
-type Page = "home" | "users" | "roles" | "companies" | "credit-terms" | "price-lists" | "terms" | "mail-templates" | "reminder-schedule" | "units" | "item-groups" | "brands" | "sales-people" | "batches" | "items" | "boms" | "hsn" | "reset" | "bill-reading" | "migration" | "central" | "request-addition" | "countries" | "pin-codes" | "help" | "bins";
+type Page = "home" | "users" | "roles" | "companies" | "credit-terms" | "price-lists" | "terms" | "mail-templates" | "reminder-schedule" | "units" | "item-groups" | "brands" | "sales-people" | "batches" | "items" | "boms" | "hsn" | "reset" | "bill-reading" | "gst-portal" | "migration" | "central" | "request-addition" | "countries" | "pin-codes" | "help" | "bins";
 /** The screens under "Reports" in the top menu. */
-const REPORTS = ["stock-summary", "stock-ledger", "trial-balance", "ledger-statement", "pending-purchase-orders", "procurement-tracker", "purchase-register", "gstr-2b", "tds-register", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
+const REPORTS = ["stock-summary", "stock-ledger", "trial-balance", "ledger-statement", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
 type Route = { page: Page; id?: number; sub?: string; subId?: number; topic?: string };
 
 function routeFromHash(): Route {
@@ -87,7 +89,7 @@ function routeFromHash(): Route {
   if (page === "bins") return { page, id: Number(id) || undefined };
   // The retention sample label QR opens #/batches/<id>/trace: keep that address.
   if (page === "batches" && sub === "trace") return { page: "batches", id: Number(id) || undefined, sub };
-  return { page: page === "users" || page === "roles" || page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "sales-people" || page === "batches" || page === "hsn" || page === "items" || page === "boms" || page === "reset" || page === "bill-reading" || page === "migration" || page === "central" || page === "request-addition" || page === "countries" || page === "pin-codes" ? page : "home" };
+  return { page: page === "users" || page === "roles" || page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "sales-people" || page === "batches" || page === "hsn" || page === "items" || page === "boms" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "migration" || page === "central" || page === "request-addition" || page === "countries" || page === "pin-codes" ? page : "home" };
 }
 
 /** While a screen's own file is on its way: the page's empty band, so nothing jumps. */
@@ -194,7 +196,7 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
           )}
           {(session.user.is_owner || canMigrate) && (
             <AdminMenu
-              active={page === "users" || page === "roles" || page === "reset" || page === "bill-reading" || page === "migration" || (page === "companies" && !["ledgers", "groups", "couriers", "insurance", "warehouses", "sales-orders", "pick-lists", "scan-picking", "delivery-notes", "sales-invoices", "credit-notes", "purchase-orders", "goods-receipts", "purchase-invoices", "purchase-returns", "debit-notes", "tds-adjustments", "tds-check", "stock-check", "stock-transfers", "stock-receipts", "stock-deliveries", "own-use", "manufacturing-orders", ...REPORTS].includes(sub ?? ""))}
+              active={page === "users" || page === "roles" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "migration" || (page === "companies" && !["ledgers", "groups", "couriers", "insurance", "warehouses", "sales-orders", "pick-lists", "scan-picking", "delivery-notes", "sales-invoices", "credit-notes", "purchase-orders", "goods-receipts", "purchase-invoices", "purchase-returns", "debit-notes", "tds-adjustments", "tds-check", "stock-check", "stock-transfers", "stock-receipts", "stock-deliveries", "own-use", "manufacturing-orders", ...REPORTS].includes(sub ?? ""))}
               canSeeMasters={canSeeMasters}
               canManageUsers={canManageUsers}
               canMigrate={canMigrate}
@@ -244,6 +246,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <RcmRegisterPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "purchase-register" && canSeePurchase ? (
             <PurchaseRegisterPage key={id} companyId={id} />
+          ) : page === "companies" && id && sub === "expenses-against-bills" && canSeePurchase ? (
+            <ExpensesAgainstBillsPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "procurement-tracker" && canSeePurchase ? (
             <ProcurementTrackerPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "stock-summary" && canSeeStock ? (
@@ -322,6 +326,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <DataResetPage session={session} />
           ) : page === "bill-reading" && session.user.is_owner ? (
             <BillReadingPage />
+          ) : page === "gst-portal" && session.user.is_owner && current.company ? (
+            <GstPortalPage key={current.company.id} companyId={current.company.id} companyName={current.company.name} />
           ) : page === "migration" && canMigrate ? (
             <MigrationToolsPage session={session} />
           ) : page === "central" && session.user.is_platform_admin ? (

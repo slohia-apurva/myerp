@@ -1776,6 +1776,7 @@ class Attachment(models.Model):
         ("photo", "Photo"),
         ("quotation", "Quotation"),
         ("coa", "Certificate of analysis"),
+        ("einvoice", "e-Invoice"),
         ("other", "Other"),
     ]
 
@@ -1790,6 +1791,9 @@ class Attachment(models.Model):
     added_by = models.ForeignKey(
         "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
+    # Who added it when no person did: "GST Portal" for the e-invoice and
+    # e-way bill PDFs fetched from the portal (core/gst_portal.py).
+    source = models.CharField(max_length=30, blank=True)
     added_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1822,6 +1826,68 @@ class MailAccount(models.Model):
 
     def __str__(self) -> str:
         return self.address
+
+
+class GstPortalLogin(models.Model):
+    """A GSTIN's API login for the government e-invoice and e-way bill portals
+    (Admin › GST Portal Access, Sidharth 2026-12-01). The API user is made by
+    the taxpayer on einvoice1.gst.gov.in (and the e-way bill portal) with our
+    GSP as the provider; MyERP reaches the portal through that GSP
+    (core/gst_portal.py). One per GSTIN: the company's own and each branch's.
+    Passwords are kept locked with the server's key (core/secrets.py) and
+    never sent back to a screen. The e-way bill login is needed only where it
+    differs from the e-invoice one."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="gst_logins")
+    gstin = models.CharField(max_length=15, unique=True)
+    username = models.CharField(max_length=60)
+    password = models.TextField()  # locked
+    eway_username = models.CharField(max_length=60, blank=True)
+    eway_password = models.TextField(blank=True)  # locked
+    updated_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+    last_test_ok_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["gstin"]
+
+    def __str__(self) -> str:
+        return self.gstin
+
+
+class GstApiCall(models.Model):
+    """One call MyERP made to the GSP for the GST portals (core/gst_portal.py),
+    kept to track usage against the GSP's bill (Sidharth, 2026-12-01). Shown by
+    month and kind on Admin › GST Portal Access. Never changed."""
+
+    KINDS = [
+        ("gsp_sign_in", "GSP sign in"),
+        ("portal_sign_in", "Portal sign in"),
+        ("make_einvoice", "Make e-invoice"),
+        ("get_einvoice", "Fetch e-invoice"),
+        ("get_eway", "Fetch e-way bill"),
+        ("eway_pdf", "e-Way bill PDF"),
+        ("einvoice_pdf", "e-Invoice PDF"),
+    ]
+
+    company = models.ForeignKey(
+        Company, null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    gstin = models.CharField(max_length=15, blank=True)
+    kind = models.CharField(max_length=20, choices=KINDS)
+    ok = models.BooleanField(default=True)
+    message = models.CharField(max_length=300, blank=True)
+    record = models.CharField(max_length=60, blank=True)  # e.g. the invoice number
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self) -> str:
+        return f"{self.kind} {self.at:%Y-%m-%d %H:%M}"
 
 
 class ImportJob(models.Model):

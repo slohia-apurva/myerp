@@ -641,6 +641,50 @@ class PurchaseInvoiceExpenseLine(models.Model):
         return f"{self.item_id or self.ledger_id}: {self.taxable}"
 
 
+class ExpenseAgainst(models.Model):
+    """An expense bill (a bill without goods receipt: freight, loading,
+    clearing, bagging) tracked against the purchase or sales bill it was spent
+    for (Sidharth, 2026-12-01, previews mockups/expense-tracking/1-3). Tracking
+    only: no entries, stock cost or GST change. One bill may be split over
+    several, each with its amount before GST; tags can be added or changed after
+    the expense bill is submitted (buying/expense_against.py)."""
+
+    invoice = models.ForeignKey(PurchaseInvoice, on_delete=models.CASCADE, related_name="against")
+    position = models.PositiveSmallIntegerField()
+    purchase_invoice = models.ForeignKey(
+        PurchaseInvoice,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="expenses_against",
+    )
+    sales_invoice = models.ForeignKey(
+        "selling.SalesInvoice",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="expenses_against",
+    )
+    amount = models.DecimalField(**MONEY, validators=[MinValueValidator(Decimal("0.01"))])
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(purchase_invoice__isnull=False, sales_invoice__isnull=True)
+                | models.Q(purchase_invoice__isnull=True, sales_invoice__isnull=False),
+                name="expense_against_one_bill",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.invoice_id} against {self.bill}: {self.amount}"
+
+    @property
+    def bill(self):
+        return self.purchase_invoice if self.purchase_invoice_id else self.sales_invoice
+
+
 class PurchaseInvoiceCharge(models.Model):
     """A charge on the bill (freight, loading): a service item with its GST.
     "In stock cost" charges were already added to the goods by the receipt,

@@ -6,6 +6,7 @@ from buying import (
     challan_check,
     debit_notes,
     direct_bills,
+    expense_against,
     gstr2b,
     invoice_pdf,
     invoices,
@@ -248,6 +249,21 @@ urlpatterns = [
         name="purchase-invoice-bill-check-seen",
     ),
     path("bill-reading/", bill_check.BillReadingSettingView.as_view(), name="bill-reading"),
+    path(
+        "purchase-invoices/<int:pk>/expense-against/",
+        expense_against.ExpenseAgainstView.as_view(),
+        name="purchase-invoice-expense-against",
+    ),
+    path(
+        "companies/<int:pk>/expense-against/bills/",
+        expense_against.BillSearchView.as_view(),
+        name="expense-against-bills",
+    ),
+    path(
+        "companies/<int:pk>/expenses-against-bills/",
+        expense_against.ExpenseReportView.as_view(),
+        name="expenses-against-bills",
+    ),
     path(
         "purchase-invoices/<int:pk>/cancel/",
         invoices.InvoiceCancelView.as_view(),
