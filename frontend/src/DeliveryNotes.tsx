@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { BatchLink } from "./BatchLink";
 import { useTransporterSearch } from "./Shipments";
 import { api, ApiError, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
@@ -758,6 +759,7 @@ function BinRows(p: {
     return {
       bin: b?.location_name ?? s?.location_name ?? "",
       batch: b?.batch_number ?? s?.batch_number ?? "",
+      batchId: b?.batch ?? s?.batch ?? null,
       pkg: b?.package_number ?? s?.package_number ?? "",
       expiry: b?.expiry ?? s?.expiry ?? null,
     };
@@ -788,7 +790,9 @@ function BinRows(p: {
                 ) : (
                   <>
                     <td>{n.bin}</td>
-                    <td>{n.batch}</td>
+                    <td>
+                      <BatchLink id={n.batchId} number={n.batch} newTab={p.edit} />
+                    </td>
                     <td>{n.pkg ? <b>{n.pkg}</b> : <span className="small">No package</span>}</td>
                   </>
                 )}

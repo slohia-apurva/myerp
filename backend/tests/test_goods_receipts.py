@@ -439,6 +439,8 @@ def test_the_print_brings_the_letterhead_and_a_bin_shows_its_bags(store, grn, al
     assert [(s["item_name"], s["batch"], s["qty"]) for s in there["stock"]] == [
         ("CTC Tea", "DTT-7", "60.000000")
     ]
+    assert there["stock"][0]["batch_id"] == put["batch"]  # for the Batch Trace link
+    assert there["packages"][0]["batch_id"] == put["batch"]
     assert [k["number"] for k in there["packages"]] == ["PK-000001", "PK-000002", "PK-000003"]
     rack = call(store, "get", f"bins/{grn['rack']}/").json()  # a rack shows its bins
     assert len(rack["packages"]) == 3

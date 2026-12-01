@@ -144,6 +144,16 @@ def _receipt_lines():
     ).filter(receipt__status=GoodsReceipt.SUBMITTED, receipt__currency="INR")
 
 
+def _batches(rl: GoodsReceiptLine) -> list[dict]:
+    """The batches the received goods went into (the GRN line's bins), each once,
+    so the invoice can link them to Batch Trace (Sidharth, 2026-12-01)."""
+    seen: dict[int, dict] = {}
+    for p in rl.putaways.all():
+        if p.batch_id and p.batch_id not in seen:
+            seen[p.batch_id] = {"id": p.batch_id, "number": p.batch.number}
+    return list(seen.values())
+
+
 def _line_out(ln: PurchaseInvoiceLine, inv: PurchaseInvoice) -> dict:
     rl = ln.receipt_line
     unbilled = _unbilled(rl) + (ln.qty if inv.status == PurchaseInvoice.SUBMITTED else ZERO)
@@ -162,6 +172,7 @@ def _line_out(ln: PurchaseInvoiceLine, inv: PurchaseInvoice) -> dict:
         "unbilled_qty": _plain(unbilled),
         "qty": _plain(ln.qty),
         "receipt_rate": _plain(_receipt_rate(rl)),
+        "batches": _batches(rl),
         "rate_locked": is_locked(rl.order_line.rate_source),
         "rate_source": rl.order_line.rate_source,
         "rate": _plain(ln.rate),
@@ -240,7 +251,7 @@ def _invoice_out(inv: PurchaseInvoice, lines: bool = True) -> dict:
     if lines:
         rows = inv.lines.select_related(
             "item", "unit", "receipt_line__receipt", "receipt_line__order_line__order"
-        )
+        ).prefetch_related("receipt_line__putaways__batch")
         data["lines"] = [_line_out(ln, inv) for ln in rows]
         data["charges"] = [_charge_out(c) for c in inv.charges.select_related("item")]
         data["dues"] = [{"due_date": d.due_date, "amount": d.amount} for d in dues] or _due_rows(

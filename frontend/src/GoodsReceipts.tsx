@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { BatchLink } from "./BatchLink";
 import { TransitInsuranceView, type OrderInsurance } from "./Insurance";
 import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
@@ -1650,7 +1651,7 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
                                     {l.batch_tracked && (
                                       <>
                                         <td>
-                                          {p.batch_number} {p.new_batch && <span className="tag">New batch</span>}
+                                          <BatchLink id={p.batch} number={p.batch_number} /> {p.new_batch && <span className="tag">New batch</span>}
                                         </td>
                                         <td>{shortDate(p.mfg_date)}</td>
                                         <td>{shortDate(p.expiry_date)}</td>

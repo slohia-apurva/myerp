@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { BatchLink } from "./BatchLink";
 import { api } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
@@ -16,7 +17,7 @@ import { useKept } from "./Keep";
 type Branch = { id: number; name: string };
 type ItemRow = { id: number; name: string; item_number: string; maintain_stock?: boolean };
 
-type SummaryLine = { item: number; item_number: string; item_name: string; batch: string; warehouse: string; bin: string; unit: string; qty: string; rate: string; value: string };
+type SummaryLine = { item: number; item_number: string; item_name: string; batch: string; batch_id: number | null; warehouse: string; bin: string; unit: string; qty: string; rate: string; value: string };
 type Summary = { company_name: string; as_on: string; lines: SummaryLine[]; total_value: string };
 
 type Entry = { type: string; type_label: string; id: number; number: string; page: string };
@@ -26,6 +27,7 @@ type LedgerRow = {
   cancel: boolean;
   revaluation?: boolean;
   batch: string;
+  batch_id: number | null;
   place: string;
   qty_in: string;
   qty_out: string;
@@ -202,7 +204,9 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                   </a>
                 </td>
                 <td>{r.item_name}</td>
-                <td>{r.batch}</td>
+                <td>
+                  <BatchLink id={r.batch_id} number={r.batch} />
+                </td>
                 <td>{r.warehouse}</td>
                 <td>{r.bin}</td>
                 <td>{r.unit}</td>
@@ -380,7 +384,9 @@ export function StockLedgerPage({ companyId }: { companyId: number }) {
                     {r.cancel ? " (cancelled)" : r.revaluation ? " (rate change)" : ""}
                   </span>
                 </td>
-                <td>{r.batch}</td>
+                <td>
+                  <BatchLink id={r.batch_id} number={r.batch} />
+                </td>
                 <td>{r.place}</td>
                 <td className="num">{qty(r.qty_in)}</td>
                 <td className="num">{qty(r.qty_out)}</td>

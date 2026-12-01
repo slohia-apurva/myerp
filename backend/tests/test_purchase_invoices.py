@@ -168,6 +168,22 @@ def test_one_bill_number_once_per_supplier_and_no_over_billing(buyer, received):
     assert {r["bill_no"] for r in listed} == {"DTT/1201", "DTT/1202"}
 
 
+def test_bill_lines_show_their_batches_for_batch_trace(buyer, received, alpha):  # noqa: F811
+    """Each line names the batches its goods went into on the GRN, once each, so the
+    view can link them to Batch Trace (Sidharth, 2026-12-01)."""
+    g = received
+    draft = call(buyer, "get", f"{_inv_url(g)}draft-from/?receipt={g['receipt']}").json()
+    made = call(buyer, "post", _inv_url(g), _body(g, draft))
+    assert made.status_code == 201, made.json()
+    got = call(buyer, "get", f"purchase-invoices/{made.json()['id']}/").json()
+    with use_tenant(alpha):
+        batch = Batch.objects.get(item_id=g["tea"], number="DTT-26-118")
+    assert [ln["batches"] for ln in got["lines"]] == [
+        [{"id": batch.pk, "number": "DTT-26-118"}],  # two bins, one batch
+        [],  # the boxes are not batch-tracked
+    ]
+
+
 def test_a_storekeeper_cannot_enter_bills(store, received):  # noqa: F811
     assert call(store, "post", _inv_url(received), {}).status_code == 403
 

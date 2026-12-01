@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 
 from accounts.models import Role
-from core.models import Branch, WarehouseLocation
+from core.models import Batch, Branch, WarehouseLocation
 from tenancy.context import use_tenant
 from tests.test_goods_receipts import (  # noqa: F401  (fixtures)
     box_line,
@@ -44,7 +44,7 @@ def received(store, grn):  # noqa: F811
     return made.json()
 
 
-def test_summary_shows_items_batches_and_bins_with_values(store, grn, received):  # noqa: F811
+def test_summary_shows_items_batches_and_bins_with_values(store, grn, received, alpha):  # noqa: F811
     res = summary(store, grn)
     assert res.status_code == 200, res.json()
     body = res.json()
@@ -58,6 +58,10 @@ def test_summary_shows_items_batches_and_bins_with_values(store, grn, received):
         ("Tea Box", "", "Store", "pkt", "30.000000", "30.00", "900.00"),
     ]
     assert all(r["warehouse"] for r in body["lines"])
+    # Each batch carries its id, for the link to Batch Trace (Sidharth, 2026-12-01).
+    with use_tenant(alpha):
+        tea_batch = Batch.objects.get(number="DTT-26-118").pk
+    assert [r["batch_id"] for r in body["lines"]] == [tea_batch, tea_batch, None]
 
 
 def test_bins_read_alone_and_names_show_as_typed(alpha):
@@ -94,6 +98,7 @@ def test_stock_ledger_lists_each_move_with_a_running_balance(store, grn, receive
     assert first["number"] == received["number"]
     assert body["closing_value"] == "156000.00"
     assert [b["number"] for b in body["batches"]] == ["DTT-26-118"]
+    assert {r["batch_id"] for r in rows} == {body["batches"][0]["id"]}
     # One bin only.
     one = ledger(store, grn, item=grn["tea"], location=grn["bin2"]).json()
     assert [r["balance_qty"] for r in one["rows"]] == ["300.000000"]
