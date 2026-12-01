@@ -9,8 +9,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("buying", "0033_bill_and_hold"),
-        ("buying", "0033_self_invoice"),
+        ("buying", "0034_merge_0033_bill_and_hold_0033_self_invoice"),
         ("selling", "0010_shipment_on_invoice"),
     ]
 
