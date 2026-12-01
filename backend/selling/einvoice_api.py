@@ -260,8 +260,11 @@ def _lr(inv: SalesInvoice) -> dict:
 
 
 class InvoicePortalVehicleView(APIView):
-    """POST {reason_code, remark, from_place}: sends the invoice's vehicle and LR
-    (as saved by "Update Shipment") to the e-way bill as its new Part B."""
+    """POST {vehicle, reason_code, remark, from_place, transporter}: sends what
+    "Update Shipment" saved to the e-way bill: with `vehicle`, the vehicle and LR
+    as its new Part B; with `transporter`, the transporter's GSTIN as its
+    Transporter ID (Sidharth, 2026-12-01). Part B goes first: once a transporter
+    is assigned, only that transporter may change Part B. One new PDF after."""
 
     permission_classes = [Signed]
 
@@ -269,31 +272,50 @@ class InvoicePortalVehicleView(APIView):
     def post(self, request, pk: int):
         inv = _submitted(request, pk)
         _live_eway(inv)
-        reason = str(request.data.get("reason_code") or "")
-        if reason not in gst_portal.VEHICLE_REASONS:
-            raise ValidationError({"reason_code": ["Pick the reason."]})
-        if inv.mode == "road" and not inv.vehicle_no:
-            raise ValidationError({"detail": "Give the vehicle number first."})
-        if inv.mode != "road" and not inv.lr_no:
-            raise ValidationError({"detail": "Give the LR / docket number first."})
-        body = {
-            "fromPlace": _text(request, "from_place", "place the goods are at", 50),
-            "fromState": int(inv.branch.state_code or "0"),
-            "reasonCode": reason,
-            "reasonRem": _text(request, "remark", "remark", 50),
-            "transMode": MODE_CODES.get(inv.mode, "1"),
-            **_lr(inv),
-        }
-        if inv.vehicle_no:
-            body["vehicleNo"] = inv.vehicle_no
-            body["vehicleType"] = "R"
+        send_vehicle = bool(request.data.get("vehicle", True))
+        send_transporter = bool(request.data.get("transporter", False))
+        if not send_vehicle and not send_transporter:
+            raise ValidationError({"detail": "Nothing to send."})
+        body = None
+        if send_vehicle:
+            reason = str(request.data.get("reason_code") or "")
+            if reason not in gst_portal.VEHICLE_REASONS:
+                raise ValidationError({"reason_code": ["Pick the reason."]})
+            if inv.mode == "road" and not inv.vehicle_no:
+                raise ValidationError({"detail": "Give the vehicle number first."})
+            if inv.mode != "road" and not inv.lr_no:
+                raise ValidationError({"detail": "Give the LR / docket number first."})
+            body = {
+                "fromPlace": _text(request, "from_place", "place the goods are at", 50),
+                "fromState": int(inv.branch.state_code or "0"),
+                "reasonCode": reason,
+                "reasonRem": _text(request, "remark", "remark", 50),
+                "transMode": MODE_CODES.get(inv.mode, "1"),
+                **_lr(inv),
+            }
+            if inv.vehicle_no:
+                body["vehicleNo"] = inv.vehicle_no
+                body["vehicleType"] = "R"
+        transporter_id = ""
+        if send_transporter:
+            transporter_id = (inv.transporter.gstin if inv.transporter else "").strip().upper()
+            if not transporter_id:
+                raise ValidationError(
+                    {
+                        "detail": "The e-way bill needs the transporter's GSTIN or Transporter ID; "
+                        "add it to the transporter first."
+                    }
+                )
         login = _login(inv)
         gst_portal.for_record(inv.number)
         try:
-            facts = gst_portal.update_vehicle(login, inv.eway_bill_no, body)
+            if body is not None:
+                _take(inv, gst_portal.update_vehicle(login, inv.eway_bill_no, body))
+            if transporter_id:
+                gst_portal.update_transporter(login, inv.eway_bill_no, transporter_id)
         except gst_portal.PortalError as exc:
+            inv.save()  # a Part B already sent stays recorded
             return Response({"detail": str(exc)}, status=400)
-        _take(inv, facts)
         inv.save()
         note = _pdfs(inv, login, einvoice=False, changed=True)
         return Response({**_fresh(inv), "portal_note": note})

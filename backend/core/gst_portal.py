@@ -92,6 +92,7 @@ PLAIN = {
     "2283": "The portal gives back e-invoices only for 2 days after they are made.",
     "4005": "The portal has no e-way bill for this e-invoice.",
     "357": "The portal has no e-way bill with this number for this GSTIN.",
+    "222": "The portal does not know this transporter's GSTIN / Transporter ID.",
     "382": "The portal extends an e-way bill only in the 8 hours before or after it runs out.",
     "312": "This e-way bill is cancelled already, or was not made by this GSTIN.",
     "2270": "The portal cancels an e-invoice only within 24 hours. Make a Credit Note.",
@@ -475,6 +476,20 @@ def update_vehicle(login: GstPortalLogin, number: str, body: dict) -> dict:
     )
     found = data.get("data") or {}
     return {"eway_valid_until": portal_time(found.get("validUpto"))}
+
+
+def update_transporter(login: GstPortalLogin, number: str, transporter_id: str) -> None:
+    """The e-way bill's Transporter ID (the transporter's GSTIN or TRANSIN). Only
+    the generator may set it while none is assigned, and only the assigned
+    transporter after that."""
+    _call(
+        "update_transporter",
+        "PUT",
+        f"/gst/compliance/e-way-bill/consignor/bill/{number}/transporter",
+        login=login,
+        token=_eway_session(login),
+        body={"ewbNo": int(number), "transporterId": transporter_id},
+    )
 
 
 def extend_eway(login: GstPortalLogin, number: str, body: dict) -> dict:
