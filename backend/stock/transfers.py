@@ -771,6 +771,42 @@ VIEWS = (
 )
 
 
+# Each column search of the Stock Transfer list (StockTransfers.tsx COLUMNS).
+TRANSFER_SEARCHES = {
+    "number": ["number", paging.draft_number],
+    "date": [paging.date_search("transfer_date")],
+    "from": ["from_branch__name", "from_area__name"],
+    "to": ["to_branch__name", "to_area__name"],
+    "items": ["lines__item__name"],
+    "vehicle": ["vehicle_no"],
+    "value": [paging.amount_search("value")],
+    "status": [paging.choice_search("status", StockTransfer.STATUSES)],
+}
+TRANSFER_SORTS = {
+    "number": "number",
+    "date": "transfer_date",
+    "from": "from_branch__name",
+    "to": "to_branch__name",
+    "vehicle": "vehicle_no",
+    "value": "value",
+    "status": "status",
+}
+
+
+def _transfer_page(rows, params) -> dict:
+    """?page=N: one page of 25 for the Stock Transfer list (core/paging.py entry_page)."""
+    return paging.entry_page(
+        rows,
+        params,
+        lambda shown: [transfer_out(t, lines=False) for t in shown],
+        searches=TRANSFER_SEARCHES,
+        sorts=TRANSFER_SORTS,
+        then=("-transfer_date", "-pk"),
+        totals={"value": "value"},
+        searched_many=bool(params.get("items")),
+    )
+
+
 class TransferListView(APIView):
     """GET ?view=draft|in_transit|received|cancelled|all&q=text&branch=ID: the
     company's transfers (branch: from or to it). POST: a new draft (with
@@ -794,6 +830,8 @@ class TransferListView(APIView):
                 | Q(to_branch__name__icontains=word)
                 | Q(lines__item__name__icontains=word)
             ).distinct()
+        if "page" in request.query_params:
+            return Response(_transfer_page(rows, request.query_params))
         return Response([transfer_out(t, lines=False) for t in rows[:1000]])
 
     @tenant_atomic()

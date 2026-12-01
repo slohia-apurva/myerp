@@ -50,7 +50,7 @@ from buying.models import (
     TdsAdjustmentLine,
     TdsReturnFiled,
 )
-from core import attachments, numbering, tds_sections
+from core import attachments, numbering, paging, tds_sections
 from core.api import Signed
 from core.companies import visible_companies
 from core.models import Company, Ledger, Party
@@ -726,6 +726,53 @@ def _apply(request, adj: TdsAdjustment):
     return None
 
 
+def _kind_column(word: str) -> Q:
+    """ "Kind" is worked out from the sign of the total (kind_label)."""
+    w = word.lower()
+    found = paging.NOTHING
+    if w in "deduct short tds":
+        found |= Q(total__gt=0)
+    if w in "give back excess tds":
+        found |= Q(total__lt=0)
+    if w in "set section only":
+        found |= Q(total=0)
+    return found
+
+
+# Each column search of the TDS Adjustment list (TdsAdjustments.tsx COLUMNS).
+ADJUSTMENT_SEARCHES = {
+    "number": ["number", paging.draft_number],
+    "date": [paging.date_search("adj_date")],
+    "supplier": ["supplier__name"],
+    "section": ["section"],
+    "kind": [_kind_column],
+    "total": [paging.amount_search("total")],
+    "status": [paging.choice_search("status", TdsAdjustment.STATUSES)],
+}
+ADJUSTMENT_SORTS = {
+    "number": "number",
+    "date": "adj_date",
+    "supplier": "supplier__name",
+    "section": "section",
+    "kind": "total",
+    "total": "total",
+    "status": "status",
+}
+
+
+def _adjustment_page(rows, params) -> dict:
+    """?page=N: one page of 25 for the TDS Adjustment list (core/paging.py entry_page)."""
+    return paging.entry_page(
+        rows,
+        params,
+        lambda shown: [_out(a, lines=False) for a in shown],
+        searches=ADJUSTMENT_SEARCHES,
+        sorts=ADJUSTMENT_SORTS,
+        then=("-adj_date", "-pk"),
+        totals={"total": "total"},
+    )
+
+
 class AdjustmentListView(APIView):
     """GET ?view=submitted|draft|cancelled|all. POST makes a draft (with
     "submit": true, submits it)."""
@@ -745,6 +792,8 @@ class AdjustmentListView(APIView):
                 | Q(supplier__name__icontains=word)
                 | Q(section__icontains=word)
             )
+        if "page" in request.query_params:
+            return Response(_adjustment_page(rows, request.query_params))
         return Response([_out(a, lines=False) for a in rows[:1000]])
 
     @tenant_atomic()

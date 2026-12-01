@@ -223,3 +223,24 @@ def test_rights(alpha, depot):  # noqa: F811
     seller = client_for(alpha, "s2@x.in", "sales")
     assert call(seller, "get", url(w)).status_code == 200  # sales may view stock
     assert call(seller, "post", url(w), body(w)).status_code == 403
+
+
+def _page_ids(client, base, **params):
+    """One page of the list as the screen asks for it (core/paging.py entry_page)."""
+    q = "&".join(f"{k}={v}" for k, v in {"view": "all", "page": 1, **params}.items())
+    r = call(client, "get", f"{base}{'&' if '?' in base else '?'}{q}")
+    assert r.status_code == 200, r.json()
+    assert r.json()["page_size"] == 25
+    return [x["id"] for x in r.json()["results"]]
+
+
+def test_list_pages_searches_and_sorts_on_the_server(stores, depot):  # noqa: F811
+    """Sidharth, 2026-11-30: 25 a page, every search and sort on the server."""
+    w = depot
+    receive(w, w["bin"], "200")
+    t = call(stores, "post", url(w), body(w)).json()
+    item = t["lines"][0]["item_name"]
+    assert _page_ids(stores, url(w), number="draft", vehicle="wb23") == [t["id"]]
+    assert _page_ids(stores, url(w), items=item[:4].lower(), sort="-value") == [t["id"]]
+    assert _page_ids(stores, url(w), status="transit") == []
+    assert _page_ids(stores, url(w), items="nothing like it") == []

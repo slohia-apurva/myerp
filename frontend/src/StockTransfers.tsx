@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTransporterSearch } from "./Shipments";
 import { api, ApiError, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
@@ -10,9 +10,11 @@ import { money } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
-import { Cells, ListHeads, matching, useColumns, type Column } from "./Columns";
+import { Cells, ListHeads, type Column } from "./Columns";
+import { useEntryList } from "./EntryList";
+import { Pager } from "./Pager";
 import { MissingLedgersPopup, missingLedgersOf, type MissingLedgers } from "./LedgerPosting";
-import { Fold, hashParam, openTab, SidePanel, SideRows } from "./Master";
+import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 
@@ -145,7 +147,7 @@ const COLUMNS: Column<Transfer>[] = [
   { key: "date", label: "Date", standard: true, nowrap: true, text: (t) => shortDate(t.transfer_date), cell: (t) => shortDate(t.transfer_date) },
   { key: "from", label: "From", standard: true, text: (t) => t.from_name, cell: (t) => t.from_name },
   { key: "to", label: "To", standard: true, text: (t) => t.to_name, cell: (t) => t.to_name },
-  { key: "items", label: "Items", standard: true, text: (t) => t.items ?? "", cell: (t) => t.items },
+  { key: "items", label: "Items", standard: true, sort: false, text: (t) => t.items ?? "", cell: (t) => t.items },
   { key: "vehicle", label: "Vehicle No", standard: true, text: (t) => t.vehicle_no, cell: (t) => t.vehicle_no },
   { key: "value", label: "Value ₹", standard: true, num: true, text: value, cell: value },
   { key: "status", label: "Status", standard: true, text: (t) => t.status_label, cell: (t) => <span className={pillClass(t.status)}>{t.status_label}</span> },
@@ -153,31 +155,30 @@ const COLUMNS: Column<Transfer>[] = [
 
 function TransferList({ companyId, session }: { companyId: number; session: SignedIn }) {
   const [view, setView] = useKept("StockTransfers.view", hashParam("status") ?? "all");
-  const [rows, setRows] = useState<Transfer[]>([]);
-  const [search, setSearch] = useKept<Record<string, string>>("StockTransfers.search", {});
+  // 25 a page, searched and sorted on the server (Sidharth, 2026-11-30).
+  const list = useEntryList<Transfer>({
+    name: "StockTransfers",
+    list: "stock-transfers",
+    url: `v1/companies/${companyId}/stock-transfers/?view=${view}`,
+    all: COLUMNS,
+    start: listStart("").search,
+  });
+  const { columns, rows: shown, reload } = list;
   const [selectedId, setSelectedId] = useKept<number | null>("StockTransfers.selectedId", null);
-  const [error, setError] = useState("");
-  const reload = useCallback(() => {
-    api<Transfer[]>(`v1/companies/${companyId}/stock-transfers/?view=${view}`)
-      .then(setRows)
-      .catch((err: Error) => setError(err.message));
-  }, [companyId, view]);
-  useEffect(reload, [reload]);
   useCreated("stock_transfer_saved", (c) => {
     reload();
     setSelectedId(c.id);
   });
-  const shown = useMemo(() => matching(rows, COLUMNS, search), [rows, search]);
-  const columns = useColumns("stock-transfers", COLUMNS, { sort: false });
-  const selected = rows.find((t) => t.id === selectedId) ?? null;
-  const printing = usePrintMenu({ title: `Stock transfers: ${VIEWS.find(([v]) => v === view)?.[1] ?? ""}`, scope: "" });
+  const selected = shown.find((r) => r.id === selectedId) ?? null;
+  const count = list.data?.count ?? 0;
+  const printing = usePrintMenu({ title: `Stock transfers: ${VIEWS.find(([v]) => v === view)?.[1] ?? ""}`, scope: "", load: list.load });
   const open = (id: number) => openTab(`${transferBase(companyId)}?view=${id}`);
   return (
     <section className="page">
       <PageHeader
         title="Stock Transfer"
         crumbs={[{ label: "Entry › Stock", href: transferBase(companyId) }]}
-        sub={`${shown.length} ${shown.length === 1 ? "transfer" : "transfers"} · goods between branches with the same GSTIN`}
+        sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "transfer" : "transfers"} · goods between branches with the same GSTIN`}
         actions={
           <>
             {printing.menu([...printing.items, columns.item])}
@@ -189,27 +190,35 @@ function TransferList({ companyId, session }: { companyId: number; session: Sign
           </>
         }
       />
-      {error && <p className="error">{error}</p>}
+      {list.error && <p className="error">{list.error}</p>}
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
         <div className="side-main">
           <div className="row filters no-print">
             <span className="po-view">
-              <Combobox value={view} onChange={setView} ariaLabel="Show" options={VIEWS.map(([value, label]) => ({ value, label }))} />
+              <Combobox
+                value={view}
+                onChange={(v) => {
+                  setView(v);
+                  list.setPage(1);
+                }}
+                ariaLabel="Show"
+                options={VIEWS.map(([value, label]) => ({ value, label }))}
+              />
             </span>
-            {Object.values(search).some(Boolean) && (
-              <button type="button" className="link" onClick={() => setSearch({})}>
+            {list.filtered && (
+              <button type="button" className="link" onClick={() => list.setSearch({})}>
                 Clear searches
               </button>
             )}
           </div>
           <table className="pick po-list">
             <thead>
-              <ListHeads shown={columns.shown} search={search} setSearch={setSearch} />
+              <ListHeads shown={columns.shown} search={list.search} setSearch={list.setSearch} heading={columns.heading} />
             </thead>
             <tbody>
-              {shown.length === 0 && (
+              {list.data && shown.length === 0 && (
                 <tr>
                   <td colSpan={columns.shown.length} className="small">
                     No stock transfers match.
@@ -232,6 +241,7 @@ function TransferList({ companyId, session }: { companyId: number; session: Sign
               ))}
             </tbody>
           </table>
+          <Pager data={list.data} noun="transfers" onPage={list.setPage} />
           {shown.length > 0 && <p className="small no-print">Click a transfer to see it at the right; double-click or press Enter to open it; "Close" there brings you back here.</p>}
         </div>
         {selected && (

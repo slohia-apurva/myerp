@@ -10,7 +10,9 @@ import { usePeopleSearch } from "./SalesPeople";
 import { announceSaved, closeThisTab, creatable, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
-import { Cells, ListHeads, matching, useColumns, type Column } from "./Columns";
+import { Cells, ListHeads, type Column } from "./Columns";
+import { useEntryList } from "./EntryList";
+import { Pager } from "./Pager";
 import type { PackageRow } from "./GoodsReceipts";
 import { BagLabelPrint } from "./GrnPrint";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
@@ -184,10 +186,10 @@ function listColumns(kind: Kind): Column<Entry>[] {
   return [
     { key: "number", label: kind === "receipt" ? "Receipt No" : "Delivery No", fixed: true, text: (e) => e.number || "Draft", cell: (e) => <b>{e.number || "Draft"}</b> },
     { key: "date", label: "Date", standard: true, nowrap: true, text: (e) => shortDate(e.entry_date), cell: (e) => shortDate(e.entry_date) },
-    { key: "customer", label: "Customer", standard: true, text: (e) => e.customer_name, cell: (e) => e.customer_name },
+    { key: "customer", label: "Customer", standard: true, search: "customer_name", text: (e) => e.customer_name, cell: (e) => e.customer_name },
     { key: "place", label: "Branch", standard: true, text: (e) => e.place_name, cell: (e) => e.place_name },
     ...(kind === "receipt" ? [{ key: "challan", label: "Customer's Challan", standard: true, text: (e: Entry) => e.challan_no, cell: (e: Entry) => e.challan_no }] : []),
-    { key: "items", label: "Items", standard: true, text: (e) => e.items ?? "", cell: (e) => e.items },
+    { key: "items", label: "Items", standard: true, sort: false, text: (e) => e.items ?? "", cell: (e) => e.items },
     { key: "status", label: "Status", standard: true, text: (e) => e.status_label, cell: (e) => <span className={pillClass(e.status)}>{e.status_label}</span> },
     { key: "transporter", label: "Transporter", text: (e) => e.transporter_name, cell: (e) => e.transporter_name },
     { key: "reason", label: "Reason", text: (e) => e.reason, cell: (e) => e.reason },
@@ -198,26 +200,26 @@ function EntryList({ companyId, session, kind }: { companyId: number; session: S
   const text = TEXT[kind];
   const cols = useMemo(() => listColumns(kind), [kind]);
   const [view, setView] = useKept("CustomerStock.view", () => listStart("all").view);
-  const [rows, setRows] = useState<Entry[]>([]);
-  const [search, setSearch] = useKept<Record<string, string>>("CustomerStock.search", () => listStart("").search);
+  // 25 a page, searched and sorted on the server (Sidharth, 2026-11-30).
+  const list = useEntryList<Entry>({
+    name: `CustomerStock.${kind}`,
+    list: `customer-stock-${kind}`,
+    url: `v1/companies/${companyId}/customer-stock/?kind=${kind}&view=${view}`,
+    all: cols,
+    start: listStart("").search,
+  });
+  const { columns, rows: shown, reload } = list;
   const [selectedId, setSelectedId] = useKept<number | null>("CustomerStock.selectedId", null);
-  const [error, setError] = useState("");
-  const reload = useCallback(() => {
-    api<Entry[]>(`v1/companies/${companyId}/customer-stock/?kind=${kind}&view=${view}`)
-      .then(setRows)
-      .catch((err: Error) => setError(err.message));
-  }, [companyId, kind, view]);
-  useEffect(reload, [reload]);
   useCreated(`${recordType(kind)}_saved`, (c) => {
     reload();
     setSelectedId(c.id);
   });
-  const shown = useMemo(() => matching(rows, cols, search), [rows, search, cols]);
-  const columns = useColumns(`customer-stock-${kind}`, cols, { sort: false });
-  const selected = rows.find((e) => e.id === selectedId) ?? null;
+  const selected = shown.find((e) => e.id === selectedId) ?? null;
+  const count = list.data?.count ?? 0;
   const printing = usePrintMenu({
     title: `Stock ${text.many}: ${VIEWS.find(([v]) => v === view)?.[1] ?? ""}`,
     scope: "",
+    load: list.load,
   });
   const base = customerStockBase(companyId, kind);
   const open = (id: number) => openTab(`${base}?view=${id}`);
@@ -226,7 +228,7 @@ function EntryList({ companyId, session, kind }: { companyId: number; session: S
       <PageHeader
         title={text.title}
         crumbs={[{ label: "Entry › Stock", href: base }]}
-        sub={`${shown.length} ${shown.length === 1 ? text.one : text.many} · ${text.sub}`}
+        sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? text.one : text.many} · ${text.sub}`}
         actions={
           <>
             {printing.menu([...printing.items, columns.item])}
@@ -238,27 +240,35 @@ function EntryList({ companyId, session, kind }: { companyId: number; session: S
           </>
         }
       />
-      {error && <p className="error">{error}</p>}
+      {list.error && <p className="error">{list.error}</p>}
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
         <div className="side-main">
           <div className="row filters no-print">
             <span className="po-view">
-              <Combobox value={view} onChange={setView} ariaLabel="Show" options={VIEWS.map(([value, label]) => ({ value, label }))} />
+              <Combobox
+                value={view}
+                onChange={(v) => {
+                  setView(v);
+                  list.setPage(1);
+                }}
+                ariaLabel="Show"
+                options={VIEWS.map(([value, label]) => ({ value, label }))}
+              />
             </span>
-            {Object.values(search).some(Boolean) && (
-              <button type="button" className="link" onClick={() => setSearch({})}>
+            {list.filtered && (
+              <button type="button" className="link" onClick={() => list.setSearch({})}>
                 Clear searches
               </button>
             )}
           </div>
           <table className="pick po-list">
             <thead>
-              <ListHeads shown={columns.shown} search={search} setSearch={setSearch} />
+              <ListHeads shown={columns.shown} search={list.search} setSearch={list.setSearch} heading={columns.heading} />
             </thead>
             <tbody>
-              {shown.length === 0 && (
+              {list.data && shown.length === 0 && (
                 <tr>
                   <td colSpan={columns.shown.length} className="small">
                     No stock {text.many} match.
@@ -281,6 +291,7 @@ function EntryList({ companyId, session, kind }: { companyId: number; session: S
               ))}
             </tbody>
           </table>
+          <Pager data={list.data} noun={text.many} onPage={list.setPage} />
           {shown.length > 0 && <p className="small no-print">Click an entry to see it at the right; double-click or press Enter to open it; "Close" there brings you back here.</p>}
         </div>
         {selected && (
