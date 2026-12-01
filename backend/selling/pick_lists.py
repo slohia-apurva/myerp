@@ -22,6 +22,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from audit.models import AuditEntry
+from core import paging
 from core.api import Signed
 from core.companies import visible_companies
 from core.models import Batch, Branch, Package, WarehouseLocation
@@ -57,9 +58,10 @@ def place_label(p: PickList) -> str:
     return f"{p.branch.name} › {p.area.name}" if p.area_id else p.branch.name
 
 
-def brief(p: PickList) -> dict:
-    """What the sales order shows of its pick list."""
-    s = picking.summary(p)
+def brief(p: PickList, s: dict | None = None) -> dict:
+    """What the sales order shows of its pick list (`s`: its picking.summary, when
+    already worked out)."""
+    s = s or picking.summary(p)
     return {
         "id": p.pk,
         "number": p.number,
@@ -76,7 +78,7 @@ def brief(p: PickList) -> dict:
 def pick_out(p: PickList, full: bool = True) -> dict:
     s = picking.summary(p)
     data = {
-        **brief(p),
+        **brief(p, s),
         "company": p.company_id,
         "order": p.order_id,
         "order_number": p.order.number,
@@ -283,6 +285,47 @@ VIEWS = {
 }
 
 
+# Each column search of the Pick List list (PickLists.tsx COLUMNS) and what it looks in.
+PICK_SEARCHES = {
+    "number": ["number"],
+    "date": [paging.date_search("created_at")],
+    "order": ["order__number"],
+    "customer": ["order__customer__name"],
+    "despatch": ["branch__name", "area__name"],
+    "status": [paging.choice_search("status", PickList.STATUSES)],
+}
+PICK_SORTS = {
+    "number": "number",
+    "date": "created_at",
+    "order": "order__number",
+    "customer": "order__customer__name",
+    "despatch": "branch__name",
+    "status": "status",
+}
+
+
+def _pick_page(rows, params) -> dict:
+    """?page=N: one page of 25 for the Pick List list (core/paging.py entry_page). "Stock"
+    (all in stock or short) is worked out per list, so a search under it picks the
+    lists first."""
+    words = [w.lower() for w in paging.words(params.get("stock", ""))]
+    if words:
+        keep = []
+        for p in paging.search(rows, params, PICK_SEARCHES):
+            text = "all in stock" if picking.summary(p)["all_in"] else "short"
+            if all(w in text for w in words):
+                keep.append(p.pk)
+        rows = rows.filter(pk__in=keep)
+    return paging.entry_page(
+        rows,
+        params,
+        lambda shown: [pick_out(p, full=False) for p in shown],
+        searches=PICK_SEARCHES,
+        sorts=PICK_SORTS,
+        then=("-created_at", "-pk"),
+    )
+
+
 class PickListView(APIView):
     """GET ?view=open|picked|cancelled|all: the company's pick lists."""
 
@@ -297,6 +340,8 @@ class PickListView(APIView):
         view = request.query_params.get("view", "open")
         if view in VIEWS:
             rows = rows.filter(status__in=VIEWS[view])
+        if "page" in request.query_params:
+            return Response(_pick_page(rows, request.query_params))
         out = [pick_out(p, full=False) for p in rows[:500]]
         if request.query_params.get("check") == "1":  # Scan Picking's list of open lists
             from selling.scan_picking import check

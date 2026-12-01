@@ -111,6 +111,25 @@ def draft_number(word: str) -> Q:
     return Q(number="") if "draft".startswith(word.lower()) else NOTHING
 
 
+def empty_as(label: str, field: str) -> Callable[[str], Q]:
+    """A column that shows `label` when `field` is empty ("By Customer" for no
+    transporter)."""
+
+    def match(word: str) -> Q:
+        return Q(**{f"{field}__isnull": True}) if word.lower() in label.lower() else NOTHING
+
+    return match
+
+
+def count_search(field: str) -> Callable[[str], Q]:
+    """A count column (annotated as `field`): the number typed."""
+
+    def match(word: str) -> Q:
+        return Q(**{field: int(word)}) if word.isdigit() else NOTHING
+
+    return match
+
+
 def date_search(field: str) -> Callable[[str], Q]:
     """A date column's search box: "25-08-2026", "25-08", "08-2026", "2026", "aug" or "25"
     (as the list shows "25-08-2026"), or "25 Aug 2026" word by word."""

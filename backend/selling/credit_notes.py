@@ -40,10 +40,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from buying.api import _branch_address, _letterhead, _money, _plain
-from core import attachments, india, numbering, words
+from core import attachments, india, numbering, paging, words
 from core.api import Signed
 from core.companies import visible_companies
-from core.models import Ledger, WarehouseLocation
+from core.models import Ledger, Party, WarehouseLocation
 from posting import accounts, service
 from posting import api as posting_api
 from posting.service import GLLine, StockLine, Voucher
@@ -927,6 +927,67 @@ def _note(request, pk: int, lock: bool = False) -> CreditNote:
 VIEWS = (CreditNote.DRAFT, CreditNote.SUBMITTED, CreditNote.CANCELLED)
 
 
+def _einvoice_column(word: str) -> Q:
+    """ "e-Invoice": "Made" with an IRN, "Pending" when the customer needs one."""
+    w = word.lower()
+    found = paging.NOTHING
+    if w in "made":
+        found |= ~Q(irn="")
+    if w in "pending":
+        found |= Q(
+            status=CreditNote.SUBMITTED,
+            irn="",
+            customer__party__gst_type__in=[*Party.NEEDS_GSTIN, Party.OVERSEAS],
+        )
+    return found
+
+
+# Each column search of the Credit Note list (CreditNotes.tsx COLUMNS).
+NOTE_SEARCHES = {
+    "number": ["number", paging.draft_number],
+    "date": [paging.date_search("note_date")],
+    "customer": ["customer__name"],
+    "kind": [paging.choice_search("kind", CreditNote.KINDS)],
+    "invoice": ["invoice__number"],
+    "einvoice": [_einvoice_column],
+    "total": [paging.amount_search("total")],
+    "status": [paging.choice_search("status", CreditNote.STATUSES)],
+    "taxable": [paging.amount_search("taxable_total")],
+    "reason": [paging.choice_search("reason", CreditNote.REASONS)],
+    "gstin": ["customer__party__gstin"],
+    "branch": ["branch__name"],
+    "ref": ["customer_ref"],
+}
+NOTE_SORTS = {
+    "number": "number",
+    "date": "note_date",
+    "customer": "customer__name",
+    "kind": "kind",
+    "invoice": "invoice__number",
+    "einvoice": "irn",
+    "total": "total",
+    "status": "status",
+    "taxable": "taxable_total",
+    "reason": "reason",
+    "gstin": "customer__party__gstin",
+    "branch": "branch__name",
+    "ref": "customer_ref",
+}
+
+
+def _note_page(rows, params) -> dict:
+    """?page=N: one page of 25 for the Credit Note list (core/paging.py entry_page)."""
+    return paging.entry_page(
+        rows,
+        params,
+        lambda shown: [note_out(n, lines=False) for n in shown],
+        searches=NOTE_SEARCHES,
+        sorts=NOTE_SORTS,
+        then=("-note_date", "-pk"),
+        totals={"total": "total", "taxable": "taxable_total"},
+    )
+
+
 class NoteListView(APIView):
     """GET ?view=draft|submitted|cancelled|all: the company's credit notes."""
 
@@ -945,6 +1006,8 @@ class NoteListView(APIView):
                 | Q(customer__name__icontains=word)
                 | Q(invoice__number__icontains=word)
             )
+        if "page" in request.query_params:
+            return Response(_note_page(rows, request.query_params))
         return Response([note_out(n, lines=False) for n in rows[:1000]])
 
 

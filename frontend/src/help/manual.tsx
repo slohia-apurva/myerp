@@ -4867,6 +4867,14 @@ export const MANUAL: Chapter[] = [
           and the sales invoice follow from it. A sales order posts nothing to
           the books or to stock.
         </p>
+        <p>
+          The list shows 25 orders a page, newest first, with the page buttons
+          under it. The "Search" box under each heading looks through all the
+          orders, not just this page: dates as they show (25-08-2026, 08-2026 or
+          Aug), amounts with or without commas. Click a heading to sort by it,
+          again to reverse. Totals add up every entry found, on all pages, and
+          Print or Download PDF under "Actions" holds them all.
+        </p>
         <h3>Find the sales orders</h3>
         <p>
           Click "Entry" in the top menu, point at "Sales" and click "Sales
@@ -5048,6 +5056,14 @@ export const MANUAL: Chapter[] = [
           when a sales order is submitted. It posts nothing to the books or to
           stock; the delivery note moves the goods.
         </p>
+        <p>
+          The list shows 25 pick lists a page, newest first, with the page buttons
+          under it. The "Search" box under each heading looks through all the
+          pick lists, not just this page: dates as they show (25-08-2026, 08-2026 or
+          Aug), amounts with or without commas. Click a heading to sort by it,
+          again to reverse. Totals add up every entry found, on all pages, and
+          Print or Download PDF under "Actions" holds them all.
+        </p>
         <h3>How the bins and batches are chosen</h3>
         <ul>
           <li>
@@ -5215,6 +5231,14 @@ export const MANUAL: Chapter[] = [
           with every bin, batch and quantity the stores picked. On Submit the
           goods leave their bins and the order counts them as delivered.
         </p>
+        <p>
+          The list shows 25 delivery notes a page, newest first, with the page buttons
+          under it. The "Search" box under each heading looks through all the
+          delivery notes, not just this page: dates as they show (25-08-2026, 08-2026 or
+          Aug), amounts with or without commas. Click a heading to sort by it,
+          again to reverse. Totals add up every entry found, on all pages, and
+          Print or Download PDF under "Actions" holds them all.
+        </p>
         <h3>Make one</h3>
         <ol>
           <li>
@@ -5326,6 +5350,14 @@ export const MANUAL: Chapter[] = [
           cannot be changed on the invoice. On Submit it gets its number from
           the "Sales invoice" series of the "Bill From" branch and books the
           sale.
+        </p>
+        <p>
+          The list shows 25 invoices a page, newest first, with the page buttons
+          under it. The "Search" box under each heading looks through all the
+          invoices, not just this page: dates as they show (25-08-2026, 08-2026 or
+          Aug), amounts with or without commas. Click a heading to sort by it,
+          again to reverse. Totals add up every entry found, on all pages, and
+          Print or Download PDF under "Actions" holds them all.
         </p>
         <h3>Make one</h3>
         <ol>
@@ -5459,6 +5491,14 @@ export const MANUAL: Chapter[] = [
         <p>
           A credit note lowers what a customer owes on a sales invoice, with
           its GST. It has one of three types, picked under "Type":
+        </p>
+        <p>
+          The list shows 25 credit notes a page, newest first, with the page buttons
+          under it. The "Search" box under each heading looks through all the
+          credit notes, not just this page: dates as they show (25-08-2026, 08-2026 or
+          Aug), amounts with or without commas. Click a heading to sort by it,
+          again to reverse. Totals add up every entry found, on all pages, and
+          Print or Download PDF under "Actions" holds them all.
         </p>
         <ul>
           <li>

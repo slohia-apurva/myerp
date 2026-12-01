@@ -35,7 +35,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from buying.api import _branch_address, _letterhead, _money, _plain
-from core import attachments, numbering
+from core import attachments, numbering, paging
 from core.api import Signed
 from core.companies import visible_companies
 from core.models import Batch, Ledger, Package
@@ -729,6 +729,41 @@ def _note(request, pk: int, lock: bool = False) -> DeliveryNote:
 VIEWS = (DeliveryNote.DRAFT, DeliveryNote.SUBMITTED, DeliveryNote.CANCELLED)
 
 
+# Each column search of the Delivery Note list (DeliveryNotes.tsx COLUMNS).
+NOTE_SEARCHES = {
+    "number": ["number", paging.draft_number],
+    "date": [paging.date_search("note_date")],
+    "customer": ["customer__name"],
+    "order": ["order__number"],
+    "despatch": ["branch__name", "area__name"],
+    "vehicle": ["vehicle_no"],
+    "value": [paging.amount_search("taxable_total")],
+    "status": [paging.choice_search("status", DeliveryNote.STATUSES)],
+}
+NOTE_SORTS = {
+    "number": "number",
+    "date": "note_date",
+    "customer": "customer__name",
+    "order": "order__number",
+    "despatch": "branch__name",
+    "vehicle": "vehicle_no",
+    "value": "taxable_total",
+    "status": "status",
+}
+
+
+def _note_page(rows, params) -> dict:
+    """?page=N: one page of 25 for the Delivery Note list (core/paging.py entry_page)."""
+    return paging.entry_page(
+        rows,
+        params,
+        lambda shown: [note_out(n, lines=False) for n in shown],
+        searches=NOTE_SEARCHES,
+        sorts=NOTE_SORTS,
+        then=("-note_date", "-pk"),
+    )
+
+
 class NoteListView(APIView):
     """GET ?view=draft|submitted|cancelled|all&q=text: the company's notes."""
 
@@ -748,6 +783,8 @@ class NoteListView(APIView):
                 | Q(order__number__icontains=word)
                 | Q(lines__item__name__icontains=word)
             ).distinct()
+        if "page" in request.query_params:
+            return Response(_note_page(rows, request.query_params))
         return Response([note_out(n, lines=False) for n in rows[:1000]])
 
 
