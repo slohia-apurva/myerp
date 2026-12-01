@@ -1689,11 +1689,20 @@ export const MANUAL: Chapter[] = [
             with the search boxes under the headings and click "Trace" on its
             row (or under "Batch Details" on the right).
           </li>
+          <li>
+            Or click a batch number wherever one shows in green: on a Purchase
+            Invoice (under the item), a Goods Receipt's bins, a Purchase
+            Return, a Credit Note, a Delivery Note's or Pick List's bins, a
+            Stock Transfer, a bin's contents, and the "Batch" column of the
+            Stock Summary and Stock Ledger.
+          </li>
         </ul>
         <p>
           It opens in the same tab; "Close" goes back, and "Open Batch" shows
-          the batch in the Batches list. Every entry number is a link that
-          opens that entry, and a bin opens what is in it now.
+          the batch in the Batches list. Ctrl+click opens it in a new tab
+          instead; on a form still being filled it always opens in a new tab,
+          so the form is kept. Every entry number is a link that opens that
+          entry, and a bin opens what is in it now.
         </p>
         <h3>What it shows</h3>
         <ul>
@@ -4333,7 +4342,10 @@ export const MANUAL: Chapter[] = [
             "Remove" leaves a line for a later bill. Under each item name the
             line shows its item no. and HSN, here and on the submitted bill;
             debit notes, returns, delivery notes, sales invoices, credit notes
-            and stock entries show them the same way.
+            and stock entries show them the same way. A batch-tracked item also
+            shows "Batch" and the batch numbers its goods went into on the
+            Goods Receipt; click a batch number to open its Batch Trace (see
+            "Batch Trace").
           </li>
           <li>
             "Charges on the Bill" (freight, loading) come from the order. A

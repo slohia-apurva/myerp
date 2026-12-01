@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { BatchLink } from "./BatchLink";
 import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
@@ -558,7 +559,7 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
                               {num(l.qty) > 0 && !l.billed && " · not billed yet: the bill will need a Debit Note for what goes back"}
                             </span>
                           </td>
-                          <td>{l.batch_number || "—"}</td>
+                          <td>{l.batch_number ? <BatchLink id={l.batch} number={l.batch_number} newTab /> : "—"}</td>
                           <td>
                             {l.location_name}
                             {l.on_hand !== undefined && <span className="small"> ({Number(l.on_hand)} there now)</span>}
@@ -775,7 +776,7 @@ function ReturnView({ companyId, id, can, canDebit }: { companyId: number; id: n
                         <b>{l.item_name}</b>
                         <span className="small">{l.item_number && `${l.item_number} · `}HSN {l.hsn}</span>
                       </td>
-                      <td>{l.batch_number || "—"}</td>
+                      <td>{l.batch_number ? <BatchLink id={l.batch} number={l.batch_number} /> : "—"}</td>
                       <td>{l.location_name}</td>
                       <td className="num">{Number(l.qty)}</td>
                       <td>{l.unit_name}</td>

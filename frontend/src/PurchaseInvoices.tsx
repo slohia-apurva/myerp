@@ -1,6 +1,7 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from "react";
 import { TransitInsuranceView, type OrderInsurance } from "./Insurance";
 import { api, type SignedIn } from "./api";
+import { BatchesLine } from "./BatchLink";
 import { DocSide, keptDraft } from "./Attachments";
 import { BillCheckBox, BillCheckPopup, billCheckOf } from "./BillCheck";
 import { ChangeLog } from "./Audit";
@@ -39,6 +40,8 @@ type Line = {
   item_name: string;
   item_number?: string;
   hsn: string;
+  /** The batches the goods went into on the GRN, for links to Batch Trace. */
+  batches?: { id: number; number: string }[];
   unit: number;
   unit_name: string;
   unbilled_qty: string;
@@ -745,6 +748,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
                               {l.item_number && `${l.item_number} · `}HSN {l.hsn}
                               {differs && ` · bill rate differs by ₹${money(String(r2(num(l.rate) - num(l.receipt_rate))))} per ${l.unit_name}`}
                             </span>
+                            <BatchesLine batches={l.batches} newTab />
                           </td>
                           <td className="nowrap">{l.receipt_number}</td>
                           <td className="num">{Number(l.unbilled_qty)}</td>
@@ -1207,6 +1211,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                                     .join(", ")}`
                                 : ""}
                             </span>
+                            <BatchesLine batches={l.batches} />
                           </td>
                           <td className="nowrap">{l.receipt_number}</td>
                           <td className="num">{Number(l.qty)}</td>

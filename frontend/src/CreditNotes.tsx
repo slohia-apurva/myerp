@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BatchLink } from "./BatchLink";
 import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
@@ -593,7 +594,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                               .join(" · ")}
                           </div>
                         </td>
-                        {back && <td>{l.batch_number || "–"}</td>}
+                        {back && <td>{l.batch_number ? <BatchLink id={l.batch} number={l.batch_number} newTab={draft} /> : "–"}</td>}
                         <td className="num">{isRate ? l.qty : l.sent ?? l.billed_qty}</td>
                         {!isRate && draft && <td className="num">{l.returned}</td>}
                         {!isRate && (

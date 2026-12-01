@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BatchLink } from "./BatchLink";
 import { api } from "./api";
 import { PageHeader } from "./Brand";
 import { ErrorNote } from "./ErrorNote";
@@ -15,8 +16,8 @@ type Contents = {
   purpose_label: string;
   branch_name: string;
   company_name: string;
-  stock: { location_name: string; item_name: string; item_number: string; batch: string; expiry_date: string | null; batch_status: string; qty: string; unit_name: string }[];
-  packages: { number: string; kind_label: string; location_name: string; item_name: string; batch: string; left_qty: string; unit_name: string; status_label: string; voucher_number: string }[];
+  stock: { location_name: string; item_name: string; item_number: string; batch: string; batch_id: number | null; expiry_date: string | null; batch_status: string; qty: string; unit_name: string }[];
+  packages: { number: string; kind_label: string; location_name: string; item_name: string; batch: string; batch_id: number | null; left_qty: string; unit_name: string; status_label: string; voucher_number: string }[];
 };
 
 const dmy = (iso: string | null) => (iso ? iso.split("-").reverse().join("-") : "");
@@ -61,7 +62,7 @@ export function BinContentsPage({ id }: { id: number }) {
                     <td>
                       <b>{s.item_name}</b> <span className="small-inline">{s.item_number}</span>
                     </td>
-                    <td>{s.batch || "–"}</td>
+                    <td>{s.batch ? <BatchLink id={s.batch_id} number={s.batch} /> : "–"}</td>
                     <td>{dmy(s.expiry_date)}</td>
                     <td>{STATUS[s.batch_status] ?? ""}</td>
                     <td className="num">{qty(s.qty)}</td>
@@ -101,7 +102,7 @@ export function BinContentsPage({ id }: { id: number }) {
                     <td>{k.kind_label}</td>
                     {several && <td>{k.location_name}</td>}
                     <td>{k.item_name}</td>
-                    <td>{k.batch || "–"}</td>
+                    <td>{k.batch ? <BatchLink id={k.batch_id} number={k.batch} /> : "–"}</td>
                     <td className="num">{qty(k.left_qty)}</td>
                     <td>{k.unit_name}</td>
                     <td>{k.status_label}</td>

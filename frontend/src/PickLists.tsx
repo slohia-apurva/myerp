@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { BatchLink } from "./BatchLink";
 import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
@@ -489,7 +490,7 @@ function PickView({ companyId, id, session }: { companyId: number; id: number; s
                           <td className="num">{n === 0 ? `${i.ordered} ${i.unit_name}` : ""}</td>
                           <td>{r?.area_name}</td>
                           <td>{r ? r.location_name : <span className="small">Nothing found</span>}</td>
-                          <td>{r?.batch_number}</td>
+                          <td>{r && <BatchLink id={r.batch} number={r.batch_number} />}</td>
                           <td>{shortDate(r?.expiry ?? null)}</td>
                           <td>
                             {r?.package_number ? (

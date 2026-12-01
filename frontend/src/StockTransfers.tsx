@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { BatchLink } from "./BatchLink";
 import { useTransporterSearch } from "./Shipments";
 import { api, ApiError, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
@@ -321,7 +322,23 @@ const fieldsOf = (t: Transfer): Fields => ({
   notes: t.notes,
 });
 const linesOf = (t: Transfer): DraftLine[] => (t.lines ?? []).map((l) => ({ key: nextKey++, item: String(l.item), unit: String(l.unit), qty: l.qty }));
-const binText = (b: Bin) => [b.location_name, b.batch_number, b.package_number].filter(Boolean).join(" · ");
+/** A line's bins as words ("Rack A1 · 2611-A · PK-000012 (Kg)"), the batch numbers linked to
+ * Batch Trace (in a new tab from a form, so the form is kept). */
+function BinsWords({ bins, newTab }: { bins: Bin[]; newTab?: boolean }) {
+  return (
+    <>
+      {bins.map((b, n) => (
+        <Fragment key={b.id}>
+          {n > 0 && "; "}
+          {b.location_name}
+          {b.batch_number && " · "}
+          <BatchLink id={b.batch} number={b.batch_number} newTab={newTab} />
+          {b.package_number && ` · ${b.package_number}`} ({b.qty_unit})
+        </Fragment>
+      ))}
+    </>
+  );
+}
 
 function TransferView({ companyId, id, session }: { companyId: number; id: number; session: SignedIn }) {
   const [t, setT] = useState<Transfer | null>(null);
@@ -667,7 +684,7 @@ function TransferView({ companyId, id, session }: { companyId: number; id: numbe
                             </td>
                             <td className="num">{free == null ? "" : free < Number(l.qty || 0) ? <b className="error">{plain(free)}</b> : plain(free)}</td>
                             <td className="small">
-                              {saved ? saved.bins.map((b) => `${binText(b)} (${b.qty_unit})`).join("; ") || <span className="error">Nothing free</span> : "Picked on Save"}
+                              {saved ? saved.bins.length ? <BinsWords bins={saved.bins} newTab /> : <span className="error">Nothing free</span> : "Picked on Save"}
                               {saved?.short_picked && saved.bins.length > 0 && <span className="error"> · only {saved.picked} free</span>}
                             </td>
                             <td>
@@ -713,7 +730,9 @@ function TransferView({ companyId, id, session }: { companyId: number; id: numbe
                         </td>
                         <td className="num">{l.qty}</td>
                         <td>{l.unit_name}</td>
-                        <td className="small">{l.bins.map((b) => `${binText(b)} (${b.qty_unit})`).join("; ")}</td>
+                        <td className="small">
+                          <BinsWords bins={l.bins} />
+                        </td>
                         <td className="num">{status === "draft" || status === "cancelled" ? "" : money(l.cost)}</td>
                         <td className="num">{l.received ?? "–"}</td>
                         <td>
@@ -769,7 +788,17 @@ function TransferView({ companyId, id, session }: { companyId: number; id: numbe
                             <tr key={b.id}>
                               <td>{l.position}</td>
                               <td>{l.item_name}</td>
-                              <td>{[b.batch_number, b.package_number].filter(Boolean).join(" · ") || "–"}</td>
+                              <td>
+                                {b.batch_number || b.package_number ? (
+                                  <>
+                                    <BatchLink id={b.batch} number={b.batch_number} newTab />
+                                    {b.batch_number && b.package_number && " · "}
+                                    {b.package_number}
+                                  </>
+                                ) : (
+                                  "–"
+                                )}
+                              </td>
                               <td className="num">
                                 {b.qty} {l.stock_unit_name}
                               </td>
