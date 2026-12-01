@@ -383,12 +383,19 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     gap = 10
     cw = (width - 2 * gap) / 3
     if sale:
+        s1, s2, s3 = o.get("box_titles") or ("Customer", "Bill From", "Ship To")
         boxes = [
-            card("Customer", party_name, ab.get("customer"), k_sup),
+            card(s1, party_name, ab.get("customer"), k_sup),
             "",
-            card("Bill From", lh["name"], ab.get("bill_from"), ["gstin", "fssai"], label=True),
+            card(s2, lh["name"], ab.get("bill_from"), ["gstin", "fssai"], label=True),
             "",
-            card("Ship To", party_name, ab.get("ship_to"), ["gstin"]),
+            card(
+                s3 or "",
+                (ab.get("ship_to") or {}).get("name") or party_name,
+                ab.get("ship_to"),
+                ["gstin"],
+                label=bool(o.get("ship_ours")),
+            ),
         ]
     else:
         b1, b2, b3 = o.get("box_titles") or ("Supplier", "Bill To", "Ship To")
@@ -406,7 +413,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             ),
         ]
     # A return challan has two boxes only: its third title is None.
-    two = not sale and (o.get("box_titles") or ("", "", ""))[2] is None
+    two = (o.get("box_titles") or ("", "", ""))[2] is None
     if two:
         boxes[4] = ""
     cards = Table(

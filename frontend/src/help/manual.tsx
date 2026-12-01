@@ -5978,7 +5978,15 @@ export const MANUAL: Chapter[] = [
         <h3>After Submit</h3>
         <p>
           "Print ▾" holds "Credit Note" (the GST credit note to send to the
-          customer) and "Download PDF". "Create ▾" will hold the refund
+          customer) and "Download PDF". The print shows the "Customer" and
+          "Issued From" boxes, plus "Goods Returned To" with our store when
+          the goods come back. The details ("Place of Supply", "Reverse
+          Charge", "Against Invoice", "Type", "Reason", "Your Ref" and "IRN"
+          with its Ack) sit side by side in three columns. Each item shows
+          its quantity in the stock unit with the next unit up under it and
+          its rate per stock unit; a returned item shows its batch and expiry
+          under it, and a rate difference reads "Billed at 95.00, now 91.50
+          a Nos: credit 3.50 a Nos". "Create ▾" will hold the refund
           payment once it is built. "Cancel Credit Note" (with a reason)
           reverses the entries, and takes goods that came back out of stock
           again. If the e-invoice was made, cancel it on the portal too.
