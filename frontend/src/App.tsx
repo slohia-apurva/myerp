@@ -2,7 +2,7 @@ import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from
 import { api, ApiError, Session, SignedIn } from "./api";
 import "./app.css";
 import { Logo } from "./Brand";
-import { AdminMenu, CompanyPicker, EntryMenu, MastersMenu, ReportsMenu, SalesMenu, useCurrentCompany } from "./MastersMenu";
+import { AdminMenu, CompanyPicker, EntryMenu, MastersMenu, ReportsMenu, useCurrentCompany } from "./MastersMenu";
 import { NotificationBell } from "./Notifications";
 import { SignIn } from "./Login";
 import { helpTopicFor } from "./help/topic";
@@ -27,7 +27,6 @@ const HsnPage = lazy(() => import("./Hsn").then((m) => ({ default: m.HsnPage }))
 const UnitsPage = lazy(() => import("./Units").then((m) => ({ default: m.UnitsPage })));
 const RolesPage = lazy(() => import("./Users").then((m) => ({ default: m.RolesPage })));
 const UsersPage = lazy(() => import("./Users").then((m) => ({ default: m.UsersPage })));
-const ShipmentsPage = lazy(() => import("./Shipments").then((m) => ({ default: m.ShipmentsPage })));
 const TransportersPage = lazy(() => import("./Transporters").then((m) => ({ default: m.TransportersPage })));
 const InsurancePage = lazy(() => import("./Insurance").then((m) => ({ default: m.InsurancePage })));
 const WarehousesPage = lazy(() => import("./Warehouses").then((m) => ({ default: m.WarehousesPage })));
@@ -143,10 +142,13 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+  // The Shipments screen is gone (Sidharth, 2026-12-01): shipments live on the sales invoices.
+  useEffect(() => {
+    if (page === "companies" && id && sub === "shipments") window.location.replace(`#/companies/${id}/sales-invoices?show=in_transit`);
+  }, [page, id, sub]);
   const canManageUsers = session.permissions.includes("users.manage");
   const canMigrate = Boolean(session.migration_tools) && session.permissions.includes("masters.edit") && session.permissions.includes("masters.import");
   const canSeeMasters = session.permissions.includes("masters.view");
-  const canSeeShipments = session.permissions.some((p) => p === "sales.view" || p === "stock.view");
   const canSeePurchase = session.permissions.includes("purchase.view");
   const canSeeSales = session.permissions.includes("sales.view");
   const canSeeStock = session.permissions.includes("stock.view");
@@ -184,15 +186,12 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
           {((canReceive && current.company?.modules.includes("purchase")) || (canSeeSales && current.company?.modules.includes("sales")) || (canSeeStock && current.company?.modules.includes("stock"))) && current.company && (
             <EntryMenu purchase={canReceive && current.company.modules.includes("purchase")} sales={canSeeSales && current.company.modules.includes("sales")} stock={canSeeStock && current.company.modules.includes("stock")} production={canSeeProduction && current.company.modules.includes("production")} active={page === "companies" && (sub === "manufacturing-orders" || sub === "stock-transfers" || sub === "stock-receipts" || sub === "stock-deliveries" || sub === "own-use" || sub === "sales-orders" || sub === "pick-lists" || sub === "scan-picking" || sub === "delivery-notes" || sub === "sales-invoices" || sub === "credit-notes" || sub === "purchase-orders" || sub === "goods-receipts" || sub === "purchase-invoices" || sub === "purchase-returns" || sub === "debit-notes" || sub === "tds-adjustments" || sub === "tds-check" || sub === "stock-check")} company={current.company} orders={canSeePurchase} tds={canSeeBooks || session.user.is_owner} />
           )}
-          {canSeeShipments && current.company?.modules.includes("sales") && (
-            <SalesMenu active={page === "companies" && sub === "shipments"} company={current.company} />
-          )}
           {(canSeeStock || canSeeBooks || (canSeePurchase && current.company?.modules.includes("purchase"))) && current.company && (
             <ReportsMenu active={page === "companies" && REPORTS.includes(sub ?? "")} company={current.company} stock={canSeeStock} books={canSeeBooks} purchase={canSeePurchase && current.company.modules.includes("purchase")} sales={canSeeSales && current.company.modules.includes("sales")} />
           )}
           {(session.user.is_owner || canMigrate) && (
             <AdminMenu
-              active={page === "users" || page === "roles" || page === "reset" || page === "bill-reading" || page === "migration" || (page === "companies" && !["ledgers", "groups", "couriers", "insurance", "warehouses", "shipments", "sales-orders", "pick-lists", "scan-picking", "delivery-notes", "sales-invoices", "credit-notes", "purchase-orders", "goods-receipts", "purchase-invoices", "purchase-returns", "debit-notes", "tds-adjustments", "tds-check", "stock-check", "stock-transfers", "stock-receipts", "stock-deliveries", "own-use", "manufacturing-orders", ...REPORTS].includes(sub ?? ""))}
+              active={page === "users" || page === "roles" || page === "reset" || page === "bill-reading" || page === "migration" || (page === "companies" && !["ledgers", "groups", "couriers", "insurance", "warehouses", "sales-orders", "pick-lists", "scan-picking", "delivery-notes", "sales-invoices", "credit-notes", "purchase-orders", "goods-receipts", "purchase-invoices", "purchase-returns", "debit-notes", "tds-adjustments", "tds-check", "stock-check", "stock-transfers", "stock-receipts", "stock-deliveries", "own-use", "manufacturing-orders", ...REPORTS].includes(sub ?? ""))}
               canSeeMasters={canSeeMasters}
               canManageUsers={canManageUsers}
               canMigrate={canMigrate}
@@ -285,9 +284,7 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
           ) : page === "companies" && id && sub === "goods-receipts" && canReceive ? (
             <GoodsReceiptsPage key={id} companyId={id} session={session} />
           ) : page === "companies" && canSeeMasters ? (
-            id && sub === "shipments" && canSeeShipments ? (
-              <ShipmentsPage key={id} companyId={id} session={session} />
-            ) : id && sub === "couriers" ? (
+            id && sub === "couriers" ? (
               <TransportersPage key={id} companyId={id} session={session} />
             ) : id && sub === "insurance" ? (
               <InsurancePage key={id} companyId={id} session={session} companyName={current.companies.find((c) => c.id === id)?.name ?? ""} />

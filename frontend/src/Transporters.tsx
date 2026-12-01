@@ -164,7 +164,6 @@ function AccountList(props: { companyId: number; canEdit: boolean; session: Sign
     <section className="page">
       <PageHeader
         title="Transporters"
-        crumbs={[{ label: "Shipments", href: `#/companies/${companyId}/shipments` }]}
         sub={`${data === null ? "" : `${count.toLocaleString("en-IN")}${inactive ? "" : " active"} ${count === 1 ? "transporter" : "transporters"}${filtered ? " match" : ""} · `}${props.companyName}: the couriers and transporters you send goods with, such as a B2C and a B2B account with the same courier.`}
         actions={
           <>

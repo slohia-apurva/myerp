@@ -486,6 +486,15 @@ class SalesInvoice(models.Model):
     distance_km = models.PositiveIntegerField(null=True, blank=True)
     lr_no = models.CharField(max_length=40, blank=True)
     lr_date = models.DateField(null=True, blank=True)
+    # The shipment (Sidharth, 2026-12-01, previews mockups/shipment-tracking): when the
+    # goods left, who pays the transporter and how much. Typed, or filled by the
+    # transporter's API where it gives them; nothing here posts. The docket's
+    # tracking lives on shipping.Shipment (its `invoices`).
+    PREPAID, TO_PAY = "prepaid", "to_pay"
+    FREIGHT_TERMS = [(PREPAID, "Prepaid"), (TO_PAY, "To Pay")]
+    dispatched_on = models.DateField(null=True, blank=True)
+    freight_terms = models.CharField(max_length=8, choices=FREIGHT_TERMS, blank=True)
+    freight_amount = models.DecimalField(**MONEY, null=True, blank=True)
     notes = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     interstate = models.BooleanField(default=False)

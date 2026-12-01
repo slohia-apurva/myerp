@@ -176,18 +176,6 @@ export function MastersMenu(props: { active: boolean; company?: Company; canSeeM
   return <SubMenus label="Masters" active={props.active} groups={groups} />;
 }
 
-/** "Sales" in the top menu: for now the shipments sent by courier (spec 06).
- * Quotations, orders and invoices join it with Phase 4. */
-export function SalesMenu(props: { active: boolean; company: Company }) {
-  return (
-    <DropMenu
-      label="Sales"
-      active={props.active}
-      items={[["Shipments", `#/companies/${props.company.id}/shipments`, true]]}
-    />
-  );
-}
-
 /** "Reports" in the top menu (Sidharth, 2026-11-18): reports read straight from the
  * stock ledger and the books, for the company picked at the top right. */
 export function ReportsMenu(props: { active: boolean; company: Company; stock: boolean; books: boolean; purchase?: boolean; sales?: boolean }) {

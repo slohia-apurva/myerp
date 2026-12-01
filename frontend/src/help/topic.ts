@@ -14,7 +14,7 @@ export function helpTopicFor(hash: string): string {
   if (!id) return "companies";
   if (sub === "ledgers") return "ledgers";
   if (sub === "groups") return "ledger-groups";
-  if (sub === "shipments") return "shipments";
+  if (sub === "shipments") return "sales-invoices";
   if (sub === "purchase-orders") return "purchase-orders";
   if (sub === "stock-check") return "stock-check";
   if (sub === "stock-transfers") return "stock-transfers";
