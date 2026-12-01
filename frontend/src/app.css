@@ -3749,6 +3749,18 @@ label.attach-kind .combo * {
   color: #3e4c59;
   font-size: 7pt;
 }
+/* Bill and Hold (Sidharth, 2026-12-01): the customer's own item code, boxed so it stands out. */
+.bag-label-held {
+  display: inline-block;
+  border: 1px solid #000;
+  padding: 0 4px;
+  margin: 1px 0;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
 /* Retention sample labels (Sidharth, 2026-11-25): same 100 × 50 mm and A4 sizes as bag labels. */
 .sample-setup {
   max-width: 900px;

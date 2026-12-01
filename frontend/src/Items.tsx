@@ -74,11 +74,18 @@ export type Item = {
   batch_no: string;
   lead_time_days: number | null;
   tds_section?: string;
+  reverse_charge?: string;
+  rcm_input_credit?: boolean;
   min_order_qty: string | null;
   preferred_supplier: number | null;
   preferred_supplier_name: string | null;
   customer: number | null;
   customer_name: string | null;
+  /** Bill and Hold: the customer's own item this purchased item becomes once billed and kept. */
+  customer_item: number | null;
+  customer_item_name: string | null;
+  customer_item_number: string | null;
+  customer_item_customer: string | null;
   batch_tracked: boolean;
   qc_required: boolean;
   default_request_type: string;
@@ -131,6 +138,14 @@ const TYPES: [string, string][] = [
   ["goods", "Goods"],
   ["service", "Service"],
 ];
+/** GST reverse charge on buying a service (Sidharth, 2026-12-01; core Item.REVERSE_CHARGES). */
+export const REVERSE_CHARGES: [string, string][] = [
+  ["", "No"],
+  ["always", "Yes, always"],
+  ["unless_forward", "Yes, unless the supplier charges GST on his bill"],
+  ["non_company", "Yes, when the supplier is not a company"],
+];
+
 const REQUEST_TYPES: [string, string][] = [
   ["manufacture", "Manufacture"],
   ["purchase", "Purchase"],
@@ -746,6 +761,16 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                   ["Lead time", i.lead_time_days === null ? "" : `${i.lead_time_days} days`],
                   ["Minimum order qty", i.min_order_qty === null ? "" : plain(i.min_order_qty)],
                   ["TDS Section", i.tds_section || (i.item_type === "goods" ? "None (194Q when the company deducts it)" : "None (the supplier's default)")],
+                  ...(i.item_type === "service"
+                    ? ([
+                        [
+                          "Reverse Charge",
+                          i.reverse_charge
+                            ? `${REVERSE_CHARGES.find(([v]) => v === i.reverse_charge)?.[1] ?? i.reverse_charge} · input credit ${i.rcm_input_credit === false ? "cannot" : "can"} be claimed`
+                            : "No",
+                        ],
+                      ] as [string, string][])
+                    : []),
                 ]}
               />
               {i.purchase_description && <div className="rich">{i.purchase_description}</div>}
@@ -763,6 +788,10 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                 rows={[
                   ["Main fulfilment", requestLabel(i.default_request_type)],
                   ["Customer", i.default_request_type === "customer_provided" ? i.customer_name ?? "Customer not set" : ""],
+                  [
+                    "Customer Provided Item",
+                    i.customer_item_number ? `${i.customer_item_name} · ${i.customer_item_number} (${i.customer_item_customer ?? ""}), Bill and Hold` : "",
+                  ],
                 ]}
               />
               {i.plans.length > 0 ? (
@@ -1043,6 +1072,8 @@ function ItemForm(props: {
   const [bestBeforeUnit, setBestBeforeUnit] = useState(from?.best_before_unit ?? "days");
   const [batchNo, setBatchNo] = useState(from?.batch_no ?? "");
   const [tdsSection, setTdsSection] = useState(from?.tds_section ?? "");
+  const [reverseCharge, setReverseCharge] = useState(from?.reverse_charge ?? "");
+  const [rcmCredit, setRcmCredit] = useState(from?.rcm_input_credit === false ? "no" : "yes");
   const [leadTime, setLeadTime] = useState(from?.lead_time_days == null ? "" : String(from.lead_time_days));
   const [minOrder, setMinOrder] = useState(from?.min_order_qty == null ? "" : plain(from.min_order_qty));
   const [supplier, setSupplier] = useState(from?.preferred_supplier == null ? "" : String(from.preferred_supplier));
@@ -1053,6 +1084,7 @@ function ItemForm(props: {
   const [qc, setQc] = useState(from?.qc_required ?? false);
   const [requestType, setRequestType] = useState(from?.default_request_type ?? "");
   const [owner, setOwner] = useState(from?.customer == null ? "" : String(from.customer));
+  const [heldAs, setHeldAs] = useState(from?.customer_item == null ? "" : String(from.customer_item));
   const [notes, setNotes] = useState(from?.notes ?? "");
   const changeName = (v: string) => setName(v);
   const [salesText, setSalesText] = useState(from?.sales_description ?? "");
@@ -1067,6 +1099,12 @@ function ItemForm(props: {
   // 10,000 when the form opens (8 s on staging, Sidharth 2026-11-26).
   const { items: suppliers, onType: typeSupplier } = useItemSearch<PartyRow>("v1/parties/?side=supplier", [supplier], visits);
   const { items: customers, onType: typeCustomer } = useItemSearch<PartyRow>("v1/parties/?side=customer", [owner], visits);
+  // Bill and Hold picks among the customers' own items ("Customer Provided").
+  const { items: theirItems, onType: typeTheirItem } = useItemSearch<{ id: number; name: string; item_number: string; customer_name: string | null }>(
+    "v1/items/?request_type=customer_provided",
+    [heldAs],
+    visits,
+  );
   const { items: parties, onType: typeParty } = useItemSearch<PartyRow>("v1/parties/", names.map((n) => n.party), visits);
   useEffect(() => {
     api<PlanBranch[]>("v1/items/plan-branches/").then(setPlanBranches);
@@ -1211,6 +1249,8 @@ function ItemForm(props: {
       batch_no: batchNo,
       lead_time_days: num(leadTime),
       tds_section: tdsSection,
+      reverse_charge: type === "service" ? reverseCharge : "",
+      rcm_input_credit: rcmCredit !== "no",
       min_order_qty: num(minOrder),
       preferred_supplier: supplier ? Number(supplier) : null,
       plans: plans
@@ -1227,6 +1267,7 @@ function ItemForm(props: {
       qc_required: qc,
       default_request_type: requestType,
       customer: requestType === "customer_provided" && owner ? Number(owner) : null,
+      customer_item: requestType !== "customer_provided" && heldAs ? Number(heldAs) : null,
       notes,
       sales_description: salesText,
       sales_unit: salesUnit ? Number(salesUnit) : null,
@@ -1535,6 +1576,32 @@ function ItemForm(props: {
                   <TdsSectionPicker value={tdsSection} onChange={setTdsSection} empty={type === "service" ? "None: the supplier's default" : "None: 194Q when the company deducts it"} />
                   <span className="small">e.g. 194C for an Annual Maintenance (AMC). Goods usually leave it empty.</span>
                 </label>
+                {type === "service" && (
+                  <>
+                    <label>
+                      Reverse Charge
+                      <Combobox value={reverseCharge} onChange={setReverseCharge} empty="No" options={REVERSE_CHARGES.filter(([v]) => v).map(([value, label]) => ({ value, label }))} />
+                      <span className="small">
+                        Whether we pay this service's GST to the government instead of the supplier: goods transport (unless the transporter charges GST himself),
+                        legal fees, security services from a non-company, services bought from abroad.
+                      </span>
+                    </label>
+                    {reverseCharge && (
+                      <label>
+                        Reverse Charge Input Credit
+                        <Combobox
+                          value={rcmCredit}
+                          onChange={setRcmCredit}
+                          options={[
+                            { value: "yes", label: "Can be claimed" },
+                            { value: "no", label: "Cannot be claimed (add to cost)" },
+                          ]}
+                        />
+                        <span className="small">When it cannot be claimed, the GST paid is added to the expense.</span>
+                      </label>
+                    )}
+                  </>
+                )}
               </div>
               <p className="small wide">The quantities are in the item's default unit. Safety stock and the level to refill to are set for each branch under "Stock Planning".</p>
             </div>
@@ -1577,6 +1644,33 @@ function ItemForm(props: {
               </div>
             </div>
           </Section>
+          {requestType !== "customer_provided" && stocked && (
+            <Section title="Bill and Hold">
+              <div className="item-fields">
+                <div className="item-cols wide">
+                  <label>
+                    Customer Provided Item
+                    <Combobox
+                      value={heldAs}
+                      onChange={setHeldAs}
+                      empty="None: not bought for one customer"
+                      placeholder="Type to search the customers' own items…"
+                      onType={typeTheirItem}
+                      options={theirItems.map((x) => ({
+                        value: String(x.id),
+                        label: `${x.name} · ${x.item_number}`,
+                        hint: x.customer_name ?? undefined,
+                      }))}
+                    />
+                    <span className="small">
+                      {heldAs && `For ${theirItems.find((x) => String(x.id) === heldAs)?.customer_name ?? from?.customer_item_customer ?? ""}. `}
+                      Only for an item we buy for one customer, bill to them and keep at our factory. Pick the customer's own item (Main Fulfilment "Customer Provided", same stock unit). Bag labels and prints of this item then show both codes.
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </Section>
+          )}
           <Section title="By Branch">
             {!stocked ? (
               <p className="small">The item keeps no stock, so it has no stock planning.</p>

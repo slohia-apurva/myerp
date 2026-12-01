@@ -998,7 +998,13 @@ export const MANUAL: Chapter[] = [
             the item deducts TDS under, for example "194C" for an Annual
             Maintenance (AMC); goods usually leave it empty (they go by 194Q when
             the company deducts it), and a service left empty takes the
-            supplier's default. The default units are picked from the
+            supplier's default. For a service, "Reverse Charge" says whether we
+            pay its GST to the government instead of the supplier ("Yes,
+            always", "Yes, unless the supplier charges GST on his bill" for goods
+            transport, "Yes, when the supplier is not a company" for security
+            services), and "Reverse Charge Input Credit" whether that GST can be
+            claimed back (see "Reverse charge" in the chapter "Purchase
+            invoices"). The default units are picked from the
             item's own units, so add a unit on the "Units of measure" tab
             first. Left blank, the stock unit is used.
           </li>
@@ -1038,6 +1044,20 @@ export const MANUAL: Chapter[] = [
             item, and "Main fulfilment" must be set once there is a branch line.
             An item that keeps no stock has no stock planning. Click "Remove" to
             take a branch off.
+          </li>
+          <li>
+            The "Bill and Hold" box, in the same section, is for an item we buy
+            only for one customer, bill to them and keep at our factory as
+            their goods. In "Customer Provided Item" pick the customer's own
+            item: one whose "Main fulfilment" is "Customer Provided", with the
+            same stock unit (and "Track batches" ticked if this item tracks
+            batches). Leave it empty for every other item. Once it is set, the
+            bag labels and A4 label sheet of a goods receipt carry a boxed line
+            "For &lt;customer&gt; · Customer Item &lt;code&gt;" under our item, and the
+            Purchase Order, Goods Receipt Note, Bin Sheets, Purchase Invoice,
+            Sales Order, Delivery Challan and Sales Invoice print "Customer
+            Item &lt;code&gt; (&lt;name&gt;)" under the item, so both codes are always on
+            the bag and the papers.
           </li>
           <li>
             On the "Stock and quality" tab, in the "Switches" box tick "Track batches"
@@ -2763,6 +2783,10 @@ export const MANUAL: Chapter[] = [
               'For a supplier. "Deductee Type" (Company, Firm or LLP, Individual or HUF, Others) sets the TDS rate; left at "From the PAN" it is read from the PAN\'s 4th letter. "Default TDS Section" is used on a purchase bill line whose item or ledger names no section, for example "194C" for a contractor. They are kept once for the supplier and used by every company. See "TDS" in the chapter "Purchase invoices".',
             ],
             [
+              "Charges GST On His Own Bill (Forward Charge)",
+              'For a supplier, under "Reverse Charge". Tick it only for a goods transport agency that has chosen to charge GST itself (12% or 18%): its bills are then normal bills, not reverse charge. See "Reverse charge" in the chapter "Purchase invoices".',
+            ],
+            [
               "Preferred Transporter",
               'For a customer (when the company has the Sales module): the transporter this company usually sends the customer\'s goods with. For a supplier (when the company has the Purchase module): the transporter that usually brings the supplier\'s goods; leave it at "By Supplier" if the supplier sends them. Picked from the company\'s own "Transporters" (or "Create" a new one). Other companies can choose their own. A purchase order takes the supplier\'s one, and you can change it there.',
             ],
@@ -4434,6 +4458,28 @@ export const MANUAL: Chapter[] = [
             Against Bills" adds them up.
           </li>
           <li>
+            <b>Reverse charge.</b> For some services the supplier's bill has no
+            GST and we pay it to the government ourselves: goods transport (GTA),
+            advocates' and legal fees, security services from a non-company, and
+            any service bought from abroad. Set it once on the service item
+            (Masters › Items, "Purchase" tab, "Reverse Charge") and, for a
+            transporter that charges GST itself, tick "Charges GST On His Own
+            Bill" on the supplier. A bill without goods receipt then sets
+            "Reverse Charge" to "Yes" by itself, with the reason under it. To
+            change it, pick the other answer and fill in "Reason For The
+            Change"; the reason is shown on the bill and in Activity. Type the
+            GST rate on each line as usual: the "GST We Pay ₹" column and the
+            Totals line "GST We Pay To The Government" show the tax, while the
+            "Supplier's Bill Total" is the bill without GST. "Input Credit"
+            says whether that GST is taken back ("Can be claimed") or added to
+            each line's ledger ("Cannot be claimed (add to cost)"). Submit
+            credits the supplier without GST, debits the input GST and credits
+            "Output CGST", "Output SGST" or "Output IGST (Reverse Charge)", kept
+            apart from GST on sales because it is paid in cash. TDS works on the
+            taxable value as before. The list shows an "RCM" tag, and the
+            printed bill says "Reverse Charge: Yes" with the GST we pay.
+          </li>
+          <li>
             A supplementary bill lists every line of the original bill at the
             quantity billed and kept. Type the "Revised Rate" on the lines whose
             price went up, the supplier's "Supplier Invoice No" and "Supplier
@@ -5148,10 +5194,11 @@ export const MANUAL: Chapter[] = [
           sales order, customer, Despatch From, delivery date and transporter,
           then the rows bin by bin so the picker walks rack by rack. Each bin
           is printed large with its barcode (the same code as on the bin
-          sheets), then the item, batch and expiry, the package number with
-          its barcode (as on the bag label; a bag to open says "OPEN: take 4
-          of 10"), the quantity to pick in
-          the order's unit, a box to tick and a space to write what was
+          sheets), then the item with its item code, batch and expiry, the
+          package number with its barcode (as on the bag label; a bag to open
+          says "OPEN: take 4 of 10"), the quantity to pick in the item's stock
+          unit ("10 pkt") with the unit just above it in small print under it
+          ("0.417 ctn"), a box to tick and a space to write what was
           picked. Anything not found is listed under "Short: not found in
           stock", and the foot has "Picked By", "Checked By" and "Date and
           Time" lines to sign. "Cancel" (with a

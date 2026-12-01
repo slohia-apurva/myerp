@@ -109,6 +109,10 @@ LABELS = {
     "purchaser": "Buying agent (purchaser)",
     "mail_agent_user": "Mail the purchaser",
     "bill_to": "Bill to",
+    "reverse_charge": "Reverse charge",
+    "reverse_charge_reason": "Reverse charge reason",
+    "rcm_input_credit": "Reverse charge input credit",
+    "forward_charge": "Charges GST on own bill (forward charge)",
 }
 
 # Fields that are internal or change by themselves.

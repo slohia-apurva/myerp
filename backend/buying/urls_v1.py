@@ -294,6 +294,11 @@ urlpatterns = [
         direct_bills.BillSetupView.as_view(),
         name="direct-bill-setup",
     ),
+    path(
+        "companies/<int:pk>/direct-bills/reverse-charge/",
+        direct_bills.ReverseChargeView.as_view(),
+        name="direct-bill-reverse-charge",
+    ),
     path("direct-bills/<int:pk>/", direct_bills.BillDetailView.as_view(), name="direct-bill"),
     path(
         "companies/<int:pk>/supplementary-bills/",

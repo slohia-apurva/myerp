@@ -115,6 +115,10 @@ type Invoice = {
   entries?: Entry[];
   tds_total?: string;
   tds?: TdsInfo;
+  /** GST reverse charge (Sidharth, 2026-12-01): the GST is ours to pay, not on the supplier's bill. */
+  reverse_charge?: boolean;
+  reverse_charge_reason?: string;
+  rcm_input_credit?: boolean;
 };
 type DraftFrom = {
   supplier: number;
@@ -190,7 +194,17 @@ const COLUMNS: Column<Invoice>[] = [
           <span className="tag">Supplementary</span> <span className="small">against {r.original_number}</span>
         </>
       ) : r.kind === "direct" ? (
-        <span className="tag">No GRN</span>
+        <>
+          <span className="tag">No GRN</span>
+          {r.reverse_charge && (
+            <>
+              {" "}
+              <span className="tag" title="Reverse charge: we pay the GST">
+                RCM
+              </span>
+            </>
+          )}
+        </>
       ) : (
         r.receipts.map((x) => x.number).join(", ")
       ),
@@ -867,14 +881,24 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
   );
 }
 
-export function Totals(t: { taxable: number | string; cgst: number | string; sgst: number | string; igst: number | string; roundOff: number | string; total: number | string }) {
-  const rows: [string, number | string][] = [
-    ["Taxable", t.taxable],
+export function Totals(t: {
+  taxable: number | string;
+  cgst: number | string;
+  sgst: number | string;
+  igst: number | string;
+  roundOff: number | string;
+  total: number | string;
+  /** Reverse charge: the GST is not on the supplier's bill; we pay it (shown under the total). */
+  rcm?: boolean;
+}) {
+  const gst: [string, number | string][] = [
     ["CGST", t.cgst],
     ["SGST", t.sgst],
     ["IGST", t.igst],
-    ["Round Off", t.roundOff],
   ];
+  const rows: [string, number | string][] = [["Taxable", t.taxable], ...(t.rcm ? [] : gst), ["Round Off", t.roundOff]];
+  const ours = gst.filter(([, v]) => Number(v));
+  const ourTotal = ours.reduce((s, [, v]) => s + Number(v), 0);
   return (
     <table className="grid totals-box">
       <tbody>
@@ -888,12 +912,23 @@ export function Totals(t: { taxable: number | string; cgst: number | string; sgs
           ))}
         <tr>
           <td>
-            <b>Total</b>
+            <b>{t.rcm ? "Supplier's Bill Total (no GST)" : "Total"}</b>
           </td>
           <td className="num">
             <b>{money(String(t.total))}</b>
           </td>
         </tr>
+        {t.rcm && ourTotal > 0 && (
+          <tr>
+            <td>
+              <span className="tag">RCM</span> <b>GST We Pay To The Government</b>
+              <div className="small">{ours.map(([k, v]) => `${k} ${money(String(v))}`).join(" + ")}, paid in cash with the month's GSTR-3B</div>
+            </td>
+            <td className="num">
+              <b>{money(String(ourTotal))}</b>
+            </td>
+          </tr>
+        )}
       </tbody>
     </table>
   );
@@ -1077,6 +1112,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
               <span className="tag">Bill {inv.bill_no}</span>
               {supp && <span className="tag">Supplementary · against Bill {inv.original_bill_no}</span>}
               {direct && <span className="tag">Without goods receipt</span>}
+              {inv.reverse_charge && <span className="tag">Reverse Charge</span>}
               {inv.receipts.map((r) => (
                 <span key={r.id} className="tag">
                   {r.number}
@@ -1118,6 +1154,8 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                   ["Purchase Orders", (inv.orders ?? []).join(", ")],
                   ["Later Changes", (inv.later ?? []).map((x) => `${x.kind === "debit_note" ? "Debit Note" : "Supplementary Bill"} ${x.number} (₹${money(x.total)})`).join(", ")],
                   ["Supplier's Bill Total", inv.bill_total ? `₹${money(inv.bill_total)}` : ""],
+                  ["Reverse Charge", inv.reverse_charge ? `Yes · input credit ${inv.rcm_input_credit === false ? "cannot be claimed (added to cost)" : "can be claimed"}` : ""],
+                  ["Reverse Charge Reason", inv.reverse_charge_reason ?? ""],
                 ] as [string, string][]
               )
                 .filter(([, v]) => v)
@@ -1148,7 +1186,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                       <th className="num">Rate</th>
                       <th className="num">Taxable ₹</th>
                       <th className="num">GST %</th>
-                      <th className="num">GST ₹</th>
+                      <th className="num">{inv.reverse_charge ? "GST We Pay ₹" : "GST ₹"}</th>
                       <th>Booked To</th>
                     </tr>
                   </thead>
@@ -1277,7 +1315,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
             />
           )}
           <Fold title="Totals" open summary={`₹${money(inv.total)}`}>
-            <Totals taxable={inv.taxable_total} cgst={inv.cgst_total} sgst={inv.sgst_total} igst={inv.igst_total} roundOff={inv.round_off} total={inv.total} />
+            <Totals taxable={inv.taxable_total} cgst={inv.cgst_total} sgst={inv.sgst_total} igst={inv.igst_total} roundOff={inv.round_off} total={inv.total} rcm={inv.reverse_charge} />
           </Fold>
           <TdsBox<Invoice> billId={inv.id} companyId={companyId} tds={inv.tds} total={inv.total} draft={draft && can("create")} onChanged={setInv} />
           <EntriesBox entries={inv.entries ?? []} dues={inv.dues ?? []} draft={draft} />

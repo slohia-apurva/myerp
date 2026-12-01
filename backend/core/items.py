@@ -212,6 +212,18 @@ class ItemSerializer(serializers.ModelSerializer):
         queryset=Party.objects.all(), allow_null=True, required=False
     )
     customer_name = serializers.CharField(source="customer.name", read_only=True, default=None)
+    customer_item = serializers.PrimaryKeyRelatedField(
+        queryset=Item.objects.all(), allow_null=True, required=False
+    )
+    customer_item_name = serializers.CharField(
+        source="customer_item.name", read_only=True, default=None
+    )
+    customer_item_number = serializers.CharField(
+        source="customer_item.item_number", read_only=True, default=None
+    )
+    customer_item_customer = serializers.CharField(
+        source="customer_item.customer.name", read_only=True, default=None
+    )
     plans = ItemPlanSerializer(many=True, required=False)
     units = ItemUnitSerializer(many=True, required=False)
     gst_rates = ItemGstRateSerializer(many=True, required=False)
@@ -251,6 +263,10 @@ class ItemSerializer(serializers.ModelSerializer):
             "preferred_supplier_name",
             "customer",
             "customer_name",
+            "customer_item",
+            "customer_item_name",
+            "customer_item_number",
+            "customer_item_customer",
             "batch_tracked",
             "qc_required",
             "default_request_type",
@@ -262,6 +278,8 @@ class ItemSerializer(serializers.ModelSerializer):
             "add_to_stock",
             "offer_to_all",
             "tds_section",
+            "reverse_charge",
+            "rcm_input_credit",
             "notes",
             "is_active",
             "units",
@@ -437,6 +455,7 @@ def _save_item(item: Item, data: dict) -> Item:
         "min_order_qty",
         "preferred_supplier",
         "customer",
+        "customer_item",
         "batch_tracked",
         "qc_required",
         "default_request_type",
@@ -448,6 +467,8 @@ def _save_item(item: Item, data: dict) -> Item:
         "add_to_stock",
         "offer_to_all",
         "tds_section",
+        "reverse_charge",
+        "rcm_input_credit",
         "notes",
         "is_active",
     ):
@@ -460,6 +481,10 @@ def _save_item(item: Item, data: dict) -> Item:
         )
     if item.sales_charge and item.item_type != Item.SERVICE:
         raise ValidationError({"sales_charge": ["Only a service item can be a sales charge."]})
+    if item.reverse_charge and item.item_type != Item.SERVICE:
+        raise ValidationError(
+            {"reverse_charge": ["Only a service is bought under reverse charge."]}
+        )
     if "hsn" in data and data["hsn"] and not data["hsn"].isdigit():
         raise ValidationError({"hsn": ["The HSN code is digits only."]})
     if not item.hsn:
@@ -622,6 +647,7 @@ def _save_item(item: Item, data: dict) -> Item:
         raise ValidationError(
             {"customer": [f"{item.customer.name} is not a customer. Pick a customer."]}
         )
+    _check_customer_item(item)
     if not item.default_request_type and item.plans.exists():
         raise ValidationError(
             {"default_request_type": ["Pick the Main Fulfilment: the item has branch lines."]}
@@ -629,6 +655,58 @@ def _save_item(item: Item, data: dict) -> Item:
     if any(x is not None for x in (rows, rates, party_names, plans)):
         recorder.touch(item)
     return item
+
+
+def held_as(item: Item) -> str:
+    """The line a purchased item's prints and labels add under it when it is
+    bought for a customer (Bill and Hold): "Customer Item IT-009001 (OHF Assam
+    CTC)". Empty for every other item."""
+    twin = item.customer_item
+    return f"Customer Item {twin.item_number} ({twin.name})" if twin else ""
+
+
+def _check_customer_item(item: Item) -> None:
+    """Bill and Hold (Sidharth, 2026-12-01): the customer's own item a purchased
+    item becomes once billed and kept for them. The bags move across one for one,
+    so both keep stock in the same unit, and batches go across with them."""
+    twin = item.customer_item
+    if twin is None:
+        return
+    field = "customer_item"
+    if twin.pk == item.pk:
+        raise ValidationError({field: ["Pick another item: the customer's own item."]})
+    if item.default_request_type == Item.CUSTOMER_PROVIDED:
+        raise ValidationError(
+            {field: ['A "Customer Provided" item is already the customer\'s. Leave this empty.']}
+        )
+    if twin.default_request_type != Item.CUSTOMER_PROVIDED or not twin.customer_id:
+        raise ValidationError(
+            {
+                field: [
+                    f'{twin.name} is not "Customer Provided" for a customer. Set its Main '
+                    "Fulfilment and Customer first."
+                ]
+            }
+        )
+    if not (item.maintain_stock and twin.maintain_stock):
+        raise ValidationError({field: ["Both items must keep stock."]})
+    if twin.stock_unit_id != item.stock_unit_id:
+        raise ValidationError(
+            {
+                field: [
+                    f"{twin.name} keeps stock in {twin.stock_unit.short_name}, this item in "
+                    f"{item.stock_unit.short_name}. Both must use the same unit."
+                ]
+            }
+        )
+    if item.batch_tracked and not twin.batch_tracked:
+        raise ValidationError(
+            {
+                field: [
+                    f'{twin.name} must also "Track batches": the batches go across with the bags.'
+                ]
+            }
+        )
 
 
 def _check_supplier(item: Item, supplier: Party | None, saved_id: int | None) -> None:
@@ -780,6 +858,7 @@ def _queryset():
         "purchase_unit",
         "preferred_supplier",
         "customer",
+        "customer_item__customer",
         "item_group",
         "brand",
         "usp_per",
@@ -828,6 +907,7 @@ exchange.register(
             "min_order_qty": "Minimum order qty",
             "preferred_supplier": "Preferred supplier",
             "customer": "Customer (for Customer Provided)",
+            "customer_item": "Customer Provided Item (Bill and Hold)",
             "sales_description": "Sales description",
             "sales_unit": "Default sales unit",
             "purchase_description": "Purchase description",
@@ -842,6 +922,8 @@ exchange.register(
             "add_to_stock": "Add to stock cost",
             "offer_to_all": "Offer to all",
             "tds_section": "TDS section",
+            "reverse_charge": "Reverse charge",
+            "rcm_input_credit": "Reverse charge input credit",
             "units": "Units of measure",
             "units.contains_qty": "Contains how many",
             "units.contains_unit": "Of",
@@ -880,6 +962,8 @@ exchange.register(
             "number (194Q) or its new one (393(1) Sl. 8(ii)) where only one old section has "
             "it; empty for none (goods: 194Q when the company deducts it; services: the "
             "supplier's default)",
+            "reverse_charge": "Services only: whether we pay the GST instead of the supplier",
+            "rcm_input_credit": "Under reverse charge: whether the GST paid can be claimed back",
             "units.contains_qty": "Leave empty on the stock unit's row",
             "units.contains_unit": "Leave empty on the stock unit's row",
         },
@@ -1053,6 +1137,9 @@ class ItemListView(APIView):
             # The Batches screen picks among the items that keep batches.
             if request.query_params.get("batch_tracked") == "1":
                 rows = rows.filter(batch_tracked=True)
+            # Bill and Hold picks a customer's own item.
+            if request.query_params.get("request_type") == Item.CUSTOMER_PROVIDED:
+                rows = rows.filter(default_request_type=Item.CUSTOMER_PROVIDED)
             # The stock reports pick among the items that keep stock.
             if request.query_params.get("maintain_stock") == "1":
                 rows = rows.filter(maintain_stock=True)

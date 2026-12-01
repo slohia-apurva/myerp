@@ -51,6 +51,7 @@ from core import attachments, india, numbering, paging, words
 from core.api import Signed
 from core.companies import visible_companies
 from core.credit_terms import summary as term_summary
+from core.items import held_as
 from core.models import Item, Ledger, Party
 from core.price_lists import TYPED
 from posting import accounts, service
@@ -117,6 +118,7 @@ def _line_out(ln: SalesInvoiceLine) -> dict:
         "item": ln.item_id,
         "item_name": ln.item.name,
         "item_number": ln.item.item_number,
+        "held_as": held_as(ln.item),
         "description": ol.description,
         # The invoice and e-invoice carry the item's own code (a job-work service
         # its SAC); the challan carries the goods code.
