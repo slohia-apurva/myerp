@@ -1813,6 +1813,15 @@ export const MANUAL: Chapter[] = [
             nothing yet shows greyed with a dashed border.
           </li>
           <li>
+            A purchase or sales invoice also has "Expenses Against It": the
+            expense bills (freight, loading and the like) that name it in their
+            "Expense Against" box, each with the amount put against this bill
+            ("of" the whole expense bill when it was split), and at the top the
+            total and its share of this bill's value before GST. A bill
+            without goods receipt shows "Expense Against": the bills it was
+            spent for.
+          </li>
+          <li>
             Payments and receipts, and the Material Issue and Production Entry
             of a Manufacturing Order, are not built yet; their place shows in a
             dashed yellow box.
@@ -4500,6 +4509,24 @@ export const MANUAL: Chapter[] = [
             moves. The list shows these bills with a "No GRN" tag.
           </li>
           <li>
+            <b>Expense Against.</b> A bill without goods receipt for freight,
+            loading, clearing, bagging or any other expense can be tracked
+            against the purchase or sales bill it was spent for. In the
+            "Expense Against" box, under "Items and Services", pick "Purchase
+            Invoice" or "Sales Invoice" under "Against", then the bill under
+            "Bill" (type its number or the party's name; only submitted bills
+            are offered). One line takes the whole bill before GST by itself.
+            To split one bill, such as a transporter's bill for two trucks,
+            click "+ Add Another" and give each line its "Amount". The amounts
+            may come to less than the bill, but not more. This is for tracking
+            only: the entries, stock cost and GST do not change. On a
+            submitted bill, click "Change" (or "+ Add") in the same box to add,
+            change or remove these lines later; each change shows in Activity.
+            The purchase or sales bill lists them in its "Connections" box
+            under "Expenses Against It", and Reports › Purchase › "Expenses
+            Against Bills" adds them up.
+          </li>
+          <li>
             <b>Reverse charge.</b> For some services the supplier's bill has no
             GST and we pay it to the government ourselves: goods transport (GTA),
             advocates' and legal fees, security services from a non-company, and
@@ -5862,7 +5889,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, and Accounts Payable: what is owed to each supplier, bill by bill, aged.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -5930,6 +5957,35 @@ export const MANUAL: Chapter[] = [
           <li>
             25 lines a page, a "Search" box under each heading, and a click on a
             heading sorts by it. Click a PO or GRN number to open it.
+          </li>
+        </ul>
+        <h3>Expenses Against Bills</h3>
+        <ul>
+          <li>
+            The freight, loading, clearing and other expense bills tracked
+            against a purchase or sales bill (the "Expense Against" box on a
+            Purchase Invoice without goods receipt), one line per purchase or
+            sales bill, with "Bill Value ₹" before GST, the number of "Expense
+            Bills", "Expenses ₹", "% of Bill" and, for purchases, "Value With
+            Expenses ₹" as a guide to the landed cost. The books and stock
+            values stay as posted. It is also under Reports › Sales.
+          </li>
+          <li>
+            Click the arrow at the left of a line to see its expense bills
+            under it, each with its supplier, where it was booked and the
+            amount put against this bill. Click a number to open the bill.
+          </li>
+          <li>
+            In the "Show" box, "Bill Date From" and "To" choose the purchase or
+            sales bills by their own date (this month when you start), "Bills"
+            keeps purchase or sales bills only, "Expense Ledger" counts only the
+            expense bills booked to that ledger, and "Search" finds a bill
+            number or party. "Show Expense Bills Not Linked to Any Bill" adds a
+            line, at the end, for the expense bills of the period that are not
+            put against any bill yet, so they can be tagged. Drafts and
+            cancelled bills are left out. The totals and the boxes at the top
+            cover every page; Print, PDF and Excel list every bill with its
+            expense bills.
           </li>
         </ul>
         <h3>Purchase Register</h3>

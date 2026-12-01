@@ -38,8 +38,20 @@ SEE = {
     "stock_transfer": ("stock.view",),
     "stock_receipt": ("stock.view",),
 }
-LABELS = {**NAMES, "supplementary_bill": "Supplementary Bill", "original_bill": "Original Bill"}
-PAGE = {**PAGES, "supplementary_bill": "purchase-invoices", "original_bill": "purchase-invoices"}
+LABELS = {
+    **NAMES,
+    "supplementary_bill": "Supplementary Bill",
+    "original_bill": "Original Bill",
+    "expense_bill": "Expense Bills",
+}
+PAGE = {
+    **PAGES,
+    "supplementary_bill": "purchase-invoices",
+    "original_bill": "purchase-invoices",
+    "expense_bill": "purchase-invoices",
+}
+# Shown as purchase invoices: who may see them, and how they are named.
+AS_BILL = ("original_bill", "supplementary_bill", "expense_bill")
 SHORT = {
     "purchase_order": "PO",
     "goods_receipt": "GRN",
@@ -56,6 +68,7 @@ SHORT = {
     "credit_note": "Credit Note",
     "manufacturing_order": "MO",
     "stock_transfer": "Transfer",
+    "expense_bill": "Expenses",
     "stock_receipt": "Stock Receipt",
 }
 PURCHASE_CHAIN = [
@@ -91,6 +104,10 @@ def _date(obj):
 
 def _note(kind: str, obj) -> str:
     """A few words beside the number: the total, or what kind of note it is."""
+    if kind == "expense_bill":
+        from buying.expense_against import _what
+
+        return " · ".join(b for b in (obj.supplier.name, _what(obj)) if b)
     bits = []
     if kind == "credit_note":
         bits.append(obj.get_kind_display())
@@ -106,7 +123,7 @@ def _note(kind: str, obj) -> str:
 
 def _doc(kind: str, obj) -> dict:
     status = getattr(obj, "status", "")
-    return {
+    out = {
         "id": obj.pk,
         "number": obj.number or "",
         "date": _date(obj),
@@ -114,6 +131,29 @@ def _doc(kind: str, obj) -> dict:
         "status_label": obj.get_status_display() if status else "",
         "note": _note(kind, obj),
     }
+    if kind == "expense_bill":
+        # The part of the expense bill put against this one; "of" when it was split.
+        out["amount"] = rupees(obj.against_amount)
+        if obj.against_amount != obj.taxable_total:
+            out["amount_note"] = f"of {rupees(obj.taxable_total)}"
+    return out
+
+
+def _expense_bills(bill) -> list:
+    """The expense bills put against this purchase or sales bill, each carrying
+    its amount against it (buying/expense_against.py)."""
+    rows = []
+    for a in bill.expenses_against.select_related("invoice__supplier").prefetch_related(
+        "invoice__expense_lines__booked_to"
+    ):
+        inv = a.invoice
+        inv.against_amount = a.amount
+        rows.append(inv)
+    return rows
+
+
+def _expense_group(bill) -> tuple:
+    return ("Expenses Against It", [("expense_bill", _expense_bills(bill))])
 
 
 def _sorted(rows) -> list:
@@ -198,7 +238,43 @@ def _pi(inv):
                 ("tds_adjustment", TdsAdjustment.objects.filter(lines__invoice=inv)),
             ],
         ),
-    ]
+    ] + _expense_links(inv)
+
+
+def _expense_links(inv) -> list:
+    """A bill without goods receipt names the bills it was spent for; any bill
+    lists the expense bills against it (shown only when there are some on a
+    bill without goods receipt, which is itself usually the expense)."""
+    from buying.models import PurchaseInvoice
+    from selling.models import SalesInvoice
+
+    out = []
+    if inv.kind == PurchaseInvoice.DIRECT:
+        tags = list(inv.against.all())
+        out.append(
+            (
+                "Expense Against",
+                [
+                    (
+                        "purchase_invoice",
+                        PurchaseInvoice.objects.filter(
+                            pk__in=[a.purchase_invoice_id for a in tags if a.purchase_invoice_id]
+                        ),
+                    ),
+                    (
+                        "sales_invoice",
+                        SalesInvoice.objects.filter(
+                            pk__in=[a.sales_invoice_id for a in tags if a.sales_invoice_id]
+                        ),
+                    ),
+                ],
+            )
+        )
+        if not inv.expenses_against.exists():
+            return out
+    if inv.kind != PurchaseInvoice.SUPPLEMENTARY:
+        out.append(_expense_group(inv))
+    return out
 
 
 def _pr(r):
@@ -336,6 +412,7 @@ def _si(inv):
             "Returns and Receipts",
             [("credit_note", inv.credit_notes.all()), ("later", "Receipt", RECEIPT_LATER)],
         ),
+        _expense_group(inv),
     ]
 
 
@@ -406,6 +483,19 @@ def _models():
     }
 
 
+def _expense_total(bill, rows) -> str:
+    """ "total ₹ 16,900.00 · 3.7% of bill": the submitted expense bills only."""
+    from decimal import Decimal
+
+    spent = sum((r.against_amount for r in rows if r.status == "submitted"), Decimal("0"))
+    if not spent:
+        return ""
+    words = f"total {rupees(spent)}"
+    if bill.taxable_total:
+        words += f" · {spent * 100 / bill.taxable_total:.1f}% of bill"
+    return words
+
+
 def _may(user, kind: str) -> bool:
     return any(user.can(code) for code in SEE.get(kind, ()))
 
@@ -431,7 +521,7 @@ def connections(user, company, kind: str, pk: int) -> dict:
                 shown.append({"type": "later", "name": k[1], "later": k[2]})
                 continue
             name, rows = k
-            see_as = "purchase_invoice" if name in ("original_bill", "supplementary_bill") else name
+            see_as = "purchase_invoice" if name in AS_BILL else name
             if not _may(user, see_as):
                 continue
             rows = [
@@ -444,15 +534,16 @@ def connections(user, company, kind: str, pk: int) -> dict:
             docs = [_doc(name, r) for r in rows]
             if docs:
                 summary.append(f"{SHORT.get(name, LABELS.get(name, name))} {len(docs)}")
-            shown.append(
-                {
-                    "type": name,
-                    "name": LABELS.get(name, name),
-                    "page": PAGE.get(name, ""),
-                    "count": len(docs),
-                    "docs": docs,
-                }
-            )
+            entry = {
+                "type": name,
+                "name": LABELS.get(name, name),
+                "page": PAGE.get(name, ""),
+                "count": len(docs),
+                "docs": docs,
+            }
+            if name == "expense_bill":
+                entry["total"] = _expense_total(obj, rows)
+            shown.append(entry)
         if shown:
             out.append({"title": title, "kinds": shown})
     return {
