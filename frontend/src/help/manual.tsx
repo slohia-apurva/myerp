@@ -3369,7 +3369,30 @@ export const MANUAL: Chapter[] = [
             The Purchase Invoice is entered whenever the supplier's bill comes,
             before or after the Sales Invoice.
           </li>
+          <li>
+            When the Sales Invoice is submitted, the "Email Customer" box opens
+            on it, filled in: the customer's contacts, the salesman and you in
+            "CC", the subject, a few lines saying the goods are billed and kept
+            for them, a table of the goods with both codes, batch, quantity and
+            bags, and their total held with us now. "Attached" has the invoice
+            and the "Held Stock Statement", each with a tick. Change what you
+            like and press "Send". Nothing goes out until you do.
+          </li>
+          <li>
+            "Cancel" closes the box: the invoice then shows "Not mailed yet",
+            and its "Email Customer" button opens the same mail later. Once
+            sent, the invoice shows who it went to, and the mail is written to
+            the invoice's activity.
+          </li>
         </ol>
+        <p>
+          The "Held Stock Statement" (also under "Print ▾" on such an invoice)
+          lists each lot of this customer's goods we still hold: "Received On",
+          the Stock Receipt and invoice, the item (theirs, with our code),
+          batch, what came, what is "Held Now" and "Days Held", with a total
+          per item. What has been used since is taken from the oldest lots
+          first.
+        </p>
         <p>
           The Stock Receipt made this way shows "Made with Delivery Note …" and
           has no "Cancel" of its own. To undo, cancel the Sales Invoice, then
@@ -5631,6 +5654,12 @@ export const MANUAL: Chapter[] = [
           "Pending" for an invoice still to be uploaded. Click an invoice to
           see it at the right with "Open" and "Print". Who may see or make
           sales invoices: people whose role may see or make sales entries.
+        </p>
+        <h3>Goods kept for the customer (Bill and Hold)</h3>
+        <p>
+          An invoice for goods we keep for the customer opens "Email Customer"
+          when it is submitted, shows "Not mailed yet" until the mail is sent,
+          and has "Held Stock Statement" under "Print ▾". See "Bill and Hold".
         </p>
       </>
     ),

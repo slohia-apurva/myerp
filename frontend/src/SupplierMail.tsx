@@ -649,3 +649,134 @@ export function EmailSupplier({ orderId, grn, onClose, onSent }: { orderId: numb
   if (t.used_for === "short_excess") return <SupplierMail key={pick} {...common} grn={grn} />;
   return <SupplierReminder key={pick} {...common} />;
 }
+
+type HeldRow = { our_item: string; their_item: string; batch: string; qty: string; bags: number };
+type HeldDraft = {
+  invoice_number: string;
+  mail_ready: boolean;
+  from: string;
+  to: Person[];
+  to_options: Person[];
+  cc: Person[];
+  cc_options: Person[];
+  greeting: string;
+  subject: string;
+  message: string;
+  closing: string;
+  rows: HeldRow[];
+  signature: string;
+  attachments: { key: string; label: string; file: string }[];
+};
+
+/** "Email Customer" on a Bill and Hold invoice (Sidharth, 2026-12-01): opens after
+ * Submit with the invoice and the Held Stock Statement attached; nothing goes out
+ * until "Send". */
+export function HeldMail({ invoiceId, onClose, onSent }: { invoiceId: number; onClose: () => void; onSent: (to: string[]) => void }) {
+  const [draft, setDraft] = useState<HeldDraft | null>(null);
+  const [to, setTo] = useState<Person[]>([]);
+  const [cc, setCc] = useState<Person[]>([]);
+  const [subject, setSubject] = useState("");
+  const [message, setMessage] = useState("");
+  const [closing, setClosing] = useState("");
+  const [attach, setAttach] = useState<string[]>([]);
+  const [error, setError] = useState<unknown>("");
+  const [busy, setBusy] = useState(false);
+  const link = `v1/sales-invoices/${invoiceId}/held-mail/`;
+  useEffect(() => {
+    api<HeldDraft>(link).then((d) => {
+      setDraft(d);
+      setTo(d.to);
+      setCc(d.cc);
+      setSubject(d.subject);
+      setMessage(d.message);
+      setClosing(d.closing);
+      setAttach(d.attachments.map((a) => a.key));
+    }, setError);
+  }, [link]);
+  if (!draft)
+    return (
+      <Fold title="Email Customer" open>
+        <ErrorNote error={error} />
+      </Fold>
+    );
+  const greeting = draft.to_options.find((o) => o.email === to[0]?.email)?.name || draft.greeting;
+  const pdfOf = (key: string) => (key === "invoice" ? `/api/v1/sales-invoices/${invoiceId}/pdf/` : `/api/v1/sales-invoices/${invoiceId}/held-stock/`);
+  const send = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const done = await api<{ sent_to: string[] }>(link, { to: to.map((p) => p.email), cc: cc.map((p) => p.email), subject, message, closing, attach });
+      onSent(done.sent_to);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Fold title="Email Customer" open summary={draft.mail_ready ? `From ${draft.from}` : "Mail account not set up"}>
+      {!draft.mail_ready && (
+        <p className="use-note">The company's mail account is not set up yet. An Owner sets it under Admin › Company › Edit › "Mail Account".</p>
+      )}
+      <div className="supplier-mail">
+        <div>
+          <People label="To" value={to} options={draft.to_options} onChange={setTo} />
+          <People label="CC" value={cc} options={draft.cc_options} onChange={setCc} />
+          <label className="field">
+            <span className="fact-label">Subject</span>
+            <input value={subject} onChange={(e) => setSubject(e.target.value)} />
+          </label>
+          <div className="field">
+            <span className="fact-label">Attached</span>
+            {draft.attachments.map((a) => (
+              <label key={a.key} className="check">
+                <input type="checkbox" checked={attach.includes(a.key)} onChange={(e) => setAttach(e.target.checked ? [...attach, a.key] : attach.filter((k) => k !== a.key))} />
+                <a href={pdfOf(a.key)} target="myerp-print" rel="noreferrer">
+                  {a.label}
+                </a>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="mail-preview">
+          <span className="fact-label">The Mail (the two text boxes can be changed)</span>
+          <p>Dear {greeting},</p>
+          <textarea rows={4} value={message} onChange={(e) => setMessage(e.target.value)} aria-label="Opening" />
+          <table className="grid mail-grid">
+            <thead>
+              <tr>
+                <th>Item (Our Code / Your Item With Us)</th>
+                <th>Batch</th>
+                <th className="num">Qty</th>
+                <th className="num">Bags</th>
+              </tr>
+            </thead>
+            <tbody>
+              {draft.rows.map((r, i) => (
+                <tr key={i}>
+                  <td>
+                    {r.our_item} / <b>{r.their_item}</b>
+                  </td>
+                  <td>{r.batch}</td>
+                  <td className="num">{r.qty}</td>
+                  <td className="num">{r.bags}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <textarea rows={3} value={closing} onChange={(e) => setClosing(e.target.value)} aria-label="Closing" />
+          <p className="pre">Regards,{"\n" + draft.signature}</p>
+        </div>
+      </div>
+      <ErrorNote error={error} />
+      <div className="buttons">
+        <button type="button" className="link" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" disabled={busy || !draft.mail_ready || !to.length || !subject.trim()} onClick={send}>
+          {busy ? "Sending…" : "Send"}
+        </button>
+      </div>
+    </Fold>
+  );
+}
