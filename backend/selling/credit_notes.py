@@ -848,6 +848,36 @@ def einvoice_json(note: CreditNote) -> list[dict]:
 # Print ---------------------------------------------------------------------------
 
 
+def _print_lines(note: CreditNote, lines: list[dict], rows) -> list[dict]:
+    """The note's lines as printed: in the item's stock unit with the next unit
+    up (core.print_units), the batch and expiry under a returned item, and
+    for a rate difference the billed and new rate per stock unit."""
+    from buying.invoice_pdf import in_stock_units
+
+    out = in_stock_units(lines, rows)
+    known = {r.pk: r for r in rows}
+    for x in out:
+        r = known.get(x.get("id"))
+        if r is None:
+            continue
+        if note.kind == CreditNote.RATE:
+            per = Decimal(x["rate"]) / r.rate if r.rate else Decimal("1")
+            # The rate standing before this note (the bill's, less earlier notes).
+            now = (r.new_rate or Decimal("0")) * per
+            billed = now + Decimal(x["rate"])
+            unit = x["unit_name"]
+            x["description"] = (
+                f"Billed at {billed:,.2f}, now {now:,.2f} a {unit}: "
+                f"credit {Decimal(x['rate']):,.2f} a {unit}"
+            )
+            continue
+        bits = [f"Batch {r.batch.number}"] if r.batch_id else []
+        if r.batch_id and r.batch.expiry_date:
+            bits.append(f"Exp {r.batch.expiry_date:%d-%m-%Y}")
+        x["description"] = " · ".join(bits)
+    return out
+
+
 def print_data(note: CreditNote) -> dict:
     """The note in the shape of the invoice print (buying.po_pdf)."""
     from selling.api import _addresses_out
@@ -862,32 +892,31 @@ def print_data(note: CreditNote) -> dict:
     data["addresses"] = _addresses_out(orders[0])
     data["addresses"]["bill_from"] = _branch_address(note.bill_from or note.branch)
     data["addresses"]["customer"].update(inv.bill_address or {})
-    data["addresses"]["ship_to"] = {"name": note.customer.name, **data["addresses"]["customer"]}
+    rows = list(note.lines.select_related("item__stock_unit", "unit", "batch", "location__branch"))
+    # Preview 26b/26c (Sidharth, 2026-12-01): "Issued From", and a third box
+    # "Goods Returned To" only when the goods come back into our store.
+    if note.kind == CreditNote.GOODS_BACK:
+        where = next((r.location.branch for r in rows if r.location_id), None) or note.branch
+        data["addresses"]["ship_to"] = _branch_address(where)
+        data["box_titles"] = ("Customer", "Issued From", "Goods Returned To")
+        data["ship_ours"] = True
+    else:
+        data["addresses"].pop("ship_to", None)
+        data["box_titles"] = ("Customer", "Issued From", None)
+    irn = note.irn and " · ".join(
+        x for x in [note.irn, note.ack_no and f"Ack {note.ack_no}", inv_api._dt(note.ack_date)] if x
+    )
     data["print_meta"] = [
         ("Place of Supply", data["place_of_supply_name"]),
+        ("Reverse Charge", "No"),
+        ("Against Invoice", f"{inv.number} of {inv.invoice_date:%d-%m-%Y}"),
         ("Type", data["kind_label"]),
         ("Reason", data["reason_label"]),
-        ("Against Invoice", f"{inv.number} of {inv.invoice_date:%d-%m-%Y}"),
         ("Your Ref", note.customer_ref),
-        ("IRN", note.irn),
-        (
-            "Ack No / Date",
-            " · ".join(x for x in [note.ack_no, inv_api._dt(note.ack_date)] if x),
-        ),
+        ("IRN", irn),
     ]
-    # The invoice print's line shape: an item, its quantity and rate.
-    data["lines"] = [
-        {
-            **ln,
-            "rate": ln["rate"],
-            "description": (
-                f"Rate {ln['bill_rate']} → {ln['new_rate']}"
-                if note.kind == CreditNote.RATE
-                else (f"Batch {ln['batch_number']}" if ln["batch_number"] else "")
-            ),
-        }
-        for ln in data["lines"]
-    ]
+    data["meta_inline"], data["meta_wide"] = True, ("IRN",)
+    data["lines"] = _print_lines(note, data["lines"], rows)
     data["charges"] = []
     data["signed_qr"] = note.signed_qr
     data["qr_pending"] = (
