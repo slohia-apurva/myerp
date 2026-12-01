@@ -5121,10 +5121,11 @@ export const MANUAL: Chapter[] = [
           sales order, customer, Despatch From, delivery date and transporter,
           then the rows bin by bin so the picker walks rack by rack. Each bin
           is printed large with its barcode (the same code as on the bin
-          sheets), then the item, batch and expiry, the package number with
-          its barcode (as on the bag label; a bag to open says "OPEN: take 4
-          of 10"), the quantity to pick in
-          the order's unit, a box to tick and a space to write what was
+          sheets), then the item with its item code, batch and expiry, the
+          package number with its barcode (as on the bag label; a bag to open
+          says "OPEN: take 4 of 10"), the quantity to pick in the item's stock
+          unit ("10 pkt") with the unit just above it in small print under it
+          ("0.417 ctn"), a box to tick and a space to write what was
           picked. Anything not found is listed under "Short: not found in
           stock", and the foot has "Picked By", "Checked By" and "Date and
           Time" lines to sign. "Cancel" (with a

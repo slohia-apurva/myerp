@@ -45,6 +45,16 @@ def bin_rows(data: dict) -> list[tuple[dict, dict]]:
     )
 
 
+def next_qty(item: dict, stock_qty) -> str:
+    """ "0.417 Ctn": a stock-unit quantity in the unit just above the stock unit,
+    when the item has one (set by selling.pick_lists._with_print_units)."""
+    if not item.get("next_factor"):
+        return ""
+    q = (Decimal(str(stock_qty)) / Decimal(item["next_factor"])).quantize(Decimal("0.001"))
+    text = f"{q.normalize():f}"
+    return f"{text} {item['next_unit_name']}"
+
+
 def pick_pdf(data: dict, letterhead: dict, transporter: str) -> bytes:
     """`data` is the list as its screen gets it (selling.pick_lists.pick_out)."""
     from reportlab.graphics.barcode.code128 import Code128
@@ -258,17 +268,12 @@ def pick_pdf(data: dict, letterhead: dict, transporter: str) -> bytes:
                 )
             qty = [
                 Paragraph(
-                    f"{t(r['qty_unit'])} {t(i['unit_name'])}",
+                    f"{t(r['qty'])} {t(i['stock_unit_name'])}",
                     style("q", 12, 14, bold, INK, "right"),
                 )
             ]
-            if i["factor"] != "1":
-                qty.append(
-                    Paragraph(
-                        f"{t(r['qty'])} {t(i['stock_unit_name'])}",
-                        style("qs", 7.5, 9, colour=MUTED, align="right"),
-                    )
-                )
+            if up := next_qty(i, r["qty"]):
+                qty.append(Paragraph(t(up), style("qs", 7.5, 9, colour=MUTED, align="right")))
             new_bin = r["location"] != last_bin
             last_bin = r["location"]
             table.append(
@@ -277,7 +282,10 @@ def pick_pdf(data: dict, letterhead: dict, transporter: str) -> bytes:
                     bin_cell(r) if new_bin else "",
                     [
                         Paragraph(t(i["item_name"]), style("it", 9, 11, bold)),
-                        Paragraph(t(note), style("ln", 7.5, 9.5, colour=MUTED)),
+                        Paragraph(
+                            t(" · ".join(x for x in [i.get("item_number"), note] if x)),
+                            style("ln", 7.5, 9.5, colour=MUTED),
+                        ),
                     ],
                     batch,
                     package_cell(i, r),
@@ -311,9 +319,7 @@ def pick_pdf(data: dict, letterhead: dict, transporter: str) -> bytes:
     if shorts:
         lines = []
         for i in shorts:
-            stock = (
-                f" ({t(i['short_stock'])} {t(i['stock_unit_name'])})" if i["factor"] != "1" else ""
-            )
+            up = next_qty(i, i["short_stock"])
             lines.append(
                 [
                     Paragraph(t(i["item_name"]), style("si", 9, 11, bold)),
@@ -323,7 +329,8 @@ def pick_pdf(data: dict, letterhead: dict, transporter: str) -> bytes:
                         style("sf", 8.5, 11),
                     ),
                     Paragraph(
-                        f"short {t(i['short'])} {t(i['unit_name'])}{stock}",
+                        f"short {t(i['short_stock'])} {t(i['stock_unit_name'])}"
+                        + (f" ({t(up)})" if up else ""),
                         style("ss", 11, 13, bold, RED, "right"),
                     ),
                 ]
