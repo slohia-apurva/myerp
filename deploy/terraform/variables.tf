@@ -76,3 +76,9 @@ variable "claude_reader" {
   type        = bool
   default     = false
 }
+
+variable "sandbox_gsp" {
+  description = "Pass the Sandbox (GST portal GSP) API key and secret to the app. Turn on only after creating the sandbox-api-key and sandbox-api-secret secrets by hand; while off, e-invoice and e-way bill buttons stay hidden and the JSON download is used."
+  type        = bool
+  default     = false
+}
