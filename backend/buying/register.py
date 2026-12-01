@@ -22,7 +22,7 @@ import datetime
 from collections import defaultdict
 from decimal import Decimal
 
-from django.db.models import Min, Q, Sum
+from django.db.models import Exists, Min, OuterRef, Q, Sum
 from django.http import HttpResponse
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -41,12 +41,17 @@ from buying.models import (
 )
 from core import paging, print_mark, printout
 from core.api import Signed
+from core.models import Item
 
 ZERO = Decimal("0")
 PAISE = Decimal("0.01")
 ALL_LIMIT = 5000
 
 GRN, DIRECT, SUPPLEMENTARY, NOTE = "Against GRN", "Without GRN", "Supplementary", "Debit Note"
+# A bill without goods receipt whose every line is a service (Sidharth, 2026-12-01):
+# an item of type Service, or a ledger line with a SAC code (99…). Bills for goods
+# not kept in stock, or with goods and services together, stay "Without GRN".
+SERVICE = "Service Invoice"
 KIND_LABELS = {
     PurchaseInvoice.REGULAR: GRN,
     PurchaseInvoice.DIRECT: DIRECT,
@@ -54,6 +59,39 @@ KIND_LABELS = {
 }
 TYPES = {"grn": PurchaseInvoice.REGULAR, "direct": PurchaseInvoice.DIRECT}
 TYPES["supplementary"] = PurchaseInvoice.SUPPLEMENTARY
+TYPES["service"] = PurchaseInvoice.DIRECT
+GOODS_LINE = (Q(item__isnull=False) & ~Q(item__item_type=Item.SERVICE)) | (
+    Q(item__isnull=True) & ~Q(hsn__startswith="99")
+)
+
+
+def _has_goods(link: str = "pk") -> Exists:
+    """Does the bill (or the bill a debit note is against) have a line that is not a service?"""
+    lines = PurchaseInvoiceExpenseLine.objects.filter(invoice=OuterRef(link)).filter(GOODS_LINE)
+    return Exists(lines)
+
+
+def _kind_q(kind: str, prefix: str = "") -> Q:
+    """The bills of a "Bill Type" pick; `prefix` "invoice__" for debit notes."""
+    q = Q(**{f"{prefix}kind": TYPES[kind]})
+    if kind == "service":
+        q &= Q(goods=False)
+    elif kind == "direct":
+        q &= Q(goods=True)
+    return q
+
+
+def _type_search(word: str) -> Q:
+    w = word.lower()
+    found = [k for k, label in TYPE_KEYS.items() if w in label.lower()]
+    if not found:
+        return paging.NOTHING
+    q = Q()
+    for k in found:
+        q |= _kind_q(k)
+    return q
+
+
 MONEY_KEYS = ("taxable", "cgst", "sgst", "igst", "round_off", "total", "tds")
 
 # Column search name -> the fields it looks in, for bills and for debit notes.
@@ -64,10 +102,13 @@ BILL_SEARCHES = {
     "gstin": ["supplier__party__gstin"],
     "bill_no": ["bill_no"],
     "bill_date": [paging.date_search("bill_date")],
-    "type": [paging.choice_search("kind", list(KIND_LABELS.items()))],
+    "type": [_type_search],
     "branch": ["branch__name"],
     "term": ["credit_term__name"],
 }
+
+
+TYPE_KEYS = {"grn": GRN, "service": SERVICE, "direct": DIRECT, "supplementary": SUPPLEMENTARY}
 
 
 def _note_type(word: str) -> Q:
@@ -117,6 +158,7 @@ def _money(v) -> str:
 
 def _bills(company, params):
     rows = PurchaseInvoice.objects.filter(company=company, status=PurchaseInvoice.SUBMITTED)
+    rows = rows.annotate(goods=_has_goods())
     if start := _day(params, "from"):
         rows = rows.filter(posting_date__gte=start)
     if end := _day(params, "to"):
@@ -126,8 +168,8 @@ def _bills(company, params):
     kind = params.get("kind", "")
     if kind:
         if kind not in TYPES:
-            raise ValidationError({"kind": ["Pick grn, direct or supplementary."]})
-        rows = rows.filter(kind=TYPES[kind])
+            raise ValidationError({"kind": ["Pick grn, service, direct or supplementary."]})
+        rows = rows.filter(_kind_q(kind))
     return paging.search(rows, params, BILL_SEARCHES)
 
 
@@ -143,7 +185,8 @@ def _notes(company, params):
         rows = rows.filter(branch_id=branch) if branch.isdigit() else rows.none()
     # A debit note goes with the type of the bill it is against.
     if kind := params.get("kind", ""):
-        rows = rows.filter(invoice__kind=TYPES.get(kind, ""))
+        rows = rows.annotate(goods=_has_goods("invoice")) if kind in TYPES else rows
+        rows = rows.filter(_kind_q(kind, "invoice__")) if kind in TYPES else rows.none()
     return paging.search(rows, params, NOTE_SEARCHES)
 
 
@@ -160,6 +203,7 @@ def _bill_rows(bills) -> list[dict]:
         "branch__name",
         "credit_term__name",
         "due",
+        "goods",
         "taxable_total",
         "cgst_total",
         "sgst_total",
@@ -178,7 +222,9 @@ def _bill_rows(bills) -> list[dict]:
             "gstin": b["supplier__party__gstin"] or "",
             "bill_no": b["bill_no"],
             "bill_date": b["bill_date"],
-            "type": KIND_LABELS.get(b["kind"], b["kind"]),
+            "type": SERVICE
+            if b["kind"] == PurchaseInvoice.DIRECT and not b["goods"]
+            else KIND_LABELS.get(b["kind"], b["kind"]),
             "branch": b["branch__name"],
             "term": b["credit_term__name"] or "",
             "due": b["due"],
@@ -422,7 +468,8 @@ class PurchaseRegisterView(APIView):
 # "Totals" and "By GST Rate" boxes, then the bills (supplier with its GSTIN under
 # it, bill number with its date under it), headings on every page, "Page n of m".
 
-TYPE_NAMES = {"grn": "Against GRN only", "direct": "Without GRN only"}
+TYPE_NAMES = {"grn": "Against GRN only", "service": "Service invoices only"}
+TYPE_NAMES["direct"] = "Without GRN (goods not in stock) only"
 TYPE_NAMES["supplementary"] = "Supplementary bills only"
 
 

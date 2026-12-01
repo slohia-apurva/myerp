@@ -503,10 +503,11 @@ type Register = Paged<RegisterRow> & {
 
 const BILL_TYPES = [
   { value: "grn", label: "Against GRN" },
-  { value: "direct", label: "Without GRN" },
+  { value: "service", label: "Service Invoice" },
+  { value: "direct", label: "Without GRN (goods not in stock)" },
   { value: "supplementary", label: "Supplementary" },
 ];
-const TYPE_PILL: Record<string, string> = { "Against GRN": "on", "Without GRN": "", Supplementary: "warn", "Debit Note": "bad" };
+const TYPE_PILL: Record<string, string> = { "Against GRN": "on", "Service Invoice": "", "Without GRN": "", Supplementary: "warn", "Debit Note": "bad" };
 const MONEY_COLUMNS: [keyof RegisterTotals & keyof RegisterRow, string, boolean][] = [
   ["taxable", "Taxable ₹", true],
   ["cgst", "CGST ₹", true],

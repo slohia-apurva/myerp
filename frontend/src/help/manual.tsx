@@ -5806,8 +5806,12 @@ export const MANUAL: Chapter[] = [
           <li>
             In the "Show" box, "Posting Date From" and "To" choose the bills by
             their posting date (this month when you start), "Branch" keeps one
-            branch and "Bill Type" keeps "Against GRN", "Without GRN" or
-            "Supplementary" bills.
+            branch and "Bill Type" keeps "Against GRN", "Service Invoice",
+            "Without GRN (goods not in stock)" or "Supplementary" bills. A bill
+            entered without a goods receipt shows as "Service Invoice" when
+            every line on it is a service (an item of type Service, or a ledger
+            line with a SAC code starting 99); a bill for goods not kept in
+            stock, or for goods and services together, shows as "Without GRN".
           </li>
           <li>
             "Include Debit Notes" (ticked when you start) adds the submitted
