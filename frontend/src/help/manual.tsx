@@ -5658,8 +5658,12 @@ export const MANUAL: Chapter[] = [
           "Vehicle No" (or LR), and in "e-Way Bill on the Portal (Part B)" pick
           the "Reason", type a "Remark" and the place the goods are at, then
           "Save Shipment". The portal gets the new vehicle and a new e-way bill
-          PDF is added to "Attachments" (the earlier copy stays). Untick "Also
-          change the vehicle…" to change only this invoice. "Extend Validity"
+          PDF is added to "Attachments" (the earlier copy stays). A new
+          "Transporter" goes to the portal too, by its GSTIN (the Transporter
+          ID; give it on the transporter's record), after the vehicle: once a
+          transporter is set on the e-way bill, only that transporter can change
+          the vehicle there. Untick "Also change the vehicle, LR and
+          transporter…" to change only this invoice. "Extend Validity"
           gives the e-way bill more days; the portal allows it only in the 8
           hours before or after it runs out, and asks for the reason, the place
           and PIN code where the goods are and the distance still to go.

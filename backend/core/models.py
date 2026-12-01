@@ -1872,6 +1872,7 @@ class GstApiCall(models.Model):
         ("eway_pdf", "e-Way bill PDF"),
         ("einvoice_pdf", "e-Invoice PDF"),
         ("update_eway", "Update vehicle"),
+        ("update_transporter", "Update transporter"),
         ("extend_eway", "Extend e-way bill"),
         ("cancel_eway", "Cancel e-way bill"),
         ("cancel_einvoice", "Cancel e-invoice"),

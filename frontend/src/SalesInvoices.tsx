@@ -589,7 +589,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
       const said: Record<string, string> = {
         make: "Made on the GST portal; its PDFs are in Attachments.",
         fetch: "Read from the GST portal; its PDFs are in Attachments.",
-        vehicle: "The new vehicle is on the e-way bill; its new PDF is in Attachments.",
+        vehicle: "The e-way bill is changed on the portal; its new PDF is in Attachments.",
         extend: "The e-way bill has more days; its new PDF is in Attachments.",
         cancel: "Cancelled on the GST portal.",
       };
@@ -1357,8 +1357,13 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                           <legend>e-Way Bill on the Portal (Part B)</legend>
                           <label className="check">
                             <input type="checkbox" checked={partB.send} onChange={(e) => setPartB({ ...partB, send: e.target.checked })} />
-                            Also change the vehicle and LR on e-way bill {inv.eway_bill_no}
+                            Also change the vehicle, LR and transporter on e-way bill {inv.eway_bill_no}
                           </label>
+                          {partB.send && (
+                            <p className="small">
+                              A new transporter goes to the portal by its GSTIN (Transporter ID), after the vehicle; once a transporter is set, only that transporter can change the vehicle on the portal. The reason, remark and place are needed only for a new vehicle or LR.
+                            </p>
+                          )}
                           {partB.send && (
                             <div className="item-fields">
                               <label>
@@ -1396,12 +1401,13 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                           onClick={async () => {
                             const toPartB = inv.portal_ready && inv.eway_bill_no && !inv.eway_cancelled_at && can(session, "submit") && partB.send;
                             const moved = transport.vehicle_no !== inv.vehicle_no || transport.lr_no !== inv.lr_no || transport.mode !== inv.mode;
+                            const newTransporter = transport.transporter !== (inv.transporter ? String(inv.transporter) : "") && !!transport.transporter;
                             if (toPartB && moved && (!partB.reason_code || !partB.remark.trim() || !partB.from_place.trim())) {
                               setError(new Error("Give the reason, remark and place for the e-way bill, or untick it."));
                               return;
                             }
                             const saved = await act("transport", transportBody(transport));
-                            if (saved && toPartB && moved) await toPortal("vehicle", false, partB);
+                            if (saved && toPartB && (moved || newTransporter)) await toPortal("vehicle", false, { ...partB, vehicle: moved, transporter: newTransporter });
                           }}
                         >
                           Save Shipment

@@ -366,3 +366,63 @@ def test_cancel_eway_bill_then_einvoice(owner, seller, books, gsp):  # noqa: F81
     assert done.json()["irn_cancelled_at"].startswith("2026-12-01T16:01:00")
     body = next(kw for m, u, kw in gsp.sent if u.endswith(f"{IRN}/cancel"))["json"]
     assert body == {"Irn": IRN, "CnlRsn": "2", "CnlRem": "x"}
+
+
+def test_new_transporter_goes_to_the_eway_bill_after_part_b(owner, seller, books, gsp):  # noqa: F811
+    from shipping.models import CourierAccount
+
+    w = books
+    inv = made_invoice(owner, seller, w)
+    with use_tenant(w["tenant"]):
+        trucks = CourierAccount.objects.create(
+            company_id=w["company"], name="Fast Trucks", gstin="29AAACW6874H1ZS", state_code="29"
+        )
+        bare = CourierAccount.objects.create(company_id=w["company"], name="Local Tempo")
+    vehicle = f"sales-invoices/{inv['id']}/portal/vehicle/"
+    shipment = {"mode": "road", "vehicle_no": "MH12AB1234", "distance_km": 150}
+    call(
+        seller,
+        "post",
+        f"sales-invoices/{inv['id']}/transport/",
+        {**shipment, "transporter": bare.id},
+    )
+    no_id = call(seller, "post", vehicle, {"vehicle": False, "transporter": True})
+    assert "transporter's GSTIN" in str(no_id.json())
+
+    call(
+        seller,
+        "post",
+        f"sales-invoices/{inv['id']}/transport/",
+        {**shipment, "transporter": trucks.id},
+    )
+    gsp.routes[("PUT", "/consignor/bill/341012345678/vehicle")] = ok(
+        {"status": "1", "data": {"validUpto": "13/12/2026 11:59:00 PM"}}
+    )
+    gsp.routes[("PUT", "/consignor/bill/341012345678/transporter")] = ok(
+        {"status": "1", "data": {"transporterId": "29AAACW6874H1ZS"}}
+    )
+    both = {
+        "vehicle": True,
+        "transporter": True,
+        "reason_code": "3",
+        "remark": "New transporter",
+        "from_place": "Pune",
+    }
+    sent = call(seller, "post", vehicle, both)
+    assert sent.status_code == 200, sent.json()
+    puts = [u.rsplit("/", 1)[-1] for m, u, kw in gsp.sent if m == "PUT"]
+    assert puts == ["vehicle", "transporter"]  # Part B first
+    body = next(kw for m, u, kw in gsp.sent if u.endswith("/transporter"))["json"]
+    assert body == {"ewbNo": 341012345678, "transporterId": "29AAACW6874H1ZS"}
+    with use_tenant(w["tenant"]):
+        assert GstApiCall.objects.filter(kind="update_transporter", ok=True).count() == 1
+        copies = Attachment.objects.filter(
+            record_type="sales_invoice", record_id=inv["id"], kind="eway"
+        )
+        assert copies.count() == 2  # the first PDF and one new copy for both changes
+
+    gsp.routes[("PUT", "/consignor/bill/341012345678/transporter")] = ok(
+        {"status": "0", "error": {"errorCodes": "222,"}}
+    )
+    bad = call(seller, "post", vehicle, {"vehicle": False, "transporter": True})
+    assert bad.status_code == 400 and "does not know this transporter" in bad.json()["detail"]
