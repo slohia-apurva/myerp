@@ -546,6 +546,21 @@ class PickDespatchView(APIView):
         return Response(_fresh(p))
 
 
+def _with_print_units(data: dict) -> None:
+    """Item codes and the unit just above each item's stock unit, for the
+    print's "10 Pkt" over "0.417 Ctn" (Sidharth, 2026-11-25)."""
+    from core.models import Item
+    from core.print_units import next_unit
+
+    items = Item.objects.select_related("stock_unit").in_bulk({i["item"] for i in data["items"]})
+    for i in data["items"]:
+        item = items[i["item"]]
+        i["item_number"] = item.item_number
+        up = next_unit(item)
+        i["next_unit_name"] = (up.unit.short_name or up.unit.name) if up and up.factor else ""
+        i["next_factor"] = str(up.factor) if up and up.factor else ""
+
+
 class PickPdfView(APIView):
     """GET: the list for the stores to pick from, as a PDF (?download=1 saves it):
     portrait, bin by bin, with bin barcodes (selling.pick_print, preview 8)."""
@@ -563,6 +578,7 @@ class PickPdfView(APIView):
         data = _fresh(p)
         o = p.order
         transporter = o.transporter.name if o.transporter_id else "By Customer"
+        _with_print_units(data)
         body = pick_pdf(data, _letterhead(p.company), transporter)
         response = HttpResponse(body, content_type="application/pdf")
         how = "attachment" if request.query_params.get("download") == "1" else "inline"

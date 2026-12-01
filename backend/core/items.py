@@ -278,6 +278,8 @@ class ItemSerializer(serializers.ModelSerializer):
             "add_to_stock",
             "offer_to_all",
             "tds_section",
+            "reverse_charge",
+            "rcm_input_credit",
             "notes",
             "is_active",
             "units",
@@ -465,6 +467,8 @@ def _save_item(item: Item, data: dict) -> Item:
         "add_to_stock",
         "offer_to_all",
         "tds_section",
+        "reverse_charge",
+        "rcm_input_credit",
         "notes",
         "is_active",
     ):
@@ -477,6 +481,10 @@ def _save_item(item: Item, data: dict) -> Item:
         )
     if item.sales_charge and item.item_type != Item.SERVICE:
         raise ValidationError({"sales_charge": ["Only a service item can be a sales charge."]})
+    if item.reverse_charge and item.item_type != Item.SERVICE:
+        raise ValidationError(
+            {"reverse_charge": ["Only a service is bought under reverse charge."]}
+        )
     if "hsn" in data and data["hsn"] and not data["hsn"].isdigit():
         raise ValidationError({"hsn": ["The HSN code is digits only."]})
     if not item.hsn:
@@ -914,6 +922,8 @@ exchange.register(
             "add_to_stock": "Add to stock cost",
             "offer_to_all": "Offer to all",
             "tds_section": "TDS section",
+            "reverse_charge": "Reverse charge",
+            "rcm_input_credit": "Reverse charge input credit",
             "units": "Units of measure",
             "units.contains_qty": "Contains how many",
             "units.contains_unit": "Of",
@@ -952,6 +962,8 @@ exchange.register(
             "number (194Q) or its new one (393(1) Sl. 8(ii)) where only one old section has "
             "it; empty for none (goods: 194Q when the company deducts it; services: the "
             "supplier's default)",
+            "reverse_charge": "Services only: whether we pay the GST instead of the supplier",
+            "rcm_input_credit": "Under reverse charge: whether the GST paid can be claimed back",
             "units.contains_qty": "Leave empty on the stock unit's row",
             "units.contains_unit": "Leave empty on the stock unit's row",
         },
