@@ -224,6 +224,7 @@ def _line_out(ln: GoodsReceiptLine) -> dict:
 
 def _receipt_out(r: GoodsReceipt, lines: bool = True) -> dict:
     out = {
+        "bill_and_hold": r.bill_and_hold,
         "id": r.id,
         "company": r.company_id,
         "number": r.number,
@@ -781,6 +782,10 @@ def _submit(r: GoodsReceipt, user) -> None:
     for o in r.orders.all():
         order_status(o)
     _differences(r, user)
+    # Goods bought for a Bill and Hold sales order become the customer's at once.
+    from selling.bill_and_hold import after_receipt
+
+    after_receipt(r, user)
 
 
 def _make_packages(r: GoodsReceipt, lines: list[GoodsReceiptLine]) -> None:
@@ -823,32 +828,44 @@ def packages_of(r: GoodsReceipt) -> list[dict]:
     rows = Package.objects.filter(voucher_type=KIND, voucher_id=r.pk).select_related(
         "item", "batch", "location__parent", "item__stock_unit", "item__customer_item__customer"
     )
-    return [
-        {
-            "id": k.id,
-            "seq": k.seq,
-            "number": k.number,
-            "kind": k.kind,
-            "kind_label": k.get_kind_display(),
-            "item_name": k.item.name,
-            "item_number": k.item.item_number,
-            # Bill and Hold: the bag also carries the customer's own item code.
-            "customer_item_number": twin.item_number if (twin := k.item.customer_item) else "",
-            "customer_item_for": twin.customer.name if twin and twin.customer_id else "",
-            "batch": k.batch.number if k.batch_id else "",
-            "expiry_date": k.batch.expiry_date if k.batch_id else None,
-            "location": k.location_id,
-            "location_name": str(k.location),
-            "qty": k.qty,
-            "left_qty": k.left_qty,
-            "unit_name": k.item.stock_unit.short_name,
-            "status": k.status,
-            "status_label": k.get_status_display(),
-            "position": k.position,
-            "of_count": k.of_count,
-        }
-        for k in rows
-    ]
+    # A bag held for a customer (Bill and Hold) is their item now; the receipt still
+    # shows and prints it as the item it came in as, with the customer's code.
+    came_as = {
+        ln.item.customer_item_id: ln.item
+        for ln in r.lines.select_related("item__customer_item__customer")
+        if ln.item.customer_item_id
+    }
+    out = []
+    for k in rows:
+        item, now = came_as.get(k.item_id, k.item), k.item
+        twin = item.customer_item
+        out.append(
+            {
+                "id": k.id,
+                "seq": k.seq,
+                "number": k.number,
+                "kind": k.kind,
+                "kind_label": k.get_kind_display(),
+                "item_name": item.name,
+                "item_number": item.item_number,
+                # Bill and Hold: the bag also carries the customer's own item code.
+                "customer_item_number": twin.item_number if twin else "",
+                "customer_item_for": twin.customer.name if twin and twin.customer_id else "",
+                "held": now.pk != item.pk,
+                "batch": k.batch.number if k.batch_id else "",
+                "expiry_date": k.batch.expiry_date if k.batch_id else None,
+                "location": k.location_id,
+                "location_name": str(k.location),
+                "qty": k.qty,
+                "left_qty": k.left_qty,
+                "unit_name": now.stock_unit.short_name,
+                "status": k.status,
+                "status_label": k.get_status_display(),
+                "position": k.position,
+                "of_count": k.of_count,
+            }
+        )
+    return out
 
 
 def _cancel(r: GoodsReceipt, user, reason: str) -> None:

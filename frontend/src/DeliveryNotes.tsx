@@ -92,6 +92,9 @@ type Note = {
   packages: number | null;
   gross_weight: string;
   notes: string;
+  /** Bill and Hold (Sidharth, 2026-12-01): nothing left; the goods became the customer's own stock. */
+  bill_and_hold?: boolean;
+  stock_receipts?: { id: number; number: string; status: string }[];
   interstate: boolean;
   taxable_total: string;
   cgst_total: string;
@@ -505,6 +508,20 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
           </div>
           {draft && <p className="ok-note">Filled from the picked list: every bin, batch and quantity the stores picked. Lower a quantity to send less; the rest stays pending on the order.</p>}
           {note.status === "cancelled" && <p className="use-note">Cancelled: {note.cancel_reason}</p>}
+          {note.bill_and_hold && (
+            <p className="ok-note">
+              <b>Bill and Hold:</b> nothing left our factory (no transport, no e-way bill). The goods are kept for {note.customer_name} as their own item
+              {(note.stock_receipts ?? [])
+                .filter((e) => e.status !== "cancelled")
+                .map((e) => (
+                  <span key={e.id}>
+                    {" "}
+                    on Stock Receipt <a href={`#/companies/${companyId}/stock-receipts?view=${e.id}`}>{e.number}</a>
+                  </span>
+                ))}
+              . Cancelling this note takes that receipt back too, once its invoice is cancelled.
+            </p>
+          )}
           {cancelling && (
             <div className="use-note no-print">
               <label>

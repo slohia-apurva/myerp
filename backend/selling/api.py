@@ -218,6 +218,7 @@ def _order_out(o: SalesOrder, lines: bool = True) -> dict:
         "status_label": o.get_status_display(),
         # Why Submit held it, below the customer's Minimum Order Value (selling/hold.py).
         "hold": o.hold or None,
+        "bill_and_hold": o.bill_and_hold,
         "min_order_value": str(o.customer.min_order_value),
         "customer": o.customer_id,
         "customer_name": o.customer.name,
@@ -461,6 +462,7 @@ class OrderSerializer(serializers.Serializer):
     notes = serializers.CharField(required=False, allow_blank=True)
     lines = LineSerializer(many=True)
     charges = ChargeSerializer(many=True, required=False)
+    bill_and_hold = serializers.BooleanField(required=False, default=False)
     submit = serializers.BooleanField(required=False, default=False)
 
 
@@ -625,6 +627,10 @@ def _save_order(o: SalesOrder, data: dict) -> None:
                 amount=taxable + tax,
             )
         )
+    if data.get("bill_and_hold") and not line_errors:
+        from selling.bill_and_hold import order_problems
+
+        line_errors = order_problems(party, rows)
     if line_errors:
         raise ValidationError({"lines": line_errors})
     charges = _charges(data.get("charges") or [], rows, o, with_gst, interstate, data)
@@ -641,6 +647,7 @@ def _save_order(o: SalesOrder, data: dict) -> None:
     for field in ("customer_po_no", "terms", "notes"):
         setattr(o, field, data.get(field, "").strip())
     o.interstate = interstate
+    o.bill_and_hold = bool(data.get("bill_and_hold"))
     both = [*rows, *charges]
     o.taxable_total = sum((r.taxable for r in rows), ZERO) + sum((c.amount for c in charges), ZERO)
     o.cgst_total = sum((r.cgst for r in both), ZERO)
@@ -754,7 +761,8 @@ def go_ahead(o: SalesOrder, user) -> None:
     # The stores' pick list, with bins and batches chosen (Sidharth, 2026-11-19).
     from selling import picking
 
-    picking.make(o, user)
+    if not o.bill_and_hold:  # Bill and Hold goods are never picked or sent
+        picking.make(o, user)
     # Draft purchase orders for what the branch buys and will run short of
     # (Sidharth, 2026-11-21); items to make are noted until manufacturing is built.
     from buying import planning
