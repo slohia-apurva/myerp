@@ -18,7 +18,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, tenant=None, **options):
         fallback = settings.MYERP_FALLBACK_TENANT
-        if fallback and not Tenant.objects.filter(slug=fallback).exists():
+        create = settings.MYERP_FALLBACK_TENANT_CREATE
+        if fallback and create and not Tenant.objects.filter(slug=fallback).exists():
             self.stdout.write(f"Creating fallback tenant {fallback}...")
             create_tenant(slug=fallback, name=settings.MYERP_FALLBACK_TENANT_NAME or fallback)
 

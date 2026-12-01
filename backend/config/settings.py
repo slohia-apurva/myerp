@@ -34,6 +34,9 @@ ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS", f"{MYERP_BASE_DOMAIN},.{MYERP_BASE_D
 # Tenant served on hosts that carry no tenant subdomain (e.g. the bare Cloud Run
 # URL on staging before a domain exists). Empty in production.
 MYERP_FALLBACK_TENANT = env("MYERP_FALLBACK_TENANT", "")
+# Whether the deploy creates the fallback tenant when it is missing (staging).
+# Off in production, where the software owner creates every tenant.
+MYERP_FALLBACK_TENANT_CREATE = env_bool("MYERP_FALLBACK_TENANT_CREATE", True)
 # Full name given to the fallback tenant when the deploy first creates it.
 MYERP_FALLBACK_TENANT_NAME = env("MYERP_FALLBACK_TENANT_NAME", "")
 

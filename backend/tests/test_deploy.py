@@ -33,6 +33,14 @@ def test_migrate_tenants_creates_missing_fallback_tenant(settings, tenants, djan
             drop_tenant_database(Tenant(slug="gamma", db_name="test_myerp_tenant_gamma"))
 
 
+@pytest.mark.django_db(databases="__all__")
+def test_migrate_tenants_leaves_fallback_to_the_owner_in_production(settings):
+    settings.MYERP_FALLBACK_TENANT = "delta"
+    settings.MYERP_FALLBACK_TENANT_CREATE = False
+    call_command("migrate_tenants", verbosity=0)
+    assert not Tenant.objects.filter(slug="delta").exists()
+
+
 def _run_twice_and_check():
     call_command("migrate_tenants", verbosity=0)
     gamma = Tenant.objects.get(slug="gamma")
