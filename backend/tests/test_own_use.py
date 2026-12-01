@@ -148,3 +148,23 @@ def test_form_items_come_as_the_person_types(stores, books):  # noqa: F811
         w["tea"]
     ]
     assert call(stores, "get", f"{base}&q=no-such-item").json()["items"] == []
+
+
+def _page_ids(client, base, **params):
+    """One page of the list as the screen asks for it (core/paging.py entry_page)."""
+    q = "&".join(f"{k}={v}" for k, v in {"view": "all", "page": 1, **params}.items())
+    r = call(client, "get", f"{base}{'&' if '?' in base else '?'}{q}")
+    assert r.status_code == 200, r.json()
+    assert r.json()["page_size"] == 25
+    return [x["id"] for x in r.json()["results"]]
+
+
+def test_list_pages_searches_and_sorts_on_the_server(stores, books):  # noqa: F811
+    """Sidharth, 2026-11-30: 25 a page, every search and sort on the server."""
+    w = books
+    receive(w, w["bin"], "300")
+    e = call(stores, "post", url(w), body(w)).json()
+    item = e["lines"][0]["item_name"]
+    assert _page_ids(stores, url(w), number="draft", sort="reason") == [e["id"]]
+    assert _page_ids(stores, url(w), items=item[:4].lower(), status="draft") == [e["id"]]
+    assert _page_ids(stores, url(w), status="submitted") == []

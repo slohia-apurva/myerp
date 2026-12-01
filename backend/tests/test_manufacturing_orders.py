@@ -183,3 +183,23 @@ def test_submit_picks_the_materials_and_holds_them(owner, world):  # noqa: F811
     call(owner, "post", f"manufacturing-orders/{mo['id']}/cancel/", {"reason": "Trial"})
     free = call(owner, "get", f"manufacturing-orders/{other['id']}/places/?item={w['loose']}")
     assert sum(Decimal(s["free"]) for s in free.json()) == 80
+
+
+def _page_ids(client, base, **params):
+    """One page of the list as the screen asks for it (core/paging.py entry_page)."""
+    q = "&".join(f"{k}={v}" for k, v in {"view": "all", "page": 1, **params}.items())
+    r = call(client, "get", f"{base}{'&' if '?' in base else '?'}{q}")
+    assert r.status_code == 200, r.json()
+    assert r.json()["page_size"] == 25
+    return [x["id"] for x in r.json()["results"]]
+
+
+def test_list_pages_searches_and_sorts_on_the_server(owner, world):  # noqa: F811
+    """Sidharth, 2026-11-30: 25 a page, every search and sort on the server."""
+    w = world
+    setup_boms(owner, w)
+    mo = call(owner, "post", url(w), order(w, batch_no="AGT-9")).json()
+    assert _page_ids(owner, url(w), batch="agt-9", qty="40", sort="-due") == [mo["id"]]
+    name = mo["item_name"][:4]
+    assert _page_ids(owner, url(w), item_name=name, bom=mo["bom_number"]) == [mo["id"]]
+    assert _page_ids(owner, url(w), status="completed") == []

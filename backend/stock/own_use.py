@@ -475,6 +475,40 @@ def _entry(request, pk: int, lock: bool = False) -> OwnUse:
     return e
 
 
+# Each column search of the Own Use list (OwnUse.tsx COLUMNS).
+OWN_USE_SEARCHES = {
+    "number": ["number", paging.draft_number],
+    "date": [paging.date_search("entry_date")],
+    "place": ["branch__name", "area__name"],
+    "items": ["lines__item__name"],
+    "reason": ["reason"],
+    "value": [paging.amount_search("value")],
+    "status": [paging.choice_search("status", OwnUse.STATUSES)],
+}
+OWN_USE_SORTS = {
+    "number": "number",
+    "date": "entry_date",
+    "place": "branch__name",
+    "reason": "reason",
+    "value": "value",
+    "status": "status",
+}
+
+
+def _own_use_page(rows, params) -> dict:
+    """?page=N: one page of 25 for the Own Use list (core/paging.py entry_page)."""
+    return paging.entry_page(
+        rows,
+        params,
+        lambda shown: [entry_out(e, lines=False) for e in shown],
+        searches=OWN_USE_SEARCHES,
+        sorts=OWN_USE_SORTS,
+        then=("-entry_date", "-pk"),
+        totals={"value": "value"},
+        searched_many=bool(params.get("items")),
+    )
+
+
 class OwnUseListView(APIView):
     """GET ?view=draft|submitted|cancelled|all&q=text&branch=ID. POST: a new
     draft (with "submit": true, submitted at once)."""
@@ -496,6 +530,8 @@ class OwnUseListView(APIView):
                 | Q(reason__icontains=word)
                 | Q(lines__item__name__icontains=word)
             ).distinct()
+        if "page" in request.query_params:
+            return Response(_own_use_page(rows, request.query_params))
         return Response([entry_out(e, lines=False) for e in rows[:1000]])
 
     @tenant_atomic()

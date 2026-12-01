@@ -257,3 +257,25 @@ def test_no_interest_when_the_adjustment_is_dated_on_the_bills_date():
     late = tds_check.months_late
     assert late(datetime.date(2026, 9, 4), datetime.date(2026, 9, 4)) == 0
     assert late(datetime.date(2026, 9, 4), datetime.date(2026, 9, 5)) == 1
+
+
+def _page_ids(client, base, **params):
+    """One page of the list as the screen asks for it (core/paging.py entry_page)."""
+    q = "&".join(f"{k}={v}" for k, v in {"view": "all", "page": 1, **params}.items())
+    r = call(client, "get", f"{base}{'&' if '?' in base else '?'}{q}")
+    assert r.status_code == 200, r.json()
+    assert r.json()["page_size"] == 25
+    return [x["id"] for x in r.json()["results"]]
+
+
+def test_adjustment_list_pages_and_searches_on_the_server(buyer, accounts, office, alpha):
+    """Sidharth, 2026-11-30: 25 a page, every search and sort on the server."""
+    o = office
+    bill = _submitted_bill(buyer, o)
+    with use_tenant(alpha):
+        Item.objects.filter(pk=o["amc"]).update(tds_section="194C")
+    adj = _adjust(accounts, o, [bill["id"]], submit=True).json()
+    base = f"companies/{o['company']}/tds-adjustments/"
+    assert _page_ids(accounts, base, kind="short", section="194c", sort="-total") == [adj["id"]]
+    assert _page_ids(accounts, base, total="800") == [adj["id"]]
+    assert _page_ids(accounts, base, kind="excess") == []

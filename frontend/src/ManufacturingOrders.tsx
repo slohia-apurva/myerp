@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
@@ -10,8 +10,10 @@ import { money } from "./Companies";
 import { announceSaved, closeThisTab, creatable, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
-import { Cells, ListHeads, matching, useColumns, type Column } from "./Columns";
-import { Fold, hashParam, openTab, SidePanel, SideRows } from "./Master";
+import { Cells, ListHeads, type Column } from "./Columns";
+import { useEntryList } from "./EntryList";
+import { Pager } from "./Pager";
+import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { MoPicks, type Pick, type PickLine } from "./MoPicks";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
@@ -190,8 +192,8 @@ export function ManufacturingOrdersPage({ companyId, session }: { companyId: num
 const COLUMNS: Column<Order>[] = [
   { key: "number", label: "MO No", fixed: true, text: (o) => o.number || "Draft", cell: (o) => <b>{o.number || "Draft"}</b> },
   { key: "date", label: "Date", standard: true, nowrap: true, text: (o) => shortDate(o.order_date), cell: (o) => shortDate(o.order_date) },
-  { key: "branch", label: "Branch", standard: true, text: (o) => o.branch_name, cell: (o) => o.branch_name },
-  { key: "item", label: "Item", standard: true, text: (o) => o.item_name, cell: (o) => o.item_name },
+  { key: "branch", label: "Branch", standard: true, search: "branch_name", text: (o) => o.branch_name, cell: (o) => o.branch_name },
+  { key: "item", label: "Item", standard: true, search: "item_name", text: (o) => o.item_name, cell: (o) => o.item_name },
   {
     key: "qty",
     label: "Qty",
@@ -223,31 +225,30 @@ const COLUMNS: Column<Order>[] = [
 
 function OrderList({ companyId, session }: { companyId: number; session: SignedIn }) {
   const [view, setView] = useKept("ManufacturingOrders.view", hashParam("status") ?? "open");
-  const [rows, setRows] = useState<Order[]>([]);
-  const [search, setSearch] = useKept<Record<string, string>>("ManufacturingOrders.search", {});
+  // 25 a page, searched and sorted on the server (Sidharth, 2026-11-30).
+  const list = useEntryList<Order>({
+    name: "ManufacturingOrders",
+    list: "manufacturing-orders",
+    url: `v1/companies/${companyId}/manufacturing-orders/?view=${view}`,
+    all: COLUMNS,
+    start: listStart("").search,
+  });
+  const { columns, rows: shown, reload } = list;
   const [selectedId, setSelectedId] = useKept<number | null>("ManufacturingOrders.selectedId", null);
-  const [error, setError] = useState("");
-  const reload = useCallback(() => {
-    api<Order[]>(`v1/companies/${companyId}/manufacturing-orders/?view=${view}`)
-      .then(setRows)
-      .catch((err: Error) => setError(err.message));
-  }, [companyId, view]);
-  useEffect(reload, [reload]);
   useCreated("manufacturing_order_saved", (c) => {
     reload();
     setSelectedId(c.id);
   });
-  const shown = useMemo(() => matching(rows, COLUMNS, search), [rows, search]);
-  const columns = useColumns("manufacturing-orders", COLUMNS, { sort: false });
-  const selected = rows.find((o) => o.id === selectedId) ?? null;
-  const printing = usePrintMenu({ title: `Manufacturing orders: ${VIEWS.find(([v]) => v === view)?.[1] ?? ""}`, scope: "" });
+  const selected = shown.find((r) => r.id === selectedId) ?? null;
+  const count = list.data?.count ?? 0;
+  const printing = usePrintMenu({ title: `Manufacturing orders: ${VIEWS.find(([v]) => v === view)?.[1] ?? ""}`, scope: "", load: list.load });
   const open = (id: number) => openTab(`${ordersBase(companyId)}?view=${id}`);
   return (
     <section className="page">
       <PageHeader
         title="Manufacturing Orders"
         crumbs={[{ label: "Entry › Production", href: ordersBase(companyId) }]}
-        sub={`${shown.length} ${shown.length === 1 ? "order" : "orders"} · what to make, how much, by when and with which BOM version`}
+        sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "order" : "orders"} · what to make, how much, by when and with which BOM version`}
         actions={
           <>
             {printing.menu([...printing.items, columns.item])}
@@ -259,27 +260,35 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
           </>
         }
       />
-      {error && <p className="error">{error}</p>}
+      {list.error && <p className="error">{list.error}</p>}
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
         <div className="side-main">
           <div className="row filters no-print">
             <span className="po-view">
-              <Combobox value={view} onChange={setView} ariaLabel="Show" options={VIEWS.map(([value, label]) => ({ value, label }))} />
+              <Combobox
+                value={view}
+                onChange={(v) => {
+                  setView(v);
+                  list.setPage(1);
+                }}
+                ariaLabel="Show"
+                options={VIEWS.map(([value, label]) => ({ value, label }))}
+              />
             </span>
-            {Object.values(search).some(Boolean) && (
-              <button type="button" className="link" onClick={() => setSearch({})}>
+            {list.filtered && (
+              <button type="button" className="link" onClick={() => list.setSearch({})}>
                 Clear searches
               </button>
             )}
           </div>
           <table className="pick po-list">
             <thead>
-              <ListHeads shown={columns.shown} search={search} setSearch={setSearch} />
+              <ListHeads shown={columns.shown} search={list.search} setSearch={list.setSearch} heading={columns.heading} />
             </thead>
             <tbody>
-              {shown.length === 0 && (
+              {list.data && shown.length === 0 && (
                 <tr>
                   <td colSpan={columns.shown.length} className="small">
                     No manufacturing orders match.
@@ -302,6 +311,7 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
               ))}
             </tbody>
           </table>
+          <Pager data={list.data} noun="orders" onPage={list.setPage} />
           {shown.length > 0 && <p className="small no-print">Click an order to see it at the right; double-click or press Enter to open it; "Close" there brings you back here.</p>}
         </div>
         {selected && (

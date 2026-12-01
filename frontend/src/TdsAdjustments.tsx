@@ -8,7 +8,9 @@ import { longDate, money } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
-import { Cells, ListHeads, matching, useColumns, type Column } from "./Columns";
+import { Cells, ListHeads, type Column } from "./Columns";
+import { useEntryList } from "./EntryList";
+import { Pager } from "./Pager";
 import { LedgerPosting } from "./LedgerPosting";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
@@ -103,28 +105,29 @@ const COLUMNS: Column<Adjustment>[] = [
 
 function AdjustmentList({ companyId }: { companyId: number }) {
   const [view, setView] = useKept("TdsAdjustments.view", () => listStart("submitted").view);
-  const [rows, setRows] = useState<Adjustment[]>([]);
-  const [search, setSearch] = useKept<Record<string, string>>("TdsAdjustments.search", () => listStart("").search);
+  // 25 a page, searched and sorted on the server (Sidharth, 2026-11-30).
+  const list = useEntryList<Adjustment>({
+    name: "TdsAdjustments",
+    list: "tds-adjustments",
+    url: `v1/companies/${companyId}/tds-adjustments/?view=${view}`,
+    all: COLUMNS,
+    start: listStart("").search,
+  });
+  const { columns, rows: shown, reload } = list;
   const [selectedId, setSelectedId] = useKept<number | null>("TdsAdjustments.selectedId", null);
-  const [error, setError] = useState<unknown>("");
-  const reload = useCallback(() => {
-    api<Adjustment[]>(`v1/companies/${companyId}/tds-adjustments/?view=${view}`).then(setRows, setError);
-  }, [companyId, view]);
-  useEffect(reload, [reload]);
   useCreated("tds_adjustment_saved", (c) => {
     reload();
     setSelectedId(c.id);
   });
-  const shown = useMemo(() => matching(rows, COLUMNS, search), [rows, search]);
-  const columns = useColumns("tds-adjustments", COLUMNS, { sort: false });
-  const selected = rows.find((r) => r.id === selectedId) ?? null;
-  const printing = usePrintMenu({ title: `TDS adjustments: ${VIEWS.find((v) => v.value === view)?.label ?? ""}`, scope: "" });
+  const selected = shown.find((r) => r.id === selectedId) ?? null;
+  const count = list.data?.count ?? 0;
+  const printing = usePrintMenu({ title: `TDS adjustments: ${VIEWS.find((v) => v.value === view)?.label ?? ""}`, scope: "", load: list.load });
   return (
     <section className="page">
       <PageHeader
         title="TDS Adjustment"
         crumbs={[{ label: "Entry › Accounts", href: base(companyId) }]}
-        sub={`${shown.length} ${shown.length === 1 ? "adjustment" : "adjustments"}. New ones are made from Entry › Accounts › TDS Check.`}
+        sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "adjustment" : "adjustments"}. New ones are made from Entry › Accounts › TDS Check.`}
         actions={
           <>
             <button type="button" className="secondary" onClick={() => openTab(`#/companies/${companyId}/tds-check`)}>
@@ -134,27 +137,35 @@ function AdjustmentList({ companyId }: { companyId: number }) {
           </>
         }
       />
-      <ErrorNote error={error} />
+      <ErrorNote error={list.error} />
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
         <div className="side-main">
           <div className="row filters no-print">
             <span className="po-view">
-              <Combobox value={view} onChange={setView} ariaLabel="Show" options={VIEWS} />
+              <Combobox
+                value={view}
+                onChange={(v) => {
+                  setView(v);
+                  list.setPage(1);
+                }}
+                ariaLabel="Show"
+                options={VIEWS}
+              />
             </span>
-            {Object.values(search).some(Boolean) && (
-              <button type="button" className="link" onClick={() => setSearch({})}>
+            {list.filtered && (
+              <button type="button" className="link" onClick={() => list.setSearch({})}>
                 Clear searches
               </button>
             )}
           </div>
           <table className="pick po-list">
             <thead>
-              <ListHeads shown={columns.shown} search={search} setSearch={setSearch} />
+              <ListHeads shown={columns.shown} search={list.search} setSearch={list.setSearch} heading={columns.heading} />
             </thead>
             <tbody>
-              {shown.length === 0 && (
+              {list.data && shown.length === 0 && (
                 <tr>
                   <td colSpan={columns.shown.length} className="small">
                     No TDS adjustments match.
@@ -177,6 +188,7 @@ function AdjustmentList({ companyId }: { companyId: number }) {
               ))}
             </tbody>
           </table>
+          <Pager data={list.data} noun="adjustments" onPage={list.setPage} />
           {shown.length > 0 && <p className="small no-print">Click an adjustment to see it at the right (click it again to close the panel); double-click or press Enter to open it; "Close" there brings you back here.</p>}
         </div>
         {selected && (
