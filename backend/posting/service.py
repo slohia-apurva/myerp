@@ -19,8 +19,9 @@ Checks made here, for every document:
 * one posting or cancel at a time per item and branch: each takes a
   transaction lock on its items first, so two people issuing the same stock
   at the same moment cannot both pass the checks;
-* FIFO (decision 0002): an issue uses the oldest lots of the item in the
-  branch dated on or before it. A valued entry dated before a later issue of
+* batch-wise FIFO (decision 0002): an issue uses the lots of its own batch
+  and bin first, then the oldest lots of the item in the branch, all dated on
+  or before it. A valued entry dated before a later issue of
   the same item and branch is refused for now, because it would change that
   issue's cost (the background repost of rule 8 is not built yet).
 """
@@ -70,8 +71,9 @@ class GLLine:
 @dataclass
 class StockLine:
     """`qty` is signed: + into the place, - out of it. A receipt gives its
-    `rate`; an issue's rate comes from its FIFO lots. `valued=False` for goods
-    that are not ours (customer-provided material): quantity only."""
+    `rate`; an issue's rate comes from its batch's own lots, then FIFO.
+    `valued=False` for goods that are not ours (customer-provided material):
+    quantity only."""
 
     item: Item
     location: WarehouseLocation
@@ -80,7 +82,8 @@ class StockLine:
     batch: Batch | None = None
     valued: bool = True
     # An issue that takes these lots first (goods sent back to the supplier go
-    # out of the receipt's own lots); FIFO for any rest.
+    # out of the receipt's own lots); then its own batch and bin's lots, then
+    # FIFO for any rest (see _lot_order).
     lots: Sequence[int] = ()
     # A receipt that carries stock over at the value it left with (a stock
     # transfer): that value exactly, so no paisa is lost to the rate's rounding.
@@ -258,6 +261,16 @@ def _receive(voucher: Voucher, line: StockLine, common: dict) -> tuple[StockMove
     return move, value
 
 
+def _lot_order(lot: StockLot, line: StockLine) -> tuple[bool, bool, bool]:
+    """Which lots an issue takes first (decision 0002, batch-wise cost of
+    1 Dec 2026): any lots the line names, then the lots that came in as this
+    batch into this bin, then this batch in other bins, then FIFO for the rest.
+    So each batch (and bin) goes out at the rate it came in at."""
+    same_place = lot.move.location_id == line.location.pk
+    same_batch = line.batch is None or lot.move.batch_id == line.batch.pk
+    return (lot.pk not in set(line.lots), not (same_batch and same_place), not same_batch)
+
+
 def _issue(voucher: Voucher, line: StockLine, common: dict) -> tuple[StockMove, Decimal]:
     want = -line.qty
     held, can, limit = available(
@@ -285,7 +298,8 @@ def _issue(voucher: Voucher, line: StockLine, common: dict) -> tuple[StockMove, 
     if line.valued:
         _check_not_before_issues(voucher, line.item)
         lots = (
-            StockLot.objects.select_for_update()
+            StockLot.objects.select_for_update(of=("self",))
+            .select_related("move")
             .filter(
                 company=voucher.company,
                 branch=voucher.branch,
@@ -295,9 +309,7 @@ def _issue(voucher: Voucher, line: StockLine, common: dict) -> tuple[StockMove, 
             )
             .order_by("date", "id")
         )
-        if line.lots:
-            first = set(line.lots)
-            lots = sorted(lots, key=lambda lot: lot.pk not in first)
+        lots = sorted(lots, key=lambda lot: _lot_order(lot, line))
         left = want
         for lot in lots:
             if left <= 0:
