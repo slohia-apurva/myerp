@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("buying", "0031_gstr2b_reconciliation"),
+        ("buying", "0032_reverse_charge"),
     ]
 
     operations = [
