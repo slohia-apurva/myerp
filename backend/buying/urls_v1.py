@@ -15,6 +15,7 @@ from buying import (
     po_reminder,
     purchase_prints,
     receipts,
+    register,
     reminder_schedule,
     reports,
     returns,
@@ -55,6 +56,16 @@ urlpatterns = [
         "companies/<int:pk>/pending-purchase-orders/",
         reports.PendingOrdersView.as_view(),
         name="pending-purchase-orders",
+    ),
+    path(
+        "companies/<int:pk>/purchase-register/",
+        register.PurchaseRegisterView.as_view(),
+        name="purchase-register",
+    ),
+    path(
+        "companies/<int:pk>/purchase-register/pdf/",
+        register.PurchaseRegisterPdfView.as_view(),
+        name="purchase-register-pdf",
     ),
     path(
         "companies/<int:pk>/procurement-tracker/",
