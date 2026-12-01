@@ -491,6 +491,8 @@ type RegisterRow = {
   round_off: string;
   total: string;
   tds: string;
+  /** Reverse charge: the GST columns are the tax we pay ourselves, not on the supplier's bill. */
+  reverse_charge?: boolean;
 };
 type RegisterTotals = Record<"taxable" | "cgst" | "sgst" | "igst" | "round_off" | "total" | "tds", string> & { bills: number; debit_notes: number };
 type RateSum = { rate: string; taxable: string; cgst: string; sgst: string; igst: string };
@@ -530,6 +532,7 @@ export function PurchaseRegisterPage({ companyId }: { companyId: number }) {
   const [kind, setKind] = useKept("PurchaseRegister.kind", "");
   const [notes, setNotes] = useKept("PurchaseRegister.notes", true);
   const [split, setSplit] = useKept("PurchaseRegister.split", false);
+  const [rcm, setRcm] = useKept("PurchaseRegister.rcm", false);
   const [page, setPage] = useKept("PurchaseRegister.page", 1);
   const [data, setData] = useState<Register | null>(null);
   const [error, setError] = useState<unknown>("");
@@ -568,6 +571,13 @@ export function PurchaseRegisterPage({ companyId }: { companyId: number }) {
         cell: (r) => <span className={`pill ${TYPE_PILL[r.type] ?? ""}`}>{r.type}</span>,
         text: (r) => r.type,
       },
+      {
+        key: "rcm",
+        label: "Reverse Charge",
+        standard: true,
+        cell: (r) => (r.reverse_charge ? <span className="pill warn" title="The GST columns are the tax we pay ourselves">RCM</span> : ""),
+        text: (r) => (r.reverse_charge ? "Yes" : ""),
+      },
       { key: "branch", label: "Branch", search: "branch", cell: (r) => r.branch, text: (r) => r.branch },
       { key: "term", label: "Credit Term", search: "term", cell: (r) => r.term, text: (r) => r.term },
       { key: "due", label: "Due Date", nowrap: true, cell: (r) => dmy(r.due), text: (r) => dmy(r.due) },
@@ -591,10 +601,11 @@ export function PurchaseRegisterPage({ companyId }: { companyId: number }) {
     if (kind) q.set("kind", kind);
     if (notes) q.set("debit_notes", "1");
     if (split) q.set("split", "1");
+    if (rcm) q.set("rcm", "1");
     if (columns.sort) q.set("sort", columns.sort);
     Object.entries(searches).forEach(([k, v]) => v && q.set(k, v));
     return q.toString();
-  }, [from, to, branch, kind, notes, split, columns.sort, searches]);
+  }, [from, to, branch, kind, notes, split, rcm, columns.sort, searches]);
   const base = `v1/companies/${companyId}/purchase-register/`;
   useEffect(() => {
     setError("");
@@ -672,6 +683,9 @@ export function PurchaseRegisterPage({ companyId }: { companyId: number }) {
           </label>
           <label className="report-tick">
             <input type="checkbox" checked={split} onChange={(e) => change(setSplit)(e.target.checked)} /> One Line per GST Rate
+          </label>
+          <label className="report-tick">
+            <input type="checkbox" checked={rcm} onChange={(e) => change(setRcm)(e.target.checked)} /> Reverse Charge Only
           </label>
         </div>
       </Section>

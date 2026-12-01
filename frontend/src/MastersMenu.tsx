@@ -200,6 +200,7 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
         ["Purchase Register", `#/companies/${id}/purchase-register`, !!props.purchase],
         ["GSTR-2B Reconciliation", `#/companies/${id}/gstr-2b`, !!props.purchase],
         ["TDS Register", `#/companies/${id}/tds-register`, !!props.purchase],
+        ["Reverse Charge Register", `#/companies/${id}/reverse-charge-register`, !!props.purchase],
         ["Accounts Payable", `#/companies/${id}/accounts-payable`, !!props.purchase],
       ],
     ],

@@ -254,6 +254,7 @@ class Doc:
     gstin: str
     taxable: Decimal
     gst: Decimal
+    reverse_charge: bool = False
 
 
 def _ours(gstin: str) -> Q:
@@ -288,6 +289,7 @@ def docs(company, gstin, start=None, end=None, suppliers=None, refs=None) -> lis
         "cgst_total",
         "sgst_total",
         "igst_total",
+        "reverse_charge",
     ):
         out.append(
             Doc(
@@ -303,6 +305,7 @@ def docs(company, gstin, start=None, end=None, suppliers=None, refs=None) -> lis
                 gstin=(b["supplier__party__gstin"] or "").upper(),
                 taxable=b["taxable_total"],
                 gst=b["cgst_total"] + b["sgst_total"] + b["igst_total"],
+                reverse_charge=b["reverse_charge"],
             )
         )
     for n in notes.values(
@@ -489,7 +492,16 @@ def _why(match: str, line: Gstr2bLine | None, doc: Doc | None, later: str = "") 
         out.append(f"In 2B of {later}" if later else "Supplier has not filed it yet")
     elif match == "not_in_books":
         out.append(f"No {noun} entered for it")
-    if line and line.reverse_charge:
+    if line and doc and doc.side == "bill" and line.reverse_charge != doc.reverse_charge:
+        out.append(
+            "Reverse charge differs: "
+            + (
+                "2B says yes, our bill says no"
+                if line.reverse_charge
+                else "2B says no, our bill says yes"
+            )
+        )
+    elif line and line.reverse_charge:
         out.append("Reverse charge")
     return "; ".join(out)
 
