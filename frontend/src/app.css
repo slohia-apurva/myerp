@@ -5621,3 +5621,20 @@ table.report.recon td.nowrap {
 table.report.recon td.num {
   white-space: nowrap;
 }
+
+/* Purchase Register (Sidharth, 2026-12-01: was cut off on a laptop): text columns wrap so the
+   table fits the window; if it still cannot, it scrolls sideways inside its box. */
+.report-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+table.report.register td {
+  white-space: normal;
+}
+table.report.register td.num,
+table.report.register td.nowrap {
+  white-space: nowrap;
+}
+table.report.register td .pill {
+  white-space: nowrap;
+}

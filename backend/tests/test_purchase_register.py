@@ -211,3 +211,27 @@ def test_a_salesperson_cannot_see_the_register(alpha, world):
     store = client_for(alpha, "sales@x.in", "sales")
     got = call(store, "get", f"companies/{world['company']}/purchase-register/")
     assert got.status_code == 403
+
+
+def test_a_bill_of_services_only_is_a_service_invoice(buyer, world, alpha):
+    """Sidharth, 2026-12-01: "Service Invoice" only for bills of services."""
+    with use_tenant(alpha):
+        bill(world, number="PI-1", kind=PurchaseInvoice.DIRECT)  # CTC Tea: goods
+        svc = bill(world, number="PI-2", kind=PurchaseInvoice.DIRECT)
+        freight = Item.objects.get(pk=world["tea"])
+        freight.pk = None
+        freight.item_number, freight.name, freight.item_type = "SRV-1", "Freight", Item.SERVICE
+        freight.save()
+        PurchaseInvoiceExpenseLine.objects.filter(invoice=svc).update(item=freight)
+        by_ledger = bill(world, number="PI-3", kind=PurchaseInvoice.DIRECT)
+        PurchaseInvoiceExpenseLine.objects.filter(invoice=by_ledger).update(
+            item=None, ledger_id=world["local"], hsn="998314"
+        )
+    rows = {r["number"]: r["type"] for r in report(buyer, world)["results"]}
+    assert rows == {"PI-1": "Without GRN", "PI-2": "Service Invoice", "PI-3": "Service Invoice"}
+    assert {r["number"] for r in report(buyer, world, kind="service")["results"]} == {
+        "PI-2",
+        "PI-3",
+    }
+    assert [r["number"] for r in report(buyer, world, kind="direct")["results"]] == ["PI-1"]
+    assert report(buyer, world, type="service")["count"] == 2

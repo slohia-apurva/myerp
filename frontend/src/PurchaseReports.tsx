@@ -503,10 +503,11 @@ type Register = Paged<RegisterRow> & {
 
 const BILL_TYPES = [
   { value: "grn", label: "Against GRN" },
-  { value: "direct", label: "Without GRN" },
+  { value: "service", label: "Service Invoice" },
+  { value: "direct", label: "Without GRN (goods not in stock)" },
   { value: "supplementary", label: "Supplementary" },
 ];
-const TYPE_PILL: Record<string, string> = { "Against GRN": "on", "Without GRN": "", Supplementary: "warn", "Debit Note": "bad" };
+const TYPE_PILL: Record<string, string> = { "Against GRN": "on", "Service Invoice": "", "Without GRN": "", Supplementary: "warn", "Debit Note": "bad" };
 const MONEY_COLUMNS: [keyof RegisterTotals & keyof RegisterRow, string, boolean][] = [
   ["taxable", "Taxable ₹", true],
   ["cgst", "CGST ₹", true],
@@ -556,8 +557,8 @@ export function PurchaseRegisterPage({ companyId }: { companyId: number }) {
       },
       { key: "date", label: "Posting Date", standard: true, search: "date", nowrap: true, cell: (r) => dmy(r.date), text: (r) => dmy(r.date) },
       { key: "supplier", label: "Supplier", standard: true, search: "supplier", cell: (r) => r.supplier, text: (r) => r.supplier },
-      { key: "gstin", label: "Supplier GSTIN", standard: true, search: "gstin", cell: (r) => r.gstin, text: (r) => r.gstin },
-      { key: "bill_no", label: "Bill No", standard: true, search: "bill_no", cell: (r) => r.bill_no, text: (r) => r.bill_no },
+      { key: "gstin", label: "Supplier GSTIN", standard: true, search: "gstin", nowrap: true, cell: (r) => r.gstin, text: (r) => r.gstin },
+      { key: "bill_no", label: "Bill No", standard: true, search: "bill_no", nowrap: true, cell: (r) => r.bill_no, text: (r) => r.bill_no },
       { key: "bill_date", label: "Bill Date", standard: true, search: "bill_date", nowrap: true, cell: (r) => dmy(r.bill_date), text: (r) => dmy(r.bill_date) },
       {
         key: "type",
@@ -705,7 +706,8 @@ export function PurchaseRegisterPage({ companyId }: { companyId: number }) {
           </div>
         </div>
       )}
-      <table className="report pick" data-title={title}>
+      <div className="report-scroll">
+      <table className="report pick register" data-title={title}>
         <thead>
           <tr>
             {shown.map((c) => (
@@ -744,6 +746,7 @@ export function PurchaseRegisterPage({ companyId }: { companyId: number }) {
           )}
         </tbody>
       </table>
+      </div>
       <Pager data={data} noun={split ? "lines" : "entries"} onPage={setPage} />
       {data && data.by_rate.length > 0 && (
         <Section title="By GST Rate">
