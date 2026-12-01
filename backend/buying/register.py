@@ -170,11 +170,13 @@ def _bills(company, params):
         if kind not in TYPES:
             raise ValidationError({"kind": ["Pick grn, service, direct or supplementary."]})
         rows = rows.filter(_kind_q(kind))
+    if params.get("rcm") == "1":  # reverse charge bills only
+        rows = rows.filter(reverse_charge=True)
     return paging.search(rows, params, BILL_SEARCHES)
 
 
 def _notes(company, params):
-    if params.get("debit_notes") != "1":
+    if params.get("debit_notes") != "1" or params.get("rcm") == "1":
         return DebitNote.objects.none()
     rows = DebitNote.objects.filter(company=company, status=DebitNote.SUBMITTED)
     if start := _day(params, "from"):
@@ -211,6 +213,7 @@ def _bill_rows(bills) -> list[dict]:
         "round_off",
         "total",
         "tds_total",
+        "reverse_charge",
     )
     return [
         {
@@ -236,6 +239,8 @@ def _bill_rows(bills) -> list[dict]:
             "round_off": b["round_off"],
             "total": b["total"],
             "tds": b["tds_total"],
+            # The GST columns of a reverse charge bill are the tax we pay ourselves.
+            "reverse_charge": b["reverse_charge"],
         }
         for b in found
     ]
@@ -283,6 +288,7 @@ def _note_rows(notes) -> list[dict]:
             "round_off": -n["round_off"],
             "total": -n["total"],
             "tds": -n["tds_total"],
+            "reverse_charge": False,
         }
         for n in found
     ]
@@ -390,6 +396,7 @@ def _out(r: dict) -> dict:
         "term": r["term"],
         "due": r["due"],
         "rate": _rate(r["rate"]),
+        "reverse_charge": r.get("reverse_charge", False),
         **{k: _money(r[k]) for k in MONEY_KEYS},
     }
 
@@ -485,9 +492,11 @@ def _shown(company, params) -> list[str]:
         else None
     )
     lines = [name or "All branches", TYPE_NAMES.get(params.get("kind", ""), "All bill types")]
+    if params.get("rcm") == "1":
+        lines.append("Reverse charge bills only")
     lines.append(
         "Debit notes included as minus"
-        if params.get("debit_notes") == "1"
+        if params.get("debit_notes") == "1" and params.get("rcm") != "1"
         else "Debit notes left out"
     )
     if params.get("split") == "1":

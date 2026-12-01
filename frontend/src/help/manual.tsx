@@ -5945,7 +5945,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -6101,6 +6101,49 @@ export const MANUAL: Chapter[] = [
             them, the headings on every page and "Page n of m". "Export to
             Excel" gives every line in the columns you chose.
           </li>
+          <li>
+            "Reverse Charge Only" keeps the reverse charge bills (and leaves out
+            debit notes). "Choose Columns…" can add "Reverse Charge", which
+            marks those bills "RCM": on them the GST columns are the tax we pay
+            ourselves, not tax on the supplier's bill.
+          </li>
+        </ul>
+        <h3>Reverse Charge Register</h3>
+        <p>
+          Every submitted reverse charge bill (see "Reverse charge" in the
+          chapter "Purchase invoices"), with the figures for GSTR-3B. Open it
+          from "Reports › Purchase › Reverse Charge Register".
+        </p>
+        <ul>
+          <li>
+            In the "Show" box, "Month" picks one of the last twelve months, or
+            set "Posting Date From" and "To" yourself. "Branch" keeps one
+            branch. "Show Only" keeps "Unregistered Suppliers", "Services From
+            Abroad", "Not in GSTR-2B Yet" or "Input Credit Not Claimable".
+          </li>
+          <li>
+            The columns are "Posting Date", "Entry No · Bill No" (click it to
+            open the bill), "Supplier" (with the GSTIN, or "Unregistered" or
+            "Abroad"), "Service · GST %", "Taxable ₹", "IGST ₹", "CGST ₹",
+            "SGST ₹" (the GST we pay), "Self Invoice" (its number, for
+            unregistered and overseas suppliers) and "GSTR-2B": "Matched" when
+            the bill is in the uploaded 2B, "Not in 2B yet" for a registered
+            supplier who has not filed it, or "Not in 2B (no GSTIN)" for a
+            supplier who never files one. A search box under each heading, a
+            click on a heading sorts, and the total line is under the list.
+          </li>
+          <li>
+            The "For GSTR-3B" box gives what to enter in the return for every
+            bill in the dates and branch, whatever "Show Only" keeps: "3.1(d)"
+            the taxable value and the GST to pay in cash, "4A(2)" the input
+            credit on services from abroad and "4A(3)" the input credit on the
+            other reverse charge bills. Bills whose input credit cannot be
+            claimed are left out of 4A.
+          </li>
+          <li>
+            "Actions ▾" holds "Print", "Download PDF" and "Export to Excel":
+            every bill in the columns you chose, then the GSTR-3B figures.
+          </li>
         </ul>
         <h3>GSTR-2B Reconciliation</h3>
         <ul>
@@ -6137,6 +6180,12 @@ export const MANUAL: Chapter[] = [
             supplier has not filed it; your credit is at risk) or "Not in Books"
             (no bill entered for it). A debit note is matched against the
             supplier's credit note in 2B, with minus amounts.
+          </li>
+          <li>
+            A line the supplier marked reverse charge in 2B shows "Reverse
+            charge" under its match. When our bill and the 2B line disagree
+            about it, the line says "Reverse charge differs" and which side says
+            yes: check with the supplier, or switch the bill.
           </li>
           <li>
             Exact matches are accepted on upload ("Auto, on upload"). For the
