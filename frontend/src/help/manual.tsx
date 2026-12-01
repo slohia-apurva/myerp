@@ -5731,7 +5731,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the GSTR-2B Reconciliation of our bills against what the suppliers filed, and Accounts Payable: what is owed to each supplier, bill by bill, aged.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, and Accounts Payable: what is owed to each supplier, bill by bill, aged.",
     body: (
       <>
         <p>
@@ -5921,6 +5921,61 @@ export const MANUAL: Chapter[] = [
             document with your action, to enter on the portal) and "Choose
             Columns…". Uploading the file and the actions need a role that may
             submit purchase entries; others can look and print.
+          </li>
+        </ul>
+        <h3>TDS Register</h3>
+        <p>
+          The TDS deducted on purchase bills, the TDS a debit note takes back,
+          and the TDS added or reversed by TDS Adjustments, with what has to be
+          deposited and when. It is the list to pay TDS from each month and to
+          prepare the quarterly TDS return (Form 140, earlier 26Q).
+        </p>
+        <ul>
+          <li>
+            Each line is one section on one entry. "Credit Date" is the bill's
+            posting date. "Section" shows the Income-tax Act 2025 number with
+            the old one under it. Debit notes show in red as minus. Click an
+            entry number to open the bill, debit note or TDS Adjustment.
+          </li>
+          <li>
+            Pick a "Quarter" to fill "Credit Date From" and "To", or type the
+            dates. "Section" and "Branch" narrow the lines. "Show Only" picks
+            "Not Yet Deposited", "Overdue", "No PAN" or "Higher or Lower Rate".
+            Tick "Include Bills Below Limit (No TDS)" to see bills of a TDS
+            section where nothing was deducted because the year was still
+            below the limit.
+          </li>
+          <li>
+            "View" shows "Entries", or one line per section ("Sections"), or
+            per supplier and section ("Deductees").
+          </li>
+          <li>
+            "Reason (Form 140)" is the code the return asks for when TDS is not
+            at the usual rate: "C" for the higher rate when the supplier has no
+            PAN, "Y" for no TDS below the limit.
+          </li>
+          <li>
+            "Deposit" shows when each line must be paid: by the 7th of the next
+            month, and by 30 April for March. Past that date it reads "Past
+            due" with the interest of 1.5% a month or part of one, for
+            information. Challans are not entered in MyERP yet, so a line reads
+            "Deposited" only once its quarter is marked "Return Filed" in TDS
+            Check.
+          </li>
+          <li>
+            The boxes at the top: "TDS Deducted ₹", "Amount Credited ₹",
+            "Deductees" (with how many have no PAN), "To Deposit by …",
+            "Overdue ₹" with the interest, and when the quarter's Form 140 is
+            due. Under the table, "By Section" and "Deposit Due" (month by
+            month, section by section, as each section is paid on its own
+            challan).
+          </li>
+          <li>
+            "Actions ▾" holds "Print", "Download PDF", "Export to Excel",
+            "Excel for Form 140 (26Q) Deductee Details" (one row per deduction
+            in the return's order, challan columns blank, to hand to the return
+            software or the CA), "Suppliers Without PAN…" (switches to those
+            suppliers, to ask them for their PAN) and "Choose Columns…".
           </li>
         </ul>
         <h3>Accounts Payable</h3>

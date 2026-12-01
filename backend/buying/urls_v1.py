@@ -25,6 +25,7 @@ from buying import (
     supplier_mail,
     tds,
     tds_check,
+    tds_register,
 )
 
 urlpatterns = [
@@ -67,6 +68,16 @@ urlpatterns = [
         "companies/<int:pk>/purchase-register/pdf/",
         register.PurchaseRegisterPdfView.as_view(),
         name="purchase-register-pdf",
+    ),
+    path(
+        "companies/<int:pk>/tds-register/",
+        tds_register.TdsRegisterView.as_view(),
+        name="tds-register",
+    ),
+    path(
+        "companies/<int:pk>/tds-register/pdf/",
+        tds_register.TdsRegisterPdfView.as_view(),
+        name="tds-register-pdf",
     ),
     path("companies/<int:pk>/gstr-2b/", gstr2b.Gstr2bView.as_view(), name="gstr-2b"),
     path(
