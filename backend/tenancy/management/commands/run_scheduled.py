@@ -15,12 +15,13 @@ class Command(BaseCommand):
         "myerp-scheduled). Each piece checks for itself whether it is due, so a "
         "missed or repeated hour does no harm. Now: the daily Stock Check of each "
         "company that has it on (buying/planning.py), the automatic reminders "
-        "to suppliers (buying/auto_reminders.py), and the daily shipment tracking "
-        "from 7 am (shipping/tracking.py)."
+        "to suppliers (buying/auto_reminders.py), the daily shipment tracking "
+        "from 7 am (shipping/tracking.py), and the bell for reverse charge bills whose "
+        "Self Invoice is getting late (buying/reverse_charge.py)."
     )
 
     def handle(self, *args, **options):
-        from buying import auto_reminders, planning
+        from buying import auto_reminders, planning, reverse_charge
         from buying.models import ReminderSchedule
         from core.models import Company
         from shipping import tracking
@@ -57,6 +58,15 @@ class Command(BaseCommand):
                         f"{tenant.slug} / {company.name}: tracked {run.checked} shipment(s), "
                         f"{run.added} new status(es)"
                     )
+                try:
+                    with tenant_atomic():
+                        late = reverse_charge.remind_late_self_invoices(now)
+                except Exception:
+                    failed += 1
+                    log.exception("Self invoice reminders failed: %s", tenant.slug)
+                else:
+                    if late:
+                        self.stdout.write(f"{tenant.slug}: {late} self invoice reminder(s)")
                 if auto_reminders.due(ReminderSchedule.current(), now):
                     try:
                         sent, missed = auto_reminders.run(now)

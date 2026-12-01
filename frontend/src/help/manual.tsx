@@ -4453,6 +4453,21 @@ export const MANUAL: Chapter[] = [
             printed bill says "Reverse Charge: Yes" with the GST we pay.
           </li>
           <li>
+            <b>Self Invoice.</b> When the supplier of a reverse charge bill has
+            no GST registration (an advocate, say) or is abroad, the law asks us
+            to make the tax invoice ourselves. "Submit" gives it the next number
+            of the "Self invoice (reverse charge)" series (for example
+            AOL/RCM/2627/00001; set its format in the company's document
+            numbering like any other), dated the posting date. The bill shows
+            "Self Invoice" with its number, and "Print ▾" › "Self Invoice" prints
+            it: the supplier, our company as recipient, each line with its GST,
+            the "Invoice Value", the tax we pay on reverse charge and what the
+            supplier is paid. A Self Invoice is due within 30 days of the
+            service, so when such a bill is still a draft 20 days after its
+            bill date, the bell tells the Purchase people and whoever made it,
+            once.
+          </li>
+          <li>
             A supplementary bill lists every line of the original bill at the
             quantity billed and kept. Type the "Revised Rate" on the lines whose
             price went up, the supplier's "Supplier Invoice No" and "Supplier

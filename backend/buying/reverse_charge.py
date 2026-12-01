@@ -25,7 +25,13 @@ supplier for the bill without GST, Cr Output CGST / SGST / IGST (Reverse Charge)
 
 from __future__ import annotations
 
+import datetime
+
 from core.models import Item, Party
+
+# A self invoice is due within 30 days of receiving the service (rule 47A);
+# the bell reminds after this many days of a draft.
+REMIND_AFTER_DAYS = 20
 
 
 def is_company(party: Party | None) -> bool:
@@ -66,6 +72,51 @@ def suggested(items: list[Item | None], party: Party | None) -> tuple[bool, str]
             return True, why
         why_not = why_not or why
     return False, why_not
+
+
+def needs_self_invoice(party: Party | None) -> bool:
+    """A reverse charge bill of a supplier without GST registration (or from
+    abroad) needs our own Self Invoice (CGST s.31(3)(f))."""
+    return party is None or party.gst_type not in Party.NEEDS_GSTIN
+
+
+def remind_late_self_invoices(now) -> int:
+    """Bell notices, once per bill, for draft reverse charge bills of suppliers
+    needing a Self Invoice whose bill date is 20 or more days back. Run hourly
+    (run_scheduled), inside a tenant. Returns how many were sent."""
+    from buying.models import PurchaseInvoice
+    from core.notifications import notify, people_with_roles
+
+    last_day = now.date() - datetime.timedelta(days=REMIND_AFTER_DAYS)
+    late = (
+        PurchaseInvoice.objects.filter(
+            status=PurchaseInvoice.DRAFT,
+            reverse_charge=True,
+            self_invoice_reminded_at__isnull=True,
+            bill_date__lte=last_day,
+        )
+        .exclude(supplier__party__gst_type__in=Party.NEEDS_GSTIN)
+        .select_related("company", "supplier", "created_by")
+    )
+    sent = 0
+    for inv in late:
+        days = (now.date() - inv.bill_date).days
+        people = people_with_roles(inv.company, "purchase", "owner")
+        if inv.created_by and inv.created_by.is_active:
+            people.append(inv.created_by)
+        notify(
+            people,
+            inv.company,
+            f"Self Invoice due: bill {inv.bill_no or 'without number'} of {inv.supplier.name}",
+            f"This reverse charge bill of {inv.bill_date:%d-%m-%Y} is still a draft after "
+            f"{days} days. Its Self Invoice must be made within 30 days of the service: "
+            "submit the bill to number and print it.",
+            f"#/companies/{inv.company_id}/purchase-invoices?form={inv.pk}",
+        )
+        inv.self_invoice_reminded_at = now
+        inv.save(update_fields=["self_invoice_reminded_at"])
+        sent += 1
+    return sent
 
 
 def input_credit(items: list[Item | None]) -> bool:

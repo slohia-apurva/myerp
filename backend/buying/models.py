@@ -496,6 +496,11 @@ class PurchaseInvoice(models.Model):
     reverse_charge = models.BooleanField(default=False)
     reverse_charge_reason = models.CharField(max_length=200, blank=True)
     rcm_input_credit = models.BooleanField(default=True)
+    # The Self Invoice we make at Submit for a reverse charge bill of an
+    # unregistered or overseas supplier (CGST s.31(3)(f)), dated the posting
+    # date; and when the bell said a draft of one was getting late (20 days).
+    self_invoice_no = models.CharField(max_length=30, blank=True)
+    self_invoice_reminded_at = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     cancel_reason = models.CharField(max_length=200, blank=True)
