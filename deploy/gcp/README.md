@@ -107,7 +107,7 @@ First setup, by an Owner of `myerp-prod`, in Cloud Shell. Nothing here touches s
    ```
 
    Back on staging later, init again with `-reconfigure -backend-config="bucket=myerp-staging-tfstate"` before planning.
-5. **First deploy.** *Actions > Deploy to production > Run workflow*, type `deploy`. The migrations create the Apurvam tenant.
+5. **First deploy.** *Actions > Deploy to production > Run workflow*, type `deploy`. The migrations create the tenant `apurvam`, named "Apurva Group of Companies" (`prod.tfvars`).
 6. **First Owner.**
 
    ```sh

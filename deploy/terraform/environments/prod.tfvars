@@ -15,7 +15,8 @@ backup_before_deploy    = true
 runtime_service_account = "myerp-runtime@myerp-prod.iam.gserviceaccount.com"
 # No domain yet: serve the Apurvam tenant on the Cloud Run address, as staging
 # does. Empty this once tenants are reached at <tenant>.<domain>.
-fallback_tenant = "apurvam"
+fallback_tenant      = "apurvam"
+fallback_tenant_name = "Apurva Group of Companies"
 # Sign in with Google (OAuth client "MyERP production"; not a secret). Empty
 # until the client is made (deploy/gcp/README.md, "Production").
 google_client_id = ""

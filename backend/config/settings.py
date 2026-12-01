@@ -34,6 +34,8 @@ ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS", f"{MYERP_BASE_DOMAIN},.{MYERP_BASE_D
 # Tenant served on hosts that carry no tenant subdomain (e.g. the bare Cloud Run
 # URL on staging before a domain exists). Empty in production.
 MYERP_FALLBACK_TENANT = env("MYERP_FALLBACK_TENANT", "")
+# Full name given to the fallback tenant when the deploy first creates it.
+MYERP_FALLBACK_TENANT_NAME = env("MYERP_FALLBACK_TENANT_NAME", "")
 
 # Bucket for attachments and exports (Google Cloud Storage); unused until Module 1.
 MYERP_FILES_BUCKET = env("MYERP_FILES_BUCKET", "")

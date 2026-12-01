@@ -23,6 +23,7 @@ def test_api_answers_json_when_a_browser_opens_it(client, tenants):
 # so this test commits and cleans up after itself.
 def test_migrate_tenants_creates_missing_fallback_tenant(settings, tenants, django_db_blocker):
     settings.MYERP_FALLBACK_TENANT = "gamma"
+    settings.MYERP_FALLBACK_TENANT_NAME = "Gamma Group of Companies"
     settings.MYERP_TENANT_DB_PREFIX = "test_myerp_tenant_"
     with django_db_blocker.unblock():
         try:
@@ -36,6 +37,7 @@ def _run_twice_and_check():
     call_command("migrate_tenants", verbosity=0)
     gamma = Tenant.objects.get(slug="gamma")
     assert gamma.db_name == "test_myerp_tenant_gamma"
+    assert gamma.name == "Gamma Group of Companies"
     # Running again (every deploy) must not create it twice or fail.
     call_command("migrate_tenants", verbosity=0)
     assert Tenant.objects.filter(slug="gamma").count() == 1

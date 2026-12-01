@@ -59,6 +59,12 @@ variable "fallback_tenant" {
   default     = ""
 }
 
+variable "fallback_tenant_name" {
+  description = "Full name the fallback tenant gets when the first deploy creates it (later changes do nothing). Empty: its short name."
+  type        = string
+  default     = ""
+}
+
 variable "google_client_id" {
   description = "OAuth client id for Sign in with Google (APIs & Services > Credentials). Not a secret. Empty until created; sign-in then says it is not set up."
   type        = string
