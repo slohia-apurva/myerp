@@ -380,7 +380,7 @@ export type Group = {
   bill_wise_default: boolean;
 };
 export type State = { code: string; name: string };
-type Opening = { dr: string; cr: string; difference: string };
+type Opening = { dr: string; cr: string; difference: string; stock_difference?: string };
 export type Detail = {
   company: Company;
   branches: Branch[];
@@ -1157,6 +1157,17 @@ function Overview({ detail }: { detail: Detail }) {
             Dr {money(detail.opening.dr)} · Cr {money(detail.opening.cr)}
           </span>
         </div>
+        {detail.opening.stock_difference !== undefined && (
+          <div className="stat">
+            <span className="stat-label">Opening stock difference</span>
+            <span className={`stat-value ${Number(detail.opening.stock_difference) !== 0 ? "error" : "ok"}`}>
+              {Number(detail.opening.stock_difference) === 0 ? "Balanced" : money(Math.abs(Number(detail.opening.stock_difference)))}
+            </span>
+            <span className="stat-note">
+              <a href={`#/companies/${c.id}/opening-stock`}>Stock ledgers against Opening Stock</a>
+            </span>
+          </div>
+        )}
         <div className="stat">
           <span className="stat-label">Next renewal</span>
           <span

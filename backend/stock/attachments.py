@@ -45,3 +45,16 @@ def _own_use(request, pk: int) -> attachments.Found:
 
 
 attachments.register("own_use", _own_use, "Own Use")
+
+
+def _opening_stock(request, pk: int) -> attachments.Found:
+    from stock.opening import _entry
+    from stock.transfers import may
+
+    if not may(request.user, "view"):
+        raise attachments.NotFound("No such opening stock entry.")
+    return attachments.Found(_entry(request, pk), request.user.is_owner)
+
+
+# The count sheets the opening stock came from.
+attachments.register("opening_stock", _opening_stock, "Opening Stock")

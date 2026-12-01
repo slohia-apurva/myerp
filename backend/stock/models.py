@@ -376,3 +376,72 @@ class OwnUseBin(models.Model):
 
     def __str__(self) -> str:
         return f"{self.line.item} {self.qty} from {self.location}"
+
+
+class OpeningStock(models.Model):
+    """The stock a company holds on the day its books begin (Sidharth,
+    2026-12-01, mockups/opening-stock): each line one batch in one bin, at its
+    own rate. It posts stock only, no GL entry: the Stock-in-Hand ledgers carry
+    their opening balances on the ledger, and the entry's "Check Against Opening
+    Balances" shows any difference. Owner only. Draft -> Submit -> Cancel."""
+
+    DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
+    STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
+    number = models.CharField(max_length=30, blank=True)  # given on Submit
+    entry_date = models.DateField()  # the company's "Books Beginning From"
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    value = models.DecimalField(**MONEY, default=Decimal("0"))
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-entry_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                "company",
+                "number",
+                condition=~models.Q(number=""),
+                name="opening_stock_number_unique",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number or f"Draft opening stock {self.pk}"
+
+
+class OpeningStockLine(models.Model):
+    """One batch in one bin (or area), in the item's stock unit, at its own
+    rate. A batch not yet in the Batches master is typed here with its dates
+    and made on Submit. A customer's own goods (a "Customer Provided" item) are
+    quantity only, held for the item's customer."""
+
+    entry = models.ForeignKey(OpeningStock, on_delete=models.CASCADE, related_name="lines")
+    position = models.PositiveSmallIntegerField()
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    location = models.ForeignKey(WarehouseLocation, on_delete=models.PROTECT, related_name="+")
+    batch = models.ForeignKey(
+        Batch, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    batch_number = models.CharField(max_length=60, blank=True)  # a new batch, until Submit
+    mfg_date = models.DateField(null=True, blank=True)
+    expiry_date = models.DateField(null=True, blank=True)
+    qty = models.DecimalField(**QTY)
+    rate = models.DecimalField(**QTY, default=Decimal("0"))
+    amount = models.DecimalField(**MONEY, default=Decimal("0"))
+
+    class Meta:
+        ordering = ["position", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.item} × {self.qty} at {self.location}"

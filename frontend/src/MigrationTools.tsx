@@ -38,8 +38,9 @@ export function MigrationToolsPage(_props: { session: SignedIn }) {
           </tbody>
         </table>
         <p className="small">
-          More tools (customers and suppliers, ledgers with opening balances, opening stock) join this list as they are
-          built.
+          Opening stock is entered batch by batch and bin by bin on Entry › Stock › Opening Stock (Owner only), which
+          also reads an Excel sheet. More tools (customers and suppliers, ledgers with opening balances) join this list
+          as they are built.
         </p>
       </Section>
       {open && <ErpnextItems onClose={() => setOpen(false)} />}

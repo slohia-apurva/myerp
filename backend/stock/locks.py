@@ -6,6 +6,8 @@ from core import locks
 from stock.models import (
     CustomerStock,
     CustomerStockLine,
+    OpeningStock,
+    OpeningStockLine,
     OwnUse,
     OwnUseLine,
     StockTransfer,
@@ -64,3 +66,18 @@ locks.register("unit", lambda unit: _own_lines(unit=unit))
 locks.register("branch", lambda branch: _own(branch=branch))
 locks.register("ledger", lambda ledger: _own_lines(expense_ledger=ledger))
 locks.register("sales_person", lambda person: _own(stores_person=person))
+
+
+def _opening(**where) -> str:
+    rows = OpeningStock.objects.filter(**where).exclude(number="")
+    return locks._count(rows, "opening stock entry")
+
+
+def _opening_lines(**where) -> str:
+    lines = OpeningStockLine.objects.filter(**where).exclude(entry__number="")
+    rows = OpeningStock.objects.filter(pk__in=lines.values("entry"))
+    return locks._count(rows, "opening stock entry")
+
+
+locks.register("item", lambda item: _opening_lines(item=item))
+locks.register("branch", lambda branch: _opening(branch=branch))
