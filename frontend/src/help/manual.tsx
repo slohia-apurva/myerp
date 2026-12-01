@@ -5724,7 +5724,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, and Accounts Payable: what is owed to each supplier, bill by bill, aged.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the GSTR-2B Reconciliation of our bills against what the suppliers filed, and Accounts Payable: what is owed to each supplier, bill by bill, aged.",
     body: (
       <>
         <p>
@@ -5846,6 +5846,70 @@ export const MANUAL: Chapter[] = [
             then every bill with the supplier's GSTIN and the bill date under
             them, the headings on every page and "Page n of m". "Export to
             Excel" gives every line in the columns you chose.
+          </li>
+        </ul>
+        <h3>GSTR-2B Reconciliation</h3>
+        <ul>
+          <li>
+            Sets our submitted purchase bills and debit notes against the
+            GSTR-2B the suppliers filed, line by line, so you know which input
+            credit to claim in GSTR-3B. Each line is accepted, kept pending or
+            rejected, as on the GST portal's Invoice Management System, and what
+            is not settled comes back the next month.
+          </li>
+          <li>
+            Download the JSON from the GST portal (Returns › GSTR-2B › Download
+            JSON), then "Upload GSTR-2B (JSON)…". The month and GSTIN are read
+            from the file. Uploading the same month again updates its lines and
+            keeps the actions already taken. The line above the button says
+            which file is loaded, when the portal made it and who uploaded it.
+          </li>
+          <li>
+            In the "Show" box, "Return Period" is the 2B month, "GSTIN" the
+            company's or a branch's GSTIN, "View" shows "Bills" (one line each)
+            or "Suppliers" (one line per supplier with what is missing and what
+            differs), and "Match" keeps one kind of line. "Include Earlier
+            Months Not Yet Settled" (ticked when you start) also shows the bills
+            and 2B lines of earlier months still open; they show in yellow with
+            their month under the match, such as "Sep 2026 bill".
+          </li>
+          <li>
+            A bill is matched on the supplier's GSTIN and the bill number;
+            capitals, spaces, "/" and "-" and leading zeros are ignored. The
+            "Match" column says "Matched" (taxable value and GST agree within ₹1
+            and the date is the same), "Amount Differs", "Date Differs",
+            "Probable Match" (same supplier, date and amounts, number written
+            differently), "ITC Not Available" (the 2B says so), "Not in 2B" (the
+            supplier has not filed it; your credit is at risk) or "Not in Books"
+            (no bill entered for it). A debit note is matched against the
+            supplier's credit note in 2B, with minus amounts.
+          </li>
+          <li>
+            Exact matches are accepted on upload ("Auto, on upload"). For the
+            rest, use the buttons on the line, or tick several lines and use
+            "Accept Ticked…", "Keep Ticked Pending…" or "Reject Ticked…".
+            "Accept" asks for the "ITC to Claim" (the supplier's value in 2B,
+            ours, or a part typed in, never more than the supplier's) and the
+            month to "Claim In". "Keep Pending" and "Reject" ask for a reason;
+            every action can carry a "Note". "Undo" takes an action back. On a
+            "Probable Match", "Match" links the two and "Not the Same" keeps
+            them apart. A bill that is not in 2B cannot be accepted; keep it
+            pending until the supplier files it.
+          </li>
+          <li>
+            The boxes at the top: "Accepted", "To Settle", "Kept Pending",
+            "ITC at Risk ₹" (GST on bills not in 2B or with ITC not available),
+            "Rejected" and "ITC to Claim in 3B ₹" (what was accepted for this
+            month, including bills of earlier months). The tabs "To Settle",
+            "Kept Pending", "Accepted", "Rejected" and "All" show those lines.
+          </li>
+          <li>
+            "Actions ▾" holds "Print Not Settled" (the lines not yet accepted or
+            rejected, to follow up), "Print All", "Download PDF", "Export to
+            Excel", "Excel for GST Portal (IMS Actions)" (one line per 2B
+            document with your action, to enter on the portal) and "Choose
+            Columns…". Uploading the file and the actions need a role that may
+            submit purchase entries; others can look and print.
           </li>
         </ul>
         <h3>Accounts Payable</h3>
