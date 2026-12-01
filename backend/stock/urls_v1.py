@@ -1,6 +1,6 @@
 from django.urls import path
 
-from stock import customer, own_use, transfers
+from stock import customer, opening, own_use, transfers
 
 urlpatterns = [
     path(
@@ -76,4 +76,40 @@ urlpatterns = [
         name="own-use-posting",
     ),
     path("own-use/<int:pk>/pdf/", own_use.OwnUsePdfView.as_view(), name="own-use-pdf"),
+    path(
+        "companies/<int:pk>/opening-stock/",
+        opening.OpeningStockListView.as_view(),
+        name="opening-stock-list",
+    ),
+    path(
+        "companies/<int:pk>/opening-stock/form/",
+        opening.OpeningStockFormView.as_view(),
+        name="opening-stock-form",
+    ),
+    path(
+        "companies/<int:pk>/opening-stock/import/",
+        opening.OpeningStockImportView.as_view(),
+        name="opening-stock-import",
+    ),
+    path(
+        "companies/<int:pk>/opening-stock/sheet/",
+        opening.OpeningStockSheetView.as_view(),
+        name="opening-stock-sheet",
+    ),
+    path("opening-stock/<int:pk>/", opening.OpeningStockDetailView.as_view(), name="opening-stock"),
+    path(
+        "opening-stock/<int:pk>/submit/",
+        opening.OpeningStockSubmitView.as_view(),
+        name="opening-stock-submit",
+    ),
+    path(
+        "opening-stock/<int:pk>/cancel/",
+        opening.OpeningStockCancelView.as_view(),
+        name="opening-stock-cancel",
+    ),
+    path(
+        "opening-stock/<int:pk>/pdf/",
+        opening.OpeningStockPdfView.as_view(),
+        name="opening-stock-pdf",
+    ),
 ]

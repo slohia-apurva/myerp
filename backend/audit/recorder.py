@@ -231,6 +231,7 @@ def _register() -> None:
     from stock.models import (
         CustomerStock,
         CustomerStockBin,
+        OpeningStock,
         OwnUse,
         OwnUseBin,
         StockTransfer,
@@ -799,6 +800,29 @@ def _register() -> None:
                             for b in OwnUseBin.objects.filter(line__entry=e).select_related(
                                 "line__item", "location", "batch"
                             )
+                        )
+                        or None,
+                    ),
+                },
+            ),
+            OpeningStock: Tracked(
+                "opening_stock",
+                "Opening stock",
+                by_company,
+                labels={"branch": "Store"},
+                extras={
+                    "entry_status": ("Status", lambda e: e.get_status_display()),
+                    "items": (
+                        "Lines",
+                        lambda e: "; ".join(
+                            f"{ln.item} {_number(ln.qty)} at {ln.location}"
+                            + (
+                                f" batch {ln.batch or ln.batch_number}"
+                                if ln.batch_id or ln.batch_number
+                                else ""
+                            )
+                            + f" @ {_number(ln.rate)}"
+                            for ln in e.lines.select_related("item", "location", "batch")
                         )
                         or None,
                     ),

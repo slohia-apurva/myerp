@@ -80,7 +80,12 @@ def test_plain_ledger_opening_balance_and_company_totals(accountant, company):
     }
     call(accountant, "post", path, bank)
     opening = call(accountant, "get", f"companies/{company}/").json()["opening"]
-    assert opening == {"dr": "420000.50", "cr": "500000.00", "difference": "-79999.50"}
+    assert opening == {
+        "dr": "420000.50",
+        "cr": "500000.00",
+        "difference": "-79999.50",
+        "stock_difference": "0",  # no stock ledger set, no opening stock
+    }
 
     negative = {**bank, "name": "X", "opening_amount": "-5"}
     assert call(accountant, "post", path, negative).status_code == 400

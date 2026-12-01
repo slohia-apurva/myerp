@@ -303,7 +303,7 @@ export function AdminMenu(props: { active: boolean; canSeeMasters: boolean; canM
 /** "Entry" in the top menu: the entry screens, grouped. "Purchase ▸" opens its own list
  * to the right on hover (or on a click, for touch screens). Purchase
  * Invoice and Purchase Return are shown as coming next until they are built. */
-export function EntryMenu(props: { active: boolean; company: Company; orders: boolean; tds?: boolean; purchase?: boolean; sales?: boolean; stock?: boolean; production?: boolean }) {
+export function EntryMenu(props: { active: boolean; company: Company; orders: boolean; tds?: boolean; purchase?: boolean; sales?: boolean; stock?: boolean; production?: boolean; owner?: boolean }) {
   const [open, setOpen] = useState(false);
   const [sub, setSub] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -383,6 +383,12 @@ export function EntryMenu(props: { active: boolean; company: Company; orders: bo
                 <a role="menuitem" href={`#/companies/${id}/own-use`} onClick={() => setOpen(false)}>
                   Own Use
                 </a>
+                {/* Owner only (Sidharth, 2026-12-01: critical entries with admin only). */}
+                {props.owner && (
+                  <a role="menuitem" href={`#/companies/${id}/opening-stock`} onClick={() => setOpen(false)}>
+                    Opening Stock
+                  </a>
+                )}
               </div>
             </div>
           )}

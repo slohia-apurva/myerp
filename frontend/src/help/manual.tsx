@@ -3624,6 +3624,82 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "opening-stock",
+    title: "Opening stock",
+    summary: "The stock each store holds on the day the books begin: one line per batch per bin, each at its own rate. Owner only.",
+    body: (
+      <>
+        <p>
+          Opening Stock puts in the stock each store holds on the company's
+          "Books Beginning From" date, before the first entry. Only an Owner
+          sees it in the menu and can make, submit or cancel it. Open "Entry",
+          then "Stock", then "Opening Stock". The list shows each entry with
+          "Store", "Lines", "Notes", "Value ₹" and "Status".
+        </p>
+        <h3>Make one</h3>
+        <ol>
+          <li>
+            Click "New Opening Stock" and pick the "Store". "As On" is the
+            company's "Books Beginning From" date and cannot be changed. Make
+            more than one entry for a store if you count it godown by godown.
+          </li>
+          <li>
+            Add one line per batch per bin: "Item", "Batch No", "Bin", "Qty"
+            and "Rate ₹" (per stock unit). "Amount ₹" is Qty × Rate. For an
+            item without batches, "Batch No" says "No batches".
+          </li>
+          <li>
+            "Batch No" lists the item's batches. Type a new number and pick
+            'New batch "…"' to add it; give its "Mfg Date" and "Expiry Date"
+            (a blank Expiry Date is worked out from the item's best-before).
+            The new batch joins Masters › Batches on Submit.
+          </li>
+          <li>
+            The same batch can sit in several bins, each line with its own
+            rate. Each batch in each bin keeps that rate: when it is issued
+            later, it goes out at that rate, and only then at the oldest
+            other rates of the item.
+          </li>
+          <li>
+            A customer's own goods (items marked "Customer Provided") go in as
+            quantity only, held for the item's customer, with no rate.
+          </li>
+          <li>"Save" keeps a draft; "Submit" puts the stock in its bins.</li>
+        </ol>
+        <h3>From an Excel sheet</h3>
+        <p>
+          Pick the "Store", then under "Actions" click "Download Blank Sheet".
+          Fill one row per batch per bin: "Item No" (or "Item Name"), "Batch
+          No", "Mfg Date", "Expiry Date" (only for a new batch), "Bin", "Qty"
+          and "Rate". Then "Actions", "Import Lines from Excel…" adds the rows
+          to the form. Rows that cannot be read are listed with their row
+          number and left out; fix them in the sheet and import just those.
+          Nothing is saved until you press "Save". One entry takes at most
+          1,000 lines.
+        </p>
+        <h3>Check Against Opening Balances</h3>
+        <p>
+          Opening Stock makes no ledger entry: the stock ledgers (under
+          Stock-in-Hand) already carry their opening balances on the ledger
+          (Masters › Ledgers). The box "Check Against Opening Balances", on the
+          entry and above the list, shows for each stock ledger its "Opening
+          Balance in Books", the value of "This Entry", "All Opening Stock
+          Entries" and the "Difference". Each item's stock ledger comes from
+          its main item group (Masters › Item Groups). The company page shows
+          the "Opening stock difference" too; before go-live it should read
+          "Balanced".
+        </p>
+        <h3>Print and cancel</h3>
+        <p>
+          "Print" lists "Opening Stock Sheet" and "Download PDF". "Cancel"
+          (with a reason) sets a draft aside, or takes submitted stock out of
+          the bins again; this is refused once any of it has been used. Count
+          sheets can be kept in the "Attachments" box.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "manufacturing-orders",
     title: "Manufacturing orders",
     summary: "What to make, how much, by when and with which BOM version; its materials, Pack Details and batch sheet.",
