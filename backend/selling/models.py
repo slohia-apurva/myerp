@@ -525,6 +525,9 @@ class SalesInvoice(models.Model):
     eway_bill_no = models.CharField(max_length=12, blank=True)
     eway_bill_date = models.DateTimeField(null=True, blank=True)
     eway_valid_until = models.DateTimeField(null=True, blank=True)
+    # Cancelled on the portal through its API (selling/einvoice_api.py).
+    eway_cancelled_at = models.DateTimeField(null=True, blank=True)
+    irn_cancelled_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"

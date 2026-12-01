@@ -282,6 +282,8 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
         "eway_bill_no": inv.eway_bill_no,
         "eway_bill_date": inv.eway_bill_date,
         "eway_valid_until": inv.eway_valid_until,
+        "eway_cancelled_at": inv.eway_cancelled_at,
+        "irn_cancelled_at": inv.irn_cancelled_at,
         "needs_einvoice": einvoice_party(party),
         "eway_with_einvoice": eway_with_einvoice(inv),
         "cancel_reason": inv.cancel_reason,

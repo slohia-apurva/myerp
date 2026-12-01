@@ -5628,7 +5628,22 @@ export const MANUAL: Chapter[] = [
           after it was made, and an e-way bill by its number at any time.
           "Refresh from Portal" reads the e-way bill's validity again and
           replaces its PDF. If a PDF could not be had, the box says so; click
-          "Refresh from Portal" a little later. When the portal is down, use
+          "Refresh from Portal" a little later.
+        </p>
+        <p>
+          Changing the vehicle on the way: click "Update Shipment", change the
+          "Vehicle No" (or LR), and in "e-Way Bill on the Portal (Part B)" pick
+          the "Reason", type a "Remark" and the place the goods are at, then
+          "Save Shipment". The portal gets the new vehicle and a new e-way bill
+          PDF is added to "Attachments" (the earlier copy stays). Untick "Also
+          change the vehicle…" to change only this invoice. "Extend Validity"
+          gives the e-way bill more days; the portal allows it only in the 8
+          hours before or after it runs out, and asks for the reason, the place
+          and PIN code where the goods are and the distance still to go.
+          "Cancel e-Way Bill" and "Cancel e-Invoice" (red) show for 24 hours
+          after making them, the portal's limit; cancel the e-way bill first,
+          then the e-invoice, then the invoice itself with "Cancel Invoice".
+          After 24 hours make a Credit Note instead. When the portal is down, use
           "More ▾": "Download e-Invoice JSON" and "Enter Portal Numbers" work as
           below.
         </p>

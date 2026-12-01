@@ -134,6 +134,8 @@ type Invoice = {
   portal_ready?: boolean;
   /** After a portal call: a PDF that could not be had yet. */
   portal_note?: string;
+  eway_cancelled_at?: string | null;
+  irn_cancelled_at?: string | null;
   cancel_reason: string;
   created_at: string;
   created_by_name: string;
@@ -550,6 +552,10 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
   const [portalRuns, setPortalRuns] = useState(0);
   const [portalBusy, setPortalBusy] = useState("");
   const [portalNote, setPortalNote] = useState("");
+  // The small form for a change on the portal: more days, or a cancel.
+  const [portalForm, setPortalForm] = useState<PortalForm | null>(null);
+  // "Update Shipment" also sends the new vehicle to the e-way bill (Part B).
+  const [partB, setPartB] = useState<{ send: boolean; reason_code: string; remark: string; from_place: string }>({ send: true, reason_code: "", remark: "", from_place: "" });
   const take = useCallback((i: Invoice) => {
     setInv(i);
     setDate(i.invoice_date);
@@ -566,14 +572,22 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
     api<Invoice>(`v1/sales-invoices/${id}/`).then(take, (err) => setError(err));
   }, [id, take]);
   /** "Make e-Invoice…" and "Fetch from Portal": through the GST portal's API (selling/einvoice_api.py). */
-  const toPortal = async (what: "make" | "fetch", withEway = false) => {
+  const toPortal = async (what: "make" | "fetch" | "vehicle" | "extend" | "cancel", withEway = false, body: object = {}) => {
     setPortalBusy(what === "make" && withEway ? "make-eway" : what);
     setError("");
     setPortalNote("");
     try {
-      const got = await api<Invoice>(`v1/sales-invoices/${id}/portal/${what}/`, what === "make" ? { with_eway: withEway } : {}, "POST");
+      const got = await api<Invoice>(`v1/sales-invoices/${id}/portal/${what}/`, what === "make" ? { with_eway: withEway } : body, "POST");
       take(got);
-      setPortalNote(got.portal_note || (what === "make" ? "Made on the GST portal; its PDFs are in Attachments." : "Read from the GST portal; its PDFs are in Attachments."));
+      setPortalForm(null);
+      const said: Record<string, string> = {
+        make: "Made on the GST portal; its PDFs are in Attachments.",
+        fetch: "Read from the GST portal; its PDFs are in Attachments.",
+        vehicle: "The new vehicle is on the e-way bill; its new PDF is in Attachments.",
+        extend: "The e-way bill has more days; its new PDF is in Attachments.",
+        cancel: "Cancelled on the GST portal.",
+      };
+      setPortalNote(got.portal_note || said[what]);
       setFiles((n) => n + 1);
     } catch (err) {
       setError(err);
@@ -631,12 +645,15 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
   const act = async (path: string, body: object = {}) => {
     setError("");
     setBusy(true);
+    let ok = false;
     try {
       done(await api<Invoice>(`v1/sales-invoices/${id}/${path}/`, body));
+      ok = true;
     } catch (err) {
       refusal(err);
     }
     setBusy(false);
+    return ok;
   };
   if (!inv || !transport)
     return (
@@ -748,7 +765,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
               </label>
               <p className="small">
                 {submitted
-                  ? `The entries are reversed and ${several ? "Delivery Notes" : "Delivery Note"} ${inv.delivery_note_number} can be billed again.${inv.irn ? " Cancel the e-invoice on the portal too (allowed within 24 hours)." : ""}`
+                  ? `The entries are reversed and ${several ? "Delivery Notes" : "Delivery Note"} ${inv.delivery_note_number} can be billed again.${inv.irn && !inv.irn_cancelled_at ? (inv.portal_ready ? ' Cancel the e-way bill and e-invoice first with the buttons in "e-Invoice and e-Way Bill" (allowed within 24 hours).' : " Cancel the e-invoice on the portal too (allowed within 24 hours).") : ""}`
                   : "The draft is set aside; the delivery note stays unbilled."}
               </p>
               <div className="buttons">
@@ -890,10 +907,25 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                       ["e-Way Bill No", inv.eway_bill_no],
                       ["e-Way Bill Date", when(inv.eway_bill_date)],
                       ["Valid Until", when(inv.eway_valid_until)],
+                      ["e-Way Bill Cancelled", when(inv.eway_cancelled_at ?? null)],
+                      ["e-Invoice Cancelled", when(inv.irn_cancelled_at ?? null)],
                     ]}
                   />
                   {!inv.irn && !inv.eway_bill_no && !inv.portal_ready && <p className="small">Not made yet.</p>}
                   {portalNote && <p className="use-note">{portalNote}</p>}
+                  {portalForm && (
+                    <PortalChange
+                      form={portalForm}
+                      busy={!!portalBusy}
+                      onChange={setPortalForm}
+                      onClose={() => setPortalForm(null)}
+                      onSend={() =>
+                        portalForm.what === "extend"
+                          ? toPortal("extend", false, { ...portalForm, remaining_km: Number(portalForm.remaining_km) || 0 })
+                          : toPortal("cancel", false, portalForm)
+                      }
+                    />
+                  )}
                   <div className="buttons">
                     {inv.portal_ready && can(session, "submit") && (
                       <>
@@ -910,6 +942,21 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                         <button type="button" className="link" disabled={!!portalBusy} onClick={() => toPortal("fetch")}>
                           {portalBusy === "fetch" ? "Reading…" : inv.irn || inv.eway_bill_no ? "Refresh from Portal" : "Fetch from Portal"}
                         </button>
+                        {inv.eway_bill_no && !inv.eway_cancelled_at && (
+                          <button type="button" className="link" disabled={!!portalBusy} onClick={() => setPortalForm({ what: "extend", reason_code: "", remark: "", from_place: "", from_pincode: "", remaining_km: "", in_transit: false })}>
+                            Extend Validity
+                          </button>
+                        )}
+                        {inv.eway_bill_no && !inv.eway_cancelled_at && within24(inv.eway_bill_date) && (
+                          <button type="button" className="link danger" disabled={!!portalBusy} onClick={() => setPortalForm({ what: "eway", reason_code: "", remark: "" })}>
+                            Cancel e-Way Bill
+                          </button>
+                        )}
+                        {inv.irn && !inv.irn_cancelled_at && within24(inv.ack_date) && (
+                          <button type="button" className="link danger" disabled={!!portalBusy} onClick={() => setPortalForm({ what: "einvoice", reason_code: "", remark: "" })}>
+                            Cancel e-Invoice
+                          </button>
+                        )}
                       </>
                     )}
                     {inv.needs_einvoice && !inv.portal_ready && (
@@ -1267,7 +1314,33 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                   </div>
                   {submitted && (
                     <>
-                      <p className="small">These touch no ledger, so they can change after Submit. Until the portal is connected, make a transport change on the e-way bill portal too.</p>
+                      {inv.portal_ready && inv.eway_bill_no && !inv.eway_cancelled_at && can(session, "submit") ? (
+                        <fieldset className="portal-part-b">
+                          <legend>e-Way Bill on the Portal (Part B)</legend>
+                          <label className="check">
+                            <input type="checkbox" checked={partB.send} onChange={(e) => setPartB({ ...partB, send: e.target.checked })} />
+                            Also change the vehicle and LR on e-way bill {inv.eway_bill_no}
+                          </label>
+                          {partB.send && (
+                            <div className="item-fields">
+                              <label>
+                                <span className="req">Reason</span>
+                                <Combobox value={partB.reason_code} onChange={(v) => setPartB({ ...partB, reason_code: v })} options={VEHICLE_REASONS.map(([value, label]) => ({ value, label }))} />
+                              </label>
+                              <label>
+                                <span className="req">Remark</span>
+                                <input value={partB.remark} maxLength={50} onChange={(e) => setPartB({ ...partB, remark: e.target.value })} />
+                              </label>
+                              <label>
+                                <span className="req">Goods Are At (Place)</span>
+                                <input value={partB.from_place} maxLength={50} placeholder="Town where the new vehicle takes over" onChange={(e) => setPartB({ ...partB, from_place: e.target.value })} />
+                              </label>
+                            </div>
+                          )}
+                        </fieldset>
+                      ) : (
+                        <p className="small">These touch no ledger, so they can change after Submit. Until the portal is connected, make a transport change on the e-way bill portal too.</p>
+                      )}
                       <div className="buttons">
                         <button
                           type="button"
@@ -1279,7 +1352,20 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                         >
                           Cancel
                         </button>
-                        <button type="button" disabled={busy} onClick={() => act("transport", transportBody(transport))}>
+                        <button
+                          type="button"
+                          disabled={busy || !!portalBusy}
+                          onClick={async () => {
+                            const toPartB = inv.portal_ready && inv.eway_bill_no && !inv.eway_cancelled_at && can(session, "submit") && partB.send;
+                            const moved = transport.vehicle_no !== inv.vehicle_no || transport.lr_no !== inv.lr_no || transport.mode !== inv.mode;
+                            if (toPartB && moved && (!partB.reason_code || !partB.remark.trim() || !partB.from_place.trim())) {
+                              setError(new Error("Give the reason, remark and place for the e-way bill, or untick it."));
+                              return;
+                            }
+                            const saved = await act("transport", transportBody(transport));
+                            if (saved && toPartB && moved) await toPortal("vehicle", false, partB);
+                          }}
+                        >
                           Save Shipment
                         </button>
                       </div>
@@ -1522,5 +1608,108 @@ function Facts({ rows }: { rows: [string, string][] }) {
           </div>
         ))}
     </dl>
+  );
+}
+
+const VEHICLE_REASONS: [string, string][] = [
+  ["1", "Due to Break Down"],
+  ["2", "Due to Transshipment"],
+  ["3", "Others"],
+  ["4", "First Time"],
+];
+const EXTEND_REASONS: [string, string][] = [
+  ["1", "Natural Calamity"],
+  ["2", "Law and Order Situation"],
+  ["4", "Transshipment"],
+  ["5", "Accident"],
+  ["99", "Others"],
+];
+const EWAY_CANCEL_REASONS: [string, string][] = [
+  ["1", "Duplicate"],
+  ["2", "Order Cancelled"],
+  ["3", "Data Entry Mistake"],
+  ["4", "Others"],
+];
+// The e-invoice portal numbers its reasons in another order than the e-way bill portal.
+const EINVOICE_CANCEL_REASONS: [string, string][] = [
+  ["1", "Duplicate"],
+  ["2", "Data Entry Mistake"],
+  ["3", "Order Cancelled"],
+  ["4", "Others"],
+];
+
+type PortalForm = {
+  what: "extend" | "eway" | "einvoice";
+  reason_code: string;
+  remark: string;
+  from_place?: string;
+  from_pincode?: string;
+  remaining_km?: string;
+  in_transit?: boolean;
+};
+
+/** The portal allows a cancel only within 24 hours of making. */
+const within24 = (iso: string | null) => !!iso && Date.now() - new Date(iso).getTime() < 24 * 3600 * 1000;
+
+/** "Extend Validity", "Cancel e-Way Bill" and "Cancel e-Invoice": what the portal asks for. */
+function PortalChange(props: { form: PortalForm; busy: boolean; onChange: (f: PortalForm) => void; onClose: () => void; onSend: () => void }) {
+  const f = props.form;
+  const set = (patch: Partial<PortalForm>) => props.onChange({ ...f, ...patch });
+  const reasons = f.what === "extend" ? EXTEND_REASONS : f.what === "eway" ? EWAY_CANCEL_REASONS : EINVOICE_CANCEL_REASONS;
+  const title = f.what === "extend" ? "Extend Validity" : f.what === "eway" ? "Cancel e-Way Bill" : "Cancel e-Invoice";
+  return (
+    <fieldset className="portal-change">
+      <legend>{title}</legend>
+      <div className="item-fields">
+        <label>
+          <span className="req">Reason</span>
+          <Combobox value={f.reason_code} onChange={(v) => set({ reason_code: v })} options={reasons.map(([value, label]) => ({ value, label }))} />
+        </label>
+        <label>
+          <span className="req">Remark</span>
+          <input value={f.remark} maxLength={f.what === "einvoice" ? 100 : 50} onChange={(e) => set({ remark: e.target.value })} />
+        </label>
+        {f.what === "extend" && (
+          <>
+            <label>
+              <span className="req">Goods Are At (Place)</span>
+              <input value={f.from_place} maxLength={50} onChange={(e) => set({ from_place: e.target.value })} />
+            </label>
+            <label>
+              <span className="req">PIN Code There</span>
+              <input value={f.from_pincode} inputMode="numeric" maxLength={6} onChange={(e) => set({ from_pincode: e.target.value.replace(/\D/g, "") })} />
+            </label>
+            <label>
+              <span className="req">Distance Still to Go (km)</span>
+              <input className="num" inputMode="numeric" value={f.remaining_km} onChange={(e) => set({ remaining_km: e.target.value.replace(/\D/g, "") })} />
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={!!f.in_transit} onChange={(e) => set({ in_transit: e.target.checked })} />
+              Goods are standing (in a warehouse or yard), not moving
+            </label>
+          </>
+        )}
+      </div>
+      <p className="small">
+        {f.what === "extend"
+          ? "The portal gives more days only in the 8 hours before or after the e-way bill runs out."
+          : f.what === "eway"
+            ? "The portal allows this only within 24 hours of making the e-way bill, and only if the receiver has not accepted it."
+            : "The portal allows this only within 24 hours of making it, and only after the e-way bill is cancelled. Then cancel the invoice here with \"Cancel Invoice\"."}
+      </p>
+      <div className="buttons">
+        <button type="button" className="link" onClick={props.onClose}>
+          Close
+        </button>
+        <button
+          type="button"
+          className={f.what === "extend" ? undefined : "link danger"}
+          disabled={props.busy || !f.reason_code || !f.remark.trim() || (f.what === "extend" && (!f.from_place?.trim() || (f.from_pincode ?? "").length !== 6 || !Number(f.remaining_km)))}
+          onClick={props.onSend}
+        >
+          {props.busy ? "Sending…" : title}
+        </button>
+      </div>
+    </fieldset>
   );
 }

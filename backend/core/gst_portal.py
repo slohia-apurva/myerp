@@ -92,6 +92,11 @@ PLAIN = {
     "2283": "The portal gives back e-invoices only for 2 days after they are made.",
     "4005": "The portal has no e-way bill for this e-invoice.",
     "357": "The portal has no e-way bill with this number for this GSTIN.",
+    "382": "The portal extends an e-way bill only in the 8 hours before or after it runs out.",
+    "312": "This e-way bill is cancelled already, or was not made by this GSTIN.",
+    "2270": "The portal cancels an e-invoice only within 24 hours. Make a Credit Note.",
+    "2230": "Cancel the e-way bill first; then the e-invoice can be cancelled.",
+    "9999": "This e-invoice is not active on the portal (cancelled already?).",
 }
 
 
@@ -251,6 +256,8 @@ def portal_time(value) -> datetime.datetime | None:
             return datetime.datetime.strptime(text, pattern).replace(tzinfo=IST)
         except ValueError:
             continue
+    if text[-3:] in (" AM", " PM"):  # "21/05/2024 23:59:00 PM": a 24-hour time marked PM
+        return portal_time(text[:-3])
     return None
 
 
@@ -398,3 +405,113 @@ def einvoice_pdf(login: GstPortalLogin, irn: str, signed_invoice: str, signed_qr
     if not url:
         raise PortalError("The portal gave no e-invoice PDF.")
     return _download(url)
+
+
+# Changing and cancelling (PR 2) ----------------------------------------------
+
+
+def _eway_session(login: GstPortalLogin) -> str:
+    """The token for the e-way bill portal: its own login where one is saved,
+    else the e-invoice one (Sandbox: one token serves both portals)."""
+    if not login.eway_username:
+        return _session(login)
+    name = f"gst-portal-ewb-{login.gstin}"
+    if token := cache.get(name):
+        return token
+    try:
+        password = secrets.unlock(login.eway_password)
+    except secrets.SecretsNotSetUp as exc:
+        raise NotSetUp(str(exc)) from exc
+    data = _call(
+        "portal_sign_in",
+        "POST",
+        "/gst/compliance/e-way-bill/tax-payer/authenticate",
+        login=login,
+        token=_platform_token(),
+        body={"username": login.eway_username, "password": password, "gstin": login.gstin},
+    )
+    token = data.get("access_token") or ""
+    if not token:
+        raise PortalError("The e-way bill portal gave no session. Try again.")
+    expiry = data.get("expiry")
+    seconds = max(60, int(expiry / 1000 - time.time()) - 600) if expiry else 60 * 50
+    cache.set(name, token, seconds)
+    return token
+
+
+# The portal's reason codes, as its screens list them.
+VEHICLE_REASONS = {
+    "1": "Due to Break Down",
+    "2": "Due to Transshipment",
+    "3": "Others",
+    "4": "First Time",
+}
+EXTEND_REASONS = {
+    1: "Natural Calamity",
+    2: "Law and Order Situation",
+    4: "Transshipment",
+    5: "Accident",
+    99: "Others",
+}
+EWAY_CANCEL_REASONS = {1: "Duplicate", 2: "Order Cancelled", 3: "Data Entry Mistake", 4: "Others"}
+# The e-invoice portal numbers its reasons in another order.
+EINVOICE_CANCEL_REASONS = {
+    "1": "Duplicate",
+    "2": "Data Entry Mistake",
+    "3": "Order Cancelled",
+    "4": "Others",
+}
+
+
+def update_vehicle(login: GstPortalLogin, number: str, body: dict) -> dict:
+    """Part B: the new vehicle (or transport document) of a live e-way bill."""
+    data = _call(
+        "update_eway",
+        "PUT",
+        f"/gst/compliance/e-way-bill/consignor/bill/{number}/vehicle",
+        login=login,
+        token=_eway_session(login),
+        body={"ewbNo": int(number), **body},
+    )
+    found = data.get("data") or {}
+    return {"eway_valid_until": portal_time(found.get("validUpto"))}
+
+
+def extend_eway(login: GstPortalLogin, number: str, body: dict) -> dict:
+    """More days for an e-way bill, allowed in the 8 hours around its expiry."""
+    data = _call(
+        "extend_eway",
+        "POST",
+        f"/gst/compliance/e-way-bill/consignor/bill/{number}/extend",
+        login=login,
+        token=_eway_session(login),
+        body={"ewbNo": int(number), **body},
+    )
+    found = data.get("data") or {}
+    return {"eway_valid_until": portal_time(found.get("validUpto"))}
+
+
+def cancel_eway(login: GstPortalLogin, number: str, reason: int, remark: str) -> datetime.datetime:
+    data = _call(
+        "cancel_eway",
+        "POST",
+        f"/gst/compliance/e-way-bill/consignor/bill/{number}/cancel",
+        login=login,
+        token=_eway_session(login),
+        body={"ewbNo": int(number), "cancelRsnCode": reason, "cancelRmrk": remark[:50]},
+    )
+    found = data.get("data") or {}
+    return portal_time(found.get("cancelDate")) or datetime.datetime.now(IST)
+
+
+def cancel_einvoice(login: GstPortalLogin, irn: str, reason: str, remark: str) -> datetime.datetime:
+    data = _call(
+        "cancel_einvoice",
+        "POST",
+        f"/gst/compliance/e-invoice/tax-payer/invoice/{irn}/cancel",
+        login=login,
+        token=_session(login),
+        body={"Irn": irn, "CnlRsn": reason, "CnlRem": remark[:100]},
+    )
+    found = data.get("Data") or {}
+    return portal_time(found.get("CancelDate")) or datetime.datetime.now(IST)
