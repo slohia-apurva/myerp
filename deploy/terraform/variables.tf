@@ -59,10 +59,10 @@ variable "fallback_tenant" {
   default     = ""
 }
 
-variable "fallback_tenant_name" {
-  description = "Full name the fallback tenant gets when the first deploy creates it (later changes do nothing). Empty: its short name."
-  type        = string
-  default     = ""
+variable "create_fallback_tenant" {
+  description = "Let the deploy create the fallback tenant when it is missing. Off in prod, where the software owner creates every tenant."
+  type        = bool
+  default     = true
 }
 
 variable "google_client_id" {

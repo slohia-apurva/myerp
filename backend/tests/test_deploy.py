@@ -23,7 +23,6 @@ def test_api_answers_json_when_a_browser_opens_it(client, tenants):
 # so this test commits and cleans up after itself.
 def test_migrate_tenants_creates_missing_fallback_tenant(settings, tenants, django_db_blocker):
     settings.MYERP_FALLBACK_TENANT = "gamma"
-    settings.MYERP_FALLBACK_TENANT_NAME = "Gamma Group of Companies"
     settings.MYERP_TENANT_DB_PREFIX = "test_myerp_tenant_"
     with django_db_blocker.unblock():
         try:
@@ -33,19 +32,21 @@ def test_migrate_tenants_creates_missing_fallback_tenant(settings, tenants, djan
             drop_tenant_database(Tenant(slug="gamma", db_name="test_myerp_tenant_gamma"))
 
 
-@pytest.mark.django_db(databases="__all__")
-def test_migrate_tenants_leaves_fallback_to_the_owner_in_production(settings):
+# Production: the software owner creates every tenant, never the deploy.
+def test_migrate_tenants_leaves_fallback_to_the_owner_in_production(
+    settings, tenants, django_db_blocker
+):
     settings.MYERP_FALLBACK_TENANT = "delta"
     settings.MYERP_FALLBACK_TENANT_CREATE = False
-    call_command("migrate_tenants", verbosity=0)
-    assert not Tenant.objects.filter(slug="delta").exists()
+    with django_db_blocker.unblock():
+        call_command("migrate_tenants", verbosity=0)
+        assert not Tenant.objects.filter(slug="delta").exists()
 
 
 def _run_twice_and_check():
     call_command("migrate_tenants", verbosity=0)
     gamma = Tenant.objects.get(slug="gamma")
     assert gamma.db_name == "test_myerp_tenant_gamma"
-    assert gamma.name == "Gamma Group of Companies"
     # Running again (every deploy) must not create it twice or fail.
     call_command("migrate_tenants", verbosity=0)
     assert Tenant.objects.filter(slug="gamma").count() == 1

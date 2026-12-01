@@ -21,7 +21,7 @@ class Command(BaseCommand):
         create = settings.MYERP_FALLBACK_TENANT_CREATE
         if fallback and create and not Tenant.objects.filter(slug=fallback).exists():
             self.stdout.write(f"Creating fallback tenant {fallback}...")
-            create_tenant(slug=fallback, name=settings.MYERP_FALLBACK_TENANT_NAME or fallback)
+            create_tenant(slug=fallback, name=fallback)
 
         tenants = Tenant.objects.filter(status=Tenant.Status.ACTIVE)
         if tenant:

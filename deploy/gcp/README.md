@@ -107,12 +107,7 @@ First setup, by an Owner of `myerp-prod`, in Cloud Shell. Nothing here touches s
    ```
 
    Back on staging later, init again with `-reconfigure -backend-config="bucket=myerp-staging-tfstate"` before planning.
-5. **First deploy.** *Actions > Deploy to production > Run workflow*, type `deploy`. The migrations create the tenant `apurvam`, named "Apurva Group of Companies" (`prod.tfvars`).
-6. **First Owner.**
-
-   ```sh
-   gcloud run jobs execute myerp-migrate --project myerp-prod --region asia-south1 --wait \
-     --args=manage.py,create_tenant_user,apurvam,PERSON@example.com,--name=FULL_NAME,--role=owner
-   ```
+5. **First deploy.** *Actions > Deploy to production > Run workflow*, type `deploy`. It creates no tenant: the software owner creates each one ("Apurva Group of Companies", short name `apurvam`, with its first Owner) from the owner screen. Until that tenant exists, the address answers "Unknown or inactive tenant".
+6. **The tenant and its first Owner**, from the owner screen, signed in with the software owner's account.
 
 7. **Central lists**, signed in as a platform admin, under *Central*: upload the HSN list and the courier PIN list (GST rates, GST units, TDS sections, countries, states and couriers come with the migrations). Then add the companies, and the masters, in MyERP.

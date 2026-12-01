@@ -13,13 +13,13 @@ locals {
 
   # Non-secret settings for the app (see backend/config/settings.py).
   plain_env = {
-    DJANGO_DEBUG               = "0"
-    DJANGO_ALLOWED_HOSTS       = var.allowed_hosts
-    MYERP_BASE_DOMAIN          = var.base_domain
-    MYERP_FALLBACK_TENANT      = var.fallback_tenant
-    MYERP_FALLBACK_TENANT_NAME = var.fallback_tenant_name
-    MYERP_FILES_BUCKET         = google_storage_bucket.files.name
-    MYERP_GOOGLE_CLIENT_ID     = var.google_client_id
+    DJANGO_DEBUG                 = "0"
+    DJANGO_ALLOWED_HOSTS         = var.allowed_hosts
+    MYERP_BASE_DOMAIN            = var.base_domain
+    MYERP_FALLBACK_TENANT        = var.fallback_tenant
+    MYERP_FALLBACK_TENANT_CREATE = var.create_fallback_tenant ? "1" : "0"
+    MYERP_FILES_BUCKET           = google_storage_bucket.files.name
+    MYERP_GOOGLE_CLIENT_ID       = var.google_client_id
     # The Owner's "Reset data" tool: off unless an environment turns it on.
     MYERP_ALLOW_DATA_RESET = var.allow_data_reset ? "1" : "0"
     # Each deploy grants this login SELECT on every database (tenancy/reader.py).

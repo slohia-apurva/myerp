@@ -37,8 +37,6 @@ MYERP_FALLBACK_TENANT = env("MYERP_FALLBACK_TENANT", "")
 # Whether the deploy creates the fallback tenant when it is missing (staging).
 # Off in production, where the software owner creates every tenant.
 MYERP_FALLBACK_TENANT_CREATE = env_bool("MYERP_FALLBACK_TENANT_CREATE", True)
-# Full name given to the fallback tenant when the deploy first creates it.
-MYERP_FALLBACK_TENANT_NAME = env("MYERP_FALLBACK_TENANT_NAME", "")
 
 # Bucket for attachments and exports (Google Cloud Storage); unused until Module 1.
 MYERP_FILES_BUCKET = env("MYERP_FILES_BUCKET", "")
