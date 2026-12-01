@@ -1575,6 +1575,45 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "gst-portal",
+    title: "GST Portal Access",
+    summary:
+      "For Owners: the API logins MyERP uses to make e-invoices and e-way bills on the GST portal, and how many calls it has made.",
+    body: (
+      <>
+        <p>
+          Only an Owner sees it: click "Admin" in the top menu, then "GST Portal
+          Access". It shows the company chosen at the top right; pick another
+          company there to see its logins.
+        </p>
+        <p>
+          First make an API user on the e-invoice portal (einvoice1.gst.gov.in):
+          "API Registration", "Create API User", choose "Through GSP" and pick
+          Sandbox (Quicko) as the GSP, then choose a user name and password.
+          The same user works for e-way bills.
+        </p>
+        <ul>
+          <li>
+            <b>Logins by GSTIN.</b> One line for the company's GSTIN and one for
+            each branch with its own GSTIN. Click "Add Login" (or "Edit"), type
+            the "API User" and "Password" and click "Save". The password is
+            kept locked and never shown again; leave it blank when you edit to
+            keep it. Fill "e-Way Bill API User" only if you made a separate one
+            on the e-way bill portal. Click "Test Connection" to sign in to the
+            portal at once; "Last Checked" shows ✓ and the time, or why it
+            failed.
+          </li>
+          <li>
+            <b>API Calls.</b> Every call MyERP made to the GST portal, by month
+            and by kind ("Portal sign in", "Make e-invoice", "Fetch e-invoice",
+            "Fetch e-way bill", the PDFs), with the failed ones, so you can
+            check them against the bill from the GSP.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
     id: "reset",
     title: "Reset data",
     summary:
@@ -5549,7 +5588,25 @@ export const MANUAL: Chapter[] = [
         <h3>e-Invoice and e-Way Bill</h3>
         <p>
           A submitted invoice has the "e-Invoice and e-Way Bill" box at the
-          top. For a registered customer (or an SEZ or an export) click
+          top. Once the Owner has saved the portal login for the billing
+          GSTIN (Admin › "GST Portal Access"), MyERP makes them on the GST
+          portal itself: click "Make e-Invoice and e-Way Bill" (or "Make
+          e-Invoice Only" when the goods need no e-way bill yet). The IRN, "Ack
+          No", signed QR code, "e-Way Bill No" and "Valid Until" fill in, and
+          the portal's e-way bill PDF and e-invoice PDF are kept in
+          "Attachments", "Added By" "GST Portal". The e-way bill needs the
+          transporter or the vehicle number first ("Update Shipment"). Made it
+          on the portal yourself? Click "Fetch from Portal": the portal gives
+          back an e-invoice by its invoice number and date for about 2 days
+          after it was made, and an e-way bill by its number at any time.
+          "Refresh from Portal" reads the e-way bill's validity again and
+          replaces its PDF. If a PDF could not be had, the box says so; click
+          "Refresh from Portal" a little later. When the portal is down, use
+          "More ▾": "Download e-Invoice JSON" and "Enter Portal Numbers" work as
+          below.
+        </p>
+        <p>
+          Without a portal login, for a registered customer (or an SEZ or an export) click
           "Download e-Invoice JSON" and upload the file on the government
           e-invoice portal; with the transport details filled in, the portal
           makes the e-way bill with it. Then click "Enter Portal Numbers" and
@@ -5562,8 +5619,7 @@ export const MANUAL: Chapter[] = [
           portal makes the e-way bill with the e-invoice only for goods. A
           job-work service billed under its SAC carries the item's "Delivery
           HSN" on the "e-Way Bill" print; for an invoice of services alone,
-          make the e-way bill on the e-way bill portal under that code. A link to the portal
-          that does this by itself comes later.
+          make the e-way bill on the e-way bill portal under that code.
         </p>
         <h3>Transport and Shipment</h3>
         <p>

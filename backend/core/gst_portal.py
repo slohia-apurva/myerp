@@ -1,0 +1,400 @@
+"""The government e-invoice and e-way bill portals, reached through our GSP,
+Sandbox by Quicko (sandbox.co.in; Sidharth, 2026-12-01, preview
+mockups/eway-einvoice-api/1).
+
+Two logins are involved:
+* MyERP's own account with Sandbox: SANDBOX_API_KEY and SANDBOX_API_SECRET in
+  the server's environment (Secret Manager), never in the database;
+* each GSTIN's portal API user (core.GstPortalLogin, Admin › GST Portal
+  Access), which the taxpayer makes on the portal with Sandbox as the GSP.
+
+The portal's API gives data only (IRN, signed invoice and QR, e-way bill
+numbers); the PDFs are drawn by Sandbox from that data and fetched here so they
+can be kept with the entry. Sandbox wraps the portal's answer in its own
+envelope; a portal refusal comes back as HTTP 200 with Status 0 and the
+portal's error codes, turned here into a `PortalError` the person can read.
+"""
+
+from __future__ import annotations
+
+import datetime
+import logging
+import os
+import time
+from contextvars import ContextVar
+from zoneinfo import ZoneInfo
+
+import requests
+from django.core.cache import cache
+
+from core import secrets
+from core.models import GstApiCall, GstPortalLogin
+
+log = logging.getLogger(__name__)
+
+LIVE_URL = "https://api.sandbox.co.in"
+TEST_URL = "https://test-api.sandbox.co.in"
+TIMEOUT = 40  # seconds; the portal can be slow
+IST = ZoneInfo("Asia/Kolkata")
+PROVIDER = "GST Portal"  # shown as "Added By" on the PDFs kept as attachments
+# The entry the calls are for (e.g. an invoice number), written on each counted call.
+_record: ContextVar[str] = ContextVar("gst_portal_record", default="")
+
+
+def for_record(name: str) -> None:
+    """Names the entry the next calls are for, in the call log."""
+    _record.set(name)
+
+
+class PortalError(Exception):
+    """A refusal or failure to show the person as it is."""
+
+
+class NotSetUp(PortalError):
+    pass
+
+
+def _base() -> str:
+    """Sandbox's test server for a test key ("key_test_..."), else the live one."""
+    if url := os.environ.get("SANDBOX_API_URL"):
+        return url
+    return TEST_URL if os.environ.get("SANDBOX_API_KEY", "").startswith("key_test") else LIVE_URL
+
+
+def _keys() -> tuple[str, str]:
+    key, secret = os.environ.get("SANDBOX_API_KEY", ""), os.environ.get("SANDBOX_API_SECRET", "")
+    if not key or not secret:
+        raise NotSetUp(
+            "The GST portal connection is not set up on the server yet. Ask your MyERP admin."
+        )
+    return key, secret
+
+
+def login_for(gstin: str) -> GstPortalLogin:
+    found = GstPortalLogin.objects.filter(gstin=gstin).first()
+    if found is None:
+        raise NotSetUp(
+            f"No GST portal login is saved for GSTIN {gstin}. The Owner adds it under "
+            "Admin › GST Portal Access."
+        )
+    return found
+
+
+# Messages for the portal's commonest error codes, in plain words.
+PLAIN = {
+    "1005": "The portal session ran out. Try again.",
+    "1015": "The portal login is wrong (user name). Check it under Admin › GST Portal Access.",
+    "1017": "The portal login is wrong (GSTIN). Check it under Admin › GST Portal Access.",
+    "1019": "The portal password is wrong. Check it under Admin › GST Portal Access.",
+    "108": "The e-way bill portal login is wrong. Check it under Admin › GST Portal Access.",
+    "2148": "The portal has no e-invoice for this IRN.",
+    "2154": "The portal has no e-invoice for this invoice number and date.",
+    "2283": "The portal gives back e-invoices only for 2 days after they are made.",
+    "4005": "The portal has no e-way bill for this e-invoice.",
+    "357": "The portal has no e-way bill with this number for this GSTIN.",
+}
+
+
+def _refusal(data: dict) -> str:
+    """The portal's error text from Sandbox's answer, or "" when there is none."""
+    details = data.get("ErrorDetails") or []
+    if details:
+        parts = []
+        for d in details:
+            code = str(d.get("ErrorCode") or "")
+            parts.append(PLAIN.get(code) or f"{d.get('ErrorMessage') or 'Refused'} ({code})")
+        return " ".join(dict.fromkeys(parts))
+    error = data.get("error")
+    if isinstance(error, dict):
+        codes = str(error.get("errorCodes") or error.get("error_cd") or "").strip(",")
+        if error.get("message"):
+            return str(error["message"])
+        texts = [PLAIN.get(c.strip(), f"Portal error {c.strip()}") for c in codes.split(",") if c]
+        return " ".join(texts) or "The portal refused it."
+    return ""
+
+
+def _count(kind: str, login: GstPortalLogin | None, ok: bool, message: str = "") -> None:
+    """Every call to the GSP is kept (core.GstApiCall) to track usage."""
+    GstApiCall.objects.create(
+        company_id=login.company_id if login else None,
+        gstin=login.gstin if login else "",
+        kind=kind,
+        ok=ok,
+        message=message[:300],
+        record=_record.get()[:60],
+    )
+
+
+def _call(kind: str, method: str, path: str, *, login, token: str, **more) -> dict:
+    """`_send`, counted."""
+    try:
+        data = _send(method, path, token=token, **more)
+    except PortalError as exc:
+        _count(kind, login, False, str(exc))
+        raise
+    refused = str(data.get("Status", data.get("status"))) == "0"
+    _count(kind, login, not refused, _refusal(data) if refused else "")
+    return data
+
+
+def _send(
+    method: str, path: str, *, token: str, body=None, params=None, refusals: bool = False
+) -> dict:
+    """Sandbox's `data` for a call, or PortalError. With `refusals`, a portal
+    refusal (Status 0) comes back as data too, for the caller to read."""
+    key, _ = _keys()
+    try:
+        reply = requests.request(
+            method,
+            _base() + path,
+            json=body,
+            params=params,
+            headers={"x-api-key": key, "authorization": token, "x-api-version": "1.0.0"},
+            timeout=TIMEOUT,
+        )
+    except requests.RequestException as exc:
+        log.warning("GST portal call %s failed: %s", path, exc)
+        raise PortalError("The GST portal is not answering. Try again in a little while.") from exc
+    try:
+        payload = reply.json()
+    except ValueError:
+        payload = {}
+    if reply.status_code >= 400:
+        message = (
+            payload.get("message") or f"The GST portal refused the request ({reply.status_code})."
+        )
+        if reply.status_code in (401, 403):
+            message = "The GST portal connection is refused. Ask your MyERP admin to check it."
+        raise PortalError(message)
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        raise PortalError("The GST portal gave an answer MyERP cannot read.")
+    status = data.get("Status", data.get("status"))
+    if str(status) == "0" and not refusals:
+        raise PortalError(_refusal(data) or "The portal refused it.")
+    return data
+
+
+def _platform_token() -> str:
+    token = cache.get("sandbox-token")
+    if token:
+        return token
+    key, secret = _keys()
+    try:
+        reply = requests.post(
+            _base() + "/authenticate",
+            headers={"x-api-key": key, "x-api-secret": secret, "x-api-version": "1.0"},
+            timeout=TIMEOUT,
+        )
+        token = (reply.json().get("data") or {}).get("access_token", "")
+    except (requests.RequestException, ValueError) as exc:
+        _count("gsp_sign_in", None, False, str(exc))
+        raise PortalError("The GST portal is not answering. Try again in a little while.") from exc
+    _count("gsp_sign_in", None, bool(token) and reply.status_code < 400)
+    if reply.status_code >= 400 or not token:
+        raise NotSetUp("The GST portal connection is refused. Ask your MyERP admin to check it.")
+    cache.set("sandbox-token", token, 60 * 60 * 12)  # Sandbox tokens last 24 hours
+    return token
+
+
+def _session(login: GstPortalLogin, fresh: bool = False) -> str:
+    """The portal's access token for this GSTIN (good for both portals)."""
+    name = f"gst-portal-{login.gstin}"
+    if not fresh and (token := cache.get(name)):
+        return token
+    try:
+        password = secrets.unlock(login.password)
+    except secrets.SecretsNotSetUp as exc:
+        raise NotSetUp(str(exc)) from exc
+    data = _call(
+        "portal_sign_in",
+        "POST",
+        "/gst/compliance/e-invoice/tax-payer/authenticate",
+        login=login,
+        token=_platform_token(),
+        body={"username": login.username, "password": password, "gstin": login.gstin},
+        params={"force": "true" if fresh else "false"},
+    )
+    token = data.get("access_token") or ""
+    if not token:
+        raise PortalError("The GST portal gave no session. Try again.")
+    expiry = data.get("expiry")
+    seconds = 60 * 50
+    if expiry:  # Unix milliseconds; stop using it 10 minutes early
+        seconds = max(60, int(expiry / 1000 - time.time()) - 600)
+    cache.set(name, token, seconds)
+    return token
+
+
+def check_login(login: GstPortalLogin) -> None:
+    """Signs in afresh, or raises PortalError saying why it cannot."""
+    _session(login, fresh=True)
+
+
+# What the portal gives back ---------------------------------------------------
+
+
+def portal_time(value) -> datetime.datetime | None:
+    """A portal date and time ("2026-11-20 22:12:00" or "20/11/2026 10:12:00 PM")
+    as an aware time in India."""
+    if not value:
+        return None
+    text = str(value).strip()
+    for pattern in (
+        "%Y-%m-%d %H:%M:%S",
+        "%d/%m/%Y %I:%M:%S %p",
+        "%d/%m/%Y %H:%M:%S",
+        "%Y-%m-%dT%H:%M:%S",
+    ):
+        try:
+            return datetime.datetime.strptime(text, pattern).replace(tzinfo=IST)
+        except ValueError:
+            continue
+    return None
+
+
+def _einvoice_facts(found: dict) -> dict:
+    ewb = found.get("EwbNo")
+    return {
+        "irn": (found.get("Irn") or "").lower(),
+        "ack_no": str(found.get("AckNo") or ""),
+        "ack_date": portal_time(found.get("AckDt")),
+        "signed_invoice": found.get("SignedInvoice") or "",
+        "signed_qr": found.get("SignedQRCode") or "",
+        "eway_bill_no": str(ewb) if ewb else "",
+        "eway_bill_date": portal_time(found.get("EwbDt")),
+        "eway_valid_until": portal_time(found.get("EwbValidTill")),
+        "cancelled": found.get("Status") == "CNL",
+    }
+
+
+def make_einvoice(login: GstPortalLogin, doc: dict) -> dict:
+    """Makes the e-invoice (and the e-way bill when `doc` has EwbDtls). An
+    invoice the portal already has (made earlier, or on the portal itself)
+    is read back instead of failing as a duplicate."""
+    data = _call(
+        "make_einvoice",
+        "POST",
+        "/gst/compliance/e-invoice/tax-payer/invoice",
+        login=login,
+        token=_session(login),
+        body=doc,
+        refusals=True,
+    )
+    if str(data.get("Status")) != "0":
+        return _einvoice_facts(data.get("Data") or {})
+    # 2150 "Duplicate IRN": the portal names the e-invoice it already has.
+    for info in data.get("InfoDtls") or []:
+        desc = info.get("Desc") if isinstance(info, dict) else None
+        if isinstance(desc, dict) and desc.get("Irn"):
+            return einvoice_by_irn(login, desc["Irn"])
+    raise PortalError(_refusal(data) or "The portal refused it.")
+
+
+def einvoice_by_irn(login: GstPortalLogin, irn: str) -> dict:
+    data = _call(
+        "get_einvoice",
+        "GET",
+        f"/gst/compliance/e-invoice/tax-payer/invoice/{irn}",
+        login=login,
+        token=_session(login),
+    )
+    return _einvoice_facts(data.get("Data") or {})
+
+
+def einvoice_by_document(login: GstPortalLogin, number: str, date: datetime.date) -> dict:
+    """The e-invoice made for this invoice number and date (the portal gives it
+    back for about 2 days after it was made)."""
+    data = _call(
+        "get_einvoice",
+        "GET",
+        "/gst/compliance/e-invoice/tax-payer/invoice",
+        login=login,
+        token=_session(login),
+        params={
+            "document_type": "INV",
+            "document_number": number,
+            "document_date": date.strftime("%d/%m/%Y"),
+        },
+    )
+    return _einvoice_facts(data.get("Data") or {})
+
+
+def eway_by_irn(login: GstPortalLogin, irn: str) -> dict:
+    data = _call(
+        "get_eway",
+        "GET",
+        f"/gst/compliance/e-invoice/tax-payer/invoice/{irn}/e-way-bill",
+        login=login,
+        token=_session(login),
+    )
+    found = data.get("Data") or {}
+    ewb = found.get("EwbNo")
+    return {
+        "eway_bill_no": str(ewb) if ewb else "",
+        "eway_bill_date": portal_time(found.get("EwbDt")),
+        "eway_valid_until": portal_time(found.get("EwbValidTill")),
+    }
+
+
+def eway_bill(login: GstPortalLogin, number: str) -> dict:
+    """An e-way bill by its number (any time, not only after it was made)."""
+    data = _call(
+        "get_eway",
+        "GET",
+        f"/gst/compliance/e-way-bill/tax-payer/bill/{number}",
+        login=login,
+        token=_session(login),
+    )
+    found = data.get("data") or {}
+    return {
+        "eway_bill_no": str(found.get("ewbNo") or number),
+        "eway_bill_date": portal_time(found.get("ewayBillDate")),
+        "eway_valid_until": portal_time(found.get("validUpto")),
+        "cancelled": found.get("status") == "CNL",
+    }
+
+
+def _download(url: str) -> bytes:
+    try:
+        reply = requests.get(url, timeout=TIMEOUT)
+    except requests.RequestException as exc:
+        raise PortalError("The PDF could not be downloaded. Try again.") from exc
+    if reply.status_code >= 400 or not reply.content.startswith(b"%PDF"):
+        raise PortalError("The PDF could not be downloaded. Try again.")
+    return reply.content
+
+
+def eway_pdf(login: GstPortalLogin, number: str) -> bytes:
+    data = _call(
+        "eway_pdf",
+        "GET",
+        f"/gst/compliance/e-way-bill/tax-payer/bill/{number}/pdf/generate",
+        login=login,
+        token=_session(login),
+    )
+    url = data.get("e-way-bill_pdf_url")
+    if not url:
+        raise PortalError("The portal gave no e-way bill PDF.")
+    return _download(url)
+
+
+def einvoice_pdf(login: GstPortalLogin, irn: str, signed_invoice: str, signed_qr: str) -> bytes:
+    data = _call(
+        "einvoice_pdf",
+        "POST",
+        "/gst/compliance/e-invoice/pdf/generate",
+        login=login,
+        token=_platform_token(),
+        body={
+            "@entity": "in.co.sandbox.gst.compliance.e-invoice.pdf.request",
+            "irn": irn,
+            "signed_invoice": signed_invoice,
+            "signed_qr_code": signed_qr,
+        },
+    )
+    url = data.get("e-invoice_pdf_url")
+    if not url:
+        raise PortalError("The portal gave no e-invoice PDF.")
+    return _download(url)

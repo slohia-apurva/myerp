@@ -283,6 +283,7 @@ export function AdminMenu(props: { active: boolean; canSeeMasters: boolean; canM
         ["Users", "#/users", props.canManageUsers],
         ["User roles", "#/roles", props.canManageUsers],
         ["Bill Reading", "#/bill-reading", props.isOwner],
+        ["GST Portal Access", "#/gst-portal", props.isOwner],
         ["Migration Tools", "#/migration", props.canMigrate],
         ["Reset data", "#/reset", props.isOwner],
       ]}

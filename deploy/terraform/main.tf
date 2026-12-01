@@ -34,6 +34,8 @@ locals {
     DJANGO_SECRET_KEY     = google_secret_manager_secret.django_secret_key.secret_id
     PLATFORM_DATABASE_URL = google_secret_manager_secret.platform_database_url.secret_id
     GSTINAPI_KEY          = data.google_secret_manager_secret.gstinapi_key.secret_id
+    SANDBOX_API_KEY       = data.google_secret_manager_secret.sandbox_api_key.secret_id
+    SANDBOX_API_SECRET    = data.google_secret_manager_secret.sandbox_api_secret.secret_id
     MYERP_SECRETS_KEY     = google_secret_manager_secret.secrets_key.secret_id
     # Sign-in emails of MyERP platform admins, who alone see the Central menu.
     MYERP_PLATFORM_ADMINS = data.google_secret_manager_secret.platform_admins.secret_id
@@ -246,6 +248,21 @@ resource "google_secret_manager_secret_version" "secrets_key" {
 # state); Terraform only points Cloud Run at it and must not read its value.
 data "google_secret_manager_secret" "gstinapi_key" {
   secret_id = "gstinapi-key"
+}
+
+# Sandbox (sandbox.co.in) API key and secret for the e-invoice and e-way bill
+# portals, also kept by hand. Create both once per project, before applying
+# (a key starting "key_test" is sent to Sandbox's test server):
+#   printf '%s' 'key_live_...' | gcloud secrets create sandbox-api-key \
+#     --replication-policy=user-managed --locations=asia-south1 --data-file=-
+#   printf '%s' 'secret_live_...' | gcloud secrets create sandbox-api-secret \
+#     --replication-policy=user-managed --locations=asia-south1 --data-file=-
+data "google_secret_manager_secret" "sandbox_api_key" {
+  secret_id = "sandbox-api-key"
+}
+
+data "google_secret_manager_secret" "sandbox_api_secret" {
+  secret_id = "sandbox-api-secret"
 }
 
 # The platform admins' sign-in emails (comma separated), also kept by hand in
