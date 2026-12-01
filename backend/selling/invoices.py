@@ -290,6 +290,12 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
         "submitted_at": inv.submitted_at,
         "submitted_by_name": inv.submitted_by.display_name if inv.submitted_by else "",
     }
+    held = any(n.bill_and_hold for n in notes)
+    data["bill_and_hold"] = held
+    if held and lines and inv.status == SalesInvoice.SUBMITTED:
+        from selling.held_mail import mailed
+
+        data["hold_mail"] = mailed(inv)
     if lines:
         from selling.credit_notes import invoice_credited
 

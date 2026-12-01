@@ -18,6 +18,7 @@ import { makeCreditNote } from "./CreditNotes";
 import { TotalsPanel } from "./PurchaseOrders";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
+import { HeldMail } from "./SupplierMail";
 
 /** Entry > Sales > Sales Invoice: the tax invoice for one or more submitted delivery notes of a
  * customer (Sidharth, 2026-11-20, previews 14a/14b in mockups/sales). Quantities are what the notes
@@ -85,6 +86,9 @@ type Invoice = {
   orders: { id: number; number: string }[];
   order_number: string;
   customer_po_no: string;
+  // Bill and Hold: the goods stay with us as the customer's; "Email Customer" tells them.
+  bill_and_hold?: boolean;
+  hold_mail?: { at: string; by: string; text: string } | null;
   salesman_name: string;
   invoice_date: string;
   bill_from_name: string;
@@ -235,7 +239,7 @@ const when = (iso: string | null) => (iso ? at(iso) : "");
 const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" ? "pill warn" : "pill");
 const can = (session: SignedIn, action: string) => session.permissions.includes(`sales.${action}`);
 const pdf = (id: number, layout: string, download = false) => openTab(`/api/v1/sales-invoices/${id}/pdf/?layout=${layout}${download ? "&download=1" : ""}`);
-const printItems = (id: number) => [
+const printItems = (id: number, held = false) => [
   {
     label: "Tax Invoice (Original for Recipient)",
     onClick: () => pdf(id, "invoice"),
@@ -245,6 +249,7 @@ const printItems = (id: number) => [
     onClick: () => pdf(id, "copies"),
   },
   { label: "e-Way Bill", onClick: () => pdf(id, "eway") },
+  ...(held ? [{ label: "Held Stock Statement", onClick: () => openTab(`/api/v1/sales-invoices/${id}/held-stock/`) }] : []),
   { label: "Download PDF", onClick: () => pdf(id, "invoice", true) },
 ];
 /** "Create ▾" on a submitted invoice: the documents that follow from it, built one by one. */
@@ -542,6 +547,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
   const [portal, setPortal] = useState<Portal | null>(null);
   const [noLedgers, setNoLedgers] = useState<MissingLedgers | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [mailing, setMailing] = useState(false);
   const [reason, setReason] = useState("");
   const [files, setFiles] = useState(0);
   const [saved, setSaved] = useState(0);
@@ -620,7 +626,10 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
         delivery_notes: noteIds ?? inv.delivery_notes.map((n) => n.id),
         submit,
       };
-      done(await api<Invoice>(`v1/sales-invoices/${id}/`, body, "PATCH"));
+      const got = await api<Invoice>(`v1/sales-invoices/${id}/`, body, "PATCH");
+      done(got);
+      // Bill and Hold: the mail to the customer is formed now, and goes only on "Send".
+      if (submit && got.status === "submitted" && got.bill_and_hold) setMailing(true);
     } catch (err) {
       // A refused Submit still saved the draft: read it again.
       if (submit) api<Invoice>(`v1/sales-invoices/${id}/`).then(take, () => undefined);
@@ -678,7 +687,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                 Cancel Invoice
               </button>
             )}
-            <ActionsMenu label="Print" items={printItems(inv.id)} />
+            <ActionsMenu label="Print" items={printItems(inv.id, inv.bill_and_hold)} />
             {mayEdit && (
               <button type="button" className="link" disabled={busy} onClick={() => save(false)}>
                 Save
@@ -762,6 +771,35 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
             </div>
           )}
           <ErrorNote error={error} />
+          {submitted && inv.bill_and_hold && (
+            <div className={inv.hold_mail ? "ok-note" : "use-note"}>
+              {inv.hold_mail ? (
+                <>
+                  Customer mailed: {inv.hold_mail.text} ({inv.hold_mail.by}, {at(inv.hold_mail.at)}).
+                </>
+              ) : (
+                <>Bill and Hold: the goods stay with us as the customer's own stock. Not mailed yet.</>
+              )}
+              {can(session, "submit") && !mailing && (
+                <>
+                  {" "}
+                  <button type="button" className="link" onClick={() => setMailing(true)}>
+                    Email Customer
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          {mailing && (
+            <HeldMail
+              invoiceId={inv.id}
+              onClose={() => setMailing(false)}
+              onSent={() => {
+                setMailing(false);
+                api<Invoice>(`v1/sales-invoices/${inv.id}/`).then(take, setError);
+              }}
+            />
+          )}
           {submitted && (
             <Fold
               title="e-Invoice and e-Way Bill"

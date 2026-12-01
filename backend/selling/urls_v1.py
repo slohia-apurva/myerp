@@ -7,6 +7,7 @@ from selling import (
     customer_mail,
     delivery,
     einvoice_api,
+    held_mail,
     hold,
     invoices,
     pick_lists,
@@ -215,6 +216,16 @@ urlpatterns = [
     ),
     path(
         "sales-invoices/<int:pk>/pdf/", invoices.InvoicePdfView.as_view(), name="sales-invoice-pdf"
+    ),
+    path(
+        "sales-invoices/<int:pk>/held-mail/",
+        held_mail.HeldMailView.as_view(),
+        name="sales-invoice-held-mail",
+    ),
+    path(
+        "sales-invoices/<int:pk>/held-stock/",
+        held_mail.StatementPdfView.as_view(),
+        name="sales-invoice-held-stock",
     ),
     path(
         "sales-invoices/<int:pk>/credit-note/",
