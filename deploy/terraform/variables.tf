@@ -24,6 +24,12 @@ variable "db_tier" {
   default     = "db-custom-1-3840"
 }
 
+variable "db_night_stop" {
+  description = "Stop the database from 23:00 to 06:45 India time (saves about a third of its cost; nothing works meanwhile). For staging while testing; keep false for live books."
+  type        = bool
+  default     = false
+}
+
 variable "db_high_availability" {
   description = "Standby in a second zone (prod only; doubles the database cost)"
   type        = bool
