@@ -155,6 +155,11 @@ urlpatterns = [
         invoices.InvoiceListView.as_view(),
         name="sales-invoices",
     ),
+    path(
+        "companies/<int:pk>/sales-invoices/tracking/",
+        invoices.InvoiceTrackingView.as_view(),
+        name="sales-invoice-tracking",
+    ),
     path("sales-invoices/<int:pk>/", invoices.InvoiceDetailView.as_view(), name="sales-invoice"),
     path(
         "sales-invoices/<int:pk>/more-notes/",

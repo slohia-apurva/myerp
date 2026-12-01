@@ -160,7 +160,7 @@ export const MANUAL: Chapter[] = [
           "Purchase Invoice", "Purchase Return", "Debit Note", "Sales Order",
           "Pick List", "Delivery Note", "Sales Invoice", "Credit Note",
           "Manufacturing Order", "Stock Transfer", "Stock Receipt", "Stock
-          Delivery", "Own Use", "TDS Adjustment" and "Shipments").
+          Delivery", "Own Use" and "TDS Adjustment").
         </p>
         <p>
           Tick the columns you want and untick the rest. Many lists offer more
@@ -2176,7 +2176,7 @@ export const MANUAL: Chapter[] = [
           in every row; on Ledgers it shows the main columns only (name, group,
           opening balance, currency, customer and supplier numbers, GST details,
           credit terms, active). On "Ledger groups" and on other lists (Users,
-          Roles, Companies, Shipments, HSN codes) the report is the table on the
+          Roles, Companies, HSN codes) the report is the table on the
           screen: what you have searched for, picked or unfolded is what prints.
           Buttons such as "Edit" and "Duplicate" are left out.
         </p>
@@ -2977,7 +2977,9 @@ export const MANUAL: Chapter[] = [
           "Change" button, and leaving it alone keeps it. Each company has its
           own credentials, "Duplicate" does not copy them, they are left out of
           the Excel file, and the activity log shows only the date they were
-          saved, never the values. Once a shipment has been entered against a transporter, its "Courier
+          saved, never the values. With the login saved, a courier that MyERP
+          can talk to sends its tracking to the sales invoices once a day by
+          itself (see "Sales invoices"). Once a shipment has been entered against a transporter, its "Courier
           in MyERP's list" and "Service" cannot be changed. The name, GSTIN and
           notes can still be corrected. A transporter in use shows a line "In
           use: ..." at the top of its form and those two fields are greyed with
@@ -3069,86 +3071,6 @@ export const MANUAL: Chapter[] = [
           "Actions ▾" holds "Import from Excel…", "Export to Excel", "Print"
           and "Download PDF" (see "Import, export and print"); the top-ups go
           on a sheet of their own.
-        </p>
-      </>
-    ),
-  },
-  {
-    id: "shipments",
-    title: "Shipments",
-    summary:
-      "Every AWB sent out by courier, where it is now, and which ones need action.",
-    body: (
-      <>
-        <p>
-          Open it from "Sales" in the top menu, then "Shipments". It lists the
-          shipments of the company picked at the top right. Until each courier's
-          tracking is connected to MyERP, the despatch team types the status
-          from the courier's website. Later MyERP will fetch it every morning by
-          itself, and email the despatch team a summary.
-        </p>
-        <p>
-          Before the first shipment, add the company's transporters (the
-          "Transporters" button at the top, or "Masters", "Transporters").
-        </p>
-        <h3>The lists</h3>
-        <Fields
-          rows={[
-            [
-              "Needs action",
-              'Open shipments with a problem: "Delivery failed", "Held", "Returning to us (RTO)", "Lost or damaged", past the expected delivery date, not picked up by the evening after booking, or no movement for 3 days.',
-            ],
-            ["Open", "Everything not yet delivered, returned or cancelled."],
-            ["Delivered", "Shipments the courier has delivered."],
-            ["All", "Everything, including cancelled ones (shown greyed)."],
-          ]}
-        />
-        <p>
-          "Search" finds a shipment by AWB, customer, invoice number, city or
-          PIN code.
-        </p>
-        <h3>Add a shipment</h3>
-        <ol>
-          <li>Click "Add shipment".</li>
-          <li>
-            Pick the "Transporter" and type the "AWB (tracking number)". Spaces
-            are dropped.
-          </li>
-          <li>
-            Fill in who it went to: the "Customer" and the "Invoice or delivery
-            note number" (for now, the ERPNext number), with the city and "PIN
-            code".
-          </li>
-          <li>
-            Give the "Packages", "Weight (kg)" and "Payment". For "Cash on
-            delivery", give the "Amount to collect (₹)".
-          </li>
-          <li>Click "Save". The shipment starts as "Booked".</li>
-        </ol>
-        <Note>
-          The same AWB cannot be entered twice for one courier. If an AWB was
-          typed wrongly, open the shipment and click "Cancel shipment" with the
-          reason; the number can then be entered again.
-        </Note>
-        <h3>Update the status</h3>
-        <ol>
-          <li>Click "Open" on the shipment.</li>
-          <li>
-            Under "Add status", pick the "Status", the time it happened
-            ("When"), and the "Place". Copy what the courier's website says into
-            "Remarks".
-          </li>
-          <li>For "Delivered", give who received it in "Received by".</li>
-          <li>
-            Click "Save". The shipment takes the status with the latest time.
-          </li>
-        </ol>
-        <p>
-          "Status history" shows every status with who entered it. Statuses are
-          never changed or removed: if one was wrong, add the right one with a
-          later time. "Edit details" corrects the customer, invoice number,
-          weight and the like. Once the courier itself has reported on a
-          shipment, its transporter and AWB are fixed.
         </p>
       </>
     ),
@@ -5493,10 +5415,61 @@ export const MANUAL: Chapter[] = [
           make the e-way bill on the e-way bill portal under that code. A link to the portal
           that does this by itself comes later.
         </p>
+        <h3>Transport and Shipment</h3>
         <p>
-          "Update Transport" changes the transporter, mode, vehicle, distance
-          and LR even after Submit, as they post nothing. Until the portal is
-          linked, make the same change on the e-way bill portal too.
+          Shipments are entered on the invoice itself; there is no separate
+          Shipments screen. The "Transport and Shipment" box holds the
+          "Transporter" ("By Customer" if the customer collects), "Mode",
+          "Vehicle No", "Distance (km)", "LR / Docket No", "LR Date",
+          "Dispatched On" (the day the goods left), "Freight" ("Prepaid" or
+          "To Pay") and "Freight Amount ₹" (what the transporter charges; it
+          is filled from the transporter's API where the API gives it, else
+          typed). None of these post anything, so after Submit "Update
+          Shipment" changes them and "Save Shipment" keeps them. Until the
+          portal is linked, make a transport change on the e-way bill portal
+          too.
+        </p>
+        <p>
+          Once an invoice has a transporter and an "LR / Docket No", MyERP
+          tracks that docket. The "Tracking" part of the box shows its
+          "Status", "Last Place", "Expected Delivery", "Last Update", who
+          updated it, and every status so far, newest first. Two invoices
+          sent on one docket share the tracking ("Same Docket On" names the
+          other). A transporter of the central list gives a "Track on the
+          transporter's website ↗" link. Changing the docket starts the
+          tracking afresh; cancelling the invoice drops it.
+        </p>
+        <p>
+          A transporter whose API is connected (its login saved under
+          "Masters", "Transporters") is asked once a day, from 7 am, about
+          every docket not yet delivered, and its answers fill the tracking
+          by themselves. For any other transporter, click "Add Status", pick
+          the "Status", "When" and "Place", copy what the transporter said
+          into "Remarks" ("Received By" for "Delivered"), and click "Save
+          Status". Statuses are never changed or removed: if one was wrong,
+          add the right one with a later time. "Delivery failed", "Held",
+          "Returning to us (RTO)", "Lost or damaged", a date past the
+          expected delivery, no pick-up by the evening after booking, or no
+          movement for 3 days show in red as "Needs attention".
+        </p>
+        <h3>Despatch on the list</h3>
+        <Fields
+          rows={[
+            ["Not Shipped", 'Submitted invoices with no docket and no "Dispatched On" yet.'],
+            ["Shipped, Not Delivered", "Submitted invoices whose docket is on its way."],
+            ["Needs Attention", 'Dockets "Delivery failed", "Held", "Returning to us (RTO)" or "Lost or damaged".'],
+            ["Delivered", "Dockets the transporter has delivered."],
+          ]}
+        />
+        <p>
+          The list shows "Docket No" and "Tracking" (the status and the last
+          place); "Transporter", "Dispatched", "Last Update" and "Freight ₹"
+          can be added with "Choose Columns…". Each can be searched and
+          sorted. The heading says when tracking was last updated and which
+          transporters are connected. "Refresh Tracking Now" under "Actions"
+          asks the connected transporters straight away instead of waiting
+          for the next morning. Pick an invoice and click "Update Shipment"
+          to open it with its shipment box ready to fill.
         </p>
         <h3>After Submit</h3>
         <p>

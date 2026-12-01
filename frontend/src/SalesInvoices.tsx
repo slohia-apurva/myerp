@@ -23,7 +23,9 @@ import { Connections, draftOr, useSavedDrafts } from "./Connections";
  * customer (Sidharth, 2026-11-20, previews 14a/14b in mockups/sales). Quantities are what the notes
  * sent; rates, charges and the credit term are the orders' and cannot change here. Submit books the
  * sale and moves the notes' cost to Cost of Goods Sold. The e-invoice and e-way bill numbers come
- * from the portal for now (typed in, or read from the portal's file). */
+ * from the portal for now (typed in, or read from the portal's file). The shipment (transporter,
+ * docket, dispatch date, freight) is entered here too and its tracking shows here and on the list
+ * (Sidharth, 2026-12-01, previews mockups/shipment-tracking; the Shipments screen is gone). */
 
 type Line = {
   id: number;
@@ -103,6 +105,11 @@ type Invoice = {
   distance_km: number | null;
   lr_no: string;
   lr_date: string | null;
+  dispatched_on: string | null;
+  freight_terms: string;
+  freight_terms_label: string;
+  freight_amount: string | null;
+  shipment: Shipment | null;
   packages: number | null;
   gross_weight: string;
   notes: string;
@@ -132,6 +139,29 @@ type Invoice = {
   charges?: Charge[];
   credit_notes?: { id: number; number: string; status: string; status_label: string; kind_label: string; note_date: string; total: string }[];
 };
+/** The docket's tracking behind the invoice (shipping/tracking.py); `events` and the
+ * links come with one invoice, not on the list. */
+type Shipment = {
+  id: number;
+  awb: string;
+  status: string;
+  status_label: string;
+  last_place: string;
+  last_event_at: string | null;
+  expected_on: string | null;
+  delivered_at: string | null;
+  received_by: string;
+  checked_at: string | null;
+  alerts: string[];
+  tracking_link?: string;
+  connected?: boolean;
+  other_invoices?: string[];
+  events?: { id: number; at: string; status: string; status_label: string; place: string; carrier_text: string; received_by: string; source: string; by: string }[];
+};
+type TrackingHead = {
+  last_run: { at: string; scheduled: boolean; checked: number; added: number; failed: string } | null;
+  connected: string[];
+};
 type MoreNote = {
   id: number;
   number: string;
@@ -145,7 +175,43 @@ const VIEWS: [string, string][] = [
   ["draft", "Draft"],
   ["submitted", "Submitted"],
   ["cancelled", "Cancelled"],
+  // Despatch (Sidharth, 2026-12-01): submitted invoices by where their goods are.
+  ["not_shipped", "Not Shipped"],
+  ["in_transit", "Shipped, Not Delivered"],
+  ["attention", "Needs Attention"],
+  ["delivered", "Delivered"],
 ];
+const FREIGHT_TERMS: [string, string][] = [
+  ["prepaid", "Prepaid"],
+  ["to_pay", "To Pay"],
+];
+// The statuses a person can type for a transporter with no API, in the order a parcel goes.
+const TRACK_STATUSES: [string, string][] = [
+  ["picked_up", "Picked up"],
+  ["in_transit", "In transit"],
+  ["out_for_delivery", "Out for delivery"],
+  ["delivered", "Delivered"],
+  ["delivery_failed", "Delivery failed"],
+  ["held", "Held"],
+  ["rto", "Returning to us (RTO)"],
+  ["rto_delivered", "Returned to us"],
+  ["lost", "Lost or damaged"],
+  ["cancelled", "Booking cancelled"],
+  ["booked", "Booked"],
+];
+const DONE = ["delivered", "rto_delivered"];
+const PROBLEM = ["delivery_failed", "held", "rto", "lost", "unknown"];
+const trackClass = (s: string) => (DONE.includes(s) ? "pill on" : PROBLEM.includes(s) ? "pill bad" : "pill warn");
+const trackCell = (i: Invoice) =>
+  i.shipment ? (
+    <>
+      <span className={trackClass(i.shipment.status)}>{i.shipment.status_label}</span> {i.shipment.last_place && <span className="small">{i.shipment.last_place}</span>}
+    </>
+  ) : i.dispatched_on ? (
+    <span className="small">Dispatched</span>
+  ) : (
+    ""
+  );
 const MODES: [string, string][] = [
   ["road", "Road"],
   ["rail", "Rail"],
@@ -201,7 +267,7 @@ export async function makeSalesInvoice(companyId: number, noteId: number): Promi
 export function SalesInvoicesPage({ companyId, session }: { companyId: number; session: SignedIn }) {
   const view = Number(hashParam("view"));
   if (view > 0) return <InvoiceView companyId={companyId} id={view} session={session} />;
-  return <InvoiceList companyId={companyId} />;
+  return <InvoiceList companyId={companyId} session={session} />;
 }
 
 const einvoice = (i: Invoice) => (i.irn ? "Made" : i.status === "submitted" && i.needs_einvoice ? "Pending" : "");
@@ -221,10 +287,33 @@ const COLUMNS: Column<Invoice>[] = [
   { key: "term", label: "Credit Term", text: (i) => i.credit_term_name, cell: (i) => i.credit_term_name },
   { key: "transporter", label: "Transporter", text: (i) => i.transporter_name, cell: (i) => i.transporter_name },
   { key: "vehicle", label: "Vehicle No", text: (i) => i.vehicle_no, cell: (i) => i.vehicle_no },
+  { key: "docket", label: "Docket No", standard: true, text: (i) => i.lr_no, cell: (i) => i.lr_no },
+  { key: "dispatched", label: "Dispatched", nowrap: true, text: (i) => shortDate(i.dispatched_on), cell: (i) => shortDate(i.dispatched_on) },
+  { key: "tracking", label: "Tracking", standard: true, text: (i) => [i.shipment?.status_label, i.shipment?.last_place].filter(Boolean).join(" "), cell: trackCell },
+  { key: "updated", label: "Last Update", nowrap: true, text: (i) => when(i.shipment?.last_event_at ?? null), cell: (i) => when(i.shipment?.last_event_at ?? null) },
+  { key: "freight", label: "Freight ₹", num: true, text: (i) => (i.freight_amount == null ? "" : money(i.freight_amount)), cell: (i) => (i.freight_amount == null ? "" : money(i.freight_amount)) },
   { key: "gstin", label: "Customer GSTIN", text: (i) => i.customer_gstin, cell: (i) => i.customer_gstin },
 ];
 
-function InvoiceList({ companyId }: { companyId: number }) {
+/** When tracking was last refreshed, for the list's header; "Refresh Tracking Now" asks again. */
+function useTrackingHead(companyId: number) {
+  const [head, setHead] = useState<TrackingHead | null>(null);
+  useEffect(() => {
+    api<TrackingHead>(`v1/companies/${companyId}/sales-invoices/tracking/`).then(setHead, () => undefined);
+  }, [companyId]);
+  const refresh = () => api<TrackingHead>(`v1/companies/${companyId}/sales-invoices/tracking/`, {}).then(setHead);
+  return { head, refresh };
+}
+
+const headText = (head: TrackingHead | null) => {
+  if (!head) return "";
+  if (!head.connected.length) return "Tracking: no transporter connected yet, statuses are typed on each invoice";
+  const run = head.last_run;
+  const last = run ? `last updated ${when(run.at)}, ${run.checked} ${run.checked === 1 ? "shipment" : "shipments"}` : "updates daily from 7 am";
+  return `Tracking ${last} (${head.connected.join(", ")})${run?.failed ? ` · ${run.failed} did not answer` : ""}`;
+};
+
+function InvoiceList({ companyId, session }: { companyId: number; session: SignedIn }) {
   const [view, setView] = useKept("SalesInvoices.view", () => listStart("all").view);
   // 25 a page, searched and sorted on the server (Sidharth, 2026-11-30).
   const list = useEntryList<Invoice>({
@@ -243,15 +332,25 @@ function InvoiceList({ companyId }: { companyId: number }) {
   const selected = shown.find((r) => r.id === selectedId) ?? null;
   const count = list.data?.count ?? 0;
   const printing = usePrintMenu({ title: `Sales invoices: ${VIEWS.find(([v]) => v === view)?.[1] ?? ""}`, scope: "", load: list.load });
-  const open = (id: number) => openTab(`${invoiceBase(companyId)}?view=${id}`);
+  const open = (id: number, ship = false) => openTab(`${invoiceBase(companyId)}?view=${id}${ship ? "&ship=1" : ""}`);
+  const tracking = useTrackingHead(companyId);
+  const [trackError, setTrackError] = useState<unknown>("");
+  const refreshNow = {
+    label: "Refresh Tracking Now",
+    onClick: () => {
+      setTrackError("");
+      tracking.refresh().then(reload, setTrackError);
+    },
+  };
   return (
     <section className="page">
       <PageHeader
         title="Sales Invoice"
         crumbs={[{ label: "Entry › Sales", href: invoiceBase(companyId) }]}
-        sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "invoice" : "invoices"} · made from a submitted delivery note ("Create ▾" on the note)`}
-        actions={printing.menu([...printing.items, columns.item])}
+        sub={[`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "invoice" : "invoices"}`, headText(tracking.head)].filter(Boolean).join(" · ")}
+        actions={printing.menu([...(can(session, "create") ? [refreshNow] : []), ...printing.items, columns.item])}
       />
+      <ErrorNote error={trackError} />
       {list.error && <p className="error">{list.error}</p>}
       {printing.panel}
       {columns.panel}
@@ -316,6 +415,10 @@ function InvoiceList({ companyId }: { companyId: number }) {
                   ["Due", shortDate(selected.first_due)],
                   ["IRN", selected.irn ? "Made" : ""],
                   ["e-Way Bill", selected.eway_bill_no],
+                  ["Transporter", selected.transporter_name],
+                  ["Docket No", selected.lr_no],
+                  ["Dispatched", shortDate(selected.dispatched_on)],
+                  ["Tracking", [selected.shipment?.status_label, selected.shipment?.last_place].filter(Boolean).join(" · ")],
                   ["Total", `₹${money(selected.total)}`],
                 ]}
               />
@@ -326,6 +429,11 @@ function InvoiceList({ companyId }: { companyId: number }) {
                 <button type="button" className="link" onClick={() => pdf(selected.id, "invoice")}>
                   Print
                 </button>
+                {selected.status === "submitted" && can(session, "create") && (
+                  <button type="button" className="link" onClick={() => open(selected.id, true)}>
+                    Update Shipment
+                  </button>
+                )}
               </div>
             </SidePanel>
             <SidePanel title="Activity">
@@ -347,6 +455,9 @@ type Transport = {
   distance_km: string;
   lr_no: string;
   lr_date: string;
+  dispatched_on: string;
+  freight_terms: string;
+  freight_amount: string;
 };
 type Portal = {
   irn: string;
@@ -364,12 +475,17 @@ const transportOf = (i: Invoice): Transport => ({
   distance_km: i.distance_km == null ? "" : String(i.distance_km),
   lr_no: i.lr_no,
   lr_date: i.lr_date ?? "",
+  dispatched_on: i.dispatched_on ?? "",
+  freight_terms: i.freight_terms,
+  freight_amount: i.freight_amount ?? "",
 });
 const transportBody = (t: Transport) => ({
   ...t,
   transporter: t.transporter ? Number(t.transporter) : null,
   distance_km: t.distance_km ? Number(t.distance_km) : null,
   lr_date: t.lr_date || null,
+  dispatched_on: t.dispatched_on || null,
+  freight_amount: t.freight_amount === "" ? null : t.freight_amount,
 });
 
 /** What the e-invoice portal gives back (its JSON file, any shape it nests it in): IRN, Ack,
@@ -414,6 +530,11 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
   // Transporters come from the server as the person types (useTransporterSearch), never all at once.
   const { transporters, onType: findTransporters } = useTransporterSearch(companyId, [transport?.transporter]);
   const [editTransport, setEditTransport] = useState(false);
+  // "Update Shipment" on the list opens the invoice with its shipment box ready to edit.
+  const shipParam = useRef(hashParam("ship") === "1");
+  const shipBox = useRef<HTMLDivElement>(null);
+  const [addStatus, setAddStatus] = useState(false);
+  const [jump, setJump] = useState(false);
   const [portal, setPortal] = useState<Portal | null>(null);
   const [noLedgers, setNoLedgers] = useState<MissingLedgers | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -427,12 +548,21 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
     setNotes(i.notes);
     setMore(null);
     setTransport(transportOf(i));
-    setEditTransport(false);
+    setEditTransport(shipParam.current && i.status === "submitted");
+    setJump(shipParam.current);
+    shipParam.current = false;
+    setAddStatus(false);
     setPortal(null);
   }, []);
   useEffect(() => {
     api<Invoice>(`v1/sales-invoices/${id}/`).then(take, (err) => setError(err));
   }, [id, take]);
+  useEffect(() => {
+    if (jump && shipBox.current) {
+      shipBox.current.scrollIntoView({ block: "start" });
+      setJump(false);
+    }
+  }, [jump, inv]);
   const draft = inv?.status === "draft";
   const submitted = inv?.status === "submitted";
   const mayEdit = draft && can(session, "create");
@@ -548,6 +678,11 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
               <span className={pillClass(inv.status)}>{inv.status_label}</span>
               {submitted && inv.needs_einvoice && <span className="tag">{inv.irn ? "e-Invoice made" : "e-Invoice pending"}</span>}
               {submitted && inv.eway_bill_no && <span className="tag">e-Way Bill made</span>}
+              {inv.shipment && (
+                <span className={trackClass(inv.shipment.status)}>
+                  {inv.shipment.status_label} · {inv.transporter_name}
+                </span>
+              )}
               {submitted && inv.first_due && <span className="tag">Due {shortDate(inv.first_due)}</span>}
               <span className="tag">
                 From{" "}
@@ -760,8 +895,15 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                       </button>
                     )}
                     {can(session, "create") && !editTransport && (
-                      <button type="button" className="link" onClick={() => setEditTransport(true)}>
-                        Update Transport
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => {
+                          setEditTransport(true);
+                          setJump(true);
+                        }}
+                      >
+                        Update Shipment
                       </button>
                     )}
                   </div>
@@ -991,98 +1133,138 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
             )}
             <p className="small">{charges.length ? "The sales order's charges, on its first invoice." : "No charges."}</p>
           </Fold>
-          <Fold
-            title="Transport (for the e-way bill)"
-            open={!submitted || editTransport}
-            summary={[inv.transporter_name, inv.mode_label, inv.vehicle_no, inv.distance_km ? `${inv.distance_km} km` : ""].filter(Boolean).join(" · ")}
-          >
-            {transportEditable ? (
-              <>
-                <div className="item-fields">
-                  <label>
-                    Transporter
-                    <Combobox
-                      value={transport.transporter}
-                      onChange={(v) => setT({ transporter: v })}
-                      empty="By Customer"
-                      onType={findTransporters}
-                      options={transporters.filter((t) => t.is_active || String(t.id) === transport.transporter).map((t) => ({ value: String(t.id), label: t.name }))}
-                    />
-                    <span className="small">From the delivery note; "By Customer" if the customer collects</span>
-                  </label>
-                  <label>
-                    Mode
-                    <Combobox
-                      value={transport.mode}
-                      onChange={(v) => setT({ mode: v || "road" })}
-                      options={MODES.map(([value, label]) => ({
-                        value,
-                        label,
-                      }))}
-                    />
-                  </label>
-                  <label>
-                    Vehicle No
-                    <input value={transport.vehicle_no} maxLength={20} placeholder="e.g. WB11D2290" onChange={(e) => setT({ vehicle_no: e.target.value })} />
-                  </label>
-                  <label>
-                    Distance (km)
-                    <input className="num" inputMode="numeric" value={transport.distance_km} onChange={(e) => setT({ distance_km: e.target.value.replace(/\D/g, "") })} />
-                  </label>
-                  <label>
-                    LR / Docket No
-                    <input value={transport.lr_no} maxLength={40} onChange={(e) => setT({ lr_no: e.target.value })} />
-                  </label>
-                  <label>
-                    LR Date
-                    <input type="date" value={transport.lr_date} onChange={(e) => setT({ lr_date: e.target.value })} />
-                  </label>
-                </div>
-                {submitted && (
-                  <>
-                    <p className="small">These touch no ledger, so they can change after Submit. Until the portal is connected, make the same change on the e-way bill portal too.</p>
-                    <div className="buttons">
-                      <button
-                        type="button"
-                        className="link"
-                        onClick={() => {
-                          setTransport(transportOf(inv));
-                          setEditTransport(false);
-                        }}
-                      >
-                        Cancel
-                      </button>
-                      <button type="button" disabled={busy} onClick={() => act("transport", transportBody(transport))}>
-                        Save Transport
-                      </button>
-                    </div>
-                  </>
-                )}
-              </>
-            ) : (
-              <>
-                <Facts
-                  rows={[
-                    ["Transporter", inv.transporter_name],
-                    ["Mode", inv.mode_label],
-                    ["Vehicle No", inv.vehicle_no],
-                    ["Distance (km)", inv.distance_km == null ? "" : String(inv.distance_km)],
-                    ["LR / Docket No", inv.lr_no],
-                    ["LR Date", shortDate(inv.lr_date)],
-                    ["Packages", inv.packages == null ? "" : String(inv.packages)],
-                    ["Gross Weight (kg)", inv.gross_weight],
-                  ]}
-                />
-                {submitted && can(session, "create") && (
-                  <p>
-                    <button type="button" className="link" onClick={() => setEditTransport(true)}>
-                      Update Transport
+          <div ref={shipBox}>
+            <Fold
+              title="Transport and Shipment"
+              open={!submitted || editTransport || !!inv.shipment}
+              summary={[inv.transporter_name, inv.lr_no && `Docket ${inv.lr_no}`, inv.shipment?.status_label, inv.vehicle_no].filter(Boolean).join(" · ")}
+            >
+              {transportEditable ? (
+                <>
+                  <div className="item-fields">
+                    <label>
+                      Transporter
+                      <Combobox
+                        value={transport.transporter}
+                        onChange={(v) => setT({ transporter: v })}
+                        empty="By Customer"
+                        onType={findTransporters}
+                        options={transporters.filter((t) => t.is_active || String(t.id) === transport.transporter).map((t) => ({ value: String(t.id), label: t.name }))}
+                      />
+                      <span className="small">From the delivery note; "By Customer" if the customer collects</span>
+                    </label>
+                    <label>
+                      Mode
+                      <Combobox
+                        value={transport.mode}
+                        onChange={(v) => setT({ mode: v || "road" })}
+                        options={MODES.map(([value, label]) => ({
+                          value,
+                          label,
+                        }))}
+                      />
+                    </label>
+                    <label>
+                      Vehicle No
+                      <input value={transport.vehicle_no} maxLength={20} placeholder="e.g. WB11D2290" onChange={(e) => setT({ vehicle_no: e.target.value })} />
+                    </label>
+                    <label>
+                      Distance (km)
+                      <input className="num" inputMode="numeric" value={transport.distance_km} onChange={(e) => setT({ distance_km: e.target.value.replace(/\D/g, "") })} />
+                    </label>
+                    <label>
+                      LR / Docket No
+                      <input value={transport.lr_no} maxLength={40} onChange={(e) => setT({ lr_no: e.target.value })} />
+                      <span className="small">With a transporter, this is the number its tracking follows</span>
+                    </label>
+                    <label>
+                      LR Date
+                      <input type="date" value={transport.lr_date} onChange={(e) => setT({ lr_date: e.target.value })} />
+                    </label>
+                    <label>
+                      Dispatched On
+                      <input type="date" value={transport.dispatched_on} onChange={(e) => setT({ dispatched_on: e.target.value })} />
+                      <span className="small">The day the goods left</span>
+                    </label>
+                    <label>
+                      Freight
+                      <Combobox value={transport.freight_terms} onChange={(v) => setT({ freight_terms: v })} empty="Not Said" options={FREIGHT_TERMS.map(([value, label]) => ({ value, label }))} />
+                    </label>
+                    <label>
+                      Freight Amount ₹
+                      <input className="num" inputMode="decimal" value={transport.freight_amount} placeholder="0.00" onChange={(e) => setT({ freight_amount: e.target.value.replace(/[^\d.]/g, "") })} />
+                      <span className="small">What the transporter charges; filled from its API where it gives it</span>
+                    </label>
+                  </div>
+                  {submitted && (
+                    <>
+                      <p className="small">These touch no ledger, so they can change after Submit. Until the portal is connected, make a transport change on the e-way bill portal too.</p>
+                      <div className="buttons">
+                        <button
+                          type="button"
+                          className="link"
+                          onClick={() => {
+                            setTransport(transportOf(inv));
+                            setEditTransport(false);
+                          }}
+                        >
+                          Cancel
+                        </button>
+                        <button type="button" disabled={busy} onClick={() => act("transport", transportBody(transport))}>
+                          Save Shipment
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Facts
+                    rows={[
+                      ["Transporter", inv.transporter_name],
+                      ["Mode", inv.mode_label],
+                      ["Vehicle No", inv.vehicle_no],
+                      ["LR / Docket No", inv.lr_no],
+                      ["LR Date", shortDate(inv.lr_date)],
+                      ["Dispatched On", shortDate(inv.dispatched_on)],
+                      ["Distance (km)", inv.distance_km == null ? "" : String(inv.distance_km)],
+                      ["Packages", inv.packages == null ? "" : String(inv.packages)],
+                      ["Gross Weight (kg)", inv.gross_weight],
+                      ["Freight", inv.freight_terms_label],
+                      ["Freight Amount", inv.freight_amount == null ? "" : `₹${money(inv.freight_amount)}`],
+                    ]}
+                  />
+                  {inv.shipment?.tracking_link && (
+                    <p className="small">
+                      <a href={inv.shipment.tracking_link} target="_blank" rel="noreferrer">
+                        Track on the transporter's website ↗
+                      </a>
+                    </p>
+                  )}
+                </>
+              )}
+              {inv.shipment && <Tracking shipment={inv.shipment} />}
+              {submitted && can(session, "create") && !editTransport && !addStatus && (
+                <p className="buttons">
+                  <button type="button" className="link" onClick={() => setEditTransport(true)}>
+                    Update Shipment
+                  </button>
+                  {inv.shipment && (
+                    <button type="button" className="link" onClick={() => setAddStatus(true)}>
+                      Add Status
                     </button>
-                  </p>
-                )}
-              </>
-            )}
-          </Fold>
+                  )}
+                </p>
+              )}
+              {addStatus && inv.shipment && (
+                <AddStatus
+                  shipment={inv.shipment}
+                  onCancel={() => setAddStatus(false)}
+                  onDone={() => api<Invoice>(`v1/sales-invoices/${inv.id}/`).then(take, (err) => setError(err))}
+                />
+              )}
+            </Fold>
+          </div>
           {mayEdit && (
             <Fold title="Notes" summary={notes ? "Internal note" : "None"} open={!!notes}>
               <div className="item-fields">
@@ -1141,6 +1323,120 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
       </div>
       {noLedgers && <MissingLedgersPopup refusal={noLedgers} document={`the sales invoice to ${inv.customer_name}`} onClose={() => setNoLedgers(null)} />}
     </section>
+  );
+}
+
+/** The docket's tracking: where it is now and its history, newest first. Filled once a day
+ * by the transporter's API where it is connected, else typed with "Add Status". */
+function Tracking({ shipment: s }: { shipment: Shipment }) {
+  const others = s.other_invoices ?? [];
+  return (
+    <fieldset>
+      <legend>Tracking</legend>
+      <Facts
+        rows={[
+          ["Status", s.status_label],
+          ["Last Place", s.last_place],
+          ["Expected Delivery", shortDate(s.expected_on)],
+          ["Last Update", when(s.last_event_at)],
+          ["Updated By", s.connected ? `Transporter's API, daily from 7 am${s.checked_at ? ` (last asked ${when(s.checked_at)})` : ""}` : 'Typed here ("Add Status"): this transporter is not connected'],
+          ["Delivered On", when(s.delivered_at)],
+          ["Received By", s.received_by],
+          ["Same Docket On", others.join(", ")],
+        ]}
+      />
+      {s.alerts.length > 0 && <p className="error">Needs attention: {s.alerts.join("; ")}</p>}
+      {(s.events ?? []).length > 0 && (
+        <table className="pick">
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Status</th>
+              <th>Place</th>
+              <th>Remarks</th>
+              <th>From</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(s.events ?? []).map((e) => (
+              <tr key={e.id}>
+                <td>{when(e.at)}</td>
+                <td>
+                  <b>{e.status_label}</b>
+                  {e.received_by && ` (received by ${e.received_by})`}
+                </td>
+                <td>{e.place}</td>
+                <td>{e.carrier_text}</td>
+                <td>{e.source === "Typed" ? e.by || "Typed" : "Transporter"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </fieldset>
+  );
+}
+
+/** "Add Status": what the transporter said, typed by despatch for a transporter with no API. */
+function AddStatus({ shipment, onDone, onCancel }: { shipment: Shipment; onDone: () => void; onCancel: () => void }) {
+  const [status, setStatus] = useState("");
+  const [stamp, setStamp] = useState(() => localInput(new Date().toISOString()));
+  const [place, setPlace] = useState("");
+  const [remarks, setRemarks] = useState("");
+  const [receivedBy, setReceivedBy] = useState("");
+  const [error, setError] = useState<unknown>("");
+  const save = async () => {
+    setError("");
+    try {
+      await api(`v1/shipments/${shipment.id}/events/`, {
+        status,
+        at: new Date(stamp).toISOString(),
+        place,
+        carrier_text: remarks,
+        received_by: status === "delivered" ? receivedBy : "",
+      });
+      onDone();
+    } catch (err) {
+      setError(err);
+    }
+  };
+  return (
+    <fieldset>
+      <legend>Add Status</legend>
+      <div className="item-fields">
+        <label>
+          Status
+          <Combobox value={status} onChange={setStatus} empty="Pick a status" options={TRACK_STATUSES.map(([value, label]) => ({ value, label }))} />
+        </label>
+        <label>
+          When
+          <input type="datetime-local" value={stamp} onChange={(e) => setStamp(e.target.value)} />
+        </label>
+        <label>
+          Place
+          <input value={place} placeholder="e.g. Nagpur hub" onChange={(e) => setPlace(e.target.value)} />
+        </label>
+        {status === "delivered" && (
+          <label>
+            Received By
+            <input value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)} />
+          </label>
+        )}
+        <label className="wide">
+          Remarks
+          <input value={remarks} placeholder="What the transporter said" onChange={(e) => setRemarks(e.target.value)} />
+        </label>
+      </div>
+      <ErrorNote error={error} />
+      <div className="buttons">
+        <button type="button" className="link" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" disabled={!status || !stamp} onClick={save}>
+          Save Status
+        </button>
+      </div>
+    </fieldset>
   );
 }
 

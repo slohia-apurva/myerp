@@ -22,8 +22,10 @@ for the screen's popup.
 
 The e-invoice and e-way bill: until a provider's API is chosen, the invoice
 gives the portal's JSON ("e-Invoice JSON") and the IRN, acknowledgement and
-e-way bill numbers are typed in from the portal. The transport details can be
-changed after Submit ("Update Transport"); they touch no ledger.
+e-way bill numbers are typed in from the portal. The transport and shipment
+details (transporter, LR / docket, dispatch date, freight) can be changed after
+Submit ("Update Shipment"); they touch no ledger. The docket's tracking lives on
+a shipping.Shipment kept in step by shipping/tracking.py (Sidharth, 2026-12-01).
 
 Who may do what: sales rights (sales.view, create, submit, cancel).
 """
@@ -36,7 +38,7 @@ import re
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.db.models import Min, Q
+from django.db.models import Exists, Min, OuterRef, Q, Subquery
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import serializers, status
@@ -62,7 +64,8 @@ from selling.models import (
     SalesInvoiceDue,
     SalesInvoiceLine,
 )
-from shipping.models import CourierAccount
+from shipping import tracking
+from shipping.models import CLOSED, NEEDS_ACTION, CourierAccount, Shipment, Status
 from tenancy.context import tenant_atomic
 
 KIND = "sales_invoice"
@@ -246,6 +249,16 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
         "distance_km": inv.distance_km,
         "lr_no": inv.lr_no,
         "lr_date": inv.lr_date,
+        "dispatched_on": inv.dispatched_on,
+        "freight_terms": inv.freight_terms,
+        "freight_terms_label": inv.get_freight_terms_display(),
+        "freight_amount": None if inv.freight_amount is None else str(inv.freight_amount),
+        "shipment": tracking.out(
+            tracking.shipment_of(inv),
+            tracking.carriers() if lines else None,
+            events=lines,
+            inv=inv,
+        ),
         "packages": sum((n.packages or 0) for n in notes),
         "gross_weight": _plain(sum((n.gross_weight or ZERO for n in notes), ZERO)),
         "notes": inv.notes,
@@ -495,6 +508,13 @@ class TransportSerializer(serializers.Serializer):
     distance_km = serializers.IntegerField(required=False, allow_null=True, min_value=0)
     lr_no = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
     lr_date = serializers.DateField(required=False, allow_null=True)
+    dispatched_on = serializers.DateField(required=False, allow_null=True)
+    freight_terms = serializers.ChoiceField(
+        choices=SalesInvoice.FREIGHT_TERMS, required=False, allow_blank=True, default=""
+    )
+    freight_amount = serializers.DecimalField(
+        max_digits=18, decimal_places=2, min_value=0, required=False, allow_null=True
+    )
 
 
 class InvoiceSerializer(TransportSerializer):
@@ -521,6 +541,26 @@ def _set_transport(inv: SalesInvoice, data: dict) -> None:
     inv.distance_km = data.get("distance_km")
     inv.lr_no = data.get("lr_no", "").strip()
     inv.lr_date = data.get("lr_date")
+    errors = {}
+    today = timezone.localdate()
+    for field, label in (("dispatched_on", "dispatch"), ("lr_date", "LR")):
+        if data.get(field) and data[field] > today:
+            errors[field] = [f"The {label} date is in the future."]
+    if inv.lr_no and not tracking.docket(inv.lr_no):
+        errors["lr_no"] = ["Type the LR or docket number in letters and digits."]
+    elif inv.lr_no and inv.transporter and inv.transporter.carrier_id:
+        from tenancy.models import Carrier
+
+        carrier = Carrier.objects.filter(pk=inv.transporter.carrier_id).first()
+        number = tracking.docket(inv.lr_no)
+        if carrier and carrier.awb_pattern and not re.fullmatch(carrier.awb_pattern, number):
+            hint = f" ({carrier.awb_hint})" if carrier.awb_hint else ""
+            errors["lr_no"] = [f"This does not look like a {carrier.name} number{hint}."]
+    if errors:
+        raise ValidationError(errors)
+    inv.dispatched_on = data.get("dispatched_on")
+    inv.freight_terms = data.get("freight_terms", "")
+    inv.freight_amount = data.get("freight_amount")
 
 
 def _pick_notes(inv: SalesInvoice, ids: list[int]) -> list[DeliveryNote]:
@@ -568,6 +608,7 @@ def _save(inv: SalesInvoice, data: dict) -> None:
     inv.invoice_date = data["invoice_date"]
     inv.notes = data.get("notes", "").strip()
     inv.save()
+    tracking.sync(inv)
 
 
 # Posting -------------------------------------------------------------------------
@@ -694,6 +735,7 @@ def _submit(inv: SalesInvoice, user) -> None:
     inv.submitted_at = timezone.now()
     inv.submitted_by = user
     inv.save()
+    tracking.sync(inv, user)  # the shipment takes the invoice number
 
 
 def _cancel(inv: SalesInvoice, user, reason: str) -> None:
@@ -713,6 +755,7 @@ def _cancel(inv: SalesInvoice, user, reason: str) -> None:
     inv.status = SalesInvoice.CANCELLED
     inv.cancel_reason = reason[:200]
     inv.save()
+    tracking.sync(inv, user)
 
 
 def _posting_preview(inv: SalesInvoice) -> dict:
@@ -928,6 +971,38 @@ def _invoice(request, pk: int, lock: bool = False) -> SalesInvoice:
 VIEWS = (SalesInvoice.DRAFT, SalesInvoice.SUBMITTED, SalesInvoice.CANCELLED)
 
 
+def _live_shipments():
+    return Shipment.objects.filter(invoices=OuterRef("pk"), cancelled=False).order_by("-pk")
+
+
+def _with_tracking(rows):
+    """The Tracking and Last Update columns, to search and sort on: the invoice's
+    live shipment's status and its last event."""
+    live = _live_shipments()
+    return rows.annotate(
+        track_status=Subquery(live.values("status")[:1]),
+        track_at=Subquery(live.values("last_event_at")[:1]),
+        track_place=Subquery(live.values("last_place")[:1]),
+    )
+
+
+def _shipping_view(rows, view: str):
+    """The despatch views of the list (Sidharth, 2026-12-01): submitted invoices
+    not shipped yet, shipped and on the way, with a problem, or delivered."""
+    live = _live_shipments()
+    rows = rows.filter(status=SalesInvoice.SUBMITTED)
+    if view == "not_shipped":
+        return rows.filter(dispatched_on__isnull=True).exclude(Exists(live))
+    if view == "in_transit":
+        return rows.filter(Exists(live.exclude(status__in=CLOSED)))
+    if view == "attention":
+        return rows.filter(Exists(live.filter(status__in=NEEDS_ACTION)))
+    return rows.filter(Exists(live.filter(status=Status.DELIVERED)))
+
+
+SHIPPING_VIEWS = ("not_shipped", "in_transit", "attention", "delivered")
+
+
 def _einvoice_column(word: str) -> Q:
     """ "e-Invoice": "Made" once it has an IRN; "Pending" for a submitted invoice to a
     customer who needs one (einvoice_party) without it yet."""
@@ -962,6 +1037,11 @@ INVOICE_SEARCHES = {
     "transporter": ["transporter__name", paging.empty_as("By Customer", "transporter")],
     "vehicle": ["vehicle_no"],
     "gstin": ["customer__party__gstin"],
+    "docket": ["lr_no"],
+    "dispatched": [paging.date_search("dispatched_on")],
+    "tracking": [paging.choice_search("track_status", Status.choices), "track_place"],
+    "updated": [paging.date_search("track_at")],
+    "freight": [paging.amount_search("freight_amount")],
 }
 INVOICE_SORTS = {
     "number": "number",
@@ -976,6 +1056,11 @@ INVOICE_SORTS = {
     "transporter": "transporter__name",
     "vehicle": "vehicle_no",
     "gstin": "customer__party__gstin",
+    "docket": "lr_no",
+    "dispatched": "dispatched_on",
+    "tracking": "track_status",
+    "updated": "track_at",
+    "freight": "freight_amount",
 }
 # Columns that look through the invoice's delivery notes (more than one row each).
 THROUGH_NOTES = ("note", "order", "po", "salesman")
@@ -1005,10 +1090,15 @@ class InvoiceListView(APIView):
     def get(self, request, pk: int):
         _check(request, "view")
         company = _company(request, pk)
-        rows = _invoices(company).prefetch_related("dues", "delivery_notes__order__salesman")
+        rows = _invoices(company).prefetch_related(
+            "dues", "delivery_notes__order__salesman", "shipments"
+        )
+        rows = _with_tracking(rows)
         view = request.query_params.get("view", "all")
         if view in VIEWS:
             rows = rows.filter(status=view)
+        elif view in SHIPPING_VIEWS:
+            rows = _shipping_view(rows, view)
         for word in request.query_params.get("q", "").split():
             rows = rows.filter(
                 Q(number__icontains=word)
@@ -1019,6 +1109,42 @@ class InvoiceListView(APIView):
         if "page" in request.query_params:
             return Response(_invoice_page(rows, request.query_params))
         return Response([invoice_out(i, lines=False) for i in rows[:1000]])
+
+
+def _tracking_out(company) -> dict:
+    run = tracking.last_run(company)
+    known = tracking.carriers()
+    accounts = CourierAccount.objects.filter(company=company, is_active=True)
+    return {
+        "last_run": None
+        if run is None
+        else {
+            "at": run.at.isoformat(),
+            "scheduled": run.scheduled,
+            "checked": run.checked,
+            "added": run.added,
+            "failed": run.failed,
+        },
+        "connected": [a.name for a in accounts if tracking.connector_of(a, known)],
+    }
+
+
+class InvoiceTrackingView(APIView):
+    """GET: when tracking was last refreshed and which transporters are connected
+    (the Sales Invoice list's header). POST: "Refresh Tracking Now"."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, "view")
+        return Response(_tracking_out(_company(request, pk)))
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, "create")
+        company = _company(request, pk)
+        tracking.refresh(company, user=request.user, scheduled=False)
+        return Response(_tracking_out(company))
 
 
 class InvoiceFromNoteView(APIView):
@@ -1137,8 +1263,9 @@ class InvoiceCancelView(APIView):
 
 
 class InvoiceTransportView(APIView):
-    """POST: "Update Transport": transporter, mode, vehicle, distance and LR, on
-    a draft or a submitted invoice (they post nothing)."""
+    """POST: "Update Shipment": transporter, mode, vehicle, distance, LR / docket,
+    dispatch date and freight, on a draft or a submitted invoice (they post
+    nothing); the docket's shipment follows (shipping/tracking.py)."""
 
     permission_classes = [Signed]
 
@@ -1152,6 +1279,7 @@ class InvoiceTransportView(APIView):
         serializer.is_valid(raise_exception=True)
         _set_transport(inv, dict(serializer.validated_data))
         inv.save()
+        tracking.sync(inv, request.user)
         return Response(_fresh(inv))
 
 

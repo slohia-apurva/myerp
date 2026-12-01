@@ -14,14 +14,16 @@ class Command(BaseCommand):
         "Scheduled work, run every hour by Cloud Scheduler (deploy/terraform, job "
         "myerp-scheduled). Each piece checks for itself whether it is due, so a "
         "missed or repeated hour does no harm. Now: the daily Stock Check of each "
-        "company that has it on (buying/planning.py), and the automatic reminders "
-        "to suppliers (buying/auto_reminders.py)."
+        "company that has it on (buying/planning.py), the automatic reminders "
+        "to suppliers (buying/auto_reminders.py), and the daily shipment tracking "
+        "from 7 am (shipping/tracking.py)."
     )
 
     def handle(self, *args, **options):
         from buying import auto_reminders, planning
         from buying.models import ReminderSchedule
         from core.models import Company
+        from shipping import tracking
 
         now = timezone.now()
         failed = 0
@@ -40,6 +42,20 @@ class Command(BaseCommand):
                     made = sum(r.order_count for r in runs)
                     self.stdout.write(
                         f"{tenant.slug} / {company.name}: {len(runs)} branch(es), {made} draft(s)"
+                    )
+                for company in Company.objects.order_by("id"):
+                    if not tracking.due(company, now):
+                        continue
+                    try:
+                        with tenant_atomic():
+                            run = tracking.refresh(company, now)
+                    except Exception:
+                        failed += 1
+                        log.exception("Shipment tracking failed: %s / %s", tenant.slug, company)
+                        continue
+                    self.stdout.write(
+                        f"{tenant.slug} / {company.name}: tracked {run.checked} shipment(s), "
+                        f"{run.added} new status(es)"
                     )
                 if auto_reminders.due(ReminderSchedule.current(), now):
                     try:

@@ -156,6 +156,12 @@ class Shipment(models.Model):
     cod_amount = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
     expected_on = models.DateField(null=True, blank=True)  # the carrier's EDD
     notes = models.TextField(blank=True)
+    # The sales invoices that went out on this docket (Sidharth, 2026-12-01: the
+    # shipment is entered on the invoice itself). Usually one; a transporter's LR
+    # may carry several invoices of one customer, which then share the tracking.
+    invoices = models.ManyToManyField("selling.SalesInvoice", blank=True, related_name="shipments")
+    # When the transporter's API was last asked about it (shipping/tracking.py).
+    checked_at = models.DateTimeField(null=True, blank=True)
 
     # Worked out from the events (refresh_status); never typed.
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.BOOKED)
@@ -279,3 +285,25 @@ class TrackingEvent(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValidationError("Tracking events cannot be deleted.")
+
+
+class TrackingRun(models.Model):
+    """One round of asking the connected transporters where a company's open
+    shipments are: the daily one from 7 am (run_scheduled) or "Refresh Tracking
+    Now" on the Sales Invoice list. The list's header reads the latest."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="+")
+    at = models.DateTimeField()
+    scheduled = models.BooleanField(default=True)
+    checked = models.PositiveIntegerField(default=0)  # shipments asked about
+    added = models.PositiveIntegerField(default=0)  # new tracking events
+    failed = models.CharField(max_length=300, blank=True)  # transporters that did not answer
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Tracking {self.company} {self.at:%d-%m-%Y %H:%M}"
