@@ -69,6 +69,18 @@ def logged_in(tenants):
     return make
 
 
+def console_client(email: str = "boss@x.in"):
+    """A test client signed in to the Owner Console (tenancy/owner.py) as `email`;
+    the test still lists that email in settings.MYERP_PLATFORM_ADMINS."""
+    from django.test import Client
+
+    from tenancy.owner import COOKIE, make_cookie
+
+    client = Client()
+    client.cookies[COOKIE] = make_cookie(email)
+    return client
+
+
 @pytest.fixture
 def hsn_list(db):
     """A few central HSN codes, rolled back with the test, for tests that make items."""

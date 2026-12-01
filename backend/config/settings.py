@@ -42,7 +42,9 @@ MYERP_FILES_BUCKET = env("MYERP_FILES_BUCKET", "")
 MYERP_TENANT_DB_PREFIX = env("MYERP_TENANT_DB_PREFIX", "myerp_tenant_")
 
 # Paths that work without a tenant (platform-level endpoints).
-MYERP_TENANT_EXEMPT_PATHS = ("/api/health/",)
+# Work with no customer: health, and the Owner Console (tenancy/owner.py and
+# core/central.py), which must open on a fresh address before any customer exists.
+MYERP_TENANT_EXEMPT_PATHS = ("/api/health/", "/api/owner/", "/api/v1/central/")
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes",

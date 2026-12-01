@@ -15,6 +15,7 @@ from core.models import Party
 from shipping.models import Shipment, Status, TrackingEvent, check_awb
 from tenancy.context import use_tenant
 from tenancy.models import Carrier
+from tests.conftest import console_client
 
 pytestmark = pytest.mark.django_db(databases="__all__")
 
@@ -445,7 +446,7 @@ def _api_carrier(name="Acme Freight", fields=None):
 
 def test_courier_lists_what_a_customer_must_supply(alpha, settings):
     settings.MYERP_PLATFORM_ADMINS = "boss@x.in"
-    boss = _client(alpha, "boss@x.in", "owner")
+    boss = console_client("boss@x.in")
     body = {
         "name": "Acme Freight",
         "kind": "transporter",

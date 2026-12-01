@@ -5,7 +5,7 @@ import { PageHeader, Section } from "./Brand";
 /**
  * Admin › Migration Tools (Sidharth, 2026-11-21): imports from the program a
  * customer is leaving, kept apart from the everyday screens. Shown while the
- * customer's "Migration Tools" switch is on (Central › Customers); platform
+ * customer's "Migration Tools" switch is on (Owner Console › Customers); platform
  * admins untick it after the cutover. More tools join the list as they are built.
  */
 export function MigrationToolsPage(_props: { session: SignedIn }) {

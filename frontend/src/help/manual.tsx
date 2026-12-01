@@ -1318,24 +1318,36 @@ export const MANUAL: Chapter[] = [
   },
   {
     id: "central",
-    title: "Central tables",
+    title: "Owner Console",
     summary:
-      "For MyERP platform admins: the lists kept once for every customer.",
+      "For the MyERP software owner: the customers, and the lists kept once for every customer.",
     body: (
       <>
+        <p>
+          The Owner Console is for the people who run MyERP itself, not for a
+          customer. Open it by adding "#/owner" to the MyERP web address, and
+          click "Sign in with Google" with the software-owner account. Only the
+          Google accounts on the owner list (the "platform-admins" secret kept
+          in Google Cloud) get in. That account is not a user inside any
+          customer and does not need to be one: the console works even before
+          the first customer exists. It shows no customer's entries. A
+          customer's Owner cannot open it. "Sign out" at the top right ends
+          the owner sign-in.
+        </p>
+        <p>
+          The top menu has "Customers", "Central Lists" and "Requests".
+          "Customers" lists every customer group (tenant) with its contact
+          person, email and mobile, its status, its "Start Date" and its
+          "Migration Tools" tick: untick it once that customer's data is across
+          from its old program, and "Admin", "Migration Tools" leaves its menu.
+          Type under a heading to search that column.
+        </p>
         <p>
           Some lists are the same for everyone, so MyERP keeps them once in a
           central place instead of in each customer's books: the HSN codes,
           states, countries, PIN codes and which courier delivers to which PIN
-          code. Only platform admins, whose sign-in emails MyERP has been told
-          about, see "Central" in the top menu. A customer's Owner does not.
-        </p>
-        <p>
-          The screen has its tabs. "Customers" lists every customer group
-          (tenant) with its status and its "Migration Tools" tick: untick it
-          once that customer's data is across from its old program, and
-          "Admin", "Migration Tools" leaves its menu. "Shared lists" shows each central list with
-          the number of rows in it (click "Open" to look inside) and the "Load
+          code. "Central Lists" holds them in tabs. "Shared Lists" shows each central list with
+          the number of rows in it and the "Load
           lists from a file" box. "GST Units" holds the official GST unit codes
           (UQC, such as KGS or NOS) every customer's units link to: type a
           "Code" and "Name" and click "Save" to add one, "Edit" to correct a
@@ -1369,17 +1381,40 @@ export const MANUAL: Chapter[] = [
         </p>
         <h3>Add a customer</h3>
         <ol>
-          <li>Click "Central" in the top menu, then the "Customers" tab.</li>
-          <li>In the "Add customer" box click "Add customer".</li>
+          <li>In the Owner Console click "Customers", then "Add Customer".</li>
           <li>
-            Give the "Customer name", the "Short name (web address)", the
-            "Owner's sign-in email" and the "Owner's name", then click "Save".
-            Creating the customer's own database can take half a minute.
+            Under "Customer" give the "Name" (for example "Apurva Group of
+            Companies"), the "Short Name" (small letters, digits and "-"; it
+            becomes the web address later and cannot change) and the "Start
+            Date", the day the customer starts on MyERP. Monthly or yearly
+            billing will count from that date.
+          </li>
+          <li>
+            Under "Company Details" fill in the "Legal Name", "Constitution",
+            "PAN" and "Address" with its "PIN Code". Type the "GSTIN" and click
+            elsewhere: the name, address and state fill in from the GST
+            database when the lookup is set up, otherwise the state and PAN
+            come from the number. The city and state also come from the
+            central PIN list when the PIN is in it; otherwise type the "City"
+            and pick the "State". "CIN / LLPIN" is only for companies and LLPs.
+            "Billing Email" is where MyERP's own invoices will go.
+          </li>
+          <li>
+            Under "Contact" give the customer's "Contact Person", "Email" and
+            "Mobile". With "Same person is the Owner below" ticked, that person
+            also becomes the customer's Owner; untick it to give a different
+            "Name" and "Google Sign-in Email" under "Owner (Super User)".
+          </li>
+          <li>
+            Click "Save". Creating the customer's own database can take half a
+            minute; the "Customers" list then says the customer is ready.
           </li>
         </ol>
         <p>
           The Owner can then sign in with the Google account for that email
-          address and set up the companies.
+          address on the normal sign-in page and set up the companies and the
+          other users. Your software-owner account is not added to the
+          customer.
         </p>
         <h3>Load HSN codes or a courier's PIN codes</h3>
         <p>
@@ -1411,7 +1446,7 @@ export const MANUAL: Chapter[] = [
           whose API can be arranged, and then every customer sees it.
         </p>
         <ol>
-          <li>Click "Central" in the top menu and find the "Couriers" box.</li>
+          <li>In the Owner Console click "Central Lists", then the "Couriers" tab.</li>
           <li>Click "Add courier" and fill in the "Name" and "Kind".</li>
           <li>
             Fill in "Tracking number looks like" in words, and the "Tracking
@@ -1434,7 +1469,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <h3>Requests for HSN codes and GST rates</h3>
         <p>
-          Click "Central" in the top menu, then the "Requests" tab. Each line is
+          In the Owner Console click "Requests". Each line is
           an HSN or SAC code or a GST rate a customer asked for, with the
           customer, who asked, and their note. Click "Approve &amp; Add" to put
           the entry in its list for every company; the customer is shown a
@@ -1444,7 +1479,7 @@ export const MANUAL: Chapter[] = [
         <h3>Courier requests</h3>
         <p>
           When someone saves a transporter with "Not in the list", it appears in
-          the "Courier requests" box with the customer, the GSTIN and the note
+          the "Courier requests" box on Central Lists, "Couriers", with the customer, the GSTIN and the note
           they wrote. If MyERP can look the courier up, add it in the "Couriers"
           box and click "Mark as added"; click "Not needed" to set a request
           aside, or "Reopen" to bring it back.

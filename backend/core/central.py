@@ -1,11 +1,13 @@
-"""The central admin screen: the tables MyERP keeps once for every customer in
-the platform database (HSN codes today; states, countries and PIN codes next),
-and the list of customers (tenants). For platform admins only: the people whose
-sign-in emails are in MYERP_PLATFORM_ADMINS. A customer's Owner is not one."""
+"""The Owner Console's endpoints: the tables MyERP keeps once for every customer
+in the platform database (HSN codes, PIN codes, GST rates and units, TDS
+sections, couriers), the customers' requests to add to them, and the list of
+customers (tenants). For the software owner only: the people whose sign-in
+emails are in MYERP_PLATFORM_ADMINS, signed in at the Owner Console
+(tenancy/owner.py), never as a user inside a customer. A customer's Owner is
+not one. These paths work with no customer selected (MYERP_TENANT_EXEMPT_PATHS)."""
 
 import re
 
-from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.http import HttpResponse
@@ -13,11 +15,9 @@ from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
 from accounts.models import Role, User
-from core import central_requests, duplicates
-from core.api import Signed
+from core import central_requests, duplicates, india
 from tenancy import hsn_import, pin_import
 from tenancy.context import use_tenant
 from tenancy.models import (
@@ -32,6 +32,7 @@ from tenancy.models import (
     TdsSection,
     Tenant,
 )
+from tenancy.owner import OwnerView, SoftwareOwner
 from tenancy.provisioning import create_tenant, drop_tenant_database
 
 # key, label, what it is for, model, screen to open (a hash route) or "".
@@ -84,16 +85,12 @@ CENTRAL_TABLES = [
 
 
 def is_platform_admin(user) -> bool:
-    emails = {e.strip().lower() for e in settings.MYERP_PLATFORM_ADMINS.split(",") if e.strip()}
-    return bool(user and user.is_authenticated and user.email.lower() in emails)
+    return isinstance(user, SoftwareOwner)
 
 
-class CentralView(APIView):
-    permission_classes = [Signed]
-
+class CentralView(OwnerView):
     def get(self, request):
-        if not is_platform_admin(request.user):
-            raise PermissionDenied("Only MyERP platform admins can open this.")
+        _platform_admin(request)
         return Response(
             {
                 "tables": [
@@ -106,16 +103,10 @@ class CentralView(APIView):
                     }
                     for k, label, about, model, link in CENTRAL_TABLES
                 ],
-                "tenants": [
-                    {
-                        "slug": t.slug,
-                        "name": t.name,
-                        "status": t.get_status_display(),
-                        "created": t.created_at.date().isoformat(),
-                        "migration_tools": t.migration_tools,
-                    }
-                    for t in Tenant.objects.all()
-                ],
+                "tenants": TenantSerializer(Tenant.objects.all(), many=True).data,
+                # For the Add Customer form.
+                "states": [{"code": c, "name": n} for c, n in india.STATE_CHOICES],
+                "constitutions": [{"code": c, "name": n} for c, n in Tenant.CONSTITUTIONS],
             }
         )
 
@@ -196,13 +187,11 @@ def _refuse_same_name(name: str, exclude=None) -> None:
         raise ValidationError({"name": [f'There is already a courier named "{clash.name}".']})
 
 
-class CarrierAdminListView(APIView):
+class CarrierAdminListView(OwnerView):
     """The central list of couriers, aggregators and transporters. Every
     customer picks from it; only platform admins add to it, because each one
     is a carrier MyERP can look up (tracking page, AWB check, PIN coverage and,
     later, its API). Never deleted, only disabled."""
-
-    permission_classes = [Signed]
 
     def get(self, request):
         _platform_admin(request)
@@ -218,9 +207,7 @@ class CarrierAdminListView(APIView):
         return Response(CarrierAdminSerializer(carrier).data, status=status.HTTP_201_CREATED)
 
 
-class CarrierAdminDetailView(APIView):
-    permission_classes = [Signed]
-
+class CarrierAdminDetailView(OwnerView):
     def patch(self, request, pk: int):
         _platform_admin(request)
         carrier = Carrier.objects.filter(pk=pk).first()
@@ -255,11 +242,9 @@ def _refuse_same_rate(rate, exclude=None) -> None:
         raise ValidationError({"rate": [f"{clash.label} is already in the list."]})
 
 
-class GstRateAdminListView(APIView):
+class GstRateAdminListView(OwnerView):
     """The central list of GST rates. Every customer picks from it; only
     platform admins add to it. Never deleted, only disabled."""
-
-    permission_classes = [Signed]
 
     def get(self, request):
         _platform_admin(request)
@@ -275,10 +260,8 @@ class GstRateAdminListView(APIView):
         return Response(GstRateAdminSerializer(row).data, status=status.HTTP_201_CREATED)
 
 
-class GstRateAdminDetailView(APIView):
+class GstRateAdminDetailView(OwnerView):
     """Only the Active tick changes: a rate's number is its identity."""
-
-    permission_classes = [Signed]
 
     def patch(self, request, pk: int):
         _platform_admin(request)
@@ -309,12 +292,10 @@ class GstUnitAdminSerializer(serializers.ModelSerializer):
         return value
 
 
-class GstUnitAdminListView(APIView):
+class GstUnitAdminListView(OwnerView):
     """The central list of GST unit codes (Sidharth, 2026-11-23). Every
     customer's units pick their code from it; only platform admins add to it.
     Never deleted, only disabled."""
-
-    permission_classes = [Signed]
 
     def get(self, request):
         _platform_admin(request)
@@ -332,10 +313,8 @@ class GstUnitAdminListView(APIView):
         return Response(GstUnitAdminSerializer(row).data, status=status.HTTP_201_CREATED)
 
 
-class GstUnitAdminDetailView(APIView):
+class GstUnitAdminDetailView(OwnerView):
     """The name and the Active tick change; the code is the unit's identity."""
-
-    permission_classes = [Signed]
 
     def patch(self, request, pk: int):
         _platform_admin(request)
@@ -398,11 +377,9 @@ class TdsSectionAdminSerializer(serializers.ModelSerializer):
         return data
 
 
-class TdsSectionAdminListView(APIView):
+class TdsSectionAdminListView(OwnerView):
     """The central dated list of TDS sections. A change in the law is a new row
     from its date; rows are never deleted, only disabled."""
-
-    permission_classes = [Signed]
 
     def get(self, request):
         _platform_admin(request)
@@ -417,9 +394,7 @@ class TdsSectionAdminListView(APIView):
         return Response(TdsSectionAdminSerializer(row).data, status=status.HTTP_201_CREATED)
 
 
-class TdsSectionAdminDetailView(APIView):
-    permission_classes = [Signed]
-
+class TdsSectionAdminDetailView(OwnerView):
     def patch(self, request, pk: int):
         _platform_admin(request)
         row = TdsSection.objects.filter(pk=pk).first()
@@ -455,10 +430,8 @@ class CentralRequestAdminSerializer(serializers.ModelSerializer):
         read_only_fields = [f for f in fields if f != "status"]
 
 
-class CentralRequestAdminListView(APIView):
+class CentralRequestAdminListView(OwnerView):
     """Requests customers sent from a "Request Addition" screen."""
-
-    permission_classes = [Signed]
 
     def get(self, request):
         _platform_admin(request)
@@ -466,10 +439,8 @@ class CentralRequestAdminListView(APIView):
         return Response(CentralRequestAdminSerializer(rows, many=True).data)
 
 
-class CentralRequestAdminDetailView(APIView):
+class CentralRequestAdminDetailView(OwnerView):
     """Only the status changes: Added once the entry is in the list, or Not needed."""
-
-    permission_classes = [Signed]
 
     def patch(self, request, pk: int):
         _platform_admin(request)
@@ -516,11 +487,9 @@ class CarrierRequestSerializer(serializers.ModelSerializer):
         read_only_fields = [f for f in fields if f != "status"]
 
 
-class CarrierRequestListView(APIView):
+class CarrierRequestListView(OwnerView):
     """Transporters that customers saved without a courier from the list, for
     the MyERP team to add to the central list (or set aside)."""
-
-    permission_classes = [Signed]
 
     def get(self, request):
         _platform_admin(request)
@@ -528,9 +497,7 @@ class CarrierRequestListView(APIView):
         return Response(CarrierRequestSerializer(rows, many=True).data)
 
 
-class CarrierRequestDetailView(APIView):
-    permission_classes = [Signed]
-
+class CarrierRequestDetailView(OwnerView):
     def patch(self, request, pk: int):
         _platform_admin(request)
         row = CarrierRequest.objects.select_related("tenant").filter(pk=pk).first()
@@ -589,10 +556,9 @@ def _rejected_sheet(headers: list[str], rows: list[list], name: str) -> HttpResp
     return response
 
 
-class HsnImportView(APIView):
+class HsnImportView(OwnerView):
     """Load the central HSN / SAC list from a CSV or tab-separated file."""
 
-    permission_classes = [Signed]
     parser_classes = [MultiPartParser]
 
     def post(self, request):
@@ -627,10 +593,9 @@ class HsnImportView(APIView):
         return Response({**done, "saved": commit})
 
 
-class PinImportView(APIView):
+class PinImportView(OwnerView):
     """Load PIN codes and one courier's coverage from its serviceability CSV."""
 
-    permission_classes = [Signed]
     parser_classes = [MultiPartParser]
 
     def post(self, request):
@@ -660,13 +625,137 @@ class PinImportView(APIView):
         return Response({**done, "saved": commit, "courier": carrier.name})
 
 
-class TenantCreateView(APIView):
-    """Create a customer: its record, its own database, and its first Owner."""
+class TenantSerializer(serializers.ModelSerializer):
+    """A customer as the Owner Console shows and adds it (Sidharth, 2026-12-01:
+    company details, contact, start date)."""
 
-    permission_classes = [Signed]
+    status = serializers.CharField(source="get_status_display", read_only=True)
+    created = serializers.SerializerMethodField()
+    state_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Tenant
+        fields = [
+            "slug",
+            "name",
+            "status",
+            "created",
+            "start_date",
+            "migration_tools",
+            "contact_name",
+            "contact_email",
+            "contact_mobile",
+            "legal_name",
+            "constitution",
+            "gstin",
+            "pan",
+            "cin",
+            "billing_email",
+            "address",
+            "pincode",
+            "city",
+            "state_code",
+            "state_name",
+        ]
+        read_only_fields = ["status", "created", "state_name"]
+        extra_kwargs = {
+            f: {"required": True, "allow_blank": False}
+            for f in [
+                "contact_name",
+                "contact_email",
+                "contact_mobile",
+                "legal_name",
+                "constitution",
+                "pan",
+                "address",
+                "pincode",
+            ]
+        } | {
+            "start_date": {"required": True, "allow_null": False},
+            # Checked by TenantCreateView itself, with its own words.
+            "slug": {"read_only": True},
+            "name": {"read_only": True},
+            "migration_tools": {"read_only": True},
+        }
+
+    def get_created(self, tenant) -> str:
+        return tenant.created_at.date().isoformat()
+
+    def get_state_name(self, tenant) -> str:
+        return india.STATES.get(tenant.state_code, "")
+
+    def validate(self, attrs):
+        tidy = {k: " ".join(str(v).split()) for k, v in attrs.items() if isinstance(v, str)}
+        attrs.update(tidy)
+        for key in ("gstin", "pan", "cin"):
+            attrs[key] = attrs.get(key, "").upper()
+        for key in ("contact_email", "billing_email"):
+            attrs[key] = attrs.get(key, "").lower()
+        errors = {}
+
+        def check(field, test):
+            try:
+                test(attrs[field])
+            except DjangoValidationError as exc:
+                errors[field] = exc.messages
+
+        check("contact_mobile", india.validate_phone)
+        check("pan", india.validate_pan)
+        if attrs.get("gstin"):
+            check("gstin", india.validate_gstin)
+            both_valid = "gstin" not in errors and "pan" not in errors
+            if both_valid and attrs["gstin"][2:12] != attrs["pan"]:
+                errors["pan"] = ["The PAN does not match the GSTIN (its 3rd to 12th characters)."]
+        if attrs.get("cin"):
+            kind = attrs.get("constitution")
+            if kind == "llp":
+                check("cin", india.validate_llpin)
+            elif kind in ("private_limited", "public_limited", "opc"):
+                check("cin", india.validate_cin)
+            else:
+                errors["cin"] = ["Only companies and LLPs have a CIN or LLPIN."]
+        pin = attrs.get("pincode", "")
+        if not re.fullmatch(r"[1-9][0-9]{5}", pin):
+            errors["pincode"] = ["Give the 6-digit PIN code."]
+        else:
+            listed = PinCode.objects.select_related("state").filter(pin=pin).first()
+            if listed and listed.city:
+                attrs["city"] = listed.city
+            if listed and listed.state:
+                attrs["state_code"] = listed.state.code
+        if attrs.get("gstin") and "gstin" not in errors:
+            attrs["state_code"] = attrs["gstin"][:2]
+        if not attrs.get("state_code"):
+            errors["state_code"] = ["Pick the state."]
+        elif attrs["state_code"] not in india.STATES:
+            errors["state_code"] = ["Pick a state from the list."]
+        if not attrs.get("city"):
+            errors["city"] = ["Give the city."]
+        if errors:
+            raise ValidationError(errors)
+        return attrs
+
+
+class OwnerGstinLookupView(OwnerView):
+    """GET central/gstin-lookup/?gstin=... : fills Add Customer from the GSTIN."""
+
+    def get(self, request):
+        _platform_admin(request)
+        from core.gstin_lookup import look_up
+
+        return Response(look_up(request.query_params.get("gstin", "").strip().upper()))
+
+
+class TenantCreateView(OwnerView):
+    """Create a customer: its record with company details, contact and start
+    date, its own database, and its first Owner (the customer's super user).
+    The software owner is never added as a user."""
 
     def post(self, request):
         _platform_admin(request)
+        data = TenantSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        details = dict(data.validated_data)
         slug = str(request.data.get("slug", "")).strip().lower()
         name = " ".join(str(request.data.get("name", "")).split())
         email = str(request.data.get("owner_email", "")).strip().lower()
@@ -675,17 +764,24 @@ class TenantCreateView(APIView):
             raise ValidationError({"name": ["Give the customer's name."]})
         if not slug:
             raise ValidationError({"slug": ["Give the short name used in the web address."]})
+        if not owner_name:
+            raise ValidationError({"owner_name": ["Give the Owner's name."]})
         if "@" not in email:
             raise ValidationError({"owner_email": ["Give the Owner's sign-in email address."]})
         if Tenant.objects.filter(slug=slug).exists():
             raise ValidationError(
                 {"slug": ["That short name is already used by another customer."]}
             )
+        migration_tools = request.data.get("migration_tools", True)
         try:
             tenant = create_tenant(slug=slug, name=name)
         except DjangoValidationError as exc:
             raise ValidationError({"slug": exc.messages}) from exc
         try:
+            for key, value in details.items():
+                setattr(tenant, key, value)
+            tenant.migration_tools = migration_tools is not False
+            tenant.save()
             with use_tenant(tenant):
                 user = User.objects.create_user(email=email, full_name=owner_name)
                 user.roles.add(Role.objects.get(code="owner"))
@@ -694,15 +790,13 @@ class TenantCreateView(APIView):
             tenant.delete()
             raise
         return Response(
-            {"slug": tenant.slug, "name": tenant.name, "owner": email},
+            {**TenantSerializer(tenant).data, "owner": email},
             status=status.HTTP_201_CREATED,
         )
 
 
-class TenantDetailView(APIView):
+class TenantDetailView(OwnerView):
     """PATCH a customer's switches: {"migration_tools": true/false}."""
-
-    permission_classes = [Signed]
 
     def patch(self, request, slug: str):
         _platform_admin(request)

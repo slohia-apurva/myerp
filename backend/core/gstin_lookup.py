@@ -42,6 +42,34 @@ class LookupFailed(APIException):
         self.status_code = status_code
 
 
+def look_up(gstin: str) -> dict:
+    """The registration's details for a GSTIN (in capitals), or a refusal."""
+    try:
+        india.validate_gstin(gstin)
+    except DjangoValidationError as exc:
+        raise ValidationError({"gstin": exc.messages}) from exc
+    provider = getattr(settings, "GSTIN_LOOKUP_PROVIDER", "")
+    if not provider:
+        raise NotSetUp()
+    found = import_string(provider)(gstin) or {}
+    if not found:
+        raise ValidationError({"gstin": ["The GST portal has no registration for this GSTIN."]})
+    pincode = (found.get("pincode") or "").strip()
+    listed = PinCode.objects.filter(pin=pincode, is_active=True).first() if pincode else None
+    return {
+        "gstin": gstin,
+        "state_code": gstin[:2],
+        "pan": gstin[2:12],
+        "legal_name": found.get("legal_name", ""),
+        "trade_name": found.get("trade_name", ""),
+        "status": found.get("status", ""),
+        "gst_type": found.get("gst_type", "regular"),
+        "address": found.get("address", ""),
+        "pincode": pincode,
+        "city": (listed.city if listed and listed.city else found.get("city", "")),
+    }
+
+
 class GstinLookupView(APIView):
     """GET /gstin-lookup/?gstin=27ABCPE1234F1ZB"""
 
@@ -49,30 +77,4 @@ class GstinLookupView(APIView):
 
     def get(self, request):
         _check(request, VIEW)
-        gstin = request.query_params.get("gstin", "").strip().upper()
-        try:
-            india.validate_gstin(gstin)
-        except DjangoValidationError as exc:
-            raise ValidationError({"gstin": exc.messages}) from exc
-        provider = getattr(settings, "GSTIN_LOOKUP_PROVIDER", "")
-        if not provider:
-            raise NotSetUp()
-        found = import_string(provider)(gstin) or {}
-        if not found:
-            raise ValidationError({"gstin": ["The GST portal has no registration for this GSTIN."]})
-        pincode = (found.get("pincode") or "").strip()
-        listed = PinCode.objects.filter(pin=pincode, is_active=True).first() if pincode else None
-        return Response(
-            {
-                "gstin": gstin,
-                "state_code": gstin[:2],
-                "pan": gstin[2:12],
-                "legal_name": found.get("legal_name", ""),
-                "trade_name": found.get("trade_name", ""),
-                "status": found.get("status", ""),
-                "gst_type": found.get("gst_type", "regular"),
-                "address": found.get("address", ""),
-                "pincode": pincode,
-                "city": (listed.city if listed and listed.city else found.get("city", "")),
-            }
-        )
+        return Response(look_up(request.query_params.get("gstin", "").strip().upper()))
