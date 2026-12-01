@@ -78,6 +78,8 @@ DOCUMENT_TYPES = [
     ("purchase_order", "Purchase order", "PO", False),
     ("goods_receipt", "Goods receipt (GRN)", "GRN", False),
     ("purchase_invoice", "Purchase invoice", "PI", False),
+    # Made by us for a reverse charge bill of an unregistered or overseas supplier.
+    ("self_invoice", "Self invoice (reverse charge)", "RCM", True),
     ("purchase_return", "Purchase return", "PR", False),
     ("tds_adjustment", "TDS adjustment", "TDSA", False),
     ("payment", "Payment", "PAY", False),

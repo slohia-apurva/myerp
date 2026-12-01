@@ -206,6 +206,8 @@ def _charge_out(c: PurchaseInvoiceCharge) -> dict:
 
 
 def _invoice_out(inv: PurchaseInvoice, lines: bool = True) -> dict:
+    from buying.reverse_charge import needs_self_invoice
+
     party = inv.supplier.party
     dues = list(inv.dues.all())
     receipts = list(inv.receipts.all())
@@ -244,6 +246,8 @@ def _invoice_out(inv: PurchaseInvoice, lines: bool = True) -> dict:
         "reverse_charge": inv.reverse_charge,
         "reverse_charge_reason": inv.reverse_charge_reason,
         "rcm_input_credit": inv.rcm_input_credit,
+        "self_invoice_no": inv.self_invoice_no,
+        "needs_self_invoice": inv.reverse_charge and needs_self_invoice(party),
         "notes": inv.notes,
         "cancel_reason": inv.cancel_reason,
         "receipts": [{"id": r.pk, "number": r.number} for r in receipts],

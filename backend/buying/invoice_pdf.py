@@ -139,7 +139,7 @@ def _lines(data: dict, inv: PurchaseInvoice) -> list[dict]:
     ]
 
 
-def print_data(inv: PurchaseInvoice) -> dict:
+def print_data(inv: PurchaseInvoice, self_invoice: bool = False) -> dict:
     from buying.api import _branch_address, _letterhead
     from buying.invoices import _fresh
 
@@ -198,7 +198,7 @@ def print_data(inv: PurchaseInvoice) -> dict:
         ]
     ]
     after = []
-    if inv.reverse_charge:
+    if inv.reverse_charge and not self_invoice:
         # The supplier's bill has no GST: the print shows none, and names the
         # GST we pay ourselves under reverse charge.
         ours = [
@@ -246,7 +246,57 @@ def print_data(inv: PurchaseInvoice) -> dict:
         else ""
     )
     data["terms"] = f"Notes:\n{inv.notes}" if inv.notes.strip() else ""
+    if self_invoice:
+        _as_self_invoice(data, inv)
     return data
+
+
+def _as_self_invoice(data: dict, inv: PurchaseInvoice) -> None:
+    """The Self Invoice we make for a reverse charge bill of an unregistered or
+    overseas supplier (preview mockups/reverse-charge/3): the bill's lines with
+    the GST we pay, our number and date, and what the supplier is paid."""
+    from core import india
+
+    party = inv.supplier.party
+    abroad = party is not None and party.gst_type == party.OVERSEAS
+    tax = inv.cgst_total + inv.sgst_total + inv.igst_total
+    state = inv.branch.state_code
+    data["doc_title"] = "SELF INVOICE"
+    data["box_titles"] = (
+        "Supplier (Abroad)" if abroad else "Supplier (Unregistered)",
+        "Recipient",
+        "Service Received At",
+    )
+    data["print_meta"] = [
+        ("Self Invoice No", inv.self_invoice_no or "Given on Submit"),
+        ("Self Invoice Date", _dmy(inv.posting_date)),
+        ("Supplier Bill No", inv.bill_no),
+        ("Supplier Bill Date", _dmy(inv.bill_date)),
+        ("Our Entry", inv.number or "Draft"),
+        ("Place Of Supply", f"{state} {india.STATES.get(state, '')}".strip()),
+        ("Tax Payable On Reverse Charge", "Yes"),
+    ]
+    for row in data["lines"]:
+        row["amount"] = Decimal(row["taxable"]) + sum(
+            Decimal(row[k] or 0) for k in ("cgst", "sgst", "igst")
+        )
+    data["total"] = inv.taxable_total + tax
+    data["round_off"] = Decimal(0)
+    data["hide_round_off"] = True
+    data["total_label"] = "Invoice Value"
+    after = [("Tax payable by us on reverse charge", f"₹{_money(tax)}", True)]
+    if inv.tds_total:
+        after.append(("Less TDS from the supplier", f"-{_money(inv.tds_total)}", False))
+    after.append(("Paid to the supplier", f"₹{_money(inv.total - inv.tds_total)}", False))
+    data["after_total"] = after
+    data["dues"], data["posting"] = [], []
+    data["amount_words"] = words.amount(data["total"], "INR", "Indian Rupee")
+    data["terms"] = (
+        "Under section 31(3)(f) of the CGST Act read with rule 46: the supplier is not "
+        "registered under GST, so the recipient issues this invoice and pays the tax."
+        if not abroad
+        else "Import of service: the recipient pays IGST on reverse charge."
+    )
 
 
 def _money(v: Decimal) -> str:
@@ -259,6 +309,35 @@ def invoice_pdf(inv: PurchaseInvoice) -> bytes:
     from buying.po_pdf import order_pdf
 
     return order_pdf(print_data(inv))
+
+
+class SelfInvoicePdfView(APIView):
+    """GET (&download=1): the Self Invoice of a reverse charge bill (one whose
+    supplier has no GST registration or is abroad)."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        from rest_framework.exceptions import ValidationError
+
+        from buying import reverse_charge
+        from buying.api import VIEW, _check
+        from buying.invoices import _invoice
+        from buying.po_pdf import order_pdf
+
+        _check(request, VIEW)
+        inv = _invoice(request, pk)
+        if not (inv.reverse_charge and reverse_charge.needs_self_invoice(inv.supplier.party)):
+            raise ValidationError(
+                {"detail": "Only a reverse charge bill of an unregistered supplier has one."}
+            )
+        response = HttpResponse(
+            order_pdf(print_data(inv, self_invoice=True)), content_type="application/pdf"
+        )
+        name = (inv.self_invoice_no or "draft-self-invoice").replace("/", "-")
+        how = "attachment" if request.query_params.get("download") == "1" else "inline"
+        response["Content-Disposition"] = f'{how}; filename="{name}.pdf"'
+        return response
 
 
 class InvoicePdfView(APIView):

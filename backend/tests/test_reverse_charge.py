@@ -159,3 +159,48 @@ def test_only_a_service_item_takes_reverse_charge(owner, rcm):
     goods = call(owner, "get", f"items/{rcm['tea']}/").json()
     saved = call(owner, "patch", f"items/{rcm['tea']}/", {"reverse_charge": "always"})
     assert saved.status_code == 400 and "reverse_charge" in str(saved.json()), goods["name"]
+
+
+def test_an_unregistered_supplier_gets_our_self_invoice(buyer, rcm, alpha):
+    from buying import invoice_pdf
+    from buying.models import PurchaseInvoice
+
+    body = {**_bill(rcm, "small", "legal", rate="25000", gst="18"), "bill_total": "25000"}
+    done = call(buyer, "post", _url(rcm), {**body, "submit": True})
+    assert done.status_code == 201, done.json()
+    bill = done.json()
+    assert bill["needs_self_invoice"] is True and "/RCM/" in bill["self_invoice_no"]
+    got = call(buyer, "get", f"purchase-invoices/{bill['id']}/self-invoice/pdf/")
+    assert got.status_code == 200 and got.content.startswith(b"%PDF")
+    with use_tenant(alpha):
+        data = invoice_pdf.print_data(PurchaseInvoice.objects.get(pk=bill["id"]), True)
+    meta = dict(data["print_meta"])
+    assert (
+        data["doc_title"] == "SELF INVOICE" and meta["Self Invoice No"] == bill["self_invoice_no"]
+    )
+    assert data["total"] == D("29500") and data["cgst_total"] == "2250.00"
+    # A registered transporter's bill needs none, and has no Self Invoice print.
+    gta = {**_bill(rcm, "roadways", "gta"), "bill_total": "18500", "submit": True}
+    other = call(buyer, "post", _url(rcm), gta).json()
+    assert other["self_invoice_no"] == "" and other["needs_self_invoice"] is False
+    refused = call(buyer, "get", f"purchase-invoices/{other['id']}/self-invoice/pdf/")
+    assert refused.status_code == 400
+
+
+def test_the_bell_reminds_once_of_a_late_self_invoice(buyer, rcm, alpha):
+    import datetime
+
+    from django.utils import timezone
+
+    from buying.reverse_charge import remind_late_self_invoices
+    from core.models import Notification
+
+    early = (TODAY - datetime.timedelta(days=25)).isoformat()
+    body = {**_bill(rcm, "small", "legal", rate="25000", gst="18"), "bill_date": early}
+    call(buyer, "post", _url(rcm), body)
+    call(buyer, "post", _url(rcm), _bill(rcm, "small", "legal", rate="1000", gst="18"))
+    with use_tenant(alpha):
+        now = timezone.now()
+        assert remind_late_self_invoices(now) == 1
+        assert remind_late_self_invoices(now) == 0
+        assert Notification.objects.filter(title__startswith="Self Invoice due").exists()
