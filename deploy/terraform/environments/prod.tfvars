@@ -3,10 +3,13 @@
 # (.github/workflows/deploy-production.yml), which copies the image staging runs.
 project_id  = "myerp-prod"
 environment = "prod"
-# Dedicated CPU, never stopped at night. Nightly backups (14 kept), 7 days of
-# point-in-time recovery, and a backup before every deploy (main.tf).
-db_tier                 = "db-custom-1-3840"
-db_night_stop           = false
+# Small shared-CPU database, stopped 23:00-06:45 India time, to keep costs
+# down while two companies start (Sidharth, 2026-12-01); move to
+# db-custom-1-3840 and night stop false as use grows. Nightly backups at 22:00
+# IST (14 kept), 7 days of point-in-time recovery, and a backup before every
+# deploy (main.tf); a deploy at night stops at that backup, changing nothing.
+db_tier                 = "db-g1-small"
+db_night_stop           = true
 db_high_availability    = false
 backup_before_deploy    = true
 runtime_service_account = "myerp-runtime@myerp-prod.iam.gserviceaccount.com"

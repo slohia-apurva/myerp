@@ -80,7 +80,7 @@ Production keeps the live books. It runs the same image as staging, never anythi
 - **Production** moves only when an Owner of the repository opens *Actions > Deploy to production > Run workflow* (branch `main`) and types `deploy`. The workflow (`.github/workflows/deploy-production.yml`) copies the image staging runs at that moment, takes an on-demand database backup, runs the migrations, swaps the scheduled job's image, rolls out the app and checks it answers. Check a change on staging first, then promote it; to skip a change, promote before merging it.
 - Infrastructure changes (`deploy/terraform`) still need `terraform apply`, once per environment.
 
-Production differs from staging only in `environments/prod.tfvars`: dedicated-CPU database, never stopped at night, a backup before every deploy, no Reset data or Trial Data, no Claude read access, Sandbox off.
+Production differs from staging only in `environments/prod.tfvars`: a backup before every deploy, no Reset data or Trial Data, no Claude read access, Sandbox off. To start cheaply it uses the same small database with the night stop as staging (step 8): MyERP is off from 23:00 to 06:45 India time and a deploy then fails at its backup step without changing anything. As use grows, set `db_tier = "db-custom-1-3840"` and `db_night_stop = false` there and apply.
 
 First setup, by an Owner of `myerp-prod`, in Cloud Shell. Nothing here touches staging.
 
@@ -97,7 +97,7 @@ First setup, by an Owner of `myerp-prod`, in Cloud Shell. Nothing here touches s
    ```
 
    The secrets key (`secrets-key`) is made by Terraform; production's is its own and must never be rotated either.
-4. **Infrastructure**, once the pull request with the project number and client id is merged. `-reconfigure` switches Terraform to production's state; the plan must only *add* (about 40 resources) and destroy nothing. If it wants to change or destroy anything, stop: it is looking at staging's state.
+4. **Infrastructure**, once the pull request with the project number and client id is merged. `-reconfigure` switches Terraform to production's state; the plan must only *add* and destroy nothing. If it wants to change or destroy anything, stop: it is looking at staging's state.
 
    ```sh
    cd ~/myerp && git pull && cd deploy/terraform
