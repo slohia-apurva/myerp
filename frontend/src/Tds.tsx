@@ -28,6 +28,8 @@ export type TdsRow = {
 export type TdsInfo = {
   deductee: string;
   year_so_far: { section: string; amount: string }[];
+  /** Other supplier ledgers with the same PAN, counted in the year so far. */
+  same_pan?: string[];
   rows: TdsRow[];
   total: string;
   adjusted?: { id: number; number: string; date: string; section: string; section_shown?: string; base?: string; rate?: string; amount: string; by?: string }[];
@@ -89,7 +91,10 @@ export function TdsBox<T>(props: { billId: number; companyId?: number; tds?: Tds
         <div>
           <div className="fact-label">Supplier's Year So Far</div>
           <div>
-            {yearText} <span className="small">(this financial year, before this bill)</span>
+            {yearText}{" "}
+            <span className="small">
+              (this financial year, before this bill{tds.same_pan?.length ? `, with ${tds.same_pan.join(", ")}: same PAN` : ""})
+            </span>
           </div>
         </div>
       </div>

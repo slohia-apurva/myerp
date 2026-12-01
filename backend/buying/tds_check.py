@@ -4,7 +4,10 @@ TDS Check (Entry › Accounts › TDS Check) runs a supplier's year again: every
 purchase bill of the financial year, in date order, worked out with today's
 masters (the TDS Section on the item or ledger, the supplier's PAN and type,
 and the section's rates and limits on the bill's date; a section chosen by hand
-on a bill stays). Against it stands what the bill deducted and what submitted
+on a bill stays). The year's limits go by PAN (Sidharth, 2026-12-01): supplier
+ledgers whose parties share a PAN run as one year, though each ledger keeps its
+own line, as its adjustments debit that ledger. Against it stands what the
+bill deducted and what submitted
 TDS Adjustments added or gave back. So a bill entered before its item had a
 TDS Section shows as short.
 
@@ -122,7 +125,7 @@ class BillRow:
     invoice: PurchaseInvoice
     code: str
     taxable: Decimal = ZERO
-    year_so_far: Decimal = ZERO  # the supplier's year in the section, with this bill
+    year_so_far: Decimal = ZERO  # the supplier's (PAN's) year in the section, with this bill
     base: Decimal = ZERO
     rate: Decimal = ZERO
     due: Decimal = ZERO
@@ -152,7 +155,8 @@ def run(
     company: Company, start: datetime.date, end: datetime.date, supplier: int | None = None
 ) -> dict[tuple[int, str], list[BillRow]]:
     """Every submitted bill from `start` to `end`, checked: by (supplier ledger,
-    section), the bills in date order."""
+    section), the bills in date order. The year so far runs by PAN, so a
+    `supplier` brings in the other ledgers with its PAN too."""
     filed = filed_quarters(company)
     bills = (
         PurchaseInvoice.objects.filter(
@@ -165,7 +169,8 @@ def run(
         .order_by("posting_date", "id")
     )
     if supplier is not None:
-        bills = bills.filter(supplier_id=supplier)
+        ledger = Ledger.objects.select_related("party").get(pk=supplier)
+        bills = bills.filter(supplier_id__in=tds.same_pan(ledger))
     adjusted: dict[tuple[int, str], Decimal] = defaultdict(lambda: ZERO)
     set_by: dict[tuple[int, str], str] = {}
     for ln in (
@@ -199,7 +204,7 @@ def run(
                 row.on_bill_sections.add(had.section if had else "")
                 if had is None or had.section != code:
                     row.missed.append(ln.label)
-            key = (inv.supplier_id, code)
+            key = (tds.pan_key(inv.supplier), code)
             so_far, so_far_base = running.get(key, (ZERO, ZERO))
             sec = tds_sections.section_on(code, day)
             if sec is None:
@@ -245,7 +250,20 @@ def result(due: Decimal, deducted: Decimal, missing: int = 0) -> tuple[str, str]
     return "matches", "Matches"
 
 
-def _summary(supplier: Ledger, code: str, rows: list[BillRow], day: datetime.date) -> dict:
+def _same_pan_names(supplier: Ledger) -> list[str]:
+    others = [pk for pk in tds.same_pan(supplier) if pk != supplier.pk]
+    return list(
+        Ledger.objects.filter(pk__in=others).order_by("name").values_list("name", flat=True)
+    )
+
+
+def _summary(
+    supplier: Ledger,
+    code: str,
+    rows: list[BillRow],
+    day: datetime.date,
+    same_pan: list[str] | None = None,
+) -> dict:
     due = sum((r.due for r in rows), ZERO)
     deducted = sum((r.deducted for r in rows), ZERO)
     fixable = sum((r.gap for r in rows if not r.filed), ZERO)
@@ -256,6 +274,8 @@ def _summary(supplier: Ledger, code: str, rows: list[BillRow], day: datetime.dat
         "supplier": supplier.pk,
         "supplier_name": supplier.name,
         "pan": party.pan if party else "",
+        # Other ledgers with this PAN: their bills count in this one's year.
+        "same_pan": _same_pan_names(supplier) if same_pan is None else same_pan,
         "section": code,
         "section_shown": tds_sections.shown(code, day),
         "bills": len(rows),
@@ -370,8 +390,17 @@ class CheckView(APIView):
         start, end = _year(company, request)
         checked = run(company, start, end)
         ledgers = Ledger.objects.select_related("party").in_bulk({k[0] for k in checked})
+        by_pan: dict[str, list[Ledger]] = defaultdict(list)
+        for ledger in ledgers.values():
+            by_pan[tds.pan_key(ledger)].append(ledger)
+
+        def others(ledger: Ledger) -> list[str]:
+            group = by_pan[tds.pan_key(ledger)]
+            return sorted(x.name for x in group if x.pk != ledger.pk)
+
         rows = [
-            _summary(ledgers[sup], code, bills, start) for (sup, code), bills in checked.items()
+            _summary(ledgers[sup], code, bills, start, others(ledgers[sup]))
+            for (sup, code), bills in checked.items()
         ]
         rows.sort(key=lambda r: (r["result"] not in ("short", "excess"), r["supplier_name"]))
         return Response(

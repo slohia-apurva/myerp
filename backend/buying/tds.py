@@ -11,7 +11,10 @@ supplementary bills) works out TDS line by line:
   the bill's date (tenancy.TdsSection). TDS is on the amount before GST.
 * Limits: a bill whose lines in the section pass the one-bill limit, or a year
   (this supplier, this company, the financial year) that passes the year limit,
-  deducts. When the year first passes the limit, the earlier bills that did not
+  deducts. The supplier is its PAN (Sidharth, 2026-12-01): every supplier
+  ledger whose party has the same PAN (a Kolkata and an Assam GSTIN of one
+  company) counts as one towards the year (`same_pan`);
+  when the year first passes the limit, the earlier bills that did not
   deduct are caught up on this bill. 194Q deducts only on the part above its limit.
 * Rate: the deductee type (the supplier's, else read from its PAN) picks the
   individual/HUF or the other rate; no PAN means the higher no-PAN rate.
@@ -168,6 +171,32 @@ def _lines(inv: PurchaseInvoice) -> list[Line]:
     return out
 
 
+def pan_of(ledger: Ledger) -> str:
+    """The supplier ledger's PAN, when its party has a whole one."""
+    pan = (ledger.party.pan or "").strip().upper() if ledger.party_id else ""
+    return pan if len(pan) == 10 else ""
+
+
+def same_pan(ledger: Ledger) -> list[int]:
+    """The company's supplier ledgers that count as one supplier for TDS: those
+    whose parties share this ledger's PAN (TDS limits go by the deductee's PAN,
+    not by the name or GSTIN). A ledger with no PAN stands alone."""
+    pan = pan_of(ledger)
+    if not pan:
+        return [ledger.pk]
+    ids = list(
+        Ledger.objects.filter(company_id=ledger.company_id, party__pan__iexact=pan)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+    return ids or [ledger.pk]
+
+
+def pan_key(ledger: Ledger) -> str:
+    """One key per supplier for the year's totals: the PAN, else the ledger."""
+    return pan_of(ledger) or f"ledger:{ledger.pk}"
+
+
 def year_range(company: Company, day: datetime.date) -> tuple[datetime.date, datetime.date]:
     start = fiscal_year_start(day, company.fiscal_year_start_month)
     end = start.replace(year=start.year + 1) - datetime.timedelta(days=1)
@@ -176,7 +205,8 @@ def year_range(company: Company, day: datetime.date) -> tuple[datetime.date, dat
 
 def year_so_far(inv: PurchaseInvoice, code: str) -> tuple[Decimal, Decimal]:
     """This supplier's submitted bills in the section this financial year,
-    before this bill: (amount before GST, the part TDS was deducted on).
+    before this bill: (amount before GST, the part TDS was deducted on). The
+    supplier is every ledger with the same PAN (`same_pan`).
 
     The amount goes by each earlier line's section by today's masters, as the
     TDS Check does (Sidharth, 2026-11-20): a bill entered before its item got
@@ -188,7 +218,7 @@ def year_so_far(inv: PurchaseInvoice, code: str) -> tuple[Decimal, Decimal]:
     earlier = (
         PurchaseInvoice.objects.filter(
             company=inv.company,
-            supplier=inv.supplier,
+            supplier_id__in=same_pan(inv.supplier),
             status=PurchaseInvoice.SUBMITTED,
             posting_date__range=(start, end),
         )
@@ -484,9 +514,14 @@ def box(inv: PurchaseInvoice) -> dict:
         so_far.append({"section": tds_sections.shown(code, day), "amount": taxable})
     individual = deductee_type(party) == Party.INDIVIDUAL
     adjusted = adjusted_on(inv)
+    others = [pk for pk in same_pan(inv.supplier) if pk != inv.supplier_id]
     return {
         "deductee": deductee_label(party),
         "year_so_far": so_far,
+        # Other ledgers with the supplier's PAN, counted in its year so far.
+        "same_pan": list(
+            Ledger.objects.filter(pk__in=others).order_by("name").values_list("name", flat=True)
+        ),
         "rows": [row_out(r, day, individual) for r in inv.tds_rows.all()],
         "total": inv.tds_total,
         "adjusted": adjusted,
