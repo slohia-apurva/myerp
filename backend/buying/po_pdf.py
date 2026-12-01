@@ -523,6 +523,8 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         text = f"<b>{t(x['item_name'])}{number}</b>"
         if code := x.get("supplier_code") or x.get("customer_code"):
             text += f"<br/><font size=7 color='#3E4C59'>Your code {t(code)}</font>"
+        if x.get("batch_number"):
+            text += f"<br/><font size=7 color='#3E4C59'>Batch No {t(x['batch_number'])}</font>"
         if x.get("description"):
             d = t(x["description"]).replace("\n", "<br/>")
             text += f"<br/><font size=7 color='#3E4C59'>{d}</font>"

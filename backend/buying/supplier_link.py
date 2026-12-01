@@ -137,6 +137,7 @@ def _page(link: SupplierLink) -> dict:
             {
                 "item_name": ln["item_name"],
                 "description": ln["description"],
+                "batch_number": ln["batch_number"],
                 "qty": ln["qty"],
                 "unit_name": ln["unit_name"],
                 "rate": ln["rate"],

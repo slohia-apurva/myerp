@@ -192,6 +192,9 @@ class PurchaseOrderLine(models.Model):
     item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
     # Printed under the item name: the item's purchase description unless changed here.
     description = models.TextField(blank=True)
+    # The supplier's batch or lot asked for (Sidharth, 2026-12-01): optional,
+    # printed on the order, and the Goods Receipt starts its bins with it.
+    batch_number = models.CharField(max_length=60, blank=True)
     unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+")
     qty = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.000001"))])
     rate = models.DecimalField(**QTY, validators=[MinValueValidator(0)])
