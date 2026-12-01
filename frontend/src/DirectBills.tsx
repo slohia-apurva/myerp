@@ -13,6 +13,7 @@ import { Fold, openTab } from "./Master";
 import { EntriesBox, Totals, type Entry } from "./PurchaseInvoices";
 import { TdsBox, type TdsInfo } from "./Tds";
 import { useReturns } from "./Refresh";
+import { AgainstFormBox, againstBody, draftsOf, type AgainstRow } from "./ExpenseAgainst";
 
 /** Purchase Invoice of type "Without goods receipt" (Sidharth, 2026-11-16, preview 82): services
  * and goods not kept in stock. Each line picks an item, booked to the item's "Expense Account"
@@ -57,6 +58,7 @@ export type DirectBill = {
   dues?: { due_date: string; amount: string }[];
   total: string;
   tds?: TdsInfo;
+  against?: AgainstRow[];
   reverse_charge?: boolean;
   reverse_charge_reason?: string;
   rcm_input_credit?: boolean;
@@ -162,6 +164,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
         }))
       : [blank()],
   );
+  const [against, setAgainst] = useState(() => draftsOf(bill?.against));
   const [saved, setSaved] = useState<DirectBill | null>(bill ?? null);
   const [draftId, setDraftId] = useState<number | null>(bill?.id ?? null);
   const [error, setError] = useState<unknown>("");
@@ -273,6 +276,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
             gst_rate: r.gst_rate || "0",
           };
         }),
+      against: againstBody(against),
       submit,
     };
     try {
@@ -520,6 +524,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
               </button>
             </p>
           </Fold>
+          <AgainstFormBox companyId={companyId} selfId={draftId} taxable={taxable} rows={against} onChange={setAgainst} />
           <Fold title="Totals" open summary={`₹${money(String(ours))}`}>
             <Totals taxable={taxable} cgst={cgst} sgst={sgst} igst={igst} roundOff={r2(ours - exact)} total={ours} rcm={rcm} />
           </Fold>

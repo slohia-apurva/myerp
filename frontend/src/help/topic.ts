@@ -5,7 +5,7 @@
 export function helpTopicFor(hash: string): string {
   const [page, id, sub] = hash.replace(/^#\/?/, "").split("?")[0].split("/");
   if (page === "batches" && sub === "trace") return "batch-trace";
-  if (page === "users" || page === "roles" || page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "sales-people" || page === "batches" || page === "items" || page === "boms" || page === "hsn" || page === "reset" || page === "bill-reading" || page === "migration" || page === "central")
+  if (page === "users" || page === "roles" || page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "sales-people" || page === "batches" || page === "items" || page === "boms" || page === "hsn" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "migration" || page === "central")
     return page;
   if (page === "request-addition") return "hsn";
   if (page === "bins") return "goods-receipts";
@@ -38,7 +38,7 @@ export function helpTopicFor(hash: string): string {
   if (sub === "warehouses") return "warehouses";
   if (sub === "stock-summary" || sub === "stock-ledger") return "stock-reports";
   if (sub === "trial-balance" || sub === "ledger-statement") return "accounts-reports";
-  if (sub === "pending-purchase-orders" || sub === "procurement-tracker" || sub === "purchase-register" || sub === "gstr-2b" || sub === "tds-register" || sub === "accounts-payable") return "purchase-reports";
+  if (sub === "pending-purchase-orders" || sub === "procurement-tracker" || sub === "purchase-register" || sub === "expenses-against-bills" || sub === "gstr-2b" || sub === "tds-register" || sub === "accounts-payable") return "purchase-reports";
   if (sub === "accounts-receivable") return "sales-reports";
   if (sub === "numbering") return "numbering";
   if (sub === "branches" || sub === "certificates" || sub === "modules") return sub;

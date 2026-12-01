@@ -1575,6 +1575,45 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "gst-portal",
+    title: "GST Portal Access",
+    summary:
+      "For Owners: the API logins MyERP uses to make e-invoices and e-way bills on the GST portal, and how many calls it has made.",
+    body: (
+      <>
+        <p>
+          Only an Owner sees it: click "Admin" in the top menu, then "GST Portal
+          Access". It shows the company chosen at the top right; pick another
+          company there to see its logins.
+        </p>
+        <p>
+          First make an API user on the e-invoice portal (einvoice1.gst.gov.in):
+          "API Registration", "Create API User", choose "Through GSP" and pick
+          Sandbox (Quicko) as the GSP, then choose a user name and password.
+          The same user works for e-way bills.
+        </p>
+        <ul>
+          <li>
+            <b>Logins by GSTIN.</b> One line for the company's GSTIN and one for
+            each branch with its own GSTIN. Click "Add Login" (or "Edit"), type
+            the "API User" and "Password" and click "Save". The password is
+            kept locked and never shown again; leave it blank when you edit to
+            keep it. Fill "e-Way Bill API User" only if you made a separate one
+            on the e-way bill portal. Click "Test Connection" to sign in to the
+            portal at once; "Last Checked" shows ✓ and the time, or why it
+            failed.
+          </li>
+          <li>
+            <b>API Calls.</b> Every call MyERP made to the GST portal, by month
+            and by kind ("Portal sign in", "Make e-invoice", "Fetch e-invoice",
+            "Fetch e-way bill", the PDFs), with the failed ones, so you can
+            check them against the bill from the GSP.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
     id: "reset",
     title: "Reset data",
     summary:
@@ -1811,6 +1850,15 @@ export const MANUAL: Chapter[] = [
             Each kind of entry has its count, then each entry's number, date,
             amount and status ("Draft" grey, "Cancelled" red). A kind with
             nothing yet shows greyed with a dashed border.
+          </li>
+          <li>
+            A purchase or sales invoice also has "Expenses Against It": the
+            expense bills (freight, loading and the like) that name it in their
+            "Expense Against" box, each with the amount put against this bill
+            ("of" the whole expense bill when it was split), and at the top the
+            total and its share of this bill's value before GST. A bill
+            without goods receipt shows "Expense Against": the bills it was
+            spent for.
           </li>
           <li>
             Payments and receipts, and the Material Issue and Production Entry
@@ -4523,6 +4571,24 @@ export const MANUAL: Chapter[] = [
             moves. The list shows these bills with a "No GRN" tag.
           </li>
           <li>
+            <b>Expense Against.</b> A bill without goods receipt for freight,
+            loading, clearing, bagging or any other expense can be tracked
+            against the purchase or sales bill it was spent for. In the
+            "Expense Against" box, under "Items and Services", pick "Purchase
+            Invoice" or "Sales Invoice" under "Against", then the bill under
+            "Bill" (type its number or the party's name; only submitted bills
+            are offered). One line takes the whole bill before GST by itself.
+            To split one bill, such as a transporter's bill for two trucks,
+            click "+ Add Another" and give each line its "Amount". The amounts
+            may come to less than the bill, but not more. This is for tracking
+            only: the entries, stock cost and GST do not change. On a
+            submitted bill, click "Change" (or "+ Add") in the same box to add,
+            change or remove these lines later; each change shows in Activity.
+            The purchase or sales bill lists them in its "Connections" box
+            under "Expenses Against It", and Reports › Purchase › "Expenses
+            Against Bills" adds them up.
+          </li>
+          <li>
             <b>Reverse charge.</b> For some services the supplier's bill has no
             GST and we pay it to the government ourselves: goods transport (GTA),
             advocates' and legal fees, security services from a non-company, and
@@ -5572,7 +5638,25 @@ export const MANUAL: Chapter[] = [
         <h3>e-Invoice and e-Way Bill</h3>
         <p>
           A submitted invoice has the "e-Invoice and e-Way Bill" box at the
-          top. For a registered customer (or an SEZ or an export) click
+          top. Once the Owner has saved the portal login for the billing
+          GSTIN (Admin › "GST Portal Access"), MyERP makes them on the GST
+          portal itself: click "Make e-Invoice and e-Way Bill" (or "Make
+          e-Invoice Only" when the goods need no e-way bill yet). The IRN, "Ack
+          No", signed QR code, "e-Way Bill No" and "Valid Until" fill in, and
+          the portal's e-way bill PDF and e-invoice PDF are kept in
+          "Attachments", "Added By" "GST Portal". The e-way bill needs the
+          transporter or the vehicle number first ("Update Shipment"). Made it
+          on the portal yourself? Click "Fetch from Portal": the portal gives
+          back an e-invoice by its invoice number and date for about 2 days
+          after it was made, and an e-way bill by its number at any time.
+          "Refresh from Portal" reads the e-way bill's validity again and
+          replaces its PDF. If a PDF could not be had, the box says so; click
+          "Refresh from Portal" a little later. When the portal is down, use
+          "More ▾": "Download e-Invoice JSON" and "Enter Portal Numbers" work as
+          below.
+        </p>
+        <p>
+          Without a portal login, for a registered customer (or an SEZ or an export) click
           "Download e-Invoice JSON" and upload the file on the government
           e-invoice portal; with the transport details filled in, the portal
           makes the e-way bill with it. Then click "Enter Portal Numbers" and
@@ -5585,8 +5669,7 @@ export const MANUAL: Chapter[] = [
           portal makes the e-way bill with the e-invoice only for goods. A
           job-work service billed under its SAC carries the item's "Delivery
           HSN" on the "e-Way Bill" print; for an invoice of services alone,
-          make the e-way bill on the e-way bill portal under that code. A link to the portal
-          that does this by itself comes later.
+          make the e-way bill on the e-way bill portal under that code.
         </p>
         <h3>Transport and Shipment</h3>
         <p>
@@ -5891,7 +5974,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, and Accounts Payable: what is owed to each supplier, bill by bill, aged.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -5959,6 +6042,35 @@ export const MANUAL: Chapter[] = [
           <li>
             25 lines a page, a "Search" box under each heading, and a click on a
             heading sorts by it. Click a PO or GRN number to open it.
+          </li>
+        </ul>
+        <h3>Expenses Against Bills</h3>
+        <ul>
+          <li>
+            The freight, loading, clearing and other expense bills tracked
+            against a purchase or sales bill (the "Expense Against" box on a
+            Purchase Invoice without goods receipt), one line per purchase or
+            sales bill, with "Bill Value ₹" before GST, the number of "Expense
+            Bills", "Expenses ₹", "% of Bill" and, for purchases, "Value With
+            Expenses ₹" as a guide to the landed cost. The books and stock
+            values stay as posted. It is also under Reports › Sales.
+          </li>
+          <li>
+            Click the arrow at the left of a line to see its expense bills
+            under it, each with its supplier, where it was booked and the
+            amount put against this bill. Click a number to open the bill.
+          </li>
+          <li>
+            In the "Show" box, "Bill Date From" and "To" choose the purchase or
+            sales bills by their own date (this month when you start), "Bills"
+            keeps purchase or sales bills only, "Expense Ledger" counts only the
+            expense bills booked to that ledger, and "Search" finds a bill
+            number or party. "Show Expense Bills Not Linked to Any Bill" adds a
+            line, at the end, for the expense bills of the period that are not
+            put against any bill yet, so they can be tagged. Drafts and
+            cancelled bills are left out. The totals and the boxes at the top
+            cover every page; Print, PDF and Excel list every bill with its
+            expense bills.
           </li>
         </ul>
         <h3>Purchase Register</h3>

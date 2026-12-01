@@ -12,6 +12,7 @@ from core import (
     data_reset,
     exchange,
     fiscal,
+    gst_logins,
     gst_rates,
     gstin_lookup,
     hsn,
@@ -157,6 +158,16 @@ urlpatterns = [
         name="company-print-image",
     ),
     path("companies/<int:pk>/mail-account/", mail.MailAccountView.as_view(), name="mail-account"),
+    path(
+        "companies/<int:pk>/gst-portal/",
+        gst_logins.GstLoginsView.as_view(),
+        name="gst-portal-logins",
+    ),
+    path(
+        "companies/<int:pk>/gst-portal/test/",
+        gst_logins.GstLoginTestView.as_view(),
+        name="gst-portal-test",
+    ),
     path(
         "companies/<int:pk>/mail-account/test/",
         mail.MailTestView.as_view(),

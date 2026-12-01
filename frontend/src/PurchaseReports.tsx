@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, download } from "./api";
-import { PageHeader, Section } from "./Brand";
+import { Chevron, PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns, type Column } from "./Columns";
 import { Combobox } from "./Combobox";
@@ -786,6 +786,286 @@ export function PurchaseRegisterPage({ companyId }: { companyId: number }) {
       <p className="small no-print">
         Click an entry number to open the bill or debit note. With "Include Debit Notes" ticked, debit notes show in red as minus, so the totals are the net purchases for the period, as GSTR-2B shows them. "One Line per GST Rate" splits a bill
         that carries two rates into one line per rate; its round off and TDS stay on the first line. The totals and the "By GST Rate" box cover every page.
+      </p>
+    </section>
+  );
+}
+
+type ExpenseBill = { id: number; number: string; date: string | null; supplier: string; what: string; taxable: string; amount: string };
+type ExpenseRow = {
+  kind: "purchase_invoice" | "sales_invoice";
+  kind_label: string;
+  id: number;
+  number: string;
+  party: string;
+  date: string | null;
+  value: string;
+  bills: ExpenseBill[];
+  expenses: string;
+  share: string;
+  with_expenses: string;
+};
+type ExpenseReport = Paged<ExpenseRow> & {
+  company_name: string;
+  ledgers: { id: number; name: string }[];
+  totals: { bills: number; value: string; expense_bills: number; expenses: string; share: string };
+  unlinked: { count: number; amount: string; bills: ExpenseBill[] } | null;
+};
+const EXPENSE_KINDS = [
+  { value: "purchase", label: "Purchase Invoices" },
+  { value: "sales", label: "Sales Invoices" },
+];
+const EXPENSE_HEADS = ["Kind", "Bill", "Date", "Party", "Bill Value ₹", "Expense Bills", "Expenses ₹", "% of Bill", "Value With Expenses ₹"];
+const pct = (v: string) => (v === "" ? "" : `${Number(v).toFixed(1)}%`);
+
+/** Reports › Purchase › Expenses Against Bills (Sidharth, 2026-12-01, preview
+ * mockups/expense-tracking/3): one row per submitted purchase or sales bill dated in the period
+ * that has expense bills against it (ExpenseAgainst.tsx); the arrow opens them. 25 a page; the
+ * totals cover every page. "Value With Expenses" is a guide for purchases only: the books and
+ * stock values stay as posted. Served by buying/expense_against.py. */
+export function ExpensesAgainstBillsPage({ companyId }: { companyId: number }) {
+  const [from, setFrom] = useKept("ExpensesAgainst.from", monthStart());
+  const [to, setTo] = useKept("ExpensesAgainst.to", today());
+  const [kind, setKind] = useKept("ExpensesAgainst.kind", "");
+  const [ledger, setLedger] = useKept("ExpensesAgainst.ledger", "");
+  const [q, setQ] = useKept("ExpensesAgainst.q", "");
+  const [typed, setTyped] = useState(q);
+  const [unlinked, setUnlinked] = useKept("ExpensesAgainst.unlinked", true);
+  const [page, setPage] = useKept("ExpensesAgainst.page", 1);
+  const [open, setOpen] = useKept<string[]>("ExpensesAgainst.open", []);
+  const [data, setData] = useState<ExpenseReport | null>(null);
+  const [error, setError] = useState<unknown>("");
+
+  useEffect(() => {
+    if (typed === q) return;
+    const wait = setTimeout(() => {
+      setQ(typed);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(wait);
+  }, [typed, q]);
+  const filters = useMemo(() => {
+    const p = new URLSearchParams();
+    if (from) p.set("from", from);
+    if (to) p.set("to", to);
+    if (kind) p.set("kind", kind);
+    if (ledger) p.set("ledger", ledger);
+    if (q) p.set("q", q);
+    if (unlinked) p.set("unlinked", "1");
+    return p.toString();
+  }, [from, to, kind, ledger, q, unlinked]);
+  const base = `v1/companies/${companyId}/expenses-against-bills/`;
+  useEffect(() => {
+    setError("");
+    api<ExpenseReport>(`${base}?${filters}&page=${page}`).then(setData, setError);
+  }, [base, filters, page]);
+
+  const title = "Expenses Against Bills";
+  const ledgerName = data?.ledgers.find((l) => String(l.id) === ledger)?.name;
+  const scope = [data?.company_name, ledgerName, `${dmy(from) || "start"} to ${dmy(to) || "today"}`].filter(Boolean).join(" · ");
+  // Print, PDF and Excel: every bill with its expense bills under it.
+  const load = useCallback(async (): Promise<PrintSheet["sheets"]> => {
+    const d = await api<ExpenseReport>(`${base}?${filters}&all=1`);
+    const rows: string[][] = [];
+    const under = (b: ExpenseBill) => ["", `   ${b.number}`, dmy(b.date), `${b.supplier}${b.what ? ` · ${b.what}` : ""}`, "", "", rupees(b.amount), "", ""];
+    for (const r of d.results) {
+      rows.push([r.kind === "purchase_invoice" ? "Purchase" : "Sales", r.number, dmy(r.date), r.party, rupees(r.value), String(r.bills.length), rupees(r.expenses), pct(r.share), r.with_expenses ? rupees(r.with_expenses) : ""]);
+      r.bills.forEach((b) => rows.push(under(b)));
+    }
+    if (d.unlinked?.count) {
+      rows.push(["", "Not linked to any bill", "", "", "", String(d.unlinked.count), rupees(d.unlinked.amount), "", ""]);
+      d.unlinked.bills.forEach((b) => rows.push(under({ ...b, amount: b.taxable })));
+    }
+    const t = d.totals;
+    rows.push(["Total", "", "", "", rupees(t.value), String(t.expense_bills), rupees(t.expenses), pct(t.share), ""]);
+    return [{ title, columns: EXPENSE_HEADS, rows, text: [0, 1, 2, 3], right: EXPENSE_HEADS.map((_, i) => i >= 4) }];
+  }, [base, filters]);
+  const printing = usePrintMenu({ title, scope, load });
+  const excel = excelItem(title, scope, load, setError);
+
+  const change =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v);
+      setPage(1);
+    };
+  const toggle = (key: string) => setOpen(open.includes(key) ? open.filter((k) => k !== key) : [...open, key]);
+  const link = (page: string, id: number, number: string) => (
+    <EntryLink companyId={companyId} entry={{ type: page, type_label: "", id, number, page }} />
+  );
+  const subRows = (key: string, bills: ExpenseBill[], amountOf: (b: ExpenseBill) => string) =>
+    open.includes(key)
+      ? bills.map((b) => (
+          <tr key={`${key}-${b.id}`} className="report-l2 sub">
+            <td />
+            <td />
+            <td className="nowrap">{link("purchase-invoices", b.id, b.number)}</td>
+            <td className="nowrap">{dmy(b.date)}</td>
+            <td>
+              {b.supplier}
+              {b.what && <span className="small"> · {b.what}</span>}
+            </td>
+            <td />
+            <td />
+            <td className="num">{rupees(amountOf(b))}</td>
+            <td />
+            <td />
+          </tr>
+        ))
+      : [];
+  const t = data?.totals;
+  const loose = data?.unlinked;
+  return (
+    <section className="page">
+      <PageHeader
+        title={title}
+        sub={`${data?.company_name ?? ""}: freight, loading, clearing and other expense bills tracked against the purchase or sales bill they were spent for. For tracking only.`}
+        actions={printing.menu([...printing.items, excel])}
+      />
+      {printing.panel}
+      <Section title="Show">
+        <div className="row report-filters narrow">
+          <label>
+            Bill Date From
+            <input type="date" value={from} max="9999-12-31" onChange={(e) => change(setFrom)(e.target.value)} />
+          </label>
+          <label>
+            To
+            <input type="date" value={to} max="9999-12-31" onChange={(e) => change(setTo)(e.target.value)} />
+          </label>
+          <label>
+            Bills
+            <Combobox ariaLabel="Bills" options={EXPENSE_KINDS} value={kind} empty="Purchase and Sales" onChange={change(setKind)} />
+          </label>
+          <label>
+            Expense Ledger
+            <Combobox
+              ariaLabel="Expense Ledger"
+              options={(data?.ledgers ?? []).map((l) => ({ value: String(l.id), label: l.name }))}
+              value={ledger}
+              empty="All expense ledgers"
+              onChange={change(setLedger)}
+            />
+          </label>
+          <label>
+            Search
+            <input value={typed} placeholder="Bill no or party" onChange={(e) => setTyped(e.target.value)} />
+          </label>
+          <label className="report-tick">
+            <input type="checkbox" checked={unlinked} onChange={(e) => change(setUnlinked)(e.target.checked)} /> Show Expense Bills Not Linked to Any Bill
+          </label>
+        </div>
+      </Section>
+      <ErrorNote error={error} />
+      {t && (
+        <div className="stats">
+          <div className="stat">
+            <span className="stat-label">Bills With Expenses</span>
+            <span className="stat-value">{t.bills.toLocaleString("en-IN")}</span>
+            <span className="stat-note">{plural(t.expense_bills, "expense bill", "expense bills")}</span>
+          </div>
+          <div className="stat">
+            <span className="stat-label">Bill Value ₹</span>
+            <span className="stat-value">{rupees(t.value)}</span>
+            <span className="stat-note">before GST</span>
+          </div>
+          <div className="stat">
+            <span className="stat-label">Expenses ₹</span>
+            <span className="stat-value">{rupees(t.expenses)}</span>
+            {t.share && <span className="stat-note">{pct(t.share)} of the bills</span>}
+          </div>
+          {loose && (
+            <div className="stat">
+              <span className="stat-label">Not Linked ₹</span>
+              <span className="stat-value">{rupees(loose.amount)}</span>
+              <span className="stat-note">{plural(loose.count, "expense bill", "expense bills")}</span>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="report-scroll">
+        <table className="report expense-report" data-title={title}>
+          <thead>
+            <tr>
+              <th className="no-print" />
+              <th>Kind</th>
+              <th>Bill</th>
+              <th>Date</th>
+              <th>Party</th>
+              <th className="num">Bill Value ₹</th>
+              <th className="num">Expense Bills</th>
+              <th className="num">Expenses ₹</th>
+              <th className="num">% of Bill</th>
+              <th className="num">Value With Expenses ₹</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data && data.results.length === 0 && !loose?.count && (
+              <tr>
+                <td colSpan={10} className="small">
+                  No expense bills against bills dated in this period.
+                </td>
+              </tr>
+            )}
+            {data?.results.flatMap((r) => {
+              const key = `${r.kind}-${r.id}`;
+              return [
+                <tr key={key} className="report-l1">
+                  <td className="no-print">
+                    <button type="button" className="link quiet fold-arrow" aria-expanded={open.includes(key)} onClick={() => toggle(key)}>
+                      <Chevron open={open.includes(key)} />
+                    </button>
+                  </td>
+                  <td>{r.kind === "purchase_invoice" ? "Purchase" : "Sales"}</td>
+                  <td className="nowrap">{link(r.kind === "purchase_invoice" ? "purchase-invoices" : "sales-invoices", r.id, r.number)}</td>
+                  <td className="nowrap">{dmy(r.date)}</td>
+                  <td>{r.party}</td>
+                  <td className="num">{rupees(r.value)}</td>
+                  <td className="num">{r.bills.length}</td>
+                  <td className="num">{rupees(r.expenses)}</td>
+                  <td className="num">{pct(r.share)}</td>
+                  <td className="num">{r.with_expenses ? rupees(r.with_expenses) : "—"}</td>
+                </tr>,
+                ...subRows(key, r.bills, (b) => b.amount),
+              ];
+            })}
+            {loose && loose.count > 0 && (!data || data.page === data.pages) && [
+              <tr key="unlinked" className="report-l1">
+                <td className="no-print">
+                  <button type="button" className="link quiet fold-arrow" aria-expanded={open.includes("unlinked")} onClick={() => toggle("unlinked")}>
+                    <Chevron open={open.includes("unlinked")} />
+                  </button>
+                </td>
+                <td colSpan={5}>
+                  <i>Not linked to any bill</i>
+                  {loose.count > loose.bills.length && <span className="small"> (the first {loose.bills.length} shown)</span>}
+                </td>
+                <td className="num">{loose.count}</td>
+                <td className="num">{rupees(loose.amount)}</td>
+                <td />
+                <td />
+              </tr>,
+              ...subRows("unlinked", loose.bills, (b) => b.taxable),
+            ]}
+            {t && data && data.results.length > 0 && (
+              <tr className="report-total">
+                <td className="no-print" />
+                <td colSpan={4}>Total</td>
+                <td className="num">{rupees(t.value)}</td>
+                <td className="num">{t.expense_bills}</td>
+                <td className="num">{rupees(t.expenses)}</td>
+                <td className="num">{pct(t.share)}</td>
+                <td />
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <Pager data={data} noun="bills" onPage={setPage} />
+      <p className="small no-print">
+        A bill shows here when an expense bill names it in its "Expense Against" box (Purchase Invoice, without goods receipt). The dates are the purchase or sales
+        bill's own. Amounts are before GST. Click the arrow to see the expense bills, and a number to open it. "Value With Expenses" adds the expenses to a purchase
+        bill as a guide to its landed cost; the books and stock values stay as posted. With an "Expense Ledger" picked, only expense bills booked to it count.
       </p>
     </section>
   );

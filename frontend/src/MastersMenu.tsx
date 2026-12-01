@@ -198,12 +198,20 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
         ["Pending Purchase Orders", `#/companies/${id}/pending-purchase-orders`, !!props.purchase],
         ["Procurement Tracker", `#/companies/${id}/procurement-tracker`, !!props.purchase],
         ["Purchase Register", `#/companies/${id}/purchase-register`, !!props.purchase],
+        ["Expenses Against Bills", `#/companies/${id}/expenses-against-bills`, !!props.purchase],
         ["GSTR-2B Reconciliation", `#/companies/${id}/gstr-2b`, !!props.purchase],
         ["TDS Register", `#/companies/${id}/tds-register`, !!props.purchase],
         ["Accounts Payable", `#/companies/${id}/accounts-payable`, !!props.purchase],
       ],
     ],
-    ["Sales", [["Accounts Receivable", `#/companies/${id}/accounts-receivable`, !!props.sales]]],
+    [
+      "Sales",
+      [
+        ["Accounts Receivable", `#/companies/${id}/accounts-receivable`, !!props.sales],
+        // The same report, purchase and sales bills together (Reports › Purchase).
+        ["Expenses Against Bills", `#/companies/${id}/expenses-against-bills`, !!props.purchase],
+      ],
+    ],
     [
       "Books",
       [
@@ -283,6 +291,7 @@ export function AdminMenu(props: { active: boolean; canSeeMasters: boolean; canM
         ["Users", "#/users", props.canManageUsers],
         ["User roles", "#/roles", props.canManageUsers],
         ["Bill Reading", "#/bill-reading", props.isOwner],
+        ["GST Portal Access", "#/gst-portal", props.isOwner],
         ["Migration Tools", "#/migration", props.canMigrate],
         ["Reset data", "#/reset", props.isOwner],
       ]}
