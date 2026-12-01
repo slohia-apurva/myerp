@@ -38,6 +38,7 @@ from buying.api import _branch_address, _letterhead, _money, _plain
 from core import attachments, numbering, paging
 from core.api import Signed
 from core.companies import visible_companies
+from core.items import held_as
 from core.models import Batch, Ledger, Package
 from posting import accounts, service
 from posting import api as posting_api
@@ -109,6 +110,11 @@ def _bin_out(b: DeliveryNoteBin, factor: Decimal) -> dict:
     }
 
 
+def _item_cell(ln: dict) -> str:
+    """The item on the challan, with the customer's own item code for Bill and Hold."""
+    return f"{ln['item_name']} · {ln['held_as']}" if ln.get("held_as") else ln["item_name"]
+
+
 def _line_out(ln: DeliveryNoteLine, note: DeliveryNote) -> dict:
     ol = ln.order_line
     factor = picking.factor(ol)
@@ -121,6 +127,7 @@ def _line_out(ln: DeliveryNoteLine, note: DeliveryNote) -> dict:
         "item": ln.item_id,
         "item_name": ln.item.name,
         "item_number": ln.item.item_number,
+        "held_as": held_as(ln.item),
         # The goods code goes on the challan and the e-way bill (a job-work
         # service keeps its goods code apart).
         "hsn": ln.item.delivery_hsn or ln.item.hsn,
@@ -977,7 +984,7 @@ class NotePdfView(APIView):
                     rows.append(
                         [
                             str(ln["position"]) if first else "",
-                            ln["item_name"] if first else "",
+                            _item_cell(ln) if first else "",
                             b["location_name"],
                             b["batch_number"],
                             b["package_number"],
@@ -1008,7 +1015,7 @@ class NotePdfView(APIView):
             rows = [
                 [
                     str(ln["position"]),
-                    ln["item_name"],
+                    _item_cell(ln),
                     ln["hsn"],
                     f"{ln['qty']} {ln['unit_name']}",
                     ln["rate"],

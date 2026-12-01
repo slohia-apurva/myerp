@@ -25,7 +25,7 @@ from core import attachments, fiscal, india, numbering, paging, print_mark, word
 from core.api import Signed
 from core.api import _company as _visible_company
 from core.companies import visible_companies
-from core.items import gst_rate_on, picked
+from core.items import gst_rate_on, held_as, picked
 from core.models import (
     Branch,
     Certificate,
@@ -258,6 +258,7 @@ def _line_out(ln: PurchaseOrderLine) -> dict:
         "item": ln.item_id,
         "item_name": ln.item.name,
         "item_number": ln.item.item_number,
+        "held_as": held_as(ln.item),
         "hsn": ln.item.hsn,
         "description": ln.description,
         "batch_number": ln.batch_number,

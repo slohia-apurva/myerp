@@ -14,6 +14,7 @@ from core.models import (
     Ledger,
     LedgerGroup,
     Notification,
+    Party,
     SalesPerson,
     WarehouseLocation,
 )
@@ -568,3 +569,38 @@ def test_an_order_for_a_branch_in_another_state_is_not_received_here(store, grn,
     res = call(store, "post", url(grn), body)
     assert res.status_code == 400
     assert "in another state" in str(res.json())
+
+
+def test_bill_and_hold_bags_and_lines_carry_the_customers_item_code(store, grn, alpha):
+    """Bill and Hold (Sidharth, 2026-12-01): tea bought for one customer prints that
+    customer's own item code on its bags and lines, beside ours."""
+    with use_tenant(alpha):
+        tea = Item.objects.get(pk=grn["tea"])
+        ohf = Party.objects.create(name="Organic Harvest Foods", customer_number="CUST-0091")
+        twin = Item.objects.create(
+            item_number="IT-009001",
+            name="OHF Assam CTC (customer's)",
+            hsn="0902",
+            item_group=tea.item_group,
+            brand=tea.brand,
+            stock_unit=tea.stock_unit,
+            batch_tracked=True,
+            default_request_type=Item.CUSTOMER_PROVIDED,
+            customer=ohf,
+        )
+        tea.customer_item = twin
+        tea.save()
+    puts = [{"location": grn["bin1"], "batch_number": "DTT-9", "qty": "0",
+             "packages": 2, "package_type": "bag", "package_qty": "20"}]  # fmt: skip
+    done = call(
+        store, "post", url(grn), receipt(grn, [tea_line(grn, "40", puts=puts)], submit=True)
+    ).json()
+    assert done["lines"][0]["held_as"] == "Customer Item IT-009001 (OHF Assam CTC (customer's))"
+    bag = done["packages"][0]
+    assert (bag["customer_item_number"], bag["customer_item_for"]) == (
+        "IT-009001",
+        "Organic Harvest Foods",
+    )
+    # Every other item has none.
+    plain = call(store, "post", url(grn), receipt(grn, [box_line(grn)], submit=True)).json()
+    assert plain["lines"][0]["held_as"] == ""

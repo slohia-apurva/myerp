@@ -35,6 +35,7 @@ from core import attachments, numbering, paging
 from core.api import Signed
 from core.batches import save_batch
 from core.companies import visible_companies
+from core.items import held_as
 from core.models import (
     PACKAGE_TYPES,
     Batch,
@@ -143,6 +144,7 @@ def _billing(r: GoodsReceipt) -> dict:
             {
                 "item_name": ln.item.name,
                 "item_number": ln.item.item_number,
+                "held_as": held_as(ln.item),
                 "unit_name": ln.unit.short_name,
                 "accepted_qty": ln.accepted_qty,
                 "billed_qty": ln.billed_qty,
@@ -203,6 +205,7 @@ def _line_out(ln: GoodsReceiptLine) -> dict:
         "item": ln.item_id,
         "item_name": ln.item.name,
         "item_number": ln.item.item_number,
+        "held_as": held_as(ln.item),
         "batch_tracked": ln.item.batch_tracked,
         "qc_required": ln.item.qc_required,
         "unit": ln.unit_id,
@@ -289,6 +292,7 @@ def pending_lines(order: PurchaseOrder) -> list[dict]:
                 "item": ol.item_id,
                 "item_name": ol.item.name,
                 "item_number": ol.item.item_number,
+                "held_as": held_as(ol.item),
                 "batch_tracked": ol.item.batch_tracked,
                 # The batch asked for on the order: the receipt's bins start with
                 # it, the item's batch of that number if there is one already.
@@ -817,7 +821,7 @@ def _make_packages(r: GoodsReceipt, lines: list[GoodsReceiptLine]) -> None:
 
 def packages_of(r: GoodsReceipt) -> list[dict]:
     rows = Package.objects.filter(voucher_type=KIND, voucher_id=r.pk).select_related(
-        "item", "batch", "location__parent", "item__stock_unit"
+        "item", "batch", "location__parent", "item__stock_unit", "item__customer_item__customer"
     )
     return [
         {
@@ -828,6 +832,9 @@ def packages_of(r: GoodsReceipt) -> list[dict]:
             "kind_label": k.get_kind_display(),
             "item_name": k.item.name,
             "item_number": k.item.item_number,
+            # Bill and Hold: the bag also carries the customer's own item code.
+            "customer_item_number": twin.item_number if (twin := k.item.customer_item) else "",
+            "customer_item_for": twin.customer.name if twin and twin.customer_id else "",
             "batch": k.batch.number if k.batch_id else "",
             "expiry_date": k.batch.expiry_date if k.batch_id else None,
             "location": k.location_id,
