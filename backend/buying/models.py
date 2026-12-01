@@ -488,6 +488,14 @@ class PurchaseInvoice(models.Model):
     total = models.DecimalField(**MONEY, default=Decimal("0"))
     # TDS deducted on the bill (buying/tds.py); the supplier is owed total less this.
     tds_total = models.DecimalField(**MONEY, default=Decimal("0"))
+    # GST reverse charge (Sidharth, 2026-12-01): the supplier's bill carries no
+    # GST; we owe the line GST (the cgst/sgst/igst totals) to the government and
+    # take it back as input credit unless rcm_input_credit is off. Set from the
+    # items and supplier (buying/reverse_charge.py); a person who switches it
+    # against them gives a reason.
+    reverse_charge = models.BooleanField(default=False)
+    reverse_charge_reason = models.CharField(max_length=200, blank=True)
+    rcm_input_credit = models.BooleanField(default=True)
     notes = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     cancel_reason = models.CharField(max_length=200, blank=True)

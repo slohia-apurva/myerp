@@ -189,6 +189,7 @@ class PartySerializer(serializers.ModelSerializer):
             "pan",
             "deductee_type",
             "tds_section",
+            "forward_charge",
             "state_code",
             "country",
             "credit_limit",
