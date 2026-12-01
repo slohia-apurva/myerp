@@ -3321,6 +3321,75 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "bill-and-hold",
+    title: "Bill and Hold: goods bought for a customer and kept for them",
+    summary: "Goods we buy for one customer, bill to them and keep at our factory as their own item, all from the purchase receipt.",
+    body: (
+      <>
+        <p>
+          Some goods are bought only for one customer, billed to them and never
+          sent: they stay at our factory as the customer's own goods, under
+          their own "Customer Provided" item, which their BOMs use. MyERP does
+          the paperwork for this by itself.
+        </p>
+        <ol>
+          <li>
+            Once, on our purchased item, open "Stock Planning" and in the "Bill
+            and Hold" box pick the "Customer Provided Item": the customer's own
+            item (see "Items").
+          </li>
+          <li>
+            Enter the customer's order as a Sales Order and tick "Bill and
+            Hold". Every item on it must be one bought for this customer. On
+            "Submit" no pick list is made; a draft Purchase Order for the full
+            quantity is made for the item's Preferred Supplier, tied to the
+            order. Check it and submit it as usual.
+          </li>
+          <li>
+            When the goods come, make the Purchase Receipt (Goods Receipt) as
+            usual, with bins, batches and bags. Its "Submit" also makes and
+            submits, at once:
+            <ul>
+              <li>
+                a Delivery Note marked "Bill and Hold": nothing leaves, so there is
+                no transporter and no e-way bill;
+              </li>
+              <li>
+                the customer's Stock Receipt of their own item, in the same bins
+                with the same batch numbers. The bags keep their numbers
+                (PK-…) and become the customer's, so the labels already on them
+                stay right: they carry both codes;
+              </li>
+              <li>
+                a draft Sales Invoice, for you to check and "Submit".
+              </li>
+            </ul>
+            The receipt shows a green note with links to all three.
+          </li>
+          <li>
+            If this cannot be done (for example a batch is held in quality
+            check, a ledger is missing, or the person submitting may not submit
+            sales entries), the receipt still goes in, a note on it says why,
+            and the Sales people get a bell notice. Put it right, then press
+            "Bill and Hold Now" on the Sales Order: it does the same from our
+            stock of the order's items.
+          </li>
+          <li>
+            The Purchase Invoice is entered whenever the supplier's bill comes,
+            before or after the Sales Invoice.
+          </li>
+        </ol>
+        <p>
+          The Stock Receipt made this way shows "Made with Delivery Note …" and
+          has no "Cancel" of its own. To undo, cancel the Sales Invoice, then
+          the Delivery Note: that takes the Stock Receipt back too and the bags
+          are ours again. It is refused once the customer's goods have been
+          used, for example on a Manufacturing Order.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "customer-stock",
     title: "Customer's goods: stock receipt and stock delivery",
     summary: "A customer's own goods coming in for job work and going back unused. Quantity only, held as that customer's stock.",
@@ -4478,6 +4547,21 @@ export const MANUAL: Chapter[] = [
             apart from GST on sales because it is paid in cash. TDS works on the
             taxable value as before. The list shows an "RCM" tag, and the
             printed bill says "Reverse Charge: Yes" with the GST we pay.
+          </li>
+          <li>
+            <b>Self Invoice.</b> When the supplier of a reverse charge bill has
+            no GST registration (an advocate, say) or is abroad, the law asks us
+            to make the tax invoice ourselves. "Submit" gives it the next number
+            of the "Self invoice (reverse charge)" series (for example
+            AOL/RCM/2627/00001; set its format in the company's document
+            numbering like any other), dated the posting date. The bill shows
+            "Self Invoice" with its number, and "Print ▾" › "Self Invoice" prints
+            it: the supplier, our company as recipient, each line with its GST,
+            the "Invoice Value", the tax we pay on reverse charge and what the
+            supplier is paid. A Self Invoice is due within 30 days of the
+            service, so when such a bill is still a draft 20 days after its
+            bill date, the bell tells the Purchase people and whoever made it,
+            once.
           </li>
           <li>
             A supplementary bill lists every line of the original bill at the

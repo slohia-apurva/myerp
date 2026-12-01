@@ -460,11 +460,20 @@ def for_sales_order(so, user, today=None) -> list[dict]:
     notes: list[dict] = []
     to_buy: dict[int, list[dict]] = defaultdict(list)
     to_move: list[dict] = []
+    # Bill and Hold (Sidharth, 2026-12-01): the order's goods are bought for it in
+    # full, whatever we hold, and become the customer's when they come in.
+    held = None
+    if so.bill_and_hold:
+        from selling.bill_and_hold import held_need
+
+        held = held_need(so)
     for item in sorted(items.values(), key=lambda i: i.name.lower()):
         plan = plans.get(item.pk)
         how = plan.fulfilment if plan is not None else item.default_request_type
         expected = have.get(item.pk, ZERO) - out_qty.get(item.pk, ZERO) + in_qty.get(item.pk, ZERO)
         floor = plan.safety_qty if plan is not None else ZERO
+        if held is not None:
+            plan, how, expected, floor = None, ItemPlan.PURCHASE, ZERO, held.get(item.pk, ZERO)
         note = {
             "item": item.pk,
             "item_name": item.name,
@@ -531,7 +540,12 @@ def for_sales_order(so, user, today=None) -> list[dict]:
                     group,
                     user,
                     today,
-                    notes=f"Made on Submit of Sales Order {so.number} for its shortages.",
+                    notes=(
+                        f"Made on Submit of Sales Order {so.number} (Bill and Hold), for the "
+                        "customer."
+                        if so.bill_and_hold
+                        else f"Made on Submit of Sales Order {so.number} for its shortages."
+                    ),
                     sales_order=so,
                 )
         except ValidationError as exc:

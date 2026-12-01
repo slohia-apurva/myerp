@@ -39,6 +39,8 @@ type Line = {
   item: number;
   item_name: string;
   item_number: string;
+  /** Bill and Hold: "Our Item IT-004120 (…)" the customer's item was bought as. */
+  held_as?: string;
   hsn: string;
   batch_tracked: boolean;
   unit: number;
@@ -75,6 +77,9 @@ type Entry = {
   challan_no: string;
   challan_date: string | null;
   reason: string;
+  /** Bill and Hold: the delivery note that made this receipt; it goes back only with that note. */
+  delivery_note?: number | null;
+  delivery_note_number?: string;
   transporter: number | null;
   transporter_name: string;
   vehicle_no: string;
@@ -590,7 +595,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
             <button type="button" className="link" onClick={close}>
               Close
             </button>
-            {e && status !== "cancelled" && can(session, "cancel") && !cancelling && (
+            {e && status !== "cancelled" && !e.delivery_note && can(session, "cancel") && !cancelling && (
               <button type="button" className="link danger" onClick={() => setCancelling(true)}>
                 Cancel
               </button>
@@ -631,6 +636,13 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
             </p>
           </div>
           {e?.status === "cancelled" && <p className="use-note">Cancelled: {e.cancel_reason}</p>}
+          {e?.delivery_note && (
+            <p className="ok-note">
+              <b>Bill and Hold:</b> made with Delivery Note{" "}
+              <a href={`#/companies/${companyId}/delivery-notes?view=${e.delivery_note}`}>{e.delivery_note_number}</a>, which billed these goods to{" "}
+              {e.customer_name} and kept them here. It goes back only when that note is cancelled.
+            </p>
+          )}
           {cancelling && e && (
             <div className="use-note no-print">
               <label>
@@ -937,6 +949,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                         <td>
                           <b>{l.item_name}</b>
                           <div className="small">{l.item_number && `${l.item_number} · `}HSN {l.hsn}</div>
+                          {l.held_as && <div className="small">{l.held_as}</div>}
                         </td>
                         <td className="num">{l.qty}</td>
                         <td>{l.unit_name}</td>

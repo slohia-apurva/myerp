@@ -225,6 +225,11 @@ urlpatterns = [
         name="purchase-invoice-pdf",
     ),
     path(
+        "purchase-invoices/<int:pk>/self-invoice/pdf/",
+        invoice_pdf.SelfInvoicePdfView.as_view(),
+        name="purchase-invoice-self-invoice-pdf",
+    ),
+    path(
         "purchase-invoices/<int:pk>/tds/", tds.InvoiceTdsView.as_view(), name="purchase-invoice-tds"
     ),
     path(

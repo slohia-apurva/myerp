@@ -353,7 +353,13 @@ def submit(inv: PurchaseInvoice, user) -> None:
         ln.booked_to = ln.ledger or accounts.expense_ledger(inv.company, ln.item)
         ln.save(update_fields=["booked_to"])
     inv.number = numbering.next_document_number(inv.company, KIND, inv.posting_date, inv.branch)
-    inv.save(update_fields=["number", "posting_date"])
+    if inv.reverse_charge and reverse_charge.needs_self_invoice(inv.supplier.party):
+        inv.self_invoice_no = numbering.next_document_number(
+            inv.company, "self_invoice", inv.posting_date, inv.branch
+        )
+    else:
+        inv.self_invoice_no = ""
+    inv.save(update_fields=["number", "posting_date", "self_invoice_no"])
     tds.refresh(inv)
     voucher = Voucher(inv.company, inv.branch, inv.posting_date, KIND, inv.pk, inv.number, user)
     service.post(voucher, gl=plan(inv))

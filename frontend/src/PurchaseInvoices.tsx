@@ -119,6 +119,9 @@ type Invoice = {
   reverse_charge?: boolean;
   reverse_charge_reason?: string;
   rcm_input_credit?: boolean;
+  /** Our Self Invoice for a reverse charge bill of an unregistered or overseas supplier, numbered on Submit. */
+  self_invoice_no?: string;
+  needs_self_invoice?: boolean;
 };
 type DraftFrom = {
   supplier: number;
@@ -1068,7 +1071,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                 Cancel invoice
               </button>
             )}
-            <ActionsMenu label="Print" items={billPrintItems(inv.id, inv.kind === "supplementary" ? "Supplementary Bill" : "Purchase Invoice")} />
+            <ActionsMenu label="Print" items={billPrintItems(inv.id, inv.kind === "supplementary" ? "Supplementary Bill" : "Purchase Invoice", inv.needs_self_invoice)} />
             {draft && can("create") && (
               <button type="button" onClick={() => openTab(`${base(companyId)}?form=${inv.id}`)}>
                 Open to Submit
@@ -1156,6 +1159,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                   ["Supplier's Bill Total", inv.bill_total ? `₹${money(inv.bill_total)}` : ""],
                   ["Reverse Charge", inv.reverse_charge ? `Yes · input credit ${inv.rcm_input_credit === false ? "cannot be claimed (added to cost)" : "can be claimed"}` : ""],
                   ["Reverse Charge Reason", inv.reverse_charge_reason ?? ""],
+                  ["Self Invoice", inv.self_invoice_no ? `${inv.self_invoice_no} (Print ▾ › "Self Invoice")` : inv.needs_self_invoice && inv.status === "draft" ? "Numbered on Submit" : ""],
                 ] as [string, string][]
               )
                 .filter(([, v]) => v)
