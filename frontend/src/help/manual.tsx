@@ -5710,7 +5710,17 @@ export const MANUAL: Chapter[] = [
           shows our "Bill From" address with GSTIN and FSSAI, the customer's
           address with GSTIN, FSSAI and contact, the ship-to address, and the
           terms and conditions of the sales order (else the customer's or
-          the company's default sales terms). "Print ▾" holds
+          the company's default sales terms). The tax invoice fits on one
+          page: the details ("Place of Supply", "Reverse Charge", "Due
+          Date", "Credit Term", "Your PO", "Salesman", "Transport", "Vehicle
+          / LR", "e-Way Bill" and "IRN" with its Ack) sit side by side in
+          three columns, and the e-invoice QR code is beside the title. Each
+          item shows its quantity in the stock unit with the next unit up
+          under it ("240 Nos", "10 Case"), its rate per stock unit, and
+          under the item its batch, expiry and the packages sent. The bank
+          account and UPI QR code to pay into (set under "Company" ›
+          "Printing") sit beside the totals, with the signature under the
+          totals and the terms in two columns. "Print ▾" holds
           "Tax Invoice (Original for Recipient)", "Tax Invoice (3 copies:
           Original, Duplicate, Triplicate)", "e-Way Bill" and "Download PDF".
           "Create ▾" holds "Credit Note" (see "Credit notes"); the receipt
