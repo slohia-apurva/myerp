@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, ReactNode, useCallback, useEffect, useState } from "react";
 import { TransitInsuranceView, type OrderInsurance } from "./Insurance";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
@@ -11,13 +11,15 @@ import { longDate, money } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
-import { Cells, ListHeads, matching, TotalRow, useColumns, type Column } from "./Columns";
+import { Cells, ListHeads, type Column } from "./Columns";
+import { PagedTotalRow, useEntryList } from "./EntryList";
+import { Pager } from "./Pager";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { RateLinesTable, type RateLine } from "./RateLines";
 import { SupplementaryFormTab, type SupplementaryBill } from "./SupplementaryBills";
 import { TdsBox, type TdsInfo } from "./Tds";
 import { BillTypePicker, billPdf, billPrintItems, DirectFormTab, type DirectBill, type DirectLine } from "./DirectBills";
-import { useReturns } from "./Refresh";
+import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 
@@ -175,6 +177,7 @@ const COLUMNS: Column<Invoice>[] = [
     key: "receipts",
     label: "Goods Receipts",
     standard: true,
+    sort: false,
     text: receiptsText,
     cell: (r) =>
       r.kind === "supplementary" ? (
@@ -207,30 +210,42 @@ const COLUMNS: Column<Invoice>[] = [
 
 function InvoiceList({ companyId, canCreate }: { companyId: number; canCreate: boolean }) {
   const [view, setView] = useKept("PurchaseInvoices.view", () => listStart("submitted").view);
-  const [rows, setRows] = useState<Invoice[]>([]);
   const [unbilled, setUnbilled] = useState<Unbilled[]>([]);
-  const [search, setSearch] = useKept<Record<string, string>>("PurchaseInvoices.search", () => listStart("").search);
+  // 25 invoices a page, searched and sorted on the server (Sidharth, 2026-11-30).
+  const list = useEntryList<Invoice>({
+    name: "PurchaseInvoices",
+    list: "purchase-invoices",
+    url: `v1/companies/${companyId}/purchase-invoices/?view=${view}`,
+    all: COLUMNS,
+    start: listStart("").search,
+    off: view === "unbilled",
+  });
+  const { columns, rows: shown } = list;
   const [selectedId, setSelectedId] = useKept<number | null>("PurchaseInvoices.selectedId", null);
   const [error, setError] = useState<unknown>("");
-  const reload = useCallback(() => {
+  const reloadUnbilled = useCallback(() => {
     if (view === "unbilled") api<Unbilled[]>(`v1/companies/${companyId}/purchase-invoices/unbilled/`).then(setUnbilled, setError);
-    else api<Invoice[]>(`v1/companies/${companyId}/purchase-invoices/?view=${view}`).then(setRows, setError);
   }, [companyId, view]);
-  useEffect(reload, [reload]);
+  useEffect(reloadUnbilled, [reloadUnbilled]);
+  useOnReturn(reloadUnbilled);
   useCreated("purchase_invoice_saved", (c) => {
-    reload();
+    list.reload();
+    reloadUnbilled();
     setSelectedId(c.id);
   });
-  const shown = useMemo(() => matching(rows, COLUMNS, search), [rows, search]);
-  const columns = useColumns("purchase-invoices", COLUMNS, { sort: false });
-  const selected = view === "unbilled" ? null : (rows.find((r) => r.id === selectedId) ?? null);
-  const printing = usePrintMenu({ title: `Purchase invoices: ${VIEWS.find((v) => v.value === view)?.label ?? ""}`, scope: "" });
+  const selected = view === "unbilled" ? null : (shown.find((r) => r.id === selectedId) ?? null);
+  const count = list.data?.count ?? 0;
+  const printing = usePrintMenu({
+    title: `Purchase invoices: ${VIEWS.find((v) => v.value === view)?.label ?? ""}`,
+    scope: "",
+    load: view === "unbilled" ? undefined : list.load,
+  });
   return (
     <section className="page">
       <PageHeader
         title="Purchase Invoice"
         crumbs={[{ label: "Entry › Purchase", href: base(companyId) }]}
-        sub={view === "unbilled" ? `${unbilled.length} receipts waiting for a bill` : `${shown.length} ${shown.length === 1 ? "invoice" : "invoices"}`}
+        sub={view === "unbilled" ? `${unbilled.length} receipts waiting for a bill` : `${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "invoice" : "invoices"}`}
         actions={
           <>
             {canCreate && (
@@ -249,17 +264,25 @@ function InvoiceList({ companyId, canCreate }: { companyId: number; canCreate: b
           </>
         }
       />
-      <ErrorNote error={error} />
+      <ErrorNote error={error || list.error} />
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
         <div className="side-main">
           <div className="row filters no-print">
             <span className="po-view">
-              <Combobox value={view} onChange={setView} ariaLabel="Show" options={VIEWS} />
+              <Combobox
+                value={view}
+                onChange={(v) => {
+                  setView(v);
+                  list.setPage(1);
+                }}
+                ariaLabel="Show"
+                options={VIEWS}
+              />
             </span>
-            {view !== "unbilled" && Object.values(search).some(Boolean) && (
-              <button type="button" className="link" onClick={() => setSearch({})}>
+            {view !== "unbilled" && list.filtered && (
+              <button type="button" className="link" onClick={() => list.setSearch({})}>
                 Clear searches
               </button>
             )}
@@ -322,10 +345,10 @@ function InvoiceList({ companyId, canCreate }: { companyId: number; canCreate: b
           ) : (
             <table className="pick po-list">
               <thead>
-              <ListHeads shown={columns.shown} search={search} setSearch={setSearch} />
+              <ListHeads shown={columns.shown} search={list.search} setSearch={list.setSearch} heading={columns.heading} />
             </thead>
               <tbody>
-                {shown.length === 0 && (
+                {list.data && shown.length === 0 && (
                   <tr>
                     <td colSpan={columns.shown.length} className="small">
                       No purchase invoices match.
@@ -349,9 +372,10 @@ function InvoiceList({ companyId, canCreate }: { companyId: number; canCreate: b
                   );
                 })}
               </tbody>
-              {shown.length > 1 && <TotalRow shown={columns.shown} rows={shown} show={money} />}
+              <PagedTotalRow shown={columns.shown} data={list.data} show={money} />
             </table>
           )}
+          {view !== "unbilled" && <Pager data={list.data} noun="invoices" onPage={list.setPage} />}
           {view !== "unbilled" && shown.length > 0 && (
             <p className="small no-print">Click an invoice to see it at the right (click it again to close the panel); double-click or press Enter to open it; "Close" there brings you back here.</p>
           )}

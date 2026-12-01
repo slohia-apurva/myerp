@@ -1,19 +1,22 @@
-"""The Goods Receipt list pages on the server, 25 rows at a time (Sidharth, 2026-11-30),
-"Bills Pending" included, with what is still to bill added up over every receipt."""
+"""The purchase entry lists page on the server, 25 rows at a time (Sidharth, 2026-11-30):
+Goods Receipt ("Bills Pending" included, with what is still to bill added up over every
+receipt), Purchase Invoice, Purchase Return and Debit Note."""
 
 from decimal import Decimal as D
 
 import pytest
 
 from tests.test_goods_receipts import box_line, grn, receipt, store, tea_line, url  # noqa: F401
+from tests.test_purchase_invoices import _body, _inv_url, received  # noqa: F401
 from tests.test_purchase_orders import TODAY, buyer, call, owner, world  # noqa: F401
+from tests.test_purchase_returns import _bill, _dn_url, _ret_url, _send_back
 
 pytestmark = [pytest.mark.django_db(databases="__all__"), pytest.mark.usefixtures("hsn_list")]
 
 
-def _page(client, g, **params):
+def _page(client, g, at=None, **params):
     q = "&".join(f"{k}={v}" for k, v in {"page": 1, **params}.items())
-    r = call(client, "get", f"{url(g)}?{q}")
+    r = call(client, "get", f"{at or url(g)}?{q}")
     assert r.status_code == 200, r.json()
     return r.json()
 
@@ -45,3 +48,53 @@ def test_receipts_page_search_sort_and_bills_pending(store, buyer, grn):  # noqa
     assert _page(buyer, g, view="unbilled", days="3")["count"] == 0
     # The list without ?page stays as it was for other screens.
     assert [r["id"] for r in call(buyer, "get", f"{url(g)}?view=unbilled").json()] == [g["receipt"]]
+
+
+def test_purchase_invoices_page_search_and_sort(buyer, received):  # noqa: F811
+    g = received
+    draft = call(buyer, "get", f"{_inv_url(g)}draft-from/?receipt={g['receipt']}").json()
+    made = call(buyer, "post", _inv_url(g), _body(g, draft))
+    assert made.status_code == 201, made.json()
+    inv = made.json()
+
+    def found(**params):
+        page = _page(buyer, g, at=_inv_url(g), view="all", **params)
+        return [r["id"] for r in page["results"]]
+
+    assert found() == [inv["id"]]
+    assert found(number="draft") == [inv["id"]]
+    assert found(bill=inv["bill_no"]) == [inv["id"]]
+    assert found(receipts=g["receipt_number"]) == [inv["id"]]
+    assert found(receipts="no grn") == []
+    assert found(kind="purchase inv") == [inv["id"]]
+    assert found(status="cancel") == []
+    assert found(sort="-due") == [inv["id"]]
+    page = _page(buyer, g, at=_inv_url(g), view="all")
+    assert D(page["totals"]["total"]) == D(inv["total"])
+
+
+def test_returns_and_debit_notes_page_on_the_server(store, buyer, received):  # noqa: F811
+    g = received
+    ret = _send_back(store, g)
+
+    def returns(**params):
+        page = _page(buyer, g, at=_ret_url(g), **params)
+        return [r["id"] for r in page["results"]]
+
+    assert returns(view="all") == [ret["id"]]
+    assert returns(view="all", debit="waiting") == [ret["id"]]
+    assert returns(view="debit_pending") == []
+    assert returns(view="all", reason="damag", receipt=g["receipt_number"]) == [ret["id"]]
+    inv = _bill(buyer, g)
+    assert returns(view="debit_pending") == [ret["id"]]
+    assert returns(view="debit_pending", debit="done") == []
+
+    made = call(buyer, "get", f"{_dn_url(g)}draft-from/?return={ret['id']}").json()
+    body = {"invoice": inv["id"], "note_date": TODAY.isoformat(),
+            "lines": [{k: ln[k] for k in ("invoice_line", "return_line", "qty")}
+                      for ln in made["lines"]]}  # fmt: skip
+    note = call(buyer, "post", _dn_url(g), body).json()
+    page = _page(buyer, g, at=_dn_url(g), view="all", invoice=inv["number"])
+    assert [r["id"] for r in page["results"]] == [note["id"]]
+    assert D(page["totals"]["total"]) == D(note["total"])
+    assert _page(buyer, g, at=_dn_url(g), view="all", reason="rate")["count"] == 0

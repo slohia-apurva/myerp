@@ -24,7 +24,15 @@ const lastShown = new Map<string, unknown>();
  * however many entries a company has. `url` is the list's address with its own filters (the
  * view picker); `name` keeps the page and searches when the person comes back.
  */
-export function useEntryList<T>(props: { name: string; list: string; url: string; all: Column<T>[]; start?: Record<string, string> }) {
+export function useEntryList<T>(props: {
+  name: string;
+  list: string;
+  url: string;
+  all: Column<T>[];
+  start?: Record<string, string>;
+  /** The screen shows something else for now (another view): nothing is fetched. */
+  off?: boolean;
+}) {
   const columns = useColumns(props.list, props.all);
   const [page, setPage] = useKept(`${props.name}.page`, 1);
   const [search, setSearchNow] = useKept<Record<string, string>>(`${props.name}.search`, () => props.start ?? {});
@@ -59,6 +67,7 @@ export function useEntryList<T>(props: { name: string; list: string; url: string
   const asked = useRef(0);
   const reload = useCallback(() => {
     const n = ++asked.current;
+    if (props.off) return Promise.resolve();
     return api<EntryPage<T>>(query(String(page))).then(
       (d) => {
         if (n !== asked.current) return;
@@ -69,7 +78,7 @@ export function useEntryList<T>(props: { name: string; list: string; url: string
       },
       (err: Error) => n === asked.current && setError(err.message),
     );
-  }, [query, page, setPage]);
+  }, [query, page, setPage, props.off]);
   useEffect(() => {
     reload();
   }, [reload]);
