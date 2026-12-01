@@ -15,3 +15,6 @@ google_client_id = "255819525378-jv4ptq7n0cdr95rpvqtroauk1m57f4rk.apps.googleuse
 claude_reader = true
 # Admin > Reset data and Trial Data (Sidharth, 2026-11-25). Never on prod.
 allow_data_reset = true
+# GST portal through Sandbox (#381): set true once the sandbox-api-key and
+# sandbox-api-secret secrets exist (deploy/terraform/main.tf).
+sandbox_gsp = false

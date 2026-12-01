@@ -20,9 +20,11 @@ Submit (posting.service):
 Missing item group ledgers come back as for the goods receipt (posting.accounts)
 for the screen's popup.
 
-The e-invoice and e-way bill: until a provider's API is chosen, the invoice
-gives the portal's JSON ("e-Invoice JSON") and the IRN, acknowledgement and
-e-way bill numbers are typed in from the portal. The transport and shipment
+The e-invoice and e-way bill are made through the GST portal's API
+(selling/einvoice_api.py, from 2026-12-01) once the billing GSTIN's portal
+login is saved; otherwise, or when the portal is down, the invoice gives the
+portal's JSON ("e-Invoice JSON") and the IRN, acknowledgement and e-way bill
+numbers are typed in from the portal. The transport and shipment
 details (transporter, LR / docket, dispatch date, freight) can be changed after
 Submit ("Update Shipment"); they touch no ledger. The docket's tracking lives on
 a shipping.Shipment kept in step by shipping/tracking.py (Sidharth, 2026-12-01).
@@ -34,6 +36,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
 import re
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
@@ -294,6 +297,16 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
         rows = inv.lines.select_related("item", "unit", "note_line__order_line", "note_line__note")
         data["lines"] = [_line_out(ln) for ln in rows]
         data["charges"] = [_charge_out(c) for c in inv.charges.select_related("item")]
+        # Whether the portal can be reached for this invoice (core/gst_portal.py):
+        # the server's GSP keys and a saved login for the billing GSTIN.
+        from core.models import GstPortalLogin
+
+        gstin = _branch_address(inv.bill_from or inv.branch)["gstin"] if inv.branch_id else ""
+        data["portal_ready"] = bool(
+            os.environ.get("SANDBOX_API_KEY")
+            and gstin
+            and GstPortalLogin.objects.filter(gstin=gstin).exists()
+        )
     return data
 
 

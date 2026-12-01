@@ -130,6 +130,10 @@ type Invoice = {
   eway_valid_until: string | null;
   needs_einvoice: boolean;
   eway_with_einvoice: boolean;
+  /** The GST portal can be reached for this invoice (GSP set up and a login for its GSTIN). */
+  portal_ready?: boolean;
+  /** After a portal call: a PDF that could not be had yet. */
+  portal_note?: string;
   cancel_reason: string;
   created_at: string;
   created_by_name: string;
@@ -542,6 +546,10 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
   const [files, setFiles] = useState(0);
   const [saved, setSaved] = useState(0);
   const [busy, setBusy] = useState(false);
+  // Bumped after a portal call so the Attachments box shows the portal's PDFs.
+  const [portalRuns, setPortalRuns] = useState(0);
+  const [portalBusy, setPortalBusy] = useState("");
+  const [portalNote, setPortalNote] = useState("");
   const take = useCallback((i: Invoice) => {
     setInv(i);
     setDate(i.invoice_date);
@@ -557,6 +565,22 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
   useEffect(() => {
     api<Invoice>(`v1/sales-invoices/${id}/`).then(take, (err) => setError(err));
   }, [id, take]);
+  /** "Make e-Invoice…" and "Fetch from Portal": through the GST portal's API (selling/einvoice_api.py). */
+  const toPortal = async (what: "make" | "fetch", withEway = false) => {
+    setPortalBusy(what === "make" && withEway ? "make-eway" : what);
+    setError("");
+    setPortalNote("");
+    try {
+      const got = await api<Invoice>(`v1/sales-invoices/${id}/portal/${what}/`, what === "make" ? { with_eway: withEway } : {}, "POST");
+      take(got);
+      setPortalNote(got.portal_note || (what === "make" ? "Made on the GST portal; its PDFs are in Attachments." : "Read from the GST portal; its PDFs are in Attachments."));
+      setFiles((n) => n + 1);
+    } catch (err) {
+      setError(err);
+    }
+    setPortalRuns((n) => n + 1);
+    setPortalBusy("");
+  };
   useEffect(() => {
     if (jump && shipBox.current) {
       shipBox.current.scrollIntoView({ block: "start" });
@@ -868,14 +892,32 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                       ["Valid Until", when(inv.eway_valid_until)],
                     ]}
                   />
-                  {!inv.irn && !inv.eway_bill_no && <p className="small">Not made yet.</p>}
+                  {!inv.irn && !inv.eway_bill_no && !inv.portal_ready && <p className="small">Not made yet.</p>}
+                  {portalNote && <p className="use-note">{portalNote}</p>}
                   <div className="buttons">
-                    {inv.needs_einvoice && (
+                    {inv.portal_ready && can(session, "submit") && (
+                      <>
+                        {inv.needs_einvoice && !inv.irn && inv.eway_with_einvoice && (
+                          <button type="button" disabled={!!portalBusy} onClick={() => toPortal("make", true)}>
+                            {portalBusy === "make-eway" ? "Making…" : "Make e-Invoice and e-Way Bill"}
+                          </button>
+                        )}
+                        {inv.needs_einvoice && !inv.irn && (
+                          <button type="button" className={inv.eway_with_einvoice ? "link" : undefined} disabled={!!portalBusy} onClick={() => toPortal("make", false)}>
+                            {portalBusy === "make" ? "Making…" : "Make e-Invoice Only"}
+                          </button>
+                        )}
+                        <button type="button" className="link" disabled={!!portalBusy} onClick={() => toPortal("fetch")}>
+                          {portalBusy === "fetch" ? "Reading…" : inv.irn || inv.eway_bill_no ? "Refresh from Portal" : "Fetch from Portal"}
+                        </button>
+                      </>
+                    )}
+                    {inv.needs_einvoice && !inv.portal_ready && (
                       <button type="button" className="link" onClick={() => openTab(`/api/v1/sales-invoices/${inv.id}/json/`)}>
                         Download e-Invoice JSON
                       </button>
                     )}
-                    {can(session, "submit") && (
+                    {can(session, "submit") && !inv.portal_ready && (
                       <button
                         type="button"
                         className="link"
@@ -906,9 +948,36 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                         Update Shipment
                       </button>
                     )}
+                    {inv.portal_ready && can(session, "submit") && (
+                      <ActionsMenu
+                        label="More"
+                        title="For when the portal or its connection is down"
+                        items={[
+                          ...(inv.needs_einvoice ? [{ label: "Download e-Invoice JSON", onClick: () => openTab(`/api/v1/sales-invoices/${inv.id}/json/`) }] : []),
+                          {
+                            label: "Enter Portal Numbers",
+                            onClick: () =>
+                              setPortal({
+                                irn: inv.irn,
+                                ack_no: inv.ack_no,
+                                ack_date: localInput(inv.ack_date),
+                                signed_qr: "",
+                                eway_bill_no: inv.eway_bill_no,
+                                eway_bill_date: localInput(inv.eway_bill_date),
+                                eway_valid_until: localInput(inv.eway_valid_until),
+                              }),
+                          },
+                        ]}
+                      />
+                    )}
                   </div>
                   <p className="small">
-                    {inv.needs_einvoice
+                    {inv.portal_ready
+                      ? (inv.needs_einvoice
+                          ? '"Make e-Invoice and e-Way Bill" sends this invoice and its transport to the GST portal; the numbers fill in here and the portal\'s PDFs are kept in Attachments. Made it on the portal yourself? "Fetch from Portal" reads it back (the portal allows this for about 2 days; an e-way bill by its number at any time). '
+                          : 'The e-way bill made on its portal can be read back with "Fetch from Portal" once its number is entered. ')
+                      : ""}
+                    {inv.portal_ready ? "" : inv.needs_einvoice
                       ? 'Upload the JSON on the e-invoice portal: it makes the e-invoice and, with the transport details, the e-way bill. Then type the numbers it gives here with "Enter Portal Numbers". '
                       : "This customer needs no e-invoice; make the e-way bill on its portal if the goods need one. "}
                     {inv.needs_einvoice && !inv.eway_with_einvoice
@@ -1278,7 +1347,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
           <LedgerPosting url={`v1/sales-invoices/${inv.id}/ledger-posting/`} stamp={`${saved}-${inv.status}`} />
           <Connections companyId={companyId} kind="sales_invoice" id={inv.id} stamp={`${saved}-${inv.status}`} create={inv.status === "submitted" ? { credit_note: () => void makeCreditNote(companyId, inv.id).catch(setError) } : undefined} />
         </div>
-        <DocSide type="sales_invoice" id={inv.id} onChange={() => setFiles((n) => n + 1)}>
+        <DocSide key={portalRuns} type="sales_invoice" id={inv.id} onChange={() => setFiles((n) => n + 1)}>
           <TotalsPanel
             items={charges.length ? itemsValue : undefined}
             charges={charges.length ? chargesValue : undefined}

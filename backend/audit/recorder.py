@@ -603,6 +603,7 @@ def _register() -> None:
                 },
                 extras={
                     "invoice_status": ("Status", lambda i: i.get_status_display()),
+                    "expense_against": ("Expense against", _expense_against),
                     "items": (
                         "Items",
                         lambda i: "; ".join(
@@ -1192,6 +1193,12 @@ def _import_words(o) -> str | None:
         ", ".join(d.get("documents_labels") or []),
     ]
     return "; ".join(p for p in parts if p) or None
+
+
+def _expense_against(inv) -> str | None:
+    from buying.expense_against import words
+
+    return words(inv)
 
 
 def touch(record: models.Model) -> None:

@@ -6,6 +6,7 @@ from selling import (
     credit_notes,
     customer_mail,
     delivery,
+    einvoice_api,
     hold,
     invoices,
     pick_lists,
@@ -191,6 +192,16 @@ urlpatterns = [
         "sales-invoices/<int:pk>/e-invoice/",
         invoices.InvoiceEInvoiceView.as_view(),
         name="sales-invoice-einvoice",
+    ),
+    path(
+        "sales-invoices/<int:pk>/portal/make/",
+        einvoice_api.InvoicePortalMakeView.as_view(),
+        name="sales-invoice-portal-make",
+    ),
+    path(
+        "sales-invoices/<int:pk>/portal/fetch/",
+        einvoice_api.InvoicePortalFetchView.as_view(),
+        name="sales-invoice-portal-fetch",
     ),
     path(
         "sales-invoices/<int:pk>/ledger-posting/",

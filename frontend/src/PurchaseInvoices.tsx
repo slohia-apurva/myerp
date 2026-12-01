@@ -19,6 +19,7 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { RateLinesTable, type RateLine } from "./RateLines";
 import { SupplementaryFormTab, type SupplementaryBill } from "./SupplementaryBills";
 import { TdsBox, type TdsInfo } from "./Tds";
+import { AgainstViewBox, type AgainstRow } from "./ExpenseAgainst";
 import { BillTypePicker, billPdf, billPrintItems, DirectFormTab, type DirectBill, type DirectLine } from "./DirectBills";
 import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
@@ -74,6 +75,7 @@ type Invoice = {
   original_bill_date: string | null;
   rate_lines?: RateLine[];
   expense_lines?: DirectLine[];
+  against?: AgainstRow[];
   later?: { id: number; number: string; kind: string; total: string }[];
   number: string;
   status: string;
@@ -1302,6 +1304,19 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                 </tbody>
               </table>
             </Fold>
+          )}
+          {direct && (
+            <AgainstViewBox<Invoice>
+              companyId={companyId}
+              billId={inv.id}
+              taxable={inv.taxable_total}
+              rows={inv.against ?? []}
+              canChange={inv.status !== "cancelled" && can("create")}
+              onSaved={(done) => {
+                setInv(done);
+                announceSaved("purchase_invoice_saved", { id: done.id, name: done.number || "Draft" });
+              }}
+            />
           )}
           <Fold title="Totals" open summary={`₹${money(inv.total)}`}>
             <Totals taxable={inv.taxable_total} cgst={inv.cgst_total} sgst={inv.sgst_total} igst={inv.igst_total} roundOff={inv.round_off} total={inv.total} rcm={inv.reverse_charge} />
