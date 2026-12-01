@@ -51,6 +51,8 @@ export type PackageRow = {
   /** Bill and Hold: the customer's own item code and whose it is (both blank otherwise). */
   customer_item_number?: string;
   customer_item_for?: string;
+  /** Bill and Hold, on a customer's Stock Receipt: our item code the bag came in as. */
+  our_item_number?: string;
   batch: string;
   expiry_date: string | null;
   location: number;
@@ -123,6 +125,8 @@ export type GoodsReceipt = {
   stock_value: string;
   accepted_total: string;
   cancel_reason: string;
+  /** What Submit did for Bill and Hold sales orders (Sidharth, 2026-12-01), one row per order. */
+  bill_and_hold?: HeldRow[];
   submitted_at: string | null;
   submitted_by_name: string;
   /** What suppliers have still to bill (submitted receipts; Sidharth, 2026-11-28). */
@@ -164,6 +168,42 @@ type Setup = {
 type BatchRow = { id: number; number: string; mfg_date: string | null; expiry_date: string | null; status_label: string };
 
 const base = (companyId: number) => `#/companies/${companyId}/goods-receipts`;
+
+type HeldRow = {
+  order: number;
+  order_number: string;
+  delivery_note?: number;
+  delivery_note_number?: string;
+  stock_receipt?: number;
+  stock_receipt_number?: string;
+  invoice?: number;
+  error: string;
+};
+
+/** Bill and Hold: the goods this receipt brought for a customer's order were billed
+ * and kept here as theirs at once, or why that could not be done. */
+function HeldNote({ companyId, rows }: { companyId: number; rows: HeldRow[] }) {
+  const at = (page: string, id?: number) => `#/companies/${companyId}/${page}?view=${id}`;
+  return (
+    <>
+      {rows.map((h) =>
+        h.error ? (
+          <p key={h.order} className="use-note">
+            <b>Bill and Hold not done</b> for Sales Order <a href={at("sales-orders", h.order)}>{h.order_number}</a>: {h.error} Put it right, then press "Bill and
+            Hold Now" on the order.
+          </p>
+        ) : (
+          <p key={h.order} className="ok-note">
+            <b>Bill and Hold</b> for Sales Order <a href={at("sales-orders", h.order)}>{h.order_number}</a>: Delivery Note{" "}
+            <a href={at("delivery-notes", h.delivery_note)}>{h.delivery_note_number}</a> and the customer's Stock Receipt{" "}
+            <a href={at("stock-receipts", h.stock_receipt)}>{h.stock_receipt_number}</a> made and submitted; the{" "}
+            <a href={at("sales-invoices", h.invoice)}>Sales Invoice</a> is a draft for you to check and submit.
+          </p>
+        ),
+      )}
+    </>
+  );
+}
 const showDate = (iso: string | null) => (iso ? longDate(iso) : "");
 const shortDate = (iso: string | null) => (iso ? iso.split("-").reverse().join("-") : "");
 /** 600.000000 -> 600, 12.500000 -> 12.5 */
@@ -1550,6 +1590,7 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
             </p>
           </div>
           {r.status === "cancelled" && <p className="use-note">Cancelled: {r.cancel_reason}</p>}
+          {r.status === "submitted" && (r.bill_and_hold ?? []).length > 0 && <HeldNote companyId={companyId} rows={r.bill_and_hold ?? []} />}
           {cancelling && (
             <div className="use-note no-print">
               <label>

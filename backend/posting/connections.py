@@ -36,6 +36,7 @@ SEE = {
     "credit_note": ("sales.view",),
     "manufacturing_order": ("production.view",),
     "stock_transfer": ("stock.view",),
+    "stock_receipt": ("stock.view",),
 }
 LABELS = {**NAMES, "supplementary_bill": "Supplementary Bill", "original_bill": "Original Bill"}
 PAGE = {**PAGES, "supplementary_bill": "purchase-invoices", "original_bill": "purchase-invoices"}
@@ -55,6 +56,7 @@ SHORT = {
     "credit_note": "Credit Note",
     "manufacturing_order": "MO",
     "stock_transfer": "Transfer",
+    "stock_receipt": "Stock Receipt",
 }
 PURCHASE_CHAIN = [
     "purchase_order",
@@ -79,6 +81,7 @@ def _date(obj):
         "invoice_date",
         "adj_date",
         "transfer_date",
+        "entry_date",
     ):
         if (d := getattr(obj, f, None)) is not None:
             return d
@@ -271,6 +274,7 @@ def _so(o):
                 ("pick_list", o.pick_lists.all()),
                 ("delivery_note", notes),
                 ("sales_invoice", invoices),
+                *_held(notes),
             ],
         ),
         (
@@ -301,9 +305,17 @@ def _dn_sell(n):
     invoices = list(n.invoices.all())
     return SALES_CHAIN, [
         ("Came From", [("sales_order", [n.order]), ("pick_list", [n.pick_list])]),
-        ("Billed", [("sales_invoice", invoices)]),
+        ("Billed", [("sales_invoice", invoices), *_held([n])]),
         ("Returns", [("credit_note", CreditNote.objects.filter(invoice__in=invoices))]),
     ]
+
+
+def _held(notes) -> list:
+    """Bill and Hold: the customer's stock receipts made with these notes."""
+    from stock.models import CustomerStock
+
+    found = CustomerStock.objects.filter(delivery_note__in=[n.pk for n in notes])
+    return [("stock_receipt", found)] if found.exists() else []
 
 
 def _si(inv):
@@ -317,6 +329,7 @@ def _si(inv):
                 ("sales_order", SalesOrder.objects.filter(delivery_notes__in=notes)),
                 ("pick_list", PickList.objects.filter(delivery_notes__in=notes)),
                 ("delivery_note", notes),
+                *_held(notes),
             ],
         ),
         (

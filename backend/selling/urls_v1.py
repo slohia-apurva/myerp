@@ -2,6 +2,7 @@ from django.urls import path
 
 from selling import (
     api,
+    bill_and_hold,
     credit_notes,
     customer_mail,
     delivery,
@@ -62,6 +63,11 @@ urlpatterns = [
         "sales-orders/<int:pk>/release/",
         hold.OrderReleaseView.as_view(),
         name="sales-order-release",
+    ),
+    path(
+        "sales-orders/<int:pk>/bill-and-hold/",
+        bill_and_hold.HoldNowView.as_view(),
+        name="sales-order-bill-and-hold",
     ),
     path("sales-orders/<int:pk>/cancel/", api.OrderCancelView.as_view(), name="sales-order-cancel"),
     path(

@@ -196,6 +196,15 @@ class CustomerStock(models.Model):
         SalesPerson, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     notes = models.TextField(blank=True)
+    # Bill and Hold: the delivery note that billed these goods to the customer and
+    # made this receipt with it; it goes back only with that note.
+    delivery_note = models.ForeignKey(
+        "selling.DeliveryNote",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="stock_receipts",
+    )
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     cancel_reason = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(
@@ -242,6 +251,10 @@ class CustomerStockLine(models.Model):
     )  # set on Submit
     bags = models.PositiveIntegerField(default=0)
     package_type = models.CharField(max_length=10, choices=PACKAGE_TYPES, default="bag")
+    # Bill and Hold: the bag of our item that becomes this customer's, keeping its number.
+    package = models.ForeignKey(
+        Package, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
 
     class Meta:
         ordering = ["position", "id"]

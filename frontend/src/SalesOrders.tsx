@@ -124,6 +124,8 @@ type SalesOrder = {
   credit_warning?: string;
   /** Why Submit put it On Hold, below the customer's Minimum Order Value (Sidharth, 2026-11-25). */
   hold?: Hold | null;
+  /** Bill and Hold (Sidharth, 2026-12-01): billed and kept at our factory as the customer's own item. */
+  bill_and_hold?: boolean;
   min_order_value?: string;
   /** Made on Submit (Sidharth, 2026-11-19): the newest is the one that counts. */
   pick_lists?: PickBrief[];
@@ -540,6 +542,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   const [shipAddr, setShipAddr] = useState(from?.ship_address?.label ?? "");
   const [mailTo, setMailTo] = useState<number[]>(from?.mail_to ?? []);
   const [poNo, setPoNo] = useState(order?.customer_po_no ?? "");
+  const [billHold, setBillHold] = useState(from?.bill_and_hold ?? false);
   const [poDate, setPoDate] = useState(order?.customer_po_date ?? "");
   const [termsSet, setTermsSet] = useState(from?.terms_set ? String(from.terms_set) : "");
   const [termsText, setTermsText] = useState(from?.terms ?? "");
@@ -762,6 +765,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
       mail_to: mailTo,
       customer_po_no: poNo,
       customer_po_date: poDate || null,
+      bill_and_hold: billHold,
       terms_set: termsSet ? Number(termsSet) : null,
       terms: termsText,
       notes,
@@ -937,6 +941,13 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
               <label>
                 Customer's PO Date
                 <input type="date" value={poDate} onChange={(e) => setPoDate(e.target.value)} />
+              </label>
+              <label className="check wide">
+                <input type="checkbox" checked={billHold} onChange={(e) => setBillHold(e.target.checked)} />
+                <span>
+                  <b>Bill and Hold</b>: the goods are bought for this customer, billed to them and kept at our factory as their own item. No pick list; each
+                  Purchase Receipt makes the Delivery Note and the customer's Stock Receipt, and a draft Sales Invoice.
+                </span>
               </label>
             </div>
           </Fold>
@@ -1349,6 +1360,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
     ["Transporter", order.transporter_name],
     ["Customer's PO No", order.customer_po_no],
     ["Customer's PO Date", showDate(order.customer_po_date)],
+    ["Bill and Hold", order.bill_and_hold ? "Yes: kept at our factory as the customer's own item" : ""],
     ["Made By", order.created_by_name],
   ];
   return (
@@ -1402,7 +1414,17 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                 Submit
               </button>
             )}
-            {open && (
+            {open && order.bill_and_hold && can("submit") && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => act("bill-and-hold")}
+                title="Bill and hold what we have of the order's items now, if a Purchase Receipt could not"
+              >
+                Bill and Hold Now
+              </button>
+            )}
+            {open && !order.bill_and_hold && (
               <ActionsMenu
                 label="Create"
                 main
@@ -1429,6 +1451,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               <b>{order.number || "Number given on Submit"}</b>
               <span className={pillClass(order.status)}>{order.status_label}</span>
               <span className="tag">{order.despatch_from}</span>
+              {order.bill_and_hold && <span className="tag">Bill and Hold</span>}
             </p>
           </div>
           {order.status === "cancelled" && <p className="use-note">Cancelled: {order.cancel_reason}</p>}

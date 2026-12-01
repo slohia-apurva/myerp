@@ -305,6 +305,10 @@ class GoodsReceipt(models.Model):
     notes = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     stock_value = models.DecimalField(**MONEY, default=Decimal("0"))
+    # What Submit did for Bill and Hold sales orders (selling/bill_and_hold.py), one
+    # entry per order: {order, order_number, delivery_note(_number),
+    # stock_receipt(_number), invoice, error}.
+    bill_and_hold = models.JSONField(default=list, blank=True)
     cancel_reason = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
