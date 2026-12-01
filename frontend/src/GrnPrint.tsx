@@ -239,6 +239,7 @@ function ReceiptNote({ r }: { r: Receipt }) {
                 <td>
                   <b>{l.item_name}</b>
                   <div className="po-mut">{l.item_number}</div>
+                  {l.held_as && <div className="po-mut">{l.held_as}</div>}
                 </td>
                 <td>
                   {batches.join(", ") || "–"}
@@ -392,6 +393,7 @@ function BinSheets({ r }: { r: Receipt }) {
                     <td>
                       <b>{x.line.item_name}</b>
                       <div className="po-mut">{x.line.item_number}</div>
+                      {x.line.held_as && <div className="po-mut">{x.line.held_as}</div>}
                     </td>
                     <td>{x.batch || "–"}</td>
                     <td>{dmy(x.expiry) || "–"}</td>
@@ -515,6 +517,11 @@ function BagLabels({ co, foot, bags }: { co: string; foot: string; bags: Package
           <div>
             <b>{k.item_name}</b> · {k.item_number}
           </div>
+          {k.customer_item_number && (
+            <div className="bag-label-held">
+              For {k.customer_item_for} · Customer Item {k.customer_item_number}
+            </div>
+          )}
           <div>{[k.batch && `Batch ${k.batch}`, k.expiry_date && `Exp ${dmy(k.expiry_date)}`].filter(Boolean).join(" · ")}</div>
           <div className="bag-label-mut">
             Bin {k.location_name} · {foot}
@@ -543,6 +550,7 @@ function LabelSheets({ number, bags }: { number: string; bags: PackageRow[] }) {
               </div>
               <Barcode className="label-cell-bar" value={k.number} />
               <div className="label-cell-item">{k.item_name}</div>
+              {k.customer_item_number && <div className="bag-label-held">Cust. Item {k.customer_item_number}</div>}
               <div>{[k.batch, k.expiry_date && `Exp ${dmy(k.expiry_date)}`].filter(Boolean).join(" · ")}</div>
               <div className="bag-label-mut">
                 {k.kind_label} {k.position} of {k.of_count} · {number}

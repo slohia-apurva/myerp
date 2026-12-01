@@ -1064,6 +1064,12 @@ class Item(models.Model):
     customer = models.ForeignKey(
         "Party", null=True, blank=True, on_delete=models.PROTECT, related_name="provided_items"
     )
+    # Bill and Hold (Sidharth, 2026-12-01, mockups/bill-and-hold): a purchased
+    # item bought only for one customer, billed to them and kept at our factory
+    # as their "Customer Provided" item. Its bags and prints carry both codes.
+    customer_item = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="bought_as"
+    )
     batch_tracked = models.BooleanField(default=False)
     qc_required = models.BooleanField(default=False)
     # "Main Fulfilment": how a shortage of the item is filled (bought, made or

@@ -48,6 +48,9 @@ export type PackageRow = {
   kind_label: string;
   item_name: string;
   item_number: string;
+  /** Bill and Hold: the customer's own item code and whose it is (both blank otherwise). */
+  customer_item_number?: string;
+  customer_item_for?: string;
   batch: string;
   expiry_date: string | null;
   location: number;
@@ -68,6 +71,8 @@ export type LineInfo = {
   item: number;
   item_name: string;
   item_number: string;
+  /** Bill and Hold: "Customer Item IT-009001 (…)" for an item bought for one customer, else empty. */
+  held_as?: string;
   batch_tracked: boolean;
   qc_required: boolean;
   unit: number;

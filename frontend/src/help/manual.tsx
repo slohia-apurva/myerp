@@ -1040,6 +1040,20 @@ export const MANUAL: Chapter[] = [
             take a branch off.
           </li>
           <li>
+            The "Bill and Hold" box, in the same section, is for an item we buy
+            only for one customer, bill to them and keep at our factory as
+            their goods. In "Customer Provided Item" pick the customer's own
+            item: one whose "Main fulfilment" is "Customer Provided", with the
+            same stock unit (and "Track batches" ticked if this item tracks
+            batches). Leave it empty for every other item. Once it is set, the
+            bag labels and A4 label sheet of a goods receipt carry a boxed line
+            "For &lt;customer&gt; · Customer Item &lt;code&gt;" under our item, and the
+            Purchase Order, Goods Receipt Note, Bin Sheets, Purchase Invoice,
+            Sales Order, Delivery Challan and Sales Invoice print "Customer
+            Item &lt;code&gt; (&lt;name&gt;)" under the item, so both codes are always on
+            the bag and the papers.
+          </li>
+          <li>
             On the "Stock and quality" tab, in the "Switches" box tick "Track batches"
             if you must follow batch numbers, and tick "Quality check on
             receipt" if goods must be checked when they arrive. On every tab a

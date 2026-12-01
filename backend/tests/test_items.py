@@ -660,3 +660,52 @@ def test_an_item_unit_follows_the_units_whole_numbers_unless_told(accountant, un
         },
     )
     assert [r["whole_numbers"] for r in told.json()["units"]] == [True]
+
+
+def test_bill_and_hold_links_a_purchased_item_to_the_customers_own_item(accountant, unit, alpha):
+    """Sidharth, 2026-12-01 (mockups/bill-and-hold): a purchased item bought for one
+    customer names that customer's own "Customer Provided" item, in the same unit."""
+    from core.items import held_as
+    from core.models import Item, Party
+
+    with use_tenant(alpha):
+        theirs = Party.objects.create(name="Organic Harvest", customer_number="CUST-0001").pk
+    twin = make(
+        accountant, unit, name="OHF Tea (customer's)", units=[],
+        default_request_type="customer_provided", customer=theirs,
+    ).json()  # fmt: skip
+    other = make(accountant, unit, name="Loose Tea", units=[]).json()
+    bought = make(accountant, unit, name="Assam Tea", units=[], customer_item=twin["id"])
+    assert bought.status_code == 201, bought.json()
+    got = bought.json()
+    assert (got["customer_item_number"], got["customer_item_customer"]) == (
+        twin["item_number"],
+        "Organic Harvest",
+    )
+    with use_tenant(alpha):
+        assert held_as(Item.objects.get(pk=got["id"])) == (
+            f"Customer Item {twin['item_number']} (OHF Tea (customer's))"
+        )
+        assert held_as(Item.objects.get(pk=other["id"])) == ""
+
+    path = f"items/{got['id']}/"
+    # Only a customer's own item, never itself, and in the same stock unit.
+    refused = call(accountant, "patch", path, {"customer_item": other["id"]})
+    assert 'not "Customer Provided"' in str(refused.json()["customer_item"])
+    refused = call(accountant, "patch", path, {"customer_item": got["id"]})
+    assert refused.status_code == 400
+    cartons = make(
+        accountant, unit, name="OHF Cartons (customer's)", units=[], stock_unit=unit("Carton"),
+        default_request_type="customer_provided", customer=theirs,
+    ).json()  # fmt: skip
+    other_unit = call(accountant, "patch", path, {"customer_item": cartons["id"]})
+    assert "same unit" in str(other_unit.json()["customer_item"])
+    # Batches go across with the bags.
+    batch = call(accountant, "patch", path, {"batch_tracked": True})
+    assert "Track batches" in str(batch.json()["customer_item"])
+    # A customer's own item has no customer item of its own.
+    mine = call(accountant, "patch", f"items/{twin['id']}/", {"customer_item": twin["id"]})
+    assert mine.status_code == 400
+    # The search behind the picker offers only customers' own items.
+    found = call(accountant, "get", "items/?search=1&request_type=customer_provided&q=")
+    assert {r["id"] for r in found.json()} == {twin["id"], cartons["id"]}

@@ -50,6 +50,7 @@ from core import attachments, duplicates, mail, numbering, paging
 from core.api import Signed
 from core.companies import visible_companies
 from core.credit_terms import summary as term_summary
+from core.items import held_as
 from core.models import Branch, CreditTerm, FiscalYear, Item, Ledger
 from core.notifications import notify, people_with_roles
 from core.price_lists import is_locked
@@ -166,6 +167,7 @@ def _line_out(ln: PurchaseInvoiceLine, inv: PurchaseInvoice) -> dict:
         "item": ln.item_id,
         "item_name": ln.item.name,
         "item_number": ln.item.item_number,
+        "held_as": held_as(ln.item),
         "hsn": ln.item.hsn,
         "unit": ln.unit_id,
         "unit_name": ln.unit.short_name or ln.unit.name,

@@ -33,7 +33,7 @@ from core import attachments, fiscal, numbering, paging, words
 from core.api import Signed
 from core.api import _company as _visible_company
 from core.companies import visible_companies
-from core.items import gst_rate_on, picked
+from core.items import gst_rate_on, held_as, picked
 from core.models import (
     Branch,
     CreditTerm,
@@ -132,6 +132,7 @@ def _line_out(ln: SalesOrderLine, held: dict[int, Decimal] | None = None) -> dic
         "item": ln.item_id,
         "item_name": ln.item.name,
         "item_number": ln.item.item_number,
+        "held_as": held_as(ln.item),
         "hsn": ln.item.hsn,
         "description": ln.description,
         "unit": ln.unit_id,
