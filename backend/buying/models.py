@@ -305,6 +305,10 @@ class GoodsReceipt(models.Model):
     notes = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     stock_value = models.DecimalField(**MONEY, default=Decimal("0"))
+    # What Submit did for Bill and Hold sales orders (selling/bill_and_hold.py), one
+    # entry per order: {order, order_number, delivery_note(_number),
+    # stock_receipt(_number), invoice, error}.
+    bill_and_hold = models.JSONField(default=list, blank=True)
     cancel_reason = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
@@ -496,6 +500,11 @@ class PurchaseInvoice(models.Model):
     reverse_charge = models.BooleanField(default=False)
     reverse_charge_reason = models.CharField(max_length=200, blank=True)
     rcm_input_credit = models.BooleanField(default=True)
+    # The Self Invoice we make at Submit for a reverse charge bill of an
+    # unregistered or overseas supplier (CGST s.31(3)(f)), dated the posting
+    # date; and when the bell said a draft of one was getting late (20 days).
+    self_invoice_no = models.CharField(max_length=30, blank=True)
+    self_invoice_reminded_at = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     cancel_reason = models.CharField(max_length=200, blank=True)

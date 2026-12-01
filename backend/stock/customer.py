@@ -55,6 +55,7 @@ from posting.service import StockLine, Voucher
 from selling import picking
 from selling import stock as places_of
 from selling.delivery import _use_package
+from selling.models import DeliveryNoteBin
 from selling.pick_lists import package_out
 from shipping.models import CourierAccount
 from stock.models import CustomerStock, CustomerStockBin, CustomerStockLine
@@ -143,6 +144,10 @@ def _line_out(e: CustomerStock, ln: CustomerStockLine) -> dict:
         "item": ln.item_id,
         "item_name": ln.item.name,
         "item_number": ln.item.item_number,
+        # Bill and Hold: the customer's own item first, then the item we bought as.
+        "held_as": ", ".join(
+            f"Our Item {i.item_number} ({i.name})" for i in ln.item.bought_as.all()
+        ),
         "hsn": ln.item.delivery_hsn or ln.item.hsn,
         "batch_tracked": ln.item.batch_tracked,
         "unit": ln.unit_id,
@@ -186,6 +191,8 @@ def entry_out(e: CustomerStock, lines: bool = True) -> dict:
         "challan_no": e.challan_no,
         "challan_date": e.challan_date,
         "reason": e.reason,
+        "delivery_note": e.delivery_note_id,
+        "delivery_note_number": e.delivery_note.number if e.delivery_note_id else "",
         "transporter": e.transporter_id,
         "transporter_name": e.transporter.name if e.transporter else "By Customer",
         "vehicle_no": e.vehicle_no,
@@ -211,9 +218,20 @@ def entry_out(e: CustomerStock, lines: bool = True) -> dict:
 
 
 def bags_of(e: CustomerStock) -> list[dict]:
-    rows = Package.objects.filter(voucher_type=KINDS[e.kind], voucher_id=e.pk).select_related(
-        "item__stock_unit", "batch", "location"
+    # Bill and Hold: the bags of our item that became the customer's keep their
+    # numbers and the goods receipt they came on; they show here too.
+    carried = e.lines.exclude(package=None).values("package")
+    rows = (
+        Package.objects.filter(Q(voucher_type=KINDS[e.kind], voucher_id=e.pk) | Q(pk__in=carried))
+        .select_related("item__stock_unit", "batch", "location")
+        .order_by("seq")
     )
+    ours = {}
+    if e.delivery_note_id:
+        for b in DeliveryNoteBin.objects.filter(
+            line__note=e.delivery_note_id, package__in=carried
+        ).select_related("line__item"):
+            ours[b.package_id] = b.line.item
     return [
         {
             "id": k.pk,
@@ -223,6 +241,8 @@ def bags_of(e: CustomerStock) -> list[dict]:
             "kind_label": k.get_kind_display(),
             "item_name": k.item.name,
             "item_number": k.item.item_number,
+            # Bill and Hold: our item code the bag came in as.
+            "our_item_number": ours[k.pk].item_number if k.pk in ours else "",
             "batch": k.batch.number if k.batch_id else "",
             "expiry_date": k.batch.expiry_date if k.batch_id else None,
             "location": k.location_id,
@@ -812,6 +832,13 @@ class EntryCancelView(APIView):
         reason = str(request.data.get("reason", "")).strip()
         if not reason:
             raise ValidationError({"reason": ["Say why it is cancelled."]})
+        if e.delivery_note_id:
+            raise ValidationError(
+                {
+                    "detail": f"This receipt was made by Bill and Hold Delivery Note "
+                    f"{e.delivery_note.number}; it goes back only when that note is cancelled."
+                }
+            )
         _cancel(e, request.user, reason)
         return Response(_fresh(e))
 
@@ -988,7 +1015,7 @@ class EntryPdfView(APIView):
         rows = [
             [
                 str(ln["position"]),
-                ln["item_name"],
+                f"{ln['item_name']} · {ln['held_as']}" if ln.get("held_as") else ln["item_name"],
                 ln["hsn"],
                 f"{ln['qty']} {ln['unit_name']}",
                 where(ln),

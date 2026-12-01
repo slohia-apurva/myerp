@@ -522,6 +522,7 @@ function BagLabels({ co, foot, bags }: { co: string; foot: string; bags: Package
               For {k.customer_item_for} · Customer Item {k.customer_item_number}
             </div>
           )}
+          {k.our_item_number && <div className="bag-label-held">Our Item {k.our_item_number}</div>}
           <div>{[k.batch && `Batch ${k.batch}`, k.expiry_date && `Exp ${dmy(k.expiry_date)}`].filter(Boolean).join(" · ")}</div>
           <div className="bag-label-mut">
             Bin {k.location_name} · {foot}
@@ -551,6 +552,7 @@ function LabelSheets({ number, bags }: { number: string; bags: PackageRow[] }) {
               <Barcode className="label-cell-bar" value={k.number} />
               <div className="label-cell-item">{k.item_name}</div>
               {k.customer_item_number && <div className="bag-label-held">Cust. Item {k.customer_item_number}</div>}
+              {k.our_item_number && <div className="bag-label-held">Our Item {k.our_item_number}</div>}
               <div>{[k.batch, k.expiry_date && `Exp ${dmy(k.expiry_date)}`].filter(Boolean).join(" · ")}</div>
               <div className="bag-label-mut">
                 {k.kind_label} {k.position} of {k.of_count} · {number}

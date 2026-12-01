@@ -121,6 +121,11 @@ class SalesOrder(models.Model):
     # at, mailed_to: [addresses], mail_error, released_by, released_at, reason}.
     # Kept after the hold ends, for the record. Empty: never held.
     hold = models.JSONField(default=dict, blank=True)
+    # Bill and Hold (Sidharth, 2026-12-01, mockups/bill-and-hold): goods bought
+    # for this customer are billed and kept at our factory as their own item.
+    # No pick list; each purchase receipt makes and submits the delivery note
+    # and the customer's stock receipt, and a draft invoice (selling/bill_and_hold.py).
+    bill_and_hold = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-order_date", "-id"]
@@ -357,6 +362,9 @@ class DeliveryNote(models.Model):
     packages = models.PositiveIntegerField(null=True, blank=True)
     gross_weight = models.DecimalField(**QTY, null=True, blank=True)  # kg
     notes = models.TextField(blank=True)
+    # Bill and Hold: nothing leaves; the goods become the customer's own stock
+    # here on the stock receipt made with this note (no transport, no e-way bill).
+    bill_and_hold = models.BooleanField(default=False)
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     interstate = models.BooleanField(default=False)
     # At the order's rates, for the challan and the e-way bill.

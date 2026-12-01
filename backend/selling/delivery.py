@@ -190,6 +190,10 @@ def note_out(n: DeliveryNote, lines: bool = True) -> dict:
         "packages": n.packages,
         "gross_weight": _plain(n.gross_weight),
         "notes": n.notes,
+        "bill_and_hold": n.bill_and_hold,
+        "stock_receipts": [
+            {"id": e.pk, "number": e.number, "status": e.status} for e in n.stock_receipts.all()
+        ],
         "interstate": n.interstate,
         "taxable_total": str(n.taxable_total),
         "cgst_total": str(n.cgst_total),
@@ -643,6 +647,10 @@ def _cancel(n: DeliveryNote, user, reason: str) -> None:
             {"detail": f"Cancel sales invoice {inv.number or '(draft)'} of this note first."}
         )
     if n.status == DeliveryNote.SUBMITTED:
+        if n.bill_and_hold:  # the customer's stock receipt goes first
+            from selling.bill_and_hold import undo
+
+            undo(n, user, reason)
         service.cancel(KIND, n.pk, user)
         for ln in n.lines.all():
             if not ln.qty:
@@ -655,7 +663,8 @@ def _cancel(n: DeliveryNote, user, reason: str) -> None:
         # The goods are back in their bins; the pick list keeps them aside again.
         p = n.pick_list
         if p.status == PickList.DELIVERED:
-            p.status = PickList.PICKED
+            # A Bill and Hold list is not kept: nothing is to be picked by the stores.
+            p.status = PickList.CANCELLED if n.bill_and_hold else PickList.PICKED
             p.save(update_fields=["status"])
         order_status(SalesOrder.objects.get(pk=n.order_id))
     n.status = DeliveryNote.CANCELLED
