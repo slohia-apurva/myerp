@@ -30,7 +30,15 @@ locals {
   reader_db_user = var.claude_reader ? trimsuffix(google_service_account.claude_reader[0].email, ".gserviceaccount.com") : ""
 
   # Secrets, read by Cloud Run from Secret Manager at start-up.
-  secret_env = {
+  secret_env = merge(local.base_secret_env, local.sandbox_secret_env)
+
+  # The GST portal's GSP (core/gst_portal.py), only once its secrets exist.
+  sandbox_secret_env = var.sandbox_gsp ? {
+    SANDBOX_API_KEY    = data.google_secret_manager_secret.sandbox_api_key[0].secret_id
+    SANDBOX_API_SECRET = data.google_secret_manager_secret.sandbox_api_secret[0].secret_id
+  } : {}
+
+  base_secret_env = {
     DJANGO_SECRET_KEY     = google_secret_manager_secret.django_secret_key.secret_id
     PLATFORM_DATABASE_URL = google_secret_manager_secret.platform_database_url.secret_id
     GSTINAPI_KEY          = data.google_secret_manager_secret.gstinapi_key.secret_id
@@ -246,6 +254,23 @@ resource "google_secret_manager_secret_version" "secrets_key" {
 # state); Terraform only points Cloud Run at it and must not read its value.
 data "google_secret_manager_secret" "gstinapi_key" {
   secret_id = "gstinapi-key"
+}
+
+# Sandbox (sandbox.co.in) API key and secret for the e-invoice and e-way bill
+# portals, also kept by hand. Create both once per project, then apply with
+# sandbox_gsp = true (a key starting "key_test" is sent to Sandbox's test server):
+#   printf '%s' 'key_live_...' | gcloud secrets create sandbox-api-key \
+#     --replication-policy=user-managed --locations=asia-south1 --data-file=-
+#   printf '%s' 'secret_live_...' | gcloud secrets create sandbox-api-secret \
+#     --replication-policy=user-managed --locations=asia-south1 --data-file=-
+data "google_secret_manager_secret" "sandbox_api_key" {
+  count     = var.sandbox_gsp ? 1 : 0
+  secret_id = "sandbox-api-key"
+}
+
+data "google_secret_manager_secret" "sandbox_api_secret" {
+  count     = var.sandbox_gsp ? 1 : 0
+  secret_id = "sandbox-api-secret"
 }
 
 # The platform admins' sign-in emails (comma separated), also kept by hand in

@@ -519,6 +519,9 @@ class SalesInvoice(models.Model):
     ack_no = models.CharField(max_length=20, blank=True)
     ack_date = models.DateTimeField(null=True, blank=True)
     signed_qr = models.TextField(blank=True)
+    # The signed invoice the portal returns when MyERP makes the e-invoice
+    # through the API; the e-invoice PDF is drawn from it.
+    signed_invoice = models.TextField(blank=True)
     eway_bill_no = models.CharField(max_length=12, blank=True)
     eway_bill_date = models.DateTimeField(null=True, blank=True)
     eway_valid_until = models.DateTimeField(null=True, blank=True)
