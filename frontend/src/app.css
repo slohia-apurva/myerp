@@ -5638,3 +5638,25 @@ table.report.register td.nowrap {
 table.report.register td .pill {
   white-space: nowrap;
 }
+/* TDS Register (Sidharth, 2026-12-01, preview mockups/tds-register/2). */
+table.report.tds-register td {
+  white-space: normal;
+}
+table.report.tds-register td:is(.num, .nowrap) {
+  white-space: nowrap;
+}
+.stat.info {
+  border-left-color: #2b5ca8;
+}
+.tds-boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+table.report.tds-register td:nth-child(3) {
+  min-width: 180px;
+}
+table.report.tds-register td:has(> .small) {
+  max-width: 340px;
+}
