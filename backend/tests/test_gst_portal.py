@@ -275,3 +275,94 @@ def test_fetch_from_portal_and_a_pdf_failure_is_a_note(owner, seller, books, gsp
             )
         )
         assert kinds == {"eway"}
+
+
+def made_invoice(owner, seller, w):  # noqa: F811
+    with_gstin(w)
+    inv = submitted_invoice(seller, w)
+    url = f"companies/{w['company']}/gst-portal/"
+    call(owner, "put", url, {"gstin": GSTIN, "username": "api_aol", "password": "Secret1"})
+    made = call(seller, "post", f"sales-invoices/{inv['id']}/portal/make/", {"with_eway": True})
+    assert made.status_code == 200, made.json()
+    return made.json()
+
+
+def test_new_vehicle_and_more_days_go_to_the_portal(owner, seller, books, gsp):  # noqa: F811
+    from tenancy.models import PinCode, State
+
+    w = books
+    inv = made_invoice(owner, seller, w)
+    gsp.routes[("PUT", "/consignor/bill/341012345678/vehicle")] = ok(
+        {"status": "1", "data": {"validUpto": "13/12/2026 11:59:00 PM", "vehUpdDate": "x"}}
+    )
+    moved = call(
+        seller,
+        "post",
+        f"sales-invoices/{inv['id']}/transport/",
+        {"mode": "road", "vehicle_no": "MH12AB1234", "distance_km": 150, "lr_no": "L-9"},
+    )
+    assert moved.status_code == 200
+    vehicle = f"sales-invoices/{inv['id']}/portal/vehicle/"
+    assert "reason" in str(call(seller, "post", vehicle, {"remark": "x"}).json())
+    sent = call(
+        seller,
+        "post",
+        vehicle,
+        {"reason_code": "1", "remark": "Truck broke down", "from_place": "Nashik"},
+    )
+    assert sent.status_code == 200, sent.json()
+    assert sent.json()["eway_valid_until"].startswith("2026-12-13T18:29:00")
+    body = next(kw for m, u, kw in gsp.sent if m == "PUT")["json"]
+    assert body["ewbNo"] == 341012345678 and body["vehicleNo"] == "MH12AB1234"
+    assert (body["reasonCode"], body["transMode"], body["transDocNo"]) == ("1", "1", "L-9")
+    with use_tenant(w["tenant"]):
+        names = sorted(
+            Attachment.objects.filter(
+                record_type="sales_invoice", record_id=inv["id"], kind="eway"
+            ).values_list("filename", flat=True)
+        )
+        assert len(names) == 2 and "EWB-341012345678.pdf" in names  # the first copy stays
+
+    state, _ = State.objects.get_or_create(code="27", defaults={"name": "Maharashtra"})
+    PinCode.objects.get_or_create(pin="422001", defaults={"city": "Nashik", "state": state})
+    gsp.routes[("POST", "/consignor/bill/341012345678/extend")] = ok(
+        {"status": "1", "data": {"validUpto": "15/12/2026 23:59:00 PM"}}
+    )
+    extend = f"sales-invoices/{inv['id']}/portal/extend/"
+    asked = {"reason_code": 5, "remark": "Accident", "from_place": "Nashik", "remaining_km": 90}
+    assert "PIN code" in str(call(seller, "post", extend, asked).json())
+    longer = call(seller, "post", extend, {**asked, "from_pincode": "422001"})
+    assert longer.status_code == 200, longer.json()
+    assert longer.json()["eway_valid_until"].startswith("2026-12-15T18:29:00")
+    body = next(kw for m, u, kw in gsp.sent if u.endswith("/extend"))["json"]
+    assert (body["fromState"], body["fromPincode"], body["consignmentStatus"]) == (27, 422001, "M")
+    with use_tenant(w["tenant"]):
+        kinds = set(GstApiCall.objects.values_list("kind", flat=True))
+        assert {"update_eway", "extend_eway"} <= kinds
+
+
+def test_cancel_eway_bill_then_einvoice(owner, seller, books, gsp):  # noqa: F811
+    w = books
+    inv = made_invoice(owner, seller, w)
+    cancel = f"sales-invoices/{inv['id']}/portal/cancel/"
+    gsp.routes[("POST", f"/tax-payer/invoice/{IRN}/cancel")] = ok(
+        {"Status": 0, "ErrorDetails": [{"ErrorCode": "2230", "ErrorMessage": "EWB active"}]}
+    )
+    first = call(seller, "post", cancel, {"what": "einvoice", "reason_code": "2", "remark": "x"})
+    assert first.status_code == 400 and "Cancel the e-way bill first" in first.json()["detail"]
+    gsp.routes[("POST", "/consignor/bill/341012345678/cancel")] = ok(
+        {"status": "1", "data": {"cancelDate": "01/12/2026 09:30:00 PM"}}
+    )
+    gone = call(seller, "post", cancel, {"what": "eway", "reason_code": "3", "remark": "Wrong"})
+    assert gone.status_code == 200, gone.json()
+    assert gone.json()["eway_cancelled_at"].startswith("2026-12-01T16:00:00")
+    again = call(seller, "post", cancel, {"what": "eway", "reason_code": "3", "remark": "Wrong"})
+    assert "cancelled" in str(again.json())
+    gsp.routes[("POST", f"/tax-payer/invoice/{IRN}/cancel")] = ok(
+        {"Status": 1, "Data": {"Irn": IRN, "CancelDate": "2026-12-01 21:31:00"}}
+    )
+    done = call(seller, "post", cancel, {"what": "einvoice", "reason_code": "2", "remark": "x"})
+    assert done.status_code == 200, done.json()
+    assert done.json()["irn_cancelled_at"].startswith("2026-12-01T16:01:00")
+    body = next(kw for m, u, kw in gsp.sent if u.endswith(f"{IRN}/cancel"))["json"]
+    assert body == {"Irn": IRN, "CnlRsn": "2", "CnlRem": "x"}

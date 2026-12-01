@@ -205,6 +205,21 @@ urlpatterns = [
         name="sales-invoice-portal-fetch",
     ),
     path(
+        "sales-invoices/<int:pk>/portal/vehicle/",
+        einvoice_api.InvoicePortalVehicleView.as_view(),
+        name="sales-invoice-portal-vehicle",
+    ),
+    path(
+        "sales-invoices/<int:pk>/portal/extend/",
+        einvoice_api.InvoicePortalExtendView.as_view(),
+        name="sales-invoice-portal-extend",
+    ),
+    path(
+        "sales-invoices/<int:pk>/portal/cancel/",
+        einvoice_api.InvoicePortalCancelView.as_view(),
+        name="sales-invoice-portal-cancel",
+    ),
+    path(
         "sales-invoices/<int:pk>/ledger-posting/",
         invoices.InvoiceLedgerPostingView.as_view(),
         name="sales-invoice-posting",

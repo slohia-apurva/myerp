@@ -1871,6 +1871,10 @@ class GstApiCall(models.Model):
         ("get_eway", "Fetch e-way bill"),
         ("eway_pdf", "e-Way bill PDF"),
         ("einvoice_pdf", "e-Invoice PDF"),
+        ("update_eway", "Update vehicle"),
+        ("extend_eway", "Extend e-way bill"),
+        ("cancel_eway", "Cancel e-way bill"),
+        ("cancel_einvoice", "Cancel e-invoice"),
     ]
 
     company = models.ForeignKey(
