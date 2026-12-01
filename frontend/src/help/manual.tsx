@@ -4482,7 +4482,11 @@ export const MANUAL: Chapter[] = [
             the one-bill limit deducts, and so does a bill that takes the
             supplier's year (this company, this financial year, shown as
             "Supplier's Year So Far") past the year limit, which then also
-            catches up the earlier bills that did not deduct. 194Q deducts only
+            catches up the earlier bills that did not deduct. The year goes by
+            the supplier's PAN, not its name: when one supplier has two ledgers
+            (say a Kolkata and an Assam GSTIN with the same PAN), the bills of
+            both count together, and the box names the other ledger beside
+            "Supplier's Year So Far". 194Q deducts only
             on what passes ₹50,00,000. The rate follows the "Deductee Type"
             (from the supplier, else read from its PAN); a supplier without a PAN
             pays the higher "No PAN" rate. TDS is rounded to the rupee, and
@@ -4735,7 +4739,10 @@ export const MANUAL: Chapter[] = [
           counts towards the year's ₹50,00,000, even though no TDS was due on
           it. With "Show" at "Only with something to put right" a supplier
           below the limit with its sections all on its bills is not listed;
-          pick "All suppliers" to see it as "Below limit".
+          pick "All suppliers" to see it as "Below limit". Limits go by PAN:
+          supplier ledgers that share a PAN run as one year, in date order,
+          though each keeps its own line (its adjustment debits that ledger),
+          marked "Same PAN as …".
         </p>
         <ul>
           <li>

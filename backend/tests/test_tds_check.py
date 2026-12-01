@@ -15,7 +15,15 @@ from core.models import Item, Ledger
 from posting.service import gl_balance
 from tenancy.context import use_tenant
 from tests.test_direct_bills import _body, _url, office  # noqa: F401
-from tests.test_purchase_orders import TODAY, buyer, call, client_for, owner, world  # noqa: F401
+from tests.test_purchase_orders import (  # noqa: F401
+    TODAY,
+    add_supplier,
+    buyer,
+    call,
+    client_for,
+    owner,
+    world,
+)
 
 pytestmark = [pytest.mark.django_db(databases="__all__"), pytest.mark.usefixtures("hsn_list")]
 
@@ -279,3 +287,72 @@ def test_adjustment_list_pages_and_searches_on_the_server(buyer, accounts, offic
     assert _page_ids(accounts, base, kind="short", section="194c", sort="-total") == [adj["id"]]
     assert _page_ids(accounts, base, total="800") == [adj["id"]]
     assert _page_ids(accounts, base, kind="excess") == []
+
+
+# TDS limits go by PAN (Sidharth, 2026-12-01: BG Tea's Kolkata and Assam ledgers) -----------
+
+
+def _same_pan_twin(owner, o):
+    """A second ledger for Darjeeling Tea Traders' PAN: its Assam GSTIN."""
+    return add_supplier(owner, o["company"], "Darjeeling Tea Traders - Assam", "AAPFD1234F", "18")
+
+
+def _goods_bill(buyer, o, supplier, rate, bill_no):
+    body = _body(o)
+    body.update(supplier=supplier, bill_no=bill_no)
+    body["lines"] = [{"item": o["paper"], "qty": "40", "rate": rate, "gst_rate": "12"}]
+    made = call(buyer, "post", _url(o), body)
+    assert made.status_code == 201, made.json()
+    done = call(buyer, "patch", f"direct-bills/{made.json()['id']}/",
+                {**body, "bill_total": made.json()["total"], "submit": True})  # fmt: skip
+    assert done.status_code == 200, done.json()
+    return done.json()
+
+
+def test_the_year_limit_counts_every_ledger_with_the_same_pan(buyer, owner, office, alpha):
+    o = office
+    twin = _same_pan_twin(owner, o)
+    with use_tenant(alpha):
+        Item.objects.filter(pk=o["paper"]).update(tds_section="194Q")
+    # 40 lakh from the Kolkata ledger, then 20 lakh from the Assam one: 60 lakh for the PAN,
+    # so 0.1% on the 10 lakh above 50 lakh, though each ledger alone is below it.
+    first = _goods_bill(buyer, o, o["local"], "100000", "K/1")
+    assert first["tds_total"] == "0.00"
+    second = _goods_bill(buyer, o, twin, "50000", "A/1")
+    row = second["tds"]["rows"][0]
+    assert (row["section"], row["base"], row["amount"]) == ("194Q", "1000000.00", "1000.00")
+    assert second["tds"]["year_so_far"][0]["amount"] == "4000000.00"
+    assert second["tds"]["same_pan"] == ["Darjeeling Tea Traders"]
+    # A supplier with another PAN does not count.
+    other = _goods_bill(buyer, o, o["far"], "50000", "F/1")
+    assert other["tds_total"] == "0.00" and other["tds"]["same_pan"] == []
+
+
+def test_the_check_runs_a_pans_ledgers_as_one_year_and_puts_each_right(
+    buyer, owner, accounts, office, alpha
+):
+    o = office
+    twin = _same_pan_twin(owner, o)
+    # Billed before the paper had 194Q: nothing deducted on either ledger.
+    _goods_bill(buyer, o, o["local"], "100000", "K/1")
+    second = _goods_bill(buyer, o, twin, "50000", "A/1")
+    with use_tenant(alpha):
+        Item.objects.filter(pk=o["paper"]).update(tds_section="194Q")
+    check = call(accounts, "get", f"companies/{o['company']}/tds-check/?show=all").json()
+    rows = {r["supplier"]: r for r in check["rows"] if r["section"] == "194Q"}
+    assert rows[o["local"]]["due"] == "0.00" and rows[o["local"]]["result"] == "missing"
+    assert rows[twin]["due"] == "1000.00" and rows[twin]["result"] == "short"
+    assert rows[twin]["same_pan"] == ["Darjeeling Tea Traders"]
+    assert rows[o["local"]]["same_pan"] == ["Darjeeling Tea Traders - Assam"]
+    # The Assam ledger's own page counts the Kolkata bill in its year so far.
+    url = f"companies/{o['company']}/tds-check/supplier/?ledger={twin}&section=194Q"
+    page = call(accounts, "get", url).json()
+    assert [(b["number"], b["year_so_far"], b["due"]) for b in page["bills"]] == [
+        (second["number"], "6000000.00", "1000.00")
+    ]
+    # Its TDS Adjustment debits the Assam ledger for its own bill.
+    body = {"supplier": twin, "section": "194Q", "adj_date": TODAY.isoformat(),
+            "remarks": "Same PAN", "invoices": [second["id"]], "submit": True}  # fmt: skip
+    made = call(accounts, "post", f"companies/{o['company']}/tds-adjustments/", body)
+    assert made.status_code == 201, made.json()
+    assert made.json()["total"] == "1000.00"

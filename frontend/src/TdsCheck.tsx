@@ -18,6 +18,8 @@ type Summary = {
   supplier: number;
   supplier_name: string;
   pan: string;
+  /** Other supplier ledgers with this PAN: their bills count in this one's year (limits go by PAN). */
+  same_pan?: string[];
   section: string;
   section_shown: string;
   bills: number;
@@ -213,6 +215,7 @@ function CheckList({ companyId, session }: { companyId: number; session: SignedI
                 >
                   <td>
                     <b>{r.supplier_name}</b>
+                    {!!r.same_pan?.length && <div className="small">Same PAN as {r.same_pan.join(", ")}</div>}
                   </td>
                   <td>{r.pan}</td>
                   <td className="nowrap">{r.section}</td>
@@ -238,6 +241,7 @@ function CheckList({ companyId, session }: { companyId: number; session: SignedI
                 rows={[
                   ["Section", chosen.section_shown],
                   ["PAN", chosen.pan],
+                  ...(chosen.same_pan?.length ? [["Counted With (Same PAN)", chosen.same_pan.join(", ")] as [string, string]] : []),
                   ["Bills", String(chosen.bills)],
                   ["TDS Due", `₹${money(chosen.due)}`],
                   ["TDS Deducted", `₹${money(chosen.deducted)}`],
@@ -273,7 +277,7 @@ function CheckList({ companyId, session }: { companyId: number; session: SignedI
           <SidePanel title="How It Checks">
             <p className="small">
               Every submitted bill of the year is worked out again, in date order, with today's masters: the item's or ledger's "TDS Section", the supplier's PAN and type, and the section's rates and
-              limits on the bill's date. So a bill entered before an item got its TDS Section shows here as Short, or as "Section missing" when it owes nothing. Submitted TDS
+              limits on the bill's date. Limits go by PAN: supplier ledgers that share a PAN (one supplier with two GSTINs) count as one year. So a bill entered before an item got its TDS Section shows here as Short, or as "Section missing" when it owes nothing. Submitted TDS
               Adjustments count as deducted, and set the section on the bills they name.
             </p>
           </SidePanel>
@@ -397,7 +401,7 @@ function SupplierPage({ companyId, session, ledger, section, year }: { companyId
         crumbs={[{ label: "Entry › Accounts › TDS Check", href: base(companyId) }]}
         sub={
           data
-            ? `${s?.section_shown} ${data.section_name} · ${dmy(data.start)} to ${dmy(data.end)} · ${data.deductee}${data.limits ? ` · limits: ${data.limits}${data.above_limit_only ? " (TDS on what passes the year limit)" : ""}` : ""}`
+            ? `${s?.section_shown} ${data.section_name} · ${dmy(data.start)} to ${dmy(data.end)} · ${data.deductee}${s?.same_pan?.length ? ` · year counted with ${s.same_pan.join(", ")} (same PAN)` : ""}${data.limits ? ` · limits: ${data.limits}${data.above_limit_only ? " (TDS on what passes the year limit)" : ""}` : ""}`
             : undefined
         }
         actions={
