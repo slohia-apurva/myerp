@@ -5502,3 +5502,122 @@ input[data-calc-bad] {
   border-color: var(--red);
   color: var(--red);
 }
+
+/* GSTR-2B Reconciliation (Sidharth, 2026-12-01, preview mockups/gstr-2b/3). */
+.stat.warn {
+  border-left-color: var(--amber);
+}
+.stat.bad {
+  border-left-color: var(--red);
+}
+.stat-value.bad {
+  color: var(--red);
+}
+.pill.probable {
+  background: #f1e8fb;
+  color: #6b3fa0;
+}
+.pill.info {
+  background: #e6eefb;
+  color: #2b5ca8;
+}
+.pill.solid {
+  background: var(--green);
+  color: #fff;
+}
+.pill.solid-bad {
+  background: var(--red);
+  color: #fff;
+}
+.recon-file {
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.recon-file p {
+  margin: 0;
+  font-size: 14px;
+}
+.recon-file b {
+  color: var(--green);
+}
+.recon-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 10px;
+}
+.recon-tabs button {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font-weight: 500;
+}
+.recon-tabs button.on {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 14px;
+  margin-bottom: 10px;
+  background: var(--mint);
+  border: 1px solid var(--mint-line);
+  border-radius: 8px;
+}
+.bulk-bar button {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+table.report.recon tr.earlier td {
+  background: #fffbea;
+}
+table.report.recon td.num .diff,
+table.report td.num.diff {
+  color: var(--red);
+}
+table.report.recon td .small.strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+table.report.recon td.row-actions button {
+  margin: 2px 0 2px 4px;
+}
+.popup.recon-popup label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  font-weight: 700;
+  color: var(--green);
+  font-size: 14px;
+}
+.popup.recon-popup label :is(input, textarea) {
+  font-weight: 400;
+  color: var(--ink);
+}
+table.report.recon .recon-why {
+  max-width: 240px;
+}
+table.report.recon td.row-actions {
+  white-space: normal;
+  min-width: 190px;
+}
+table.report.recon td {
+  white-space: normal;
+}
+table.report.recon td.nowrap {
+  white-space: nowrap;
+}
+table.report.recon td.num {
+  white-space: nowrap;
+}

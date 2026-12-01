@@ -6,6 +6,7 @@ from buying import (
     challan_check,
     debit_notes,
     direct_bills,
+    gstr2b,
     invoice_pdf,
     invoices,
     mail_text,
@@ -67,6 +68,14 @@ urlpatterns = [
         register.PurchaseRegisterPdfView.as_view(),
         name="purchase-register-pdf",
     ),
+    path("companies/<int:pk>/gstr-2b/", gstr2b.Gstr2bView.as_view(), name="gstr-2b"),
+    path(
+        "companies/<int:pk>/gstr-2b/upload/",
+        gstr2b.Gstr2bUploadView.as_view(),
+        name="gstr-2b-upload",
+    ),
+    path("companies/<int:pk>/gstr-2b/act/", gstr2b.Gstr2bActView.as_view(), name="gstr-2b-act"),
+    path("companies/<int:pk>/gstr-2b/pdf/", gstr2b.Gstr2bPdfView.as_view(), name="gstr-2b-pdf"),
     path(
         "companies/<int:pk>/procurement-tracker/",
         reports.ProcurementTrackerView.as_view(),

@@ -198,6 +198,7 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
         ["Pending Purchase Orders", `#/companies/${id}/pending-purchase-orders`, !!props.purchase],
         ["Procurement Tracker", `#/companies/${id}/procurement-tracker`, !!props.purchase],
         ["Purchase Register", `#/companies/${id}/purchase-register`, !!props.purchase],
+        ["GSTR-2B Reconciliation", `#/companies/${id}/gstr-2b`, !!props.purchase],
         ["Accounts Payable", `#/companies/${id}/accounts-payable`, !!props.purchase],
       ],
     ],

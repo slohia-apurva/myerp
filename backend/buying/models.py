@@ -1137,3 +1137,111 @@ class OrderReminder(models.Model):
 
     def __str__(self) -> str:
         return f"Reminder for {self.order}"
+
+
+class GstAction(models.Model):
+    """What we did about one line of the GSTR-2B reconciliation (Sidharth,
+    2026-12-01, preview mockups/gstr-2b/3): accepted (its input credit is
+    claimed in `settled_in`'s GSTR-3B), kept pending with a reason, or
+    rejected. Kept with who did it and when; "Undo" clears it."""
+
+    ACCEPTED, PENDING, REJECTED = "accepted", "pending", "rejected"
+    ACTIONS = [(ACCEPTED, "Accepted"), (PENDING, "Pending"), (REJECTED, "Rejected")]
+
+    action = models.CharField(max_length=10, choices=ACTIONS, blank=True)
+    claim = models.DecimalField(**MONEY, null=True, blank=True)  # input credit claimed
+    settled_in = models.DateField(null=True, blank=True)  # first of the return month
+    reason = models.CharField(max_length=100, blank=True)
+    note = models.TextField(blank=True)
+    auto = models.BooleanField(default=False)  # accepted on upload as an exact match
+    acted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    acted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        abstract = True
+
+
+class Gstr2bReturn(models.Model):
+    """One GSTR-2B JSON downloaded from the GST portal, for one GSTIN of the
+    company and one month. A new upload for the same month updates it."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="gstr2b_returns")
+    gstin = models.CharField(max_length=15)
+    period = models.DateField()  # first of the month
+    file_name = models.CharField(max_length=200, blank=True)
+    generated_on = models.DateField(null=True, blank=True)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    uploaded_at = models.DateTimeField(null=True, blank=True)
+    bills = models.PositiveIntegerField(default=0)
+    notes = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-period", "gstin"]
+        constraints = [
+            models.UniqueConstraint("company", "gstin", "period", name="gstr2b_return_unique")
+        ]
+
+    def __str__(self) -> str:
+        return f"GSTR-2B {self.gstin} {self.period:%m-%Y}"
+
+
+class Gstr2bLine(GstAction):
+    """One supplier document in a GSTR-2B: an invoice, or a credit or debit
+    note, linked to our purchase invoice or debit note when one matches."""
+
+    INVOICE, CREDIT, DEBIT = "invoice", "credit", "debit"
+    KINDS = [(INVOICE, "Invoice"), (CREDIT, "Credit Note"), (DEBIT, "Debit Note")]
+
+    ret = models.ForeignKey(Gstr2bReturn, on_delete=models.CASCADE, related_name="lines")
+    kind = models.CharField(max_length=10, choices=KINDS, default=INVOICE)
+    supplier_gstin = models.CharField(max_length=15)
+    supplier_name = models.CharField(max_length=200, blank=True)
+    number = models.CharField(max_length=40)
+    key = models.CharField(max_length=40)  # the number without capitals, signs or leading zeros
+    doc_date = models.DateField(null=True, blank=True)
+    taxable = models.DecimalField(**MONEY, default=Decimal("0"))
+    igst = models.DecimalField(**MONEY, default=Decimal("0"))
+    cgst = models.DecimalField(**MONEY, default=Decimal("0"))
+    sgst = models.DecimalField(**MONEY, default=Decimal("0"))
+    cess = models.DecimalField(**MONEY, default=Decimal("0"))
+    itc_available = models.BooleanField(default=True)
+    itc_reason = models.CharField(max_length=200, blank=True)
+    reverse_charge = models.BooleanField(default=False)
+    invoice = models.ForeignKey(
+        PurchaseInvoice, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    debit_note = models.ForeignKey(
+        DebitNote, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    by_hand = models.BooleanField(default=False)  # linked with "Match"
+    not_same = models.JSONField(default=list, blank=True)  # "B12"/"N3" kept apart
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                "ret", "kind", "supplier_gstin", "key", name="gstr2b_line_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.supplier_gstin} {self.number}"
+
+
+class GstBillAction(GstAction):
+    """The action on one of our bills or debit notes that is not in any GSTR-2B."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    invoice = models.OneToOneField(
+        PurchaseInvoice, null=True, blank=True, on_delete=models.CASCADE, related_name="gst_action"
+    )
+    debit_note = models.OneToOneField(
+        DebitNote, null=True, blank=True, on_delete=models.CASCADE, related_name="gst_action"
+    )
+
+    def __str__(self) -> str:
+        return f"GST action on {self.invoice or self.debit_note}"
