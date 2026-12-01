@@ -98,10 +98,12 @@ resource "google_sql_database_instance" "main" {
       ssl_mode        = "ENCRYPTED_ONLY"
     }
 
-    # Nightly backup at 02:00 IST, 14 kept, plus 7 days of point-in-time recovery.
+    # Nightly backup, 14 kept, plus 7 days of point-in-time recovery: at
+    # 02:00 IST, or 22:00 IST when the database is stopped at night (a stopped
+    # database takes no backup).
     backup_configuration {
       enabled                        = true
-      start_time                     = "20:30"
+      start_time                     = var.db_night_stop ? "16:30" : "20:30"
       point_in_time_recovery_enabled = true
       transaction_log_retention_days = 7
       location                       = var.region
@@ -133,6 +135,12 @@ resource "google_sql_database_instance" "main" {
         value = "on"
       }
     }
+  }
+
+  # Stopped and started each night by the jobs under "night stop" below; an
+  # apply must not start it again.
+  lifecycle {
+    ignore_changes = [settings[0].activation_policy]
   }
 }
 
@@ -544,9 +552,10 @@ resource "google_cloud_run_v2_job_iam_member" "scheduler_runs_job" {
 }
 
 resource "google_cloud_scheduler_job" "hourly" {
-  name      = "myerp-hourly"
-  region    = var.region
-  schedule  = "0 * * * *"
+  name   = "myerp-hourly"
+  region = var.region
+  # Only while the database is up when it stops at night (see below).
+  schedule  = var.db_night_stop ? "0 7-22 * * *" : "0 * * * *"
   time_zone = "Asia/Kolkata"
 
   http_target {
@@ -562,5 +571,57 @@ resource "google_cloud_scheduler_job" "hourly" {
   depends_on = [
     google_project_service.scheduler,
     google_cloud_run_v2_job_iam_member.scheduler_runs_job,
+  ]
+}
+
+# ---------------------------------------------------------------- night stop
+
+# Staging while testing (Sidharth, 2026-12-01): the database is stopped from
+# 23:00 to 06:45 India time to save about a third of its cost. The app and the
+# hourly work do nothing while it is stopped. Cloud SQL has no per-instance
+# roles, so this account gets cloudsql.editor on the project; only the two
+# jobs below sign in as it.
+resource "google_service_account" "db_night" {
+  count        = var.db_night_stop ? 1 : 0
+  account_id   = "myerp-db-night"
+  display_name = "MyERP database night stop"
+}
+
+resource "google_project_iam_member" "db_night" {
+  count   = var.db_night_stop ? 1 : 0
+  project = var.project_id
+  role    = "roles/cloudsql.editor"
+  member  = "serviceAccount:${google_service_account.db_night[0].email}"
+}
+
+locals {
+  db_night_jobs = var.db_night_stop ? {
+    stop  = { schedule = "0 23 * * *", policy = "NEVER" }
+    start = { schedule = "45 6 * * *", policy = "ALWAYS" }
+  } : {}
+}
+
+resource "google_cloud_scheduler_job" "db_night" {
+  for_each  = local.db_night_jobs
+  name      = "myerp-db-${each.key}"
+  region    = var.region
+  schedule  = each.value.schedule
+  time_zone = "Asia/Kolkata"
+
+  http_target {
+    http_method = "PATCH"
+    uri         = "https://sqladmin.googleapis.com/v1/projects/${var.project_id}/instances/${google_sql_database_instance.main.name}"
+    body        = base64encode(jsonencode({ settings = { activationPolicy = each.value.policy } }))
+    headers     = { "Content-Type" = "application/json" }
+
+    oauth_token {
+      service_account_email = google_service_account.db_night[0].email
+      scope                 = "https://www.googleapis.com/auth/cloud-platform"
+    }
+  }
+
+  depends_on = [
+    google_project_service.scheduler,
+    google_project_iam_member.db_night,
   ]
 }

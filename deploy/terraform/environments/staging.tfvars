@@ -1,7 +1,11 @@
 # No domain yet: fallback_tenant serves the Apurvam tenant on the Cloud Run URL.
-project_id              = "myerp-staging"
-environment             = "staging"
-db_tier                 = "db-custom-1-3840"
+project_id  = "myerp-staging"
+environment = "staging"
+# Small shared-CPU database and stopped at night while testing (Sidharth,
+# 2026-12-01: November cost ₹5,113, 85% of it the database). Move back to
+# db-custom-1-3840 and night stop false when real work starts here.
+db_tier                 = "db-g1-small"
+db_night_stop           = true
 db_high_availability    = false
 runtime_service_account = "myerp-runtime@myerp-staging.iam.gserviceaccount.com"
 fallback_tenant         = "apurvam"
