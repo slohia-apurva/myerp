@@ -276,8 +276,10 @@ def _invoice_out(inv: PurchaseInvoice, lines: bool = True) -> dict:
             ]
         if inv.kind == PurchaseInvoice.DIRECT:
             from buying.direct_bills import lines_of
+            from buying.expense_against import rows_out
 
             data["expense_lines"] = lines_of(inv)
+            data["against"] = rows_out(inv)
         data["later"] = [
             {"id": x.pk, "number": x.number, "kind": "supplementary", "total": x.total}
             for x in inv.supplementaries.filter(status=PurchaseInvoice.SUBMITTED)

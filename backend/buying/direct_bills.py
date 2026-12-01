@@ -21,7 +21,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from buying import tds
+from audit import recorder
+from buying import expense_against, tds
 from buying.api import CREATE, SUBMIT, VIEW, _check, _company, _plain
 from buying.invoices import (
     _due_rows,
@@ -132,6 +133,8 @@ class BillSerializer(serializers.Serializer):
     notes = serializers.CharField(required=False, allow_blank=True, default="")
     lines = LineSerializer(many=True, required=False, default=list)
     submit = serializers.BooleanField(required=False, default=False)
+    # "Expense Against" (buying/expense_against.py); left out = unchanged.
+    against = expense_against.AgainstSerializer(many=True, required=False)
 
 
 def _save(inv: PurchaseInvoice, data: dict) -> None:
@@ -322,6 +325,11 @@ def _apply(request, inv: PurchaseInvoice):
     serializer.is_valid(raise_exception=True)
     data = dict(serializer.validated_data)
     _save(inv, data)
+    if "against" in data:
+        expense_against.set_rows(inv, [dict(r) for r in data["against"]])
+        recorder.touch(inv)
+    else:
+        expense_against.check(inv)
     if data.get("submit"):
         _check(request, SUBMIT)
         if refused := attachments.refuse_submit(inv, KIND):

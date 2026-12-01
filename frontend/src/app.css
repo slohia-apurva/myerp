@@ -5660,3 +5660,35 @@ table.report.tds-register td:nth-child(3) {
 table.report.tds-register td:has(> .small) {
   max-width: 340px;
 }
+
+/* "Expense Against" on a bill without goods receipt (ExpenseAgainst.tsx). */
+table.against-lines td.against-kind {
+  width: 190px;
+}
+table.against-lines td.against-bill {
+  min-width: 220px;
+}
+table.against-lines td.against-amount input {
+  width: 130px;
+  text-align: right;
+}
+table.against-lines tr.against-total td {
+  border-top: 1px solid var(--line);
+}
+.against-buttons {
+  display: flex;
+  gap: 8px;
+}
+.conn-total {
+  font-size: 12.5px;
+  color: var(--slate);
+  white-space: nowrap;
+}
+.conn-amount {
+  text-align: right;
+  white-space: nowrap;
+}
+.conn-doc > span:first-child {
+  flex: 1;
+  min-width: 0;
+}

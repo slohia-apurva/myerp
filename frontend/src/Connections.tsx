@@ -16,8 +16,9 @@ import { openTab } from "./Master";
  * already searched for the party (`listStart` in Master.tsx), and an item names its
  * latest few entries, as the lists cannot be searched for an item. */
 
-type Doc = { id: number; number: string; date: string | null; status: string; status_label: string; note: string; href?: string };
-type Kind = { type: string; name: string; page?: string; count?: number; docs?: Doc[]; later?: string; all?: { col: string; q: string } | null };
+type Doc = { id: number; number: string; date: string | null; status: string; status_label: string; note: string; href?: string; amount?: string; amount_note?: string };
+/** `total`: on "Expenses Against It", the expense bills' amounts against this bill and its share. */
+type Kind = { type: string; name: string; page?: string; count?: number; docs?: Doc[]; later?: string; all?: { col: string; q: string } | null; total?: string };
 type Data = {
   type: string;
   chain: { type: string; name: string; me: boolean }[];
@@ -152,6 +153,7 @@ export function Connections(props: {
                       <div className="conn-head">
                         <span className="conn-name">{k.name}</span>
                         <span className="conn-count">{k.count ?? 0}</span>
+                        {k.total && <span className="conn-total">{k.total}</span>}
                         {k.all && (
                           <a
                             className="conn-all"
@@ -198,6 +200,12 @@ export function Connections(props: {
                                 </a>
                                 <span className="conn-note">{[day(d.date), d.note].filter(Boolean).join(" · ")}</span>
                               </span>
+                              {d.amount && (
+                                <span className="conn-amount">
+                                  {d.amount}
+                                  {d.amount_note && <span className="conn-note">{d.amount_note}</span>}
+                                </span>
+                              )}
                               {d.status_label && <span className={pillOf(d.status)}>{d.status_label}</span>}
                             </div>
                           ))}
