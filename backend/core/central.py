@@ -17,7 +17,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from accounts.models import Role, User
-from core import central_requests, duplicates, india
+from core import central_requests, duplicates, india, paging, usage
 from tenancy import hsn_import, pin_import
 from tenancy.context import use_tenant
 from tenancy.models import (
@@ -31,6 +31,7 @@ from tenancy.models import (
     PinCode,
     TdsSection,
     Tenant,
+    TenantEvent,
 )
 from tenancy.owner import OwnerView, SoftwareOwner
 from tenancy.provisioning import create_tenant, drop_tenant_database
@@ -785,6 +786,7 @@ class TenantCreateView(OwnerView):
             with use_tenant(tenant):
                 user = User.objects.create_user(email=email, full_name=owner_name)
                 user.roles.add(Role.objects.get(code="owner"))
+            _event(request, tenant, "Customer added", f"Owner {email}")
         except Exception:
             drop_tenant_database(tenant)
             tenant.delete()
@@ -795,8 +797,32 @@ class TenantCreateView(OwnerView):
         )
 
 
+def _event(request, tenant, action: str, note: str = "") -> None:
+    TenantEvent.objects.create(tenant=tenant, by=request.user.email, action=action, note=note[:300])
+
+
 class TenantDetailView(OwnerView):
-    """PATCH a customer's switches: {"migration_tools": true/false}."""
+    """GET a customer's page: its details, usage, companies, users, GST calls
+    and Activity. PATCH its switches: {"migration_tools": true/false}, or
+    {"status": "suspended" | "active", "reason": "..."} (a reason is needed to
+    suspend). Suspended, nobody at the customer can sign in; the data stays."""
+
+    def get(self, request, slug: str):
+        _platform_admin(request)
+        tenant = Tenant.objects.filter(slug=slug).first()
+        if tenant is None:
+            raise NotFound("No such customer.")
+        return Response(
+            {
+                **TenantSerializer(tenant).data,
+                "usage": usage.summary(tenant),
+                **usage.detail(tenant),
+                "events": [
+                    {"at": e.at.isoformat(), "by": e.by, "action": e.action, "note": e.note}
+                    for e in tenant.events.all()[:50]
+                ],
+            }
+        )
 
     def patch(self, request, slug: str):
         _platform_admin(request)
@@ -807,6 +833,88 @@ class TenantDetailView(OwnerView):
             value = request.data["migration_tools"]
             if not isinstance(value, bool):
                 raise ValidationError({"migration_tools": ["Say true or false."]})
-            tenant.migration_tools = value
-            tenant.save(update_fields=["migration_tools"])
-        return Response({"slug": tenant.slug, "migration_tools": tenant.migration_tools})
+            if value != tenant.migration_tools:
+                tenant.migration_tools = value
+                tenant.save(update_fields=["migration_tools"])
+                _event(request, tenant, f"Migration Tools turned {'on' if value else 'off'}")
+        if "status" in request.data:
+            value = request.data["status"]
+            reason = " ".join(str(request.data.get("reason", "")).split())
+            if value not in (Tenant.Status.ACTIVE, Tenant.Status.SUSPENDED):
+                raise ValidationError({"status": ["Say active or suspended."]})
+            if value == Tenant.Status.SUSPENDED and not reason:
+                raise ValidationError({"reason": ["Give the reason for suspending."]})
+            if value != tenant.status:
+                tenant.status = value
+                tenant.save(update_fields=["status"])
+                _event(
+                    request,
+                    tenant,
+                    "Suspended" if value == Tenant.Status.SUSPENDED else "Reactivated",
+                    reason,
+                )
+        return Response(
+            {
+                "slug": tenant.slug,
+                "migration_tools": tenant.migration_tools,
+                "status": tenant.get_status_display(),
+            }
+        )
+
+
+class CustomerListView(OwnerView):
+    """GET central/customers/: one page of 25 customers with their usage, and the
+    totals over every customer. Column searches: name, slug, contact. Suspended
+    customers only with ?inactive=1, and then last."""
+
+    def get(self, request):
+        _platform_admin(request)
+        rows = Tenant.objects.all()
+        params = request.query_params
+        rows = paging.search(
+            rows,
+            params,
+            {
+                "name": ["name", "legal_name"],
+                "slug": ["slug"],
+                "contact": ["contact_name", "contact_email", "contact_mobile"],
+            },
+        )
+        everyone = list(Tenant.objects.all())
+        figures = {t.pk: usage.summary(t) for t in everyone}
+        shown = [t for t in rows.order_by("name", "pk")]
+        if params.get("inactive") != "1":
+            shown = [t for t in shown if t.status == Tenant.Status.ACTIVE]
+        shown.sort(key=lambda t: t.status != Tenant.Status.ACTIVE)
+        count = len(shown)
+        pages = max(1, -(-count // paging.PAGE_SIZE))
+        try:
+            page = min(max(1, int(params.get("page", 1))), pages)
+        except ValueError:
+            page = 1
+        part = shown[(page - 1) * paging.PAGE_SIZE : page * paging.PAGE_SIZE]
+
+        def total(key):
+            return sum(f[key] for f in figures.values())
+
+        return Response(
+            {
+                "count": count,
+                "page": page,
+                "pages": pages,
+                "page_size": paging.PAGE_SIZE,
+                "results": [{**TenantSerializer(t).data, "usage": figures[t.pk]} for t in part],
+                "totals": {
+                    "customers": len(everyone),
+                    "active": sum(t.status == Tenant.Status.ACTIVE for t in everyone),
+                    "users": total("active_users"),
+                    "signed_in_this_month": total("signed_in_this_month"),
+                    "entries_this_month": total("entries_this_month"),
+                    "entries_last_month": total("entries_last_month"),
+                    "database_bytes": total("database_bytes"),
+                    "attachment_bytes": total("attachment_bytes"),
+                    "gst_calls_this_month": total("gst_calls_this_month"),
+                    "gst_calls_last_month": total("gst_calls_last_month"),
+                },
+            }
+        )

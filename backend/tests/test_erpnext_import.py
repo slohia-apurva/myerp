@@ -244,7 +244,7 @@ def test_migration_tools_switch(owner, alpha, settings):
         content_type="application/json",
         HTTP_HOST=HOST,
     )
-    assert res.json() == {"slug": "alpha", "migration_tools": False}
+    assert res.json()["migration_tools"] is False
     assert owner.get("/api/auth/session/", HTTP_HOST=HOST).json()["migration_tools"] is False
     res = send_erpnext(owner, GOOD)
     assert res.status_code == 403 and "switched off" in res.json()["detail"]

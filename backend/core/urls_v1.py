@@ -83,6 +83,7 @@ urlpatterns = [
     ),
     path("central/", central.CentralView.as_view(), name="central"),
     path("central/tenants/", central.TenantCreateView.as_view(), name="central-tenant-create"),
+    path("central/customers/", central.CustomerListView.as_view(), name="central-customers"),
     path(
         "central/gstin-lookup/",
         central.OwnerGstinLookupView.as_view(),

@@ -367,3 +367,21 @@ class CarrierRequest(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class TenantEvent(models.Model):
+    """What the software owner did to a customer, shown as Activity on its
+    Owner Console page: added, Migration Tools on or off, suspended (with the
+    reason), reactivated. Never changed."""
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="events")
+    at = models.DateTimeField(auto_now_add=True)
+    by = models.CharField(max_length=254)  # the software owner's sign-in email
+    action = models.CharField(max_length=60)
+    note = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+
+    def __str__(self) -> str:
+        return f"{self.tenant.slug}: {self.action}"
