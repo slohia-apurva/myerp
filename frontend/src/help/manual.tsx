@@ -1337,10 +1337,44 @@ export const MANUAL: Chapter[] = [
         <p>
           The top menu has "Customers", "Central Lists" and "Requests".
           "Customers" lists every customer group (tenant) with its contact
-          person, email and mobile, its status, its "Start Date" and its
-          "Migration Tools" tick: untick it once that customer's data is across
-          from its old program, and "Admin", "Migration Tools" leaves its menu.
-          Type under a heading to search that column.
+          person, email and mobile, its status, how much it uses MyERP, its
+          "Start Date" and its "Migration Tools" tick: untick it once that
+          customer's data is across from its old program, and "Admin",
+          "Migration Tools" leaves its menu. Type under "Name", "Short Name"
+          or "Contact" to search. Suspended customers are left out unless
+          "Show Suspended" under the list is ticked.
+        </p>
+        <p>
+          The boxes at the top add up every customer: "Customers" (active and
+          suspended), "People Signed In" this month out of all users,
+          "Entries" this month with last month under it, "Database Space"
+          (attachments included) and "GST Portal Calls" this month. On each
+          line, "Entries" counts submitted entries (orders, receipts, invoices,
+          returns and notes, stock entries, manufacturing orders) on the day
+          they were submitted; drafts do not count. "Last Sign-in" says when
+          someone last signed in and who. "GST Calls" are the calls made to
+          the GST portals for e-invoices and e-way bills, failed ones too,
+          since the GSP bills them.
+        </p>
+        <h3>A customer's page</h3>
+        <p>
+          Click a customer's name. "Usage" shows this month's figures and a
+          bar for each of the last 14 days. "Entries by Month" splits the last
+          three months by kind of entry. "Companies" lists the customer's
+          companies with their GSTIN, modules, branches and entries this
+          month. "Users" lists everyone with their roles and last sign-in;
+          only the customer's own Owner can add or change them. "GST Portal
+          Calls" splits the calls by month and kind. On the right are the
+          "Migration Tools" switch, the customer's "Details" (contact, company
+          details, database and attachments space) and "Activity", which
+          lists what was done to the customer from the Owner Console, by whom
+          and when.
+        </p>
+        <p>
+          "Suspend" stops everyone at that customer from signing in; they see
+          "This MyERP account is suspended". Type the "Reason" and click
+          "Suspend". Their data stays as it is, and "Reactivate" lets them back
+          in. Both go in "Activity", with the reason.
         </p>
         <p>
           Some lists are the same for everyone, so MyERP keeps them once in a
