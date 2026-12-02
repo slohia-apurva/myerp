@@ -1454,8 +1454,11 @@ export const MANUAL: Chapter[] = [
             "Name" and "Google Sign-in Email" under "Owner (Super User)".
           </li>
           <li>
-            Click "Save". Creating the customer's own database can take half a
-            minute; the "Customers" list then says the customer is ready.
+            Click "Save". Creating the customer's own database takes about half
+            a minute: a "Making the Customer" box at the top shows a green bar
+            and the seconds gone, and Save stays greyed out. Keep the page open
+            and do not click Save again. The "Customers" list then says the
+            customer is ready.
           </li>
         </ol>
         <p>

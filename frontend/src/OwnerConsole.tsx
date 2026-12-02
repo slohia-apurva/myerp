@@ -943,6 +943,35 @@ const BLANK = {
 };
 type Form = typeof BLANK;
 
+/** While Add Customer builds the customer's database (Sidharth, 2026-12-02: "when i click save it
+ * just stays there"): one request of about 20-40 seconds, so the bar follows the clock, stops
+ * short of the end until the answer comes, and the seconds show it is still working. */
+function MakingProgress(props: { name: string }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 500);
+    return () => window.clearInterval(timer);
+  }, []);
+  const share = Math.min(95, (seconds / 40) * 100);
+  return (
+    <Section title="Making the Customer">
+      <p>
+        Making the database for {props.name || "the customer"} and its Owner. This takes about half a minute;
+        keep this page open.
+      </p>
+      <div className="progress" role="progressbar" aria-valuenow={Math.round(share)} aria-valuemin={0} aria-valuemax={100}>
+        <i style={{ width: `${share}%` }} />
+      </div>
+      <div className="progress-text">
+        <span>{seconds < 60 ? "Working…" : "Still working, nearly there…"}</span>
+        <span>{seconds} s</span>
+      </div>
+    </Section>
+  );
+}
+
 /** Owner Console › Add Customer: makes the customer's own database and its Owner (super user). */
 function AddCustomer() {
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -1039,6 +1068,7 @@ function AddCustomer() {
         </>
       }
     >
+      {busy && <MakingProgress name={form.name} />}
       <Section title="Customer">
         <p className="small">
           <span className="req-star">*</span> Required
