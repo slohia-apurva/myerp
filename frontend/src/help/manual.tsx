@@ -3439,6 +3439,11 @@ export const MANUAL: Chapter[] = [
           opens a new transfer the other way. Files such as the e-way bill go
           in "Attachments" at the right, also after Dispatch.
         </Note>
+        <p>
+          A submitted transfer also shows "Stock Entries": each line out of the
+          From bins, into and out of In Transit, and into the To bins, with
+          batch, quantity, rate and value (see Goods receipts, "Stock Entries").
+        </p>
       </>
     ),
   },
@@ -3632,6 +3637,10 @@ export const MANUAL: Chapter[] = [
           such as the customer's challan go in "Attachments" at the right, also
           after Submit.
         </Note>
+        <p>
+          A submitted entry shows "Stock Entries": each line, bin and batch,
+          with the quantity only, marked "Not our stock".
+        </p>
       </>
     ),
   },
@@ -3703,6 +3712,11 @@ export const MANUAL: Chapter[] = [
           back into the bins they came from and reverses the ledger entries.
           Files go in "Attachments" at the right, also after Submit.
         </Note>
+        <p>
+          A submitted entry also shows "Stock Entries": each bin and batch the
+          goods were taken from, with the quantity out and its cost (see Goods
+          receipts, "Stock Entries").
+        </p>
       </>
     ),
   },
@@ -3778,6 +3792,10 @@ export const MANUAL: Chapter[] = [
           (with a reason) sets a draft aside, or takes submitted stock out of
           the bins again; this is refused once any of it has been used. Count
           sheets can be kept in the "Attachments" box.
+        </p>
+        <p>
+          A submitted entry also shows "Stock Entries": each batch and bin put
+          in, with its quantity, rate and value.
         </p>
       </>
     ),
@@ -4437,6 +4455,20 @@ export const MANUAL: Chapter[] = [
           After Submit it shows the entries actually posted ("Posted"), and on
           a cancelled receipt it says they were reversed.
         </p>
+        <h3>Stock Entries</h3>
+        <p>
+          Under "Ledger Posting", a submitted entry that moved stock shows its
+          "Stock Entries" box: each line put into or taken out of the stock
+          ledger, with "Item" (its name, then the item code and HSN), "Store /
+          Bin", "Batch" (click it for Batch Trace), "In" or "Out", "Unit",
+          "Rate ₹" and "Value ₹", and the totals. Goods coming in show their
+          cost, with charges added to stock cost; goods going out show the
+          cost they left stock at (FIFO), not the selling price. The value
+          total matches the stock line of the "Ledger Posting". A customer's
+          own goods show the quantity only ("Not our stock"). On a cancelled
+          entry the strip says "Reversed on cancel". A draft has no stock
+          entries yet: they appear once it is submitted.
+        </p>
         <p>
           A submitted receipt shows "Submitted as … on … at …", its "Ledger
           Posting" and its "Activity".
@@ -4900,6 +4932,11 @@ export const MANUAL: Chapter[] = [
           an Owner or a role with "cancel" for purchase. The posting date must
           fall in an open month of a fiscal year.
         </Note>
+        <p>
+          A bill moves no stock itself: its "Stock Entries" box names the goods
+          receipt that brought the goods in, with the quantity and value, as a
+          link to it.
+        </p>
       </>
     ),
   },
@@ -4992,6 +5029,10 @@ export const MANUAL: Chapter[] = [
           open month of a fiscal year. Cancelling needs an Owner or a role with
           "cancel" for purchase or stock.
         </Note>
+        <p>
+          A submitted return also shows "Stock Entries": each bin and batch the
+          goods left, with the quantity out and its cost.
+        </p>
       </>
     ),
   },
@@ -5699,6 +5740,11 @@ export const MANUAL: Chapter[] = [
           at the right with "Open" and "Print". Who may see or make delivery
           notes: people whose role may see or make sales or stock entries.
         </p>
+        <p>
+          A submitted note also shows "Stock Entries": each bin and batch the
+          goods left, with the quantity out and the cost it left stock at
+          (FIFO), not the selling price.
+        </p>
       </>
     ),
   },
@@ -5947,6 +5993,11 @@ export const MANUAL: Chapter[] = [
           when it is submitted, shows "Not mailed yet" until the mail is sent,
           and has "Held Stock Statement" under "Print ▾". See "Bill and Hold".
         </p>
+        <p>
+          An invoice moves no stock itself: its "Stock Entries" box names the
+          delivery note the goods went out on, with the quantity and cost, as a
+          link to it.
+        </p>
       </>
     ),
   },
@@ -6081,6 +6132,10 @@ export const MANUAL: Chapter[] = [
           every column has its own "Search" box. Click a credit note to see it
           at the right with "Open" and "Print". Who may see or make credit
           notes: people whose role may see or make sales entries.
+        </p>
+        <p>
+          A credit note for goods coming back also shows "Stock Entries": each
+          bin and batch they went into, with quantity, rate and value.
         </p>
       </>
     ),

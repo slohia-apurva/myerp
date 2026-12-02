@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { BatchLink } from "./BatchLink";
 import { TransitInsuranceView, type OrderInsurance } from "./Insurance";
 import { useTransporterSearch } from "./Shipments";
+import { StockEntries } from "./StockEntries";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { BillCheckBox, BillCheckPopup, billCheckOf, CHALLAN_WORDS } from "./BillCheck";
@@ -1758,6 +1759,7 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
           )}
           <TransitInsuranceView rows={r.insurance ?? []} />
           <LedgerPosting url={`v1/goods-receipts/${r.id}/ledger-posting/`} stamp={r.status} />
+          <StockEntries companyId={companyId} kind="goods_receipt" id={r.id} stamp={r.status} />
           <Connections companyId={companyId} kind="goods_receipt" id={r.id} stamp={r.status} create={r.status === "submitted" ? { purchase_invoice: () => openTab(`#/companies/${companyId}/purchase-invoices?form=new&receipt=${r.id}`), purchase_return: () => openTab(`#/companies/${companyId}/purchase-returns?form=new&receipt=${r.id}`) } : undefined} />
         </div>
         <DocSide type="goods_receipt" id={r.id} onChange={() => setFiles((n) => n + 1)}>

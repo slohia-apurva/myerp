@@ -1,5 +1,6 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from "react";
 import { TransitInsuranceView, type OrderInsurance } from "./Insurance";
+import { StockEntries } from "./StockEntries";
 import { api, type SignedIn } from "./api";
 import { BatchesLine } from "./BatchLink";
 import { DocSide, keptDraft } from "./Attachments";
@@ -1329,6 +1330,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
             </Fold>
           )}
           <TransitInsuranceView rows={inv.insurance ?? []} />
+          {!supp && !direct && <StockEntries companyId={companyId} kind="purchase_invoice" id={inv.id} stamp={inv.status} />}
           <Connections companyId={companyId} kind="purchase_invoice" id={inv.id} stamp={inv.status} create={inv.status === "submitted" && !supp && !direct ? { debit_note: () => openTab(`#/companies/${companyId}/debit-notes?form=new&invoice=${inv.id}`), supplementary_bill: () => openTab(`${base(companyId)}?form=new&supplementary=${inv.id}`) } : undefined} />
         </div>
         <DocSide type="purchase_invoice" id={inv.id} onChange={() => setFiles((n) => n + 1)}>

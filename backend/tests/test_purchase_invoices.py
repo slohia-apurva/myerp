@@ -184,6 +184,21 @@ def test_bill_lines_show_their_batches_for_batch_trace(buyer, received, alpha): 
     ]
 
 
+def test_stock_entries_of_a_bill_name_the_receipt_that_moved_the_goods(buyer, received):  # noqa: F811
+    """A bill moves no stock: its "Stock Entries" box links the goods receipt instead
+    (Sidharth, 2026-12-02)."""
+    g = received
+    draft = call(buyer, "get", f"{_inv_url(g)}draft-from/?receipt={g['receipt']}").json()
+    made = call(buyer, "post", _inv_url(g), _body(g, draft)).json()
+    where = f"companies/{g['company']}/stock-entries/?kind=purchase_invoice&id={made['id']}"
+    got = call(buyer, "get", where).json()
+    assert got["rows"] == []
+    [by] = got["moved_by"]
+    assert (by["id"], by["number"]) == (g["receipt"], g["receipt_number"])
+    assert by["page"] == "goods-receipts"
+    assert by["qty"].startswith("600 ")
+
+
 def test_a_storekeeper_cannot_enter_bills(store, received):  # noqa: F811
     assert call(store, "post", _inv_url(received), {}).status_code == 403
 

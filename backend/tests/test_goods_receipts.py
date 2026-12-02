@@ -255,6 +255,16 @@ def test_cancel_reverses_stock_gl_and_the_order(owner, store, grn, alpha):  # no
         store, "post", url(grn), receipt(grn, [tea_line(grn), box_line(grn)], submit=True)
     ).json()
     cancel = f"goods-receipts/{made['id']}/cancel/"
+    # The "Stock Entries" box: each bin and batch put away, at its cost.
+    entries = f"companies/{grn['company']}/stock-entries/?kind=goods_receipt&id={made['id']}"
+    box = call(store, "get", entries).json()
+    assert box["posted"] is True and box["reversed"] is False
+    assert all(r["qty_in"] and not r["qty_out"] for r in box["rows"])
+    total = sum(D(r["value"]) for r in box["rows"])
+    with use_tenant(alpha):
+        assert total == gl_balance(Ledger.objects.get(pk=grn["stock"]))
+    tea = [r for r in box["rows"] if r["batch"] == "DTT-26-118"]
+    assert tea and tea[0]["batch_id"] and tea[0]["unit"] and tea[0]["item_number"]
     assert call(store, "post", cancel, {"reason": "x"}).status_code == 403
     res = call(owner, "post", f"goods-receipts/{made['id']}/cancel/", {"reason": "Wrong supplier"})
     assert res.status_code == 200, res.json()
@@ -264,6 +274,9 @@ def test_cancel_reverses_stock_gl_and_the_order(owner, store, grn, alpha):  # no
         assert PurchaseOrder.objects.get(pk=grn["po"]).status == PurchaseOrder.ORDERED
         assert PurchaseOrderLine.objects.get(pk=grn["tea_line"]).received_qty == 0
         assert GLEntry.objects.filter(voucher_type="goods_receipt", is_reversal=True).exists()
+    after = call(store, "get", entries).json()
+    assert after["reversed"] is True and after["rows"] == box["rows"]
+    assert call(store, "get", entries.replace("goods_receipt", "purchase_order")).status_code == 400
 
 
 def test_orders_must_be_the_suppliers_and_open(store, grn, owner):  # noqa: F811
