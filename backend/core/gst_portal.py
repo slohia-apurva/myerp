@@ -200,12 +200,18 @@ def _platform_token() -> str:
             headers={"x-api-key": key, "x-api-secret": secret, "x-api-version": "1.0"},
             timeout=TIMEOUT,
         )
-        token = (reply.json().get("data") or {}).get("access_token", "")
+        answer = reply.json()
+        token = (answer.get("data") or {}).get("access_token", "")
     except (requests.RequestException, ValueError) as exc:
         _count("gsp_sign_in", None, False, str(exc))
         raise PortalError("The GST portal is not answering. Try again in a little while.") from exc
-    _count("gsp_sign_in", None, bool(token) and reply.status_code < 400)
-    if reply.status_code >= 400 or not token:
+    signed_in = bool(token) and reply.status_code < 400
+    # Sandbox's own reason (e.g. "Invalid API key"), never the key, kept for the admin.
+    why = "" if signed_in else f"{reply.status_code} {answer.get('message') or ''}".strip()
+    if why:
+        log.warning("Sandbox sign-in refused: %s (server %s)", why, _base())
+    _count("gsp_sign_in", None, signed_in, why)
+    if not signed_in:
         raise NotSetUp("The GST portal connection is refused. Ask your MyERP admin to check it.")
     cache.set("sandbox-token", token, 60 * 60 * 12)  # Sandbox tokens last 24 hours
     return token
