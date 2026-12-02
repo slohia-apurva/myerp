@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BatchLink } from "./BatchLink";
+import { StockEntries } from "./StockEntries";
 import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
@@ -756,6 +757,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
             )}
           </Fold>
           <LedgerPosting url={`v1/credit-notes/${note.id}/ledger-posting/`} stamp={`${saved}-${note.status}`} />
+          <StockEntries companyId={companyId} kind="credit_note" id={note.id} stamp={`${saved}-${note.status}`} />
           <Fold title="Invoice Due After This Note" open={!draft || !editedTotals} summary={note.dues_after?.length ? `Now due ₹${money(note.dues_after.reduce((s, d) => s + Number(d.now_due), 0))}` : ""}>
             <table className="grid">
               <thead>

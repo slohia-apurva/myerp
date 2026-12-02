@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTransporterSearch } from "./Shipments";
+import { StockEntries } from "./StockEntries";
 import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
@@ -1475,6 +1476,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
             </Fold>
           )}
           <LedgerPosting url={`v1/sales-invoices/${inv.id}/ledger-posting/`} stamp={`${saved}-${inv.status}`} />
+          <StockEntries companyId={companyId} kind="sales_invoice" id={inv.id} stamp={`${saved}-${inv.status}`} />
           <Connections companyId={companyId} kind="sales_invoice" id={inv.id} stamp={`${saved}-${inv.status}`} create={inv.status === "submitted" ? { credit_note: () => void makeCreditNote(companyId, inv.id).catch(setError) } : undefined} />
         </div>
         <DocSide key={portalRuns} type="sales_invoice" id={inv.id} onChange={() => setFiles((n) => n + 1)}>

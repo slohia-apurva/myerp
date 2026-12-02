@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { BatchLink } from "./BatchLink";
 import { useTransporterSearch } from "./Shipments";
+import { StockEntries } from "./StockEntries";
 import { api, ApiError, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
@@ -837,6 +838,7 @@ function TransferView({ companyId, id, session }: { companyId: number; id: numbe
             </div>
           )}
           {t && <StockPosting id={t.id} stamp={`${saved}-${t.status}`} />}
+          {t && <StockEntries companyId={companyId} kind="stock_transfer" id={t.id} stamp={`${saved}-${t.status}`} />}
           <p className="small">Only between branches with the same GSTIN. A move to a branch with another GSTIN is a sale in GST law (a tax invoice and a matching purchase) and cannot be made here.</p>
           {t && <Connections companyId={companyId} kind="stock_transfer" id={t.id} stamp={`${saved}-${t.status}`} />}
         </div>

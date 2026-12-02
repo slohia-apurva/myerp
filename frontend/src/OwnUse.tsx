@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { StockEntries } from "./StockEntries";
 import { api, ApiError, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
@@ -589,6 +590,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
             )}
           </Fold>
           {e && <LedgerPosting url={`v1/own-use/${e.id}/ledger-posting/`} stamp={`${saved}-${e.status}`} />}
+          {e && <StockEntries companyId={companyId} kind="own_use" id={e.id} stamp={`${saved}-${e.status}`} />}
         </div>
         <DocSide type="own_use" id={e?.id ?? null} onChange={() => setFiles((n) => n + 1)}>
           {e && (

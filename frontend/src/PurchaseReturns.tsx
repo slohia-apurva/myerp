@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { BatchLink } from "./BatchLink";
 import { useTransporterSearch } from "./Shipments";
+import { StockEntries } from "./StockEntries";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
@@ -795,6 +796,7 @@ function ReturnView({ companyId, id, can, canDebit }: { companyId: number; id: n
               <p className="pre">{ret.notes}</p>
             </Fold>
           )}
+          <StockEntries companyId={companyId} kind="purchase_return" id={ret.id} stamp={ret.status} />
           <Connections companyId={companyId} kind="purchase_return" id={ret.id} stamp={ret.status} create={ret.status === "submitted" && ret.to_debit && canDebit ? { debit_note: () => openTab(`#/companies/${companyId}/debit-notes?form=new&return=${ret.id}`) } : undefined} />
         </div>
         <DocSide type="purchase_return" id={ret.id} onChange={() => setFiles((n) => n + 1)}>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { StockEntries } from "./StockEntries";
 import { api, upload, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
@@ -743,6 +744,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
               </div>
             )}
           </Fold>
+          {e && <StockEntries companyId={companyId} kind="opening_stock" id={e.id} stamp={e.status} />}
           {e ? <CheckBox check={e.check} here /> : <p className="small">Save the draft to see it checked against the opening balances of the stock ledgers.</p>}
         </div>
         <DocSide type="opening_stock" id={e?.id ?? null} onChange={() => setFiles((n) => n + 1)}>

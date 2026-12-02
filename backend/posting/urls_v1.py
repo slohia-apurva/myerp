@@ -11,6 +11,11 @@ urlpatterns = [
         connections.ConnectionsView.as_view(),
         name="connections",
     ),
+    path(
+        "companies/<int:pk>/stock-entries/",
+        api.StockEntriesView.as_view(),
+        name="stock-entries",
+    ),
     path("bins/<int:pk>/", api.BinContentsView.as_view(), name="bin-contents"),
     path(
         "companies/<int:pk>/stock-summary/",

@@ -251,3 +251,141 @@ class BinContentsView(APIView):
                 ],
             }
         )
+
+
+# The entries that move stock, and what the "Stock Entries" box may be asked for
+# (Sidharth, 2026-12-02: "with ledger entries ... also stock entries ... with value").
+# A transfer moves under three voucher types: out of From, into To's In Transit, and
+# from In Transit into To's bins on Receive.
+STOCK_KINDS = {
+    "goods_receipt",
+    "purchase_return",
+    "delivery_note",
+    "credit_note",
+    "stock_transfer",
+    "stock_transfer_in",
+    "stock_transfer_receipt",
+    "stock_receipt",
+    "stock_delivery",
+    "opening_stock",
+    "own_use",
+}
+# Invoices move no stock themselves: the box names the entries that did.
+MOVED_BY = {"purchase_invoice": "goods_receipt", "sales_invoice": "delivery_note"}
+PAGES = {"goods_receipt": "goods-receipts", "delivery_note": "delivery-notes"}
+KIND_NAMES = {"goods_receipt": "Goods Receipt", "delivery_note": "Delivery Note"}
+
+
+def _place(m: StockMove) -> str:
+    """ "Sankrail-2 › A-03": the branch, then the bin or area (an area named after
+    its branch, like "Sankrail-2 Store", reads alone)."""
+    name = m.location.name
+    branch = m.branch.name
+    return name if name.lower().startswith(branch.lower()) else f"{branch} › {name}"
+
+
+def stock_entries(company: Company, kinds: list[str], pk: int) -> dict:
+    moves = (
+        StockMove.objects.filter(company=company, voucher_type__in=kinds, voucher_id=pk)
+        .select_related("item__stock_unit", "location", "branch", "batch")
+        .order_by("id")
+    )
+    rows = [
+        {
+            "item_name": m.item.name,
+            "item_number": m.item.item_number,
+            "hsn": m.item.hsn,
+            "place": _place(m),
+            "batch": m.batch.number if m.batch_id else "",
+            "batch_id": m.batch_id,
+            "qty_in": str(m.qty) if m.qty > 0 else "",
+            "qty_out": str(-m.qty) if m.qty < 0 else "",
+            "unit": m.item.stock_unit.short_name,
+            "rate": str(m.rate) if m.valued else "",
+            "value": str(abs(m.value)) if m.valued else "",
+            "valued": m.valued,
+        }
+        for m in moves
+        if not m.is_reversal
+    ]
+    return {
+        "posted": bool(rows),
+        "reversed": any(m.is_reversal for m in moves),
+        "rows": rows,
+        "moved_by": [],
+    }
+
+
+def _moved_by(company: Company, kind: str, pk: int) -> list[dict]:
+    """The goods receipts (or delivery notes) an invoice billed, with what each moved."""
+    if kind == "purchase_invoice":
+        from buying.models import GoodsReceipt, PurchaseInvoiceLine
+
+        billed = PurchaseInvoiceLine.objects.filter(invoice_id=pk)
+        docs = GoodsReceipt.objects.filter(
+            company=company, pk__in=billed.values("receipt_line__receipt_id")
+        )
+    else:
+        from selling.models import DeliveryNote, SalesInvoiceLine
+
+        billed = SalesInvoiceLine.objects.filter(invoice_id=pk)
+        docs = DeliveryNote.objects.filter(
+            company=company, pk__in=billed.values("note_line__note_id")
+        )
+    source = MOVED_BY[kind]
+    out = []
+    for d in docs.order_by("id"):
+        moves = StockMove.objects.filter(
+            voucher_type=source, voucher_id=d.pk, is_reversal=False
+        ).select_related("item__stock_unit")
+        units: dict[str, Decimal] = defaultdict(lambda: ZERO)
+        value = ZERO
+        for m in moves:
+            units[m.item.stock_unit.short_name] += abs(m.qty)
+            if m.valued:
+                value += m.value
+        out.append(
+            {
+                "id": d.pk,
+                "number": d.number or "",
+                "kind": KIND_NAMES[source],
+                "page": PAGES[source],
+                "qty": " + ".join(f"{q.normalize():f} {u}" for u, q in units.items()),
+                "value": str(money(value)),
+            }
+        )
+    return out
+
+
+class StockEntriesView(APIView):
+    """GET ?kind=goods_receipt&id=5: the "Stock Entries" box of an entry: each stock
+    move it posted (item, place, batch, in or out, rate, value). An invoice answers
+    with the receipts or delivery notes that moved its goods instead."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, VIEW)
+        company = visible_companies(request.user).filter(pk=pk).first()
+        if company is None:
+            raise NotFound("No such company.")
+        kind = request.query_params.get("kind", "")
+        try:
+            entry = int(request.query_params.get("id", ""))
+        except ValueError:
+            raise ValidationError({"detail": "Give the entry's id."}) from None
+        if kind in MOVED_BY:
+            return Response(
+                {
+                    "posted": False,
+                    "reversed": False,
+                    "rows": [],
+                    "moved_by": _moved_by(company, kind, entry),
+                }
+            )
+        if kind not in STOCK_KINDS:
+            raise ValidationError({"detail": "This entry moves no stock."})
+        kinds = [kind]
+        if kind == "stock_transfer":
+            kinds = ["stock_transfer", "stock_transfer_in", "stock_transfer_receipt"]
+        return Response(stock_entries(company, kinds, entry))

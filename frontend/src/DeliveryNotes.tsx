@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { BatchLink } from "./BatchLink";
 import { useTransporterSearch } from "./Shipments";
+import { StockEntries } from "./StockEntries";
 import { api, ApiError, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
@@ -708,6 +709,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
             </p>
           </Fold>
           <LedgerPosting url={`v1/delivery-notes/${note.id}/ledger-posting/`} stamp={`${saved}-${note.status}`} />
+          <StockEntries companyId={companyId} kind="delivery_note" id={note.id} stamp={`${saved}-${note.status}`} />
           <Connections companyId={companyId} kind="delivery_note" id={note.id} stamp={`${saved}-${note.status}`} create={note.status === "submitted" && !note.billed && !note.invoice ? { sales_invoice: () => void makeSalesInvoice(companyId, note.id).catch(setError) } : undefined} />
         </div>
         <DocSide type="delivery_note" id={note.id} onChange={() => setFiles((n) => n + 1)}>

@@ -137,6 +137,12 @@ def test_from_pick_list_to_posting(seller, owner, books):  # noqa: F811
     assert [n["number"] for n in order["delivery_notes"]] == [sent["number"]]
     posted = call(seller, "get", f"delivery-notes/{note['id']}/ledger-posting/").json()
     assert posted["posted"] is True and len(posted["rows"]) == 2
+    # The "Stock Entries" box: the goods went out at their cost, not the selling price.
+    where = f"companies/{sent['company']}/stock-entries/?kind=delivery_note&id={sent['id']}"
+    box = call(seller, "get", where).json()
+    assert [(r["qty_out"], r["batch"], r["value"]) for r in box["rows"]] == [
+        ("240.000000", "A-LATE", "2400.00")
+    ]
     assert "cannot be changed" in str(
         call(seller, "patch", f"delivery-notes/{note['id']}/", body(note)).json()
     )

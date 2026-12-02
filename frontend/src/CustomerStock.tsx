@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTransporterSearch } from "./Shipments";
+import { StockEntries } from "./StockEntries";
 import { api, ApiError, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
@@ -968,6 +969,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
             No Ledger Posting: a customer's goods are quantity only and never in our books.{" "}
             {receipt ? `On Submit they are held as ${e ? whose(e.customer_name) : "the customer's"} stock at ${e?.branch_name ?? "the branch"}.` : "On Submit they leave that customer's stock."}
           </p>
+          {e && <StockEntries companyId={companyId} kind={recordType(kind)} id={e.id} stamp={e.status} />}
         </div>
         <DocSide type={recordType(kind)} id={e?.id ?? null} onChange={() => setFiles((n) => n + 1)}>
           {e && (
