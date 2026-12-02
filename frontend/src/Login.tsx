@@ -18,7 +18,20 @@ function loadGoogleScript(): Promise<void> {
 
 // Sign-in screen: one "Sign in with Google" button. Google checks the person;
 // the server checks they were added to this company group.
-export function SignIn({ clientId, onChange }: { clientId: string; onChange: (s: Session) => void }) {
+export function SignIn<S = Session>({
+  clientId,
+  onChange,
+  endpoint = "auth/google/",
+  heading = "Sign in",
+  intro = "Use the Google account your company added to MyERP.",
+}: {
+  clientId: string;
+  onChange: (s: S) => void;
+  /** The Owner Console signs in at "owner/google/" (OwnerConsole.tsx). */
+  endpoint?: string;
+  heading?: string;
+  intro?: string;
+}) {
   const button = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
 
@@ -33,7 +46,7 @@ export function SignIn({ clientId, onChange }: { clientId: string; onChange: (s:
           ux_mode: "popup",
           callback: ({ credential }) => {
             setError("");
-            api<Session>("auth/google/", { credential })
+            api<S>(endpoint, { credential })
               .then(onChange)
               .catch((err: Error) => setError(err.message));
           },
@@ -50,14 +63,14 @@ export function SignIn({ clientId, onChange }: { clientId: string; onChange: (s:
     return () => {
       live = false;
     };
-  }, [clientId, onChange]);
+  }, [clientId, onChange, endpoint]);
 
   return (
     <div className="card">
-      <h2>Sign in</h2>
+      <h2>{heading}</h2>
       {clientId ? (
         <>
-          <p>Use the Google account your company added to MyERP.</p>
+          <p>{intro}</p>
           <div ref={button} className="google-button" />
         </>
       ) : (

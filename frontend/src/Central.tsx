@@ -13,17 +13,17 @@ type Info = {
     label: string;
     about: string;
     count: number;
-    open: string;
   }[];
-  tenants: { slug: string; name: string; status: string; created: string; migration_tools: boolean }[];
 };
 
-/** Central: for MyERP platform admins. The tables kept once for every customer, and the customers. */
-export function CentralPage() {
+type ListTab = "lists" | "gst" | "units" | "tds" | "couriers";
+
+/** Owner Console › Central Lists: the tables MyERP keeps once for every customer. */
+export function CentralListsPage() {
   const [info, setInfo] = useState<Info | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"customers" | "lists" | "gst" | "units" | "tds" | "couriers" | "requests">("customers");
-  const printing = usePrintMenu({ title: "Central tables" });
+  const [tab, setTab] = useState<ListTab>("lists");
+  const printing = usePrintMenu({ title: "Central lists" });
   const reload = useCallback(
     () =>
       api<Info>("v1/central/").then(setInfo, (e) =>
@@ -39,21 +39,19 @@ export function CentralPage() {
   return (
     <section className="page">
       <PageHeader
-        title="Central"
-        sub="For the MyERP owner: the customers, and the lists kept once for every customer."
+        title="Central Lists"
+        sub="The lists kept once for every customer. Customers pick from them but cannot change them."
         actions={printing.buttons}
       />
       {printing.panel}
       <div className="form-tabs" role="tablist">
         {(
           [
-            ["customers", "Customers"],
-            ["lists", "Shared lists"],
+            ["lists", "Shared Lists"],
             ["gst", "GST Rates"],
             ["units", "GST Units"],
             ["tds", "TDS Sections"],
             ["couriers", "Couriers"],
-            ["requests", "Requests"],
           ] as const
         ).map(([code, label]) => (
           <button
@@ -68,90 +66,55 @@ export function CentralPage() {
           </button>
         ))}
       </div>
-      {tab === "customers" && (
-        <>
-      <Section title="Customers">
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Short name</th>
-              <th>Status</th>
-              <th>Created</th>
-              <th>Migration Tools</th>
-            </tr>
-          </thead>
-          <tbody>
-            {info.tenants.map((t) => (
-              <tr key={t.slug}>
-                <td>{t.name}</td>
-                <td>{t.slug}</td>
-                <td>{t.status}</td>
-                <td>{t.created}</td>
-                <td>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={t.migration_tools}
-                      onChange={(e) =>
-                        api(`v1/central/tenants/${t.slug}/`, { migration_tools: e.target.checked }, "PATCH").then(
-                          reload,
-                          (err) => setError(String(err.message ?? err)),
-                        )
-                      }
-                    />
-                    {t.migration_tools ? "On" : "Off"}
-                  </label>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Section>
-          <p className="small">
-            "Migration Tools" shows Admin › Migration Tools (imports from ERPNext) to that customer. Untick it after the
-            customer's cutover; tick it again any time.
-          </p>
-          <NewCustomer onDone={reload} />
-        </>
-      )}
       {tab === "lists" && (
         <>
-      <Section title="Central tables">
-        <table>
-          <thead>
-            <tr>
-              <th>Table</th>
-              <th>What it is for</th>
-              <th>Rows</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {info.tables.map((t) => (
-              <tr key={t.key}>
-                <td>{t.label}</td>
-                <td>{t.about}</td>
-                <td>{t.count}</td>
-                <td>{t.open && <a href={t.open}>Open</a>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Section>
+          <Section title="Central Tables">
+            <table>
+              <thead>
+                <tr>
+                  <th>Table</th>
+                  <th>What It Is For</th>
+                  <th>Rows</th>
+                </tr>
+              </thead>
+              <tbody>
+                {info.tables
+                  .filter((t) => t.key !== "tenants")
+                  .map((t) => (
+                    <tr key={t.key}>
+                      <td>{t.label}</td>
+                      <td>{t.about}</td>
+                      <td>{t.count}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </Section>
           <LoadLists />
         </>
       )}
       {tab === "gst" && <GstRates />}
       {tab === "units" && <GstUnits />}
       {tab === "tds" && <TdsSections />}
-      {tab === "requests" && <AdditionRequests />}
       {tab === "couriers" && (
         <>
-      <Couriers />
-      <CourierRequests />
+          <Couriers />
+          <CourierRequests />
         </>
       )}
+    </section>
+  );
+}
+
+/** Owner Console › Requests: additions customers asked for. */
+export function OwnerRequestsPage() {
+  return (
+    <section className="page">
+      <PageHeader
+        title="Requests"
+        sub="Additions customers asked for to the central lists. A courier request is on Central Lists › Couriers."
+      />
+      <AdditionRequests />
     </section>
   );
 }
@@ -1167,83 +1130,6 @@ function LoadLists() {
 }
 
 /** Add a customer (tenant) with its first Owner. */
-function NewCustomer(props: { onDone: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
-  const [email, setEmail] = useState("");
-  const [person, setPerson] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>("");
-  const [done, setDone] = useState("");
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      await api("v1/central/tenants/", { name, slug, owner_email: email, owner_name: person });
-      setDone(`${name} is ready. ${email} can sign in with Google at ${slug}.`);
-      setOpen(false);
-      setName("");
-      setSlug("");
-      setEmail("");
-      setPerson("");
-      props.onDone();
-    } catch (err) {
-      setError(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Section title="Add customer">
-      {done && <p className="note">{done}</p>}
-      {!open ? (
-        <button type="button" className="secondary" onClick={() => setOpen(true)}>
-          Add customer
-        </button>
-      ) : (
-        <form onSubmit={save}>
-          <p className="small">
-            Creates the customer's own database and its first Owner. This can take half a minute.
-          </p>
-          <div className="grid">
-            <label>
-              Customer name
-              <input required value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <label>
-              Short name (web address)
-              <input
-                required
-                maxLength={40}
-                value={slug}
-                placeholder="apurvam"
-                onChange={(e) => setSlug(e.target.value.toLowerCase())}
-              />
-            </label>
-            <label>
-              Owner's sign-in email
-              <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </label>
-            <label>
-              Owner's name
-              <input value={person} onChange={(e) => setPerson(e.target.value)} />
-            </label>
-          </div>
-          <ErrorNote error={error} />
-          <div className="buttons">
-            <button disabled={busy}>{busy ? "Creating…" : "Save"}</button>
-            <button type="button" className="secondary" disabled={busy} onClick={() => setOpen(false)}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-    </Section>
-  );
-}
-
 type OwnerRequest = AdditionRequest & { customer: string };
 
 /** Additions customers asked for from a "Request Addition" screen. "Approve & Add" puts the

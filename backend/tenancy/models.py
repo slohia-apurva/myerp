@@ -35,6 +35,36 @@ class Tenant(models.Model):
     # (Sidharth, 2026-11-21).
     migration_tools = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # The day the customer starts on MyERP: monthly or yearly billing will
+    # count from it (Sidharth, 2026-12-01). Blank only on customers added
+    # before the Owner Console.
+    start_date = models.DateField(null=True, blank=True)
+
+    # The customer's main contact, shown and searched on the Owner Console.
+    contact_name = models.CharField(max_length=150, blank=True)
+    contact_email = models.EmailField(blank=True)
+    contact_mobile = models.CharField(max_length=20, blank=True)
+
+    # The customer's company details, for MyERP's own invoices and KYC.
+    CONSTITUTIONS = [
+        ("proprietorship", "Proprietorship"),
+        ("partnership", "Partnership firm"),
+        ("llp", "LLP"),
+        ("private_limited", "Private limited company"),
+        ("public_limited", "Public limited company"),
+        ("opc", "One person company"),
+        ("other", "Other (trust, society, HUF)"),
+    ]
+    legal_name = models.CharField(max_length=200, blank=True)
+    constitution = models.CharField(max_length=20, choices=CONSTITUTIONS, blank=True)
+    gstin = models.CharField(max_length=15, blank=True)
+    pan = models.CharField(max_length=10, blank=True)
+    cin = models.CharField(max_length=21, blank=True)  # CIN, or LLPIN for an LLP
+    billing_email = models.EmailField(blank=True)
+    address = models.CharField(max_length=300, blank=True)
+    pincode = models.CharField(max_length=6, blank=True)
+    city = models.CharField(max_length=100, blank=True)
+    state_code = models.CharField(max_length=2, blank=True)
 
     class Meta:
         ordering = ["created_at", "id"]

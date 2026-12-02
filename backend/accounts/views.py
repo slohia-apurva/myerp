@@ -16,7 +16,6 @@ from rest_framework.views import APIView
 
 from accounts import google
 from accounts.models import User
-from core.central import is_platform_admin
 from tenancy.context import current_tenant
 
 FAILED = "Google sign-in did not work. Please try again."
@@ -39,7 +38,6 @@ def session_state(request) -> dict:
                 "email": user.email,
                 "name": user.display_name,
                 "is_owner": user.is_owner,
-                "is_platform_admin": is_platform_admin(user),
             },
             "permissions": sorted(user.permission_codes()),
             "migration_tools": _migration_tools(),

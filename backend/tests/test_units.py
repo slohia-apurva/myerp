@@ -149,6 +149,10 @@ def test_gst_units_are_a_central_list(alpha, settings):
         boss.roles.set(Role.objects.filter(code="owner"))
         client = Client()
         client.force_login(boss)
+    # Also signed in to the Owner Console, for the central list.
+    from tenancy.owner import COOKIE, make_cookie
+
+    client.cookies[COOKIE] = make_cookie("boss@x.in")
     host = {"HTTP_HOST": "alpha.localhost"}
     listed = client.get("/api/v1/central/gst-units/", **host).json()
     assert (
