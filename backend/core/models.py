@@ -1876,6 +1876,7 @@ class GstApiCall(models.Model):
         ("extend_eway", "Extend e-way bill"),
         ("cancel_eway", "Cancel e-way bill"),
         ("cancel_einvoice", "Cancel e-invoice"),
+        ("gstin_lookup", "GSTIN lookup"),
     ]
 
     company = models.ForeignKey(

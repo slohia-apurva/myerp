@@ -6,11 +6,13 @@ takes a GSTIN and returns a dict), the endpoint says it is not set up, and
 the screens still work: the state and PAN come from the number itself.
 
 The provider function returns any of: legal_name, trade_name, status,
-gst_type, address, pincode, city, or raises LookupFailed (or NotSetUp). State and
-PAN are worked out here, and the city is the PIN's city from the central
-PIN list (as an address takes it on save), else the provider's city.
-The connected provider is core.gstinapi (gstinapi.in), which reads its key
-from the GSTINAPI_KEY environment variable.
+gst_type, address, pincode, city, places (the additional places of business,
+each with label, address, pincode, city, nature), or raises LookupFailed (or
+NotSetUp). State and PAN are worked out here, and the city is the PIN's city
+from the central PIN list (as an address takes it on save), else the
+provider's city. The connected provider is core.sandbox_gstin (Sandbox, our
+GSP), which falls back to core.gstinapi (gstinapi.in, main place only) until
+the Sandbox keys are set on the server.
 """
 
 from django.conf import settings
@@ -55,7 +57,10 @@ def look_up(gstin: str) -> dict:
     if not found:
         raise ValidationError({"gstin": ["The GST portal has no registration for this GSTIN."]})
     pincode = (found.get("pincode") or "").strip()
-    listed = PinCode.objects.filter(pin=pincode, is_active=True).first() if pincode else None
+    places = [
+        {**p, "city": _city(p.get("pincode", ""), p.get("city", ""))}
+        for p in found.get("places") or []
+    ]
     return {
         "gstin": gstin,
         "state_code": gstin[:2],
@@ -66,8 +71,15 @@ def look_up(gstin: str) -> dict:
         "gst_type": found.get("gst_type", "regular"),
         "address": found.get("address", ""),
         "pincode": pincode,
-        "city": (listed.city if listed and listed.city else found.get("city", "")),
+        "city": _city(pincode, found.get("city", "")),
+        "places": places,
     }
+
+
+def _city(pincode: str, given: str) -> str:
+    pincode = (pincode or "").strip()
+    listed = PinCode.objects.filter(pin=pincode, is_active=True).first() if pincode else None
+    return listed.city if listed and listed.city else given
 
 
 class GstinLookupView(APIView):

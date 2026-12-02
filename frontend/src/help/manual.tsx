@@ -2863,6 +2863,15 @@ export const MANUAL: Chapter[] = [
           Its "PIN Code" and "City" are filled too: the city comes from the PIN
           list, or from the GST details when the PIN is not in the list yet (then
           use "Request Addition" before you save). It also warns if the GSTIN is not "Active" (cancelled or suspended).
+          When the GST portal lists other places of business for the GSTIN (a
+          godown, a shop, a branch office), a new party gets each of them as an
+          address too, named by its town and what the portal calls it, for
+          example "Thane (Warehouse / Depot)"; only the main place is the default
+          for "Billing" and "Shipping". Rename or remove any before you save. A
+          party that already has addresses keeps them as they are: a box under
+          the GSTIN lists the portal places it does not have yet, with "Add these
+          addresses". Each lookup is counted as "GSTIN lookup" under Admin ›
+          "GST Portal Access".
           If the lookup is not available (the key is not set, the credits are
           used up, or the GST system is down) it says so, and you enter the
           details by hand.

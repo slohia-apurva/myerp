@@ -997,7 +997,32 @@ type GstinDetails = {
   address: string;
   pincode: string;
   city: string;
+  /** The additional places of business on the GST portal (Sandbox only). */
+  places?: GstinPlace[];
 };
+
+type GstinPlace = { label: string; address: string; pincode: string; city: string };
+
+/** A portal place as a party address (never a default one). */
+function placeAddress(place: GstinPlace, stateCode: string): PartyAddress {
+  return {
+    label: place.label,
+    address: place.address,
+    pincode: place.pincode,
+    city: place.city,
+    state_code: stateCode,
+    country: "India",
+    gstin: "",
+    is_billing: false,
+    is_shipping: false,
+  };
+}
+
+/** Whether the party already has this place: same PIN and the same start of address. */
+function hasPlace(addresses: PartyAddress[], place: GstinPlace): boolean {
+  const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12);
+  return addresses.some((a) => a.pincode.trim() === place.pincode && plain(a.address) === plain(place.address));
+}
 
 /** The GSTIN of one extra address, with "Fetch details" to fill that address
  * (name, state, address, PIN). Everything stays editable afterwards. */
@@ -1072,6 +1097,8 @@ export function GstinField(props: {
   const states = useStates();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  // Places on the portal that the party's addresses do not have yet.
+  const [offer, setOffer] = useState<GstinPlace[]>([]);
   const registered = REGISTERED.includes(p.gst_type);
   const valid = p.gstin.length === 15;
   const set = (change: Partial<Party>) => props.onChange({ ...p, ...change });
@@ -1083,14 +1110,18 @@ export function GstinField(props: {
     if (v.length >= 2 && states.some((s) => s.code === v.slice(0, 2))) change.state_code = v.slice(0, 2);
     if (v.length >= 12) change.pan = v.slice(2, 12);
     setNote("");
+    setOffer([]);
     set(change);
   };
   const fetchDetails = async () => {
     setBusy(true);
     setNote("");
+    setOffer([]);
     try {
       const r = await api<GstinDetails>(`v1/gstin-lookup/?gstin=${p.gstin}`);
       const change: Partial<Party> = { state_code: r.state_code, pan: r.pan, gst_type: r.gst_type || "regular" };
+      const main: GstinPlace = { label: r.trade_name || r.legal_name, address: r.address, pincode: r.pincode, city: r.city };
+      const places = [...(r.address ? [main] : []), ...(r.places ?? [])];
       if (r.address && p.addresses.length === 0)
         change.addresses = [
           {
@@ -1104,10 +1135,14 @@ export function GstinField(props: {
             is_billing: true,
             is_shipping: true,
           },
+          ...(r.places ?? []).map((place) => placeAddress(place, r.state_code)),
         ];
       set(change);
+      setOffer(p.addresses.length === 0 ? [] : places.filter((place) => !hasPlace(p.addresses, place)));
       props.onName(r.trade_name || r.legal_name);
-      const found = r.legal_name ? `Found: ${r.legal_name}` : "Found.";
+      let found = r.legal_name ? `Found: ${r.legal_name}.` : "Found.";
+      if (p.addresses.length === 0 && places.length > 1)
+        found += ` The GST portal lists ${places.length} places of business; all are added under Addresses.`;
       setNote(r.status && r.status !== "Active" ? `${found} Warning: this GSTIN is ${r.status}.` : found);
     } catch (err) {
       setNote((err as Error).message);
@@ -1129,6 +1164,32 @@ export function GstinField(props: {
         </span>
       </label>
       {note && <span className="small">{note}</span>}
+      {offer.length > 0 && (
+        <div className="help-note" style={{ marginTop: 8 }}>
+          <strong>
+            {offer.length === 1
+              ? "1 place of business on the GST portal is not in Addresses:"
+              : `${offer.length} places of business on the GST portal are not in Addresses:`}
+          </strong>
+          <ul>
+            {offer.map((place, i) => (
+              <li key={i}>
+                {place.label}: {[place.address, place.pincode].filter(Boolean).join(", ")}
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              set({ addresses: [...p.addresses, ...offer.map((place) => placeAddress(place, p.gstin.slice(0, 2)))] });
+              setOffer([]);
+            }}
+          >
+            {offer.length === 1 ? "Add this address" : `Add these ${offer.length} addresses`}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
