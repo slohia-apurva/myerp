@@ -148,6 +148,7 @@ function UnitList(props: { session: SignedIn; canEdit: boolean; units: Unit[]; r
               {units.map((u) => (
                 <tr
                   key={u.id}
+                  data-id={u.id}
                   className={`${u.is_active ? "" : "off"}${selectedId === u.id ? " selected" : ""}`}
                   onClick={() => setSelected(u.id)}
                   onDoubleClick={() => edit(u.id)}

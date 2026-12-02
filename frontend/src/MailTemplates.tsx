@@ -124,6 +124,7 @@ function TemplateList(props: { session: SignedIn; canEdit: boolean; templates: M
               {templates.map((t) => (
                 <tr
                   key={t.id}
+                  data-id={t.id}
                   className={`${t.is_active ? "" : "off"}${selectedId === t.id ? " selected" : ""}`}
                   onClick={() => setSelected(t.id)}
                   onDoubleClick={() => edit(t.id)}

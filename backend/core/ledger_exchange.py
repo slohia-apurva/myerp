@@ -5,7 +5,7 @@ opening bills, on the Ledgers screen of the company being worked in."""
 from django.db.models import Q
 
 from core import exchange
-from core.api import LedgerSerializer, add_ledger, change_ledger
+from core.api import LedgerSerializer, add_ledger, change_ledger, ledger_name_search
 from core.sales_people import PERSON
 
 STATE = exchange.STATE
@@ -25,6 +25,18 @@ def _ledgers(ctx):
     )
 
 
+def _search(ctx, ledgers, params):
+    """The Ledgers screen's search and its group (with the groups under it), for
+    "Export Filtered to Excel"."""
+    ledgers = ledger_name_search(ledgers, params.get("name", ""))
+    group_id = params.get("group", "")
+    if group_id.isdigit():
+        group = ctx.company.ledger_groups.filter(pk=int(group_id)).first()
+        ids = {group.pk, *group.descendant_ids()} if group else set()
+        ledgers = ledgers.filter(group_id__in=ids)
+    return ledgers
+
+
 def _save(ctx, ledger, data):
     if ledger is None:
         return add_ledger(ctx.request, ctx.company, data)
@@ -39,6 +51,7 @@ exchange.register(
         serializer=LedgerSerializer,
         queryset=_ledgers,
         save=_save,
+        search=_search,
         per_company=True,
         codes={
             "party.customer_number": exchange.Code(

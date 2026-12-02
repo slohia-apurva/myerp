@@ -4,7 +4,7 @@ import { ErrorNote, useOpenParam } from "./ErrorNote";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
-import { useExchange } from "./Exchange";
+import { exportSearch, useExchange } from "./Exchange";
 import { Combobox } from "./Combobox";
 import { HsnDescription, HsnPicker } from "./Hsn";
 import { RequestAdditionLink } from "./RequestAddition";
@@ -432,6 +432,11 @@ function ItemList({ session, company }: { session: SignedIn; company?: Company }
     // Print and PDF show the page as it is on screen, in the person's own columns.
     printScreen: { title: "Items" },
     extra: [columns.item],
+    filter: {
+      search: exportSearch(searches, { group: groupFilter, inactive }),
+      count: data?.count ?? 0,
+      active: !!(Object.values(searches).some((v) => v.trim()) || groupFilter),
+    },
   });
   const [openId, opened] = useOpenParam();
   useEffect(() => {

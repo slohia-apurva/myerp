@@ -189,6 +189,7 @@ function PolicyList(props: { companyId: number; session: SignedIn; canEdit: bool
                 {policies.map((p) => (
                   <tr
                     key={p.id}
+                    data-id={p.id}
                     className={`${p.is_active ? "" : "off"}${selectedId === p.id ? " selected" : ""}`}
                     onClick={() => setSelected(p.id)}
                     onDoubleClick={() => edit(p.id)}

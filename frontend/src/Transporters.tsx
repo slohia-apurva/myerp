@@ -6,7 +6,7 @@ import { Combobox } from "./Combobox";
 import { contactOf, ContactFields } from "./Companies";
 import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName } from "./Create";
 import { useOpenParam } from "./ErrorNote";
-import { useExchange } from "./Exchange";
+import { exportSearch, useExchange } from "./Exchange";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
 import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { ActionCells, ActionHeads } from "./RowActions";
@@ -138,6 +138,11 @@ function AccountList(props: { companyId: number; canEdit: boolean; session: Sign
     onImported: () => void reload(),
     printScreen: { title: "Transporters", scope: props.companyName },
     extra: [columns.item],
+    filter: {
+      search: exportSearch(searches, { inactive }),
+      count: data?.count ?? 0,
+      active: Object.values(searches).some((v) => v.trim()),
+    },
   });
   // The list's rows leave out the "in use" checks and the "Preferred By" count
   // (a dozen queries a row), so the clicked row is asked for on its own.

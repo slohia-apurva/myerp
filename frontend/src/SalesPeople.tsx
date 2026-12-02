@@ -5,7 +5,7 @@ import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useOpenParam } from "./ErrorNote";
-import { useExchange } from "./Exchange";
+import { exportSearch, useExchange } from "./Exchange";
 import { ActionCells, ActionHeads } from "./RowActions";
 import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { ColumnSearch } from "./ColumnSearch";
@@ -154,6 +154,11 @@ function PeopleList(props: { session: SignedIn; canEdit: boolean }) {
     onImported: () => void reload(),
     printScreen: { title: "People" },
     extra: [columns.item],
+    filter: {
+      search: exportSearch(searches, { inactive }),
+      count: data?.count ?? 0,
+      active: Object.values(searches).some((v) => v.trim()),
+    },
   });
   const [openId, opened] = useOpenParam();
   useEffect(() => {

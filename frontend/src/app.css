@@ -1755,6 +1755,12 @@ form.card .address-card {
   color: #9aa5b1;
   cursor: default;
 }
+.actions-detail {
+  margin-left: auto;
+  padding-left: 24px;
+  color: #7b8794;
+  font-size: 12.5px;
+}
 .actions-note {
   padding: 6px 16px 4px;
   color: #7b8794;

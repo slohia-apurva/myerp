@@ -268,6 +268,7 @@ exchange.register(
         serializer=CourierAccountSerializer,
         queryset=lambda ctx: ctx.company.courier_accounts.order_by("name"),
         save=_import_account,
+        search=lambda ctx, rows, params: _account_search(rows, params, _carriers()),
         per_company=True,
         exclude=("credentials", "credentials_updated_at"),
         labels={
@@ -318,9 +319,19 @@ ACCOUNT_SORTS = {
 
 
 def _account_page(rows, params, carriers: dict[int, Carrier]) -> dict:
-    """?page=N: one page of 25 for the Transporters screen (core/paging.py). The
-    courier and service boxes match their shown names: couriers live in MyERP's
-    central list, so the names are matched there first."""
+    """?page=N: one page of 25 for the Transporters screen (core/paging.py)."""
+    return paging.one_page(
+        _account_search(rows, params, carriers),
+        params,
+        lambda shown: [_account_out(a, carriers, lean=True) for a in shown],
+        sorts=ACCOUNT_SORTS,
+    )
+
+
+def _account_search(rows, params, carriers: dict[int, Carrier]):
+    """The Transporters screen's column searches (also for "Export Filtered to
+    Excel"). The courier and service boxes match their shown names: couriers live
+    in MyERP's central list, so the names are matched there first."""
     rows = paging.search(rows, params, ACCOUNT_SEARCHES)
     for word in paging.words(params.get("courier", "")):
         rows = rows.filter(
@@ -330,12 +341,7 @@ def _account_page(rows, params, carriers: dict[int, Carrier]) -> dict:
         rows = rows.filter(
             service__in=[k for k, label in CourierAccount.SERVICES if word.lower() in label.lower()]
         )
-    return paging.one_page(
-        rows,
-        params,
-        lambda shown: [_account_out(a, carriers, lean=True) for a in shown],
-        sorts=ACCOUNT_SORTS,
-    )
+    return rows
 
 
 class CourierAccountListView(APIView):

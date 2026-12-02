@@ -27,6 +27,11 @@ export function useExchange(props: {
   printScreen?: { title: string; scope?: string };
   /** More lines for the Actions menu, after the standard ones ("Choose Columns…"). */
   extra?: MenuItem[];
+  /** A list searched on the server (paged): its column searches as it sends them
+   * (with "inactive" when "Show Inactive" is ticked), how many rows they find, and
+   * whether any search is typed. Lists searched on the screen leave this out: their
+   * rows shown (`<tr data-id>`, not hidden by the column searches) are exported. */
+  filter?: { search: Record<string, string>; count: number; active: boolean };
 }): { buttons: ReactNode; panel: ReactNode } {
   const screen = usePrintMenu(props.printScreen ?? { title: "" });
   const perms = props.session.permissions;
@@ -51,9 +56,44 @@ export function useExchange(props: {
     }
   };
 
+  // "Export Filtered to Excel" (Sidharth 2026-12-02): only the rows the column searches find,
+  // over all pages, as the same file as "Export All", so it imports straight back.
+  const shownRows = () =>
+    Array.from(document.querySelectorAll<HTMLTableRowElement>("section.page tbody tr[data-id]")).filter((tr) => !tr.hidden);
+  const typedOnScreen = () =>
+    Array.from(document.querySelectorAll<HTMLInputElement>("section.page tr.col-search input")).some((i) => i.value.trim() !== "");
+  const filterNow = () =>
+    props.filter
+      ? { active: props.filter.active, count: props.filter.count }
+      : { active: typedOnScreen(), count: shownRows().length };
+  const exportFiltered = async () => {
+    setError("");
+    const body = props.filter
+      ? { as: "xlsx", search: props.filter.search }
+      : { as: "xlsx", ids: shownRows().map((tr) => Number(tr.dataset.id)) };
+    try {
+      await download(`v1/exchange/${props.master}/${query({})}`, body, `${props.master}-filtered-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+  const filteredItem: MenuItem = {
+    label: "Export Filtered to Excel",
+    onClick: exportFiltered,
+    live: () => {
+      if (!props.filter && !document.querySelector("section.page tr.col-search"))
+        return { disabled: true, title: "This list has no column searches: use Export All to Excel" };
+      const now = filterNow();
+      if (!now.active) return { disabled: true, title: "Type in a column search first" };
+      if (now.count === 0) return { disabled: true, detail: `0 ${props.noun}`, title: "Nothing matches the column searches" };
+      return { detail: `${now.count.toLocaleString("en-IN")} ${props.noun}` };
+    },
+  };
+
   const buttons = screen.menu([
     ...(canImport ? [{ label: "Import from Excel…", onClick: () => setOpen(true) }] : []),
-    { label: "Export to Excel", href: `${base}${query({ as: "xlsx" })}` },
+    { label: "Export All to Excel", href: `${base}${query({ as: "xlsx" })}` },
+    filteredItem,
     ...(props.printScreen
       ? screen.items
       : [
@@ -78,6 +118,20 @@ export function useExchange(props: {
     </>
   );
   return { buttons, panel };
+}
+
+/** A paged list's searches for `useExchange`'s `filter`: the boxes typed in, plus
+ * the list's own picks (group) and "inactive" when "Show Inactive" is ticked. */
+export function exportSearch(searches: Record<string, string>, more: Record<string, string | boolean> = {}): Record<string, string> {
+  const out: Record<string, string> = {};
+  Object.entries(searches).forEach(([k, v]) => {
+    if (v.trim()) out[k] = v.trim();
+  });
+  Object.entries(more).forEach(([k, v]) => {
+    if (v === true) out[k] = "1";
+    else if (typeof v === "string" && v) out[k] = v;
+  });
+  return out;
 }
 
 /**
@@ -228,7 +282,17 @@ function cellText(cell: Element): string {
   return parts.join(" · ");
 }
 
-export type MenuItem = { label: string; onClick?: () => void; href?: string; disabled?: boolean; title?: string };
+export type MenuItem = {
+  label: string;
+  onClick?: () => void;
+  href?: string;
+  disabled?: boolean;
+  title?: string;
+  /** Grey text at the right of the line ("3,104 items"). */
+  detail?: string;
+  /** Worked out each time the menu opens (what the screen shows now). */
+  live?: () => Partial<Omit<MenuItem, "live" | "label">>;
+};
 
 /** One "Actions" button whose list holds a screen's Import, Export, Print
  * and PDF. The same button on every screen. Entry screens use the same
@@ -279,10 +343,18 @@ export function ActionsMenu({
       </button>
       {open && (
         <div className="actions-panel" role="menu">
-          {items.map((item) =>
-            item.href ? (
+          {items.map((line) => {
+            const item = line.live ? { ...line, ...line.live() } : line;
+            const text = item.detail ? (
+              <>
+                {item.label} <span className="actions-detail">{item.detail}</span>
+              </>
+            ) : (
+              item.label
+            );
+            return item.href ? (
               <a key={item.label} role="menuitem" href={item.href} download onClick={() => setOpen(false)}>
-                {item.label}
+                {text}
               </a>
             ) : (
               <button
@@ -296,10 +368,10 @@ export function ActionsMenu({
                   item.onClick?.();
                 }}
               >
-                {item.label}
+                {text}
               </button>
-            ),
-          )}
+            );
+          })}
           {note && <span className="actions-note">{note}</span>}
         </div>
       )}
@@ -572,7 +644,7 @@ function SteppedImport(props: ImportProps) {
           <p className="small">{props.help}</p>
         ) : (
           <p className="small">
-            Start from "Export to Excel", change what you need in Excel, and import the same file. MyERP finds each
+            Start from "Export All to Excel", change what you need in Excel, and import the same file. MyERP finds each
             row's record by its ID (or, for items, customers, suppliers and BOMs, by its code when the ID is empty)
             and changes it; a row with neither is a new one, as in the{" "}
             <a href={props.template} download>
@@ -736,7 +808,7 @@ function OneGoImport(props: ImportProps) {
           <p className="small">{props.help}</p>
         ) : (
         <p className="small">
-          Start from "Export to Excel", change what you need in Excel, and import the same file. MyERP finds each
+          Start from "Export All to Excel", change what you need in Excel, and import the same file. MyERP finds each
           row's record by its ID (or, for items, customers, suppliers and BOMs, by its code when the ID is empty)
           and changes it; a row with neither is a new one, as in the{" "}
           <a href={props.template} download>

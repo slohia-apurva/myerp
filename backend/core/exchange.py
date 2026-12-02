@@ -168,6 +168,11 @@ class Master:
     # The master's codes, by field path (item number; customer and vendor
     # numbers): with the ID, they say which record a row changes.
     codes: dict[str, Code] = field(default_factory=dict)
+    # The list screen's own column searches, for "Export Filtered to Excel" on a
+    # list that searches on the server (a long one, paged): (ctx, records,
+    # params) -> the records the screen shows, over all its pages. Lists that
+    # search on the screen send the IDs of the rows shown instead.
+    search: Callable[[Context, Any, Any], Any] | None = None
 
     def _columns(self, fields, prefix: str = "", rel: str = "", group: str = "") -> list[Column]:
         """Columns for these serializer fields. `prefix` is the path from the
@@ -1434,18 +1439,49 @@ def _printed(master: Master, tables: list[Table]) -> list[dict]:
     return out
 
 
+def _filtered(master: Master, ctx: Context, body: dict) -> Q:
+    """The records "Export Filtered to Excel" takes (Sidharth 2026-12-02): those
+    the list shows with its column searches and "Show Inactive", over all its
+    pages. A list searched on the screen sends the IDs of its rows shown; a long
+    list searched on the server sends its searches, run here by its own search."""
+    if "ids" in body:
+        ids = body["ids"]
+        if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):
+            raise ValidationError({"ids": ["Send the IDs of the rows shown."]})
+        return Q(pk__in=ids)
+    search = body.get("search")
+    if master.search is None or not isinstance(search, dict):
+        raise ValidationError({"search": ["This list cannot export its searches."]})
+    params = {str(k): str(v) for k, v in search.items()}
+    records = master.search(ctx, master.queryset(ctx), params)
+    if params.get("inactive") != "1":
+        records = records.filter(is_active=True)
+    return Q(pk__in=records.order_by().values("pk"))
+
+
 class ExportView(APIView):
-    """GET ?as=xlsx|csv|json|pdf [&blank=1] [&company=ID]."""
+    """GET ?as=xlsx|csv|json|pdf [&blank=1] [&company=ID]: every record.
+    POST {as, ids | search} [?company=ID]: only the records the list shows
+    ("Export Filtered to Excel")."""
 
     permission_classes = [Signed]
 
     def get(self, request, key: str):
+        return self._export(request, key, request.query_params, None)
+
+    def post(self, request, key: str):
+        if not isinstance(request.data, dict):
+            raise ValidationError("Send the list's searches or the IDs of its rows.")
+        return self._export(request, key, request.query_params, request.data)
+
+    def _export(self, request, key: str, params, body: dict | None):
         _check(request, VIEW)
         master = _master(key)
         ctx = _context(request, master)
-        blank = request.query_params.get("blank") == "1"
-        tables = _tables_out(master, ctx, blank)
-        fmt = request.query_params.get("as", "xlsx")
+        blank = params.get("blank") == "1" and body is None
+        only = _filtered(master, ctx, body) if body is not None else None
+        tables = _tables_out(master, ctx, blank, only)
+        fmt = (body or {}).get("as") or params.get("as", "xlsx")
         if fmt == "json":
             return Response(
                 {
@@ -1455,6 +1491,8 @@ class ExportView(APIView):
                 }
             )
         stem = f"{key}-{'template' if blank else datetime.date.today().isoformat()}"
+        if only is not None:
+            stem = f"{key}-filtered-{datetime.date.today().isoformat()}"
         if fmt == "pdf":
             return printout.pdf_response(
                 master.label,

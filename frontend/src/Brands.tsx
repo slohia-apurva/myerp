@@ -114,6 +114,7 @@ function BrandList(props: { session: SignedIn; canEdit: boolean; brands: Brand[]
               {brands.map((b) => (
                 <tr
                   key={b.id}
+                  data-id={b.id}
                   className={`${b.is_active ? "" : "off"}${selectedId === b.id ? " selected" : ""}`}
                   onClick={() => setSelected(b.id)}
                   onDoubleClick={() => edit(b.id)}

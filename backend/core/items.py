@@ -880,6 +880,7 @@ exchange.register(
         serializer=ItemImportSerializer,
         queryset=lambda ctx: _queryset().order_by("name"),
         save=lambda ctx, item, data: _save_item(item or Item(), data),
+        search=lambda ctx, rows, params: _search(rows, params),
         after=_follow_item_numbers,
         codes={
             "item_number": exchange.Code(
