@@ -677,3 +677,118 @@ resource "google_cloud_scheduler_job" "db_night" {
     google_project_iam_member.db_night,
   ]
 }
+
+# ---------------------------------------------------------------- alerts
+
+# Email the platform admins (the hand-kept platform-admins secret, so no email
+# address sits in this public repository) when the app or a job logs an error,
+# and, while the database runs all night, when the app stops answering. Prod
+# only (alerts = true). Terraform reads the secret's value into its state,
+# which only Owners can read, like the database password.
+data "google_secret_manager_secret_version" "platform_admins" {
+  count  = var.alerts ? 1 : 0
+  secret = data.google_secret_manager_secret.platform_admins.id
+}
+
+locals {
+  alert_emails = var.alerts ? toset([
+    for e in split(",", data.google_secret_manager_secret_version.platform_admins[0].secret_data) :
+    lower(trimspace(e)) if trimspace(e) != ""
+  ]) : toset([])
+  # A night-stopped database fails every check from 23:00 to 06:45.
+  uptime_check = var.alerts && !var.db_night_stop
+}
+
+resource "google_monitoring_notification_channel" "admin_email" {
+  for_each     = local.alert_emails
+  display_name = "MyERP admin ${each.value}"
+  type         = "email"
+  labels = {
+    email_address = each.value
+  }
+}
+
+# Any ERROR from the app (failed requests, crashes) or from the migration and
+# hourly jobs. At most one email an hour while errors go on.
+resource "google_monitoring_alert_policy" "errors" {
+  count        = var.alerts ? 1 : 0
+  display_name = "MyERP ${var.environment}: errors"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "An error in the app or a job"
+    condition_matched_log {
+      filter = "severity>=ERROR AND (resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"myerp-app\" OR resource.type=\"cloud_run_job\")"
+    }
+  }
+
+  alert_strategy {
+    notification_rate_limit {
+      period = "3600s"
+    }
+    auto_close = "1800s"
+  }
+
+  documentation {
+    content   = "MyERP ${var.environment} logged an error. Open Logging > Logs Explorer in ${var.project_id} with severity Error to see it, or ask Claude in the MyERP project."
+    mime_type = "text/markdown"
+  }
+
+  notification_channels = [for c in google_monitoring_notification_channel.admin_email : c.id]
+}
+
+# The app answers /api/health/ (which also reaches the database) every 5
+# minutes from three places; alert when it fails for 10 minutes.
+resource "google_monitoring_uptime_check_config" "health" {
+  count        = local.uptime_check ? 1 : 0
+  display_name = "MyERP ${var.environment} health"
+  timeout      = "10s"
+  period       = "300s"
+
+  http_check {
+    path         = "/api/health/"
+    port         = 443
+    use_ssl      = true
+    validate_ssl = true
+  }
+
+  monitored_resource {
+    type = "uptime_url"
+    labels = {
+      project_id = var.project_id
+      host       = trimprefix(google_cloud_run_v2_service.app.uri, "https://")
+    }
+  }
+
+  selected_regions = ["ASIA_PACIFIC", "EUROPE", "USA_VIRGINIA"]
+}
+
+resource "google_monitoring_alert_policy" "down" {
+  count        = local.uptime_check ? 1 : 0
+  display_name = "MyERP ${var.environment}: not answering"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "Health check failing"
+    condition_threshold {
+      filter          = "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.type=\"uptime_url\" AND metric.label.check_id=\"${google_monitoring_uptime_check_config.health[0].uptime_check_id}\""
+      duration        = "600s"
+      comparison      = "COMPARISON_GT"
+      threshold_value = 1
+
+      aggregations {
+        alignment_period     = "300s"
+        per_series_aligner   = "ALIGN_NEXT_OLDER"
+        cross_series_reducer = "REDUCE_COUNT_FALSE"
+        group_by_fields      = ["resource.label.host"]
+      }
+    }
+  }
+
+  documentation {
+    content   = "MyERP ${var.environment} has not answered its health check for 10 minutes."
+    mime_type = "text/markdown"
+  }
+
+  notification_channels = [for c in google_monitoring_notification_channel.admin_email : c.id]
+}

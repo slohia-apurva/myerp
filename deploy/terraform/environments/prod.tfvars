@@ -21,6 +21,9 @@ create_fallback_tenant = false
 # Sign in with Google (OAuth client "MyERP production", in Testing with test
 # users until a domain exists; not a secret).
 google_client_id = "260179427486-udcfiv6e3mql305qhneg351r7ccu0u13.apps.googleusercontent.com"
+# Email myerp admins (platform-admins secret) about errors; a "not answering"
+# check is added once the night stop is off.
+alerts = true
 # Never on the live books.
 claude_reader    = false
 allow_data_reset = false

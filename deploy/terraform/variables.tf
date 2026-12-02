@@ -94,3 +94,9 @@ variable "backup_before_deploy" {
   type        = bool
   default     = false
 }
+
+variable "alerts" {
+  description = "Email the platform admins (the platform-admins secret) about errors and, without the night stop, downtime. Prod."
+  type        = bool
+  default     = false
+}
