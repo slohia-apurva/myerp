@@ -691,8 +691,11 @@ data "google_secret_manager_secret_version" "platform_admins" {
 }
 
 locals {
+  # The addresses are kept out of this public repository, not secret from
+  # Terraform: nonsensitive() lets them name the email channels (for_each
+  # refuses sensitive values).
   alert_emails = var.alerts ? toset([
-    for e in split(",", data.google_secret_manager_secret_version.platform_admins[0].secret_data) :
+    for e in split(",", nonsensitive(data.google_secret_manager_secret_version.platform_admins[0].secret_data)) :
     lower(trimspace(e)) if trimspace(e) != ""
   ]) : toset([])
   # A night-stopped database fails every check from 23:00 to 06:45.
