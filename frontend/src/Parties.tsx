@@ -1,4 +1,5 @@
 import { DEDUCTEE_TYPES, TdsSectionPicker } from "./Tds";
+import { TdsCertificates } from "./TdsCertificates";
 import { CountryPicker, PinPicker } from "./Pin";
 import { Section } from "./Brand";
 import { SidePanel, SideRows } from "./Master";
@@ -560,6 +561,7 @@ export function PartyFields({
           </div>
         )}
       </div>
+      {supplier && <TdsCertificates partyId={p.id} companyId={companyId} pan={p.pan} />}
       </PanelBox>
 
       <PanelBox ctx={ctx} code="addresses">

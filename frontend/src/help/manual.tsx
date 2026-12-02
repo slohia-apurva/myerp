@@ -2928,7 +2928,7 @@ export const MANUAL: Chapter[] = [
             ],
             [
               "Deductee Type and Default TDS Section",
-              'For a supplier. "Deductee Type" (Company, Firm or LLP, Individual or HUF, Others) sets the TDS rate; left at "From the PAN" it is read from the PAN\'s 4th letter. "Default TDS Section" is used on a purchase bill line whose item or ledger names no section, for example "194C" for a contractor. They are kept once for the supplier and used by every company. See "TDS" in the chapter "Purchase invoices".',
+              'For a supplier. "Deductee Type" (Company, Firm or LLP, Individual or HUF, Others) sets the TDS rate; left at "From the PAN" it is read from the PAN\'s 4th letter. "Default TDS Section" is used on a purchase bill line whose item or ledger names no section, for example "194C" for a contractor. They are kept once for the supplier and used by every company. See "TDS" in the chapter "Purchase invoices". Below them, the box "Lower TDS Certificates" holds the supplier\'s lower or nil TDS certificates (same chapter).',
             ],
             [
               "Charges GST On His Own Bill (Forward Charge)",
@@ -4938,6 +4938,32 @@ export const MANUAL: Chapter[] = [
             come in later pieces of work.
           </li>
           <li>
+            <b>Lower TDS Certificates.</b> A supplier may get a certificate from
+            the Income-tax department (section 197, now section 395; applied for
+            on Form 13, now Form 128) to have TDS deducted at a lower rate, or
+            none, by one of your companies. Enter it on the supplier's ledger,
+            tab "GST and credit", box "Lower TDS Certificates": click "+ Add
+            Certificate" and fill in "Company" (the company named on the
+            certificate), "Certificate No.", "Section", "Rate %" (0 for a nil
+            certificate), "Valid From", "Valid To" (within one financial year),
+            "Amount Limit" (the amount before GST the lower rate covers) and
+            "Notes", then click "Done". It is saved at once; attach the
+            certificate's PDF in its "Attachments" box. Only an Owner can add,
+            change or remove one. The supplier needs a PAN, and the certificate
+            covers every supplier with that PAN. A bill dated from "Valid From"
+            to "Valid To", under that section and for that company, takes the
+            certificate's rate until its limit is used. The bill line where the
+            limit runs out is split: the certificate's rate on the part still
+            within the limit, and the normal rate on the rest; the TDS box shows
+            both, and "Why" names the certificate. The box lists each certificate
+            with its "Used" (on how many bills), "Left" and "Status" ("Valid",
+            "Used Up", "Expired", "Not Yet Valid"). A debit note on such a bill
+            gives that part of the limit back. Once a submitted bill has used a
+            certificate, only its "Notes" can change and it cannot be removed;
+            enter a revised certificate as a new line. The TDS Check works TDS
+            out with the certificate too.
+          </li>
+          <li>
             "Print ▾" holds "Purchase Invoice" (or "Supplementary Bill") and
             "Download PDF", once the bill is saved. The print has the company's
             heading (and its image on the first page when "Printing" is ticked on
@@ -6550,7 +6576,10 @@ export const MANUAL: Chapter[] = [
           <li>
             "Reason (Form 140)" is the code the return asks for when TDS is not
             at the usual rate: "C" for the higher rate when the supplier has no
-            PAN, "Y" for no TDS below the limit.
+            PAN, "Y" for no TDS below the limit, and "A" with the certificate's
+            number for a lower or nil rate under a supplier's certificate (see
+            "Lower TDS Certificates" in the chapter "Purchase invoices"). A bill
+            line split by a certificate gives two lines, one for each rate.
           </li>
           <li>
             "Deposit" shows when each line must be paid: by the 7th of the next

@@ -12,8 +12,9 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models.functions import Lower
 
-from core.models import Branch, Company, CreditTerm, Item, Ledger, Unit
+from core.models import Branch, Company, CreditTerm, Item, Ledger, Party, Unit
 from shipping.models import CourierAccount
 
 MONEY = {"max_digits": 18, "decimal_places": 2}
@@ -743,12 +744,49 @@ class PurchaseInvoiceTds(models.Model):
     rate = models.DecimalField(max_digits=6, decimal_places=3, default=Decimal("0"))
     amount = models.DecimalField(**MONEY, default=Decimal("0"))
     note = models.CharField(max_length=300, blank=True)
+    # A lower TDS certificate (buying/tds_certificates.py): the part of `base`
+    # it covers, at its rate, and the TDS on that part (in `amount` too). The
+    # rest of `base` is at `rate`, the section's normal rate.
+    certificate = models.ForeignKey(
+        "TdsCertificate", null=True, blank=True, on_delete=models.SET_NULL, related_name="rows"
+    )
+    certificate_base = models.DecimalField(**MONEY, default=Decimal("0"))
+    certificate_rate = models.DecimalField(max_digits=6, decimal_places=3, default=Decimal("0"))
+    certificate_amount = models.DecimalField(**MONEY, default=Decimal("0"))
 
     class Meta:
         ordering = ["position"]
 
     def __str__(self) -> str:
         return f"{self.section or '-'}: {self.amount}"
+
+
+class TdsCertificate(models.Model):
+    """A supplier's lower or nil TDS certificate (section 197 of the 1961 Act,
+    395 of the 2025 Act; Sidharth, 2026-12-02, previews mockups/lower-tds). The
+    Income-tax department issues it for one deductor (one of our companies)
+    and one section: bills dated from `valid_from` to `valid_to` deduct at
+    `rate` (0 for nil) on amounts up to `limit`, then at the normal rate. It
+    covers every supplier ledger whose party has the same PAN."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="tds_certificates")
+    party = models.ForeignKey(Party, on_delete=models.PROTECT, related_name="tds_certificates")
+    number = models.CharField("certificate no.", max_length=30)
+    section = models.CharField("TDS section", max_length=12)
+    rate = models.DecimalField(max_digits=6, decimal_places=3)
+    valid_from = models.DateField()
+    valid_to = models.DateField()
+    limit = models.DecimalField("amount limit", **MONEY)
+    notes = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-valid_from", "number"]
+        constraints = [
+            models.UniqueConstraint("company", Lower("number"), name="tds_certificate_number_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"Certificate {self.number}"
 
 
 class PurchaseReturn(models.Model):

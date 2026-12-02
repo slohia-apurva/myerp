@@ -26,6 +26,7 @@ from buying import (
     supplier_link,
     supplier_mail,
     tds,
+    tds_certificates,
     tds_check,
     tds_register,
 )
@@ -344,6 +345,16 @@ urlpatterns = [
         name="debit-note-cancel",
     ),
     path("companies/<int:pk>/tds-check/", tds_check.CheckView.as_view(), name="tds-check"),
+    path(
+        "parties/<int:pk>/tds-certificates/",
+        tds_certificates.PartyCertificatesView.as_view(),
+        name="party-tds-certificates",
+    ),
+    path(
+        "tds-certificates/<int:pk>/",
+        tds_certificates.CertificateView.as_view(),
+        name="tds-certificate",
+    ),
     path(
         "companies/<int:pk>/tds-check/supplier/",
         tds_check.CheckSupplierView.as_view(),
