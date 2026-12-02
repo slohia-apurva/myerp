@@ -111,3 +111,5 @@ First setup, by an Owner of `myerp-prod`, in Cloud Shell. Nothing here touches s
 6. **The tenant and its first Owner**, from the owner screen, signed in with the software owner's account.
 
 7. **Central lists**, signed in as a platform admin, under *Central*: upload the HSN list and the courier PIN list (GST rates, GST units, TDS sections, countries, states and couriers come with the migrations). Then add the companies, and the masters, in MyERP.
+
+**Alerts (production).** With `alerts = true` (prod.tfvars), Terraform emails every address in the `platform-admins` secret when the app or a job logs an error (at most one email an hour while errors go on), and, once the night stop is off, when the app has not answered `/api/health/` for 10 minutes. After changing `platform-admins`, apply again so the email list follows.
