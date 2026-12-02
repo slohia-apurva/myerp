@@ -1,0 +1,127 @@
+name: Deploy to production
+
+# One click, never automatic: Actions > "Deploy to production" > Run workflow
+# (branch main), type "deploy". It promotes exactly what staging runs now:
+#   1. finds the image of staging's myerp-app (already built, tested by CI and
+#      checked on staging) and copies it into production's registry;
+#   2. takes an on-demand backup of the production database;
+#   3. runs the migrations, swaps the scheduled job's image, rolls out the app;
+#   4. checks the app answers.
+# Merges keep going to staging by themselves (deploy-staging.yml); production
+# only moves when someone runs this.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "deploy" to put what staging runs now on production'
+        required: true
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  GCP_REGION: asia-south1
+  # Staging, read only here: which image runs, and pulling it. Not secrets.
+  STAGING_PROJECT_ID: myerp-staging
+  STAGING_WIF_PROVIDER: projects/255819525378/locations/global/workloadIdentityPools/github/providers/github-actions
+  STAGING_DEPLOYER_SA: myerp-deployer@myerp-staging.iam.gserviceaccount.com
+  STAGING_IMAGE_REPO: asia-south1-docker.pkg.dev/myerp-staging/myerp/app
+  # Production. Not secrets: printed by deploy/gcp/bootstrap.sh myerp-prod.
+  GCP_PROJECT_ID: myerp-prod
+  GCP_WIF_PROVIDER: projects/260179427486/locations/global/workloadIdentityPools/github/providers/github-actions
+  GCP_DEPLOYER_SA: myerp-deployer@myerp-prod.iam.gserviceaccount.com
+  GCP_RUNTIME_SA: myerp-runtime@myerp-prod.iam.gserviceaccount.com
+  IMAGE_REPO: asia-south1-docker.pkg.dev/myerp-prod/myerp/app
+  DB_INSTANCE: myerp-prod
+
+jobs:
+  deploy:
+    # Only from main (the Google side also admits only main), and only when
+    # the person typed "deploy".
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'deploy'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write   # keyless login to Google Cloud
+    steps:
+      - name: Check production is set up
+        run: |
+          if [[ "${GCP_WIF_PROVIDER}" == *PROD_PROJECT_NUMBER* ]]; then
+            echo "::error::Production's project number is not filled in yet (deploy/gcp/README.md, Production)."
+            exit 1
+          fi
+
+      - name: Sign in to staging
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.STAGING_WIF_PROVIDER }}
+          service_account: ${{ env.STAGING_DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Take the image staging runs
+        run: |
+          FROM=$(gcloud run services describe myerp-app \
+            --project "${STAGING_PROJECT_ID}" --region "${GCP_REGION}" \
+            --format='value(spec.template.spec.containers[0].image)')
+          case "${FROM}" in
+            "${STAGING_IMAGE_REPO}:"*) ;;
+            *) echo "::error::Staging runs ${FROM}, not an image CI built; deploy staging first."; exit 1 ;;
+          esac
+          SHA="${FROM##*:}"
+          echo "SHA=${SHA}" >> "$GITHUB_ENV"
+          echo "IMAGE=${IMAGE_REPO}:${SHA}" >> "$GITHUB_ENV"
+          gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+          docker pull "${FROM}"
+          docker tag "${FROM}" "${IMAGE_REPO}:${SHA}"
+          echo "Promoting commit ${SHA} from staging" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sign in to production
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_DEPLOYER_SA }}
+
+      - name: Push the image to production
+        run: |
+          gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+          docker push "${IMAGE}"
+
+      - name: Back up the database
+        run: |
+          gcloud sql backups create --instance "${DB_INSTANCE}" \
+            --project "${GCP_PROJECT_ID}" \
+            --description "Before deploy of ${SHA}"
+
+      - name: Run migrations
+        run: |
+          # Command and args match deploy/terraform/main.tf.
+          gcloud run jobs update myerp-migrate \
+            --project "${GCP_PROJECT_ID}" --region "${GCP_REGION}" --image "${IMAGE}" \
+            --command python --args manage.py,deploy_migrate
+          gcloud run jobs execute myerp-migrate \
+            --project "${GCP_PROJECT_ID}" --region "${GCP_REGION}" --wait
+
+      - name: Update scheduled job
+        run: |
+          gcloud run jobs update myerp-scheduled \
+            --project "${GCP_PROJECT_ID}" --region "${GCP_REGION}" --image "${IMAGE}" \
+            --command python --args manage.py,run_scheduled
+
+      - name: Roll out app
+        run: |
+          gcloud run deploy myerp-app \
+            --project "${GCP_PROJECT_ID}" --region "${GCP_REGION}" \
+            --image "${IMAGE}" --service-account "${GCP_RUNTIME_SA}"
+          URL=$(gcloud run services describe myerp-app --project "${GCP_PROJECT_ID}" --region "${GCP_REGION}" --format='value(status.url)')
+          echo "URL=${URL}" >> "$GITHUB_ENV"
+          echo "Deployed ${SHA} to ${URL}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke test
+        run: |
+          curl --fail --silent --show-error "${URL}/api/health/"
+          # 404 only until the software owner has created the tenant.
+          CODE=$(curl --silent --output /dev/null --write-out '%{http_code}' "${URL}/api/auth/session/")
+          [ "${CODE}" = 200 ] || [ "${CODE}" = 404 ] || { echo "::error::Sign-in check answered ${CODE}"; exit 1; }

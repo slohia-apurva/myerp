@@ -54,9 +54,15 @@ variable "runtime_service_account" {
 }
 
 variable "fallback_tenant" {
-  description = "Tenant served on hosts with no tenant subdomain. Staging only, until a domain is set; leave empty in prod."
+  description = "Tenant served on hosts with no tenant subdomain, until a domain is set (staging and, for now, prod). Empty once tenants have subdomains."
   type        = string
   default     = ""
+}
+
+variable "create_fallback_tenant" {
+  description = "Let the deploy create the fallback tenant when it is missing. Off in prod, where the software owner creates every tenant."
+  type        = bool
+  default     = true
 }
 
 variable "google_client_id" {
@@ -79,6 +85,12 @@ variable "claude_reader" {
 
 variable "sandbox_gsp" {
   description = "Pass the Sandbox (GST portal GSP) API key and secret to the app. Turn on only after creating the sandbox-api-key and sandbox-api-secret secrets by hand; while off, e-invoice and e-way bill buttons stay hidden and the JSON download is used."
+  type        = bool
+  default     = false
+}
+
+variable "backup_before_deploy" {
+  description = "Let the GitHub deployer take an on-demand database backup (and nothing else on the database), which the production deploy does before migrating. Prod only."
   type        = bool
   default     = false
 }

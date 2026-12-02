@@ -1,8 +1,8 @@
 # MyERP infrastructure for one environment (staging or prod).
 #
-# Run by a project Owner from Cloud Shell:
+# Run by a project Owner from Cloud Shell, per environment (staging or prod):
 #   cd deploy/terraform
-#   terraform init -backend-config="bucket=myerp-staging-tfstate"
+#   terraform init -reconfigure -backend-config="bucket=myerp-staging-tfstate"
 #   terraform apply -var-file=environments/staging.tfvars
 #
 # GitHub Actions only swaps the container image on the service and the
@@ -13,12 +13,13 @@ locals {
 
   # Non-secret settings for the app (see backend/config/settings.py).
   plain_env = {
-    DJANGO_DEBUG           = "0"
-    DJANGO_ALLOWED_HOSTS   = var.allowed_hosts
-    MYERP_BASE_DOMAIN      = var.base_domain
-    MYERP_FALLBACK_TENANT  = var.fallback_tenant
-    MYERP_FILES_BUCKET     = google_storage_bucket.files.name
-    MYERP_GOOGLE_CLIENT_ID = var.google_client_id
+    DJANGO_DEBUG                 = "0"
+    DJANGO_ALLOWED_HOSTS         = var.allowed_hosts
+    MYERP_BASE_DOMAIN            = var.base_domain
+    MYERP_FALLBACK_TENANT        = var.fallback_tenant
+    MYERP_FALLBACK_TENANT_CREATE = var.create_fallback_tenant ? "1" : "0"
+    MYERP_FILES_BUCKET           = google_storage_bucket.files.name
+    MYERP_GOOGLE_CLIENT_ID       = var.google_client_id
     # The Owner's "Reset data" tool: off unless an environment turns it on.
     MYERP_ALLOW_DATA_RESET = var.allow_data_reset ? "1" : "0"
     # Each deploy grants this login SELECT on every database (tenancy/reader.py).
@@ -196,6 +197,32 @@ resource "google_sql_user" "claude_reader" {
   name     = local.reader_db_user
   instance = google_sql_database_instance.main.name
   type     = "CLOUD_IAM_SERVICE_ACCOUNT"
+}
+
+# ---------------------------------------------------------------- backup before deploy
+# The production deploy backs the database up before it migrates, so a bad
+# migration can be undone from that exact point. The deployer (made by
+# deploy/gcp/bootstrap.sh) gets only these permissions on the database: it can
+# take and see backups, never restore one, change settings or read data.
+
+resource "google_project_iam_custom_role" "backup_maker" {
+  count       = var.backup_before_deploy ? 1 : 0
+  role_id     = "myerpBackupMaker"
+  title       = "MyERP backup before deploy"
+  description = "Take and list on-demand Cloud SQL backups; nothing else."
+  permissions = [
+    "cloudsql.backupRuns.create",
+    "cloudsql.backupRuns.get",
+    "cloudsql.backupRuns.list",
+    "cloudsql.instances.get",
+  ]
+}
+
+resource "google_project_iam_member" "deployer_backups" {
+  count   = var.backup_before_deploy ? 1 : 0
+  project = var.project_id
+  role    = google_project_iam_custom_role.backup_maker[0].id
+  member  = "serviceAccount:myerp-deployer@${var.project_id}.iam.gserviceaccount.com"
 }
 
 resource "google_sql_database" "platform" {

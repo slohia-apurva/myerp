@@ -1,6 +1,6 @@
 # Google Cloud setup
 
-Start with `myerp-staging`; repeat for `myerp-prod` once staging passes the Phase 0 gate.
+Start with `myerp-staging`; production (`myerp-prod`) follows the same steps, in the order under **Production** at the end.
 
 1. **Bootstrap (once per project).** In Cloud Shell, as an Owner: `bash deploy/gcp/bootstrap.sh myerp-staging`. Turns on services, creates the Terraform state bucket, the `myerp-deployer` and `myerp-runtime` service accounts, and keyless GitHub Actions access (main branch of this repo only). Costs nothing.
 2. **Infrastructure (Terraform, run by an Owner).** Cloud Shell no longer ships Terraform; install 1.12.2 once into `~/bin` (it survives Cloud Shell restarts):
@@ -71,3 +71,43 @@ Start with `myerp-staging`; repeat for `myerp-prod` once staging passes the Phas
 8. **Night stop (staging, while testing).** With `db_night_stop = true` (staging.tfvars) Terraform makes two Cloud Scheduler jobs, `myerp-db-stop` at 23:00 and `myerp-db-start` at 06:45 India time, signed in as the `myerp-db-night` service account, which stop and start the database. Nothing works in between: the app shows errors, the hourly work runs only from 07:00 to 22:00, and the nightly backup moves to 22:00. To use staging late one night, start the database by hand: *SQL > myerp-staging > Start* (or `gcloud sql instances patch myerp-staging --activation-policy=ALWAYS`); it stops again at 23:00. Staging also runs on the small shared-CPU database `db-g1-small`. When real work starts on it, set `db_tier = "db-custom-1-3840"` and `db_night_stop = false` and apply (changing the size restarts the database for a few minutes).
 
 Not yet created, to keep staging cheap until they are needed: Memorystore (Redis) and the Celery worker (first background jobs arrive in Phase 2/3), and the load balancer with a wildcard certificate (needs the domain).
+
+## Production
+
+Production keeps the live books. It runs the same image as staging, never anything staging has not run:
+
+- **Merges to main** deploy to staging by themselves, as before.
+- **Production** moves only when an Owner of the repository opens *Actions > Deploy to production > Run workflow* (branch `main`) and types `deploy`. The workflow (`.github/workflows/deploy-production.yml`) copies the image staging runs at that moment, takes an on-demand database backup, runs the migrations, swaps the scheduled job's image, rolls out the app and checks it answers. Check a change on staging first, then promote it; to skip a change, promote before merging it.
+- Infrastructure changes (`deploy/terraform`) still need `terraform apply`, once per environment.
+
+Production differs from staging only in `environments/prod.tfvars`: a backup before every deploy, no Reset data or Trial Data, no Claude read access, Sandbox off. To start cheaply it uses the same small database with the night stop as staging (step 8): MyERP is off from 23:00 to 06:45 India time and a deploy then fails at its backup step without changing anything. As use grows, set `db_tier = "db-custom-1-3840"` and `db_night_stop = false` there and apply.
+
+First setup, by an Owner of `myerp-prod`, in Cloud Shell. Nothing here touches staging.
+
+1. **Bootstrap.** `cd ~/myerp && git pull && bash deploy/gcp/bootstrap.sh myerp-prod`. Send the printed values (not secrets) so the project number goes into `deploy-production.yml`.
+2. **Google sign-in client.** In the `myerp-prod` console, step 4 above, with client name "MyERP production" and the origin `https://myerp-app-PROJECT_NUMBER.asia-south1.run.app` (the project number from step 1; Cloud Run gives the service this address). Send the client id; it goes into `prod.tfvars`.
+3. **Secrets kept by hand.** The platform admins, and the gstinapi.in key copied from staging (it never passes through a file):
+
+   ```sh
+   printf '%s' 'you@example.com' | gcloud secrets create platform-admins --project myerp-prod \
+     --replication-policy=user-managed --locations=asia-south1 --data-file=-
+   gcloud secrets versions access latest --secret gstinapi-key --project myerp-staging \
+     | gcloud secrets create gstinapi-key --project myerp-prod \
+       --replication-policy=user-managed --locations=asia-south1 --data-file=-
+   ```
+
+   The secrets key (`secrets-key`) is made by Terraform; production's is its own and must never be rotated either.
+4. **Infrastructure**, once the pull request with the project number and client id is merged. `-reconfigure` switches Terraform to production's state; the plan must only *add* and destroy nothing. If it wants to change or destroy anything, stop: it is looking at staging's state.
+
+   ```sh
+   cd ~/myerp && git pull && cd deploy/terraform
+   terraform init -reconfigure -backend-config="bucket=myerp-prod-tfstate"
+   terraform plan  -var-file=environments/prod.tfvars
+   terraform apply -var-file=environments/prod.tfvars
+   ```
+
+   Back on staging later, init again with `-reconfigure -backend-config="bucket=myerp-staging-tfstate"` before planning.
+5. **First deploy.** *Actions > Deploy to production > Run workflow*, type `deploy`. It creates no tenant: the software owner creates each one ("Apurva Group of Companies", short name `apurvam`, with its first Owner) from the owner screen. Until that tenant exists, the address answers "Unknown or inactive tenant".
+6. **The tenant and its first Owner**, from the owner screen, signed in with the software owner's account.
+
+7. **Central lists**, signed in as a platform admin, under *Central*: upload the HSN list and the courier PIN list (GST rates, GST units, TDS sections, countries, states and couriers come with the migrations). Then add the companies, and the masters, in MyERP.
