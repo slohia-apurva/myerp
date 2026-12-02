@@ -29,7 +29,7 @@ env:
   STAGING_IMAGE_REPO: asia-south1-docker.pkg.dev/myerp-staging/myerp/app
   # Production. Not secrets: printed by deploy/gcp/bootstrap.sh myerp-prod.
   GCP_PROJECT_ID: myerp-prod
-  GCP_WIF_PROVIDER: projects/PROD_PROJECT_NUMBER/locations/global/workloadIdentityPools/github/providers/github-actions
+  GCP_WIF_PROVIDER: projects/260179427486/locations/global/workloadIdentityPools/github/providers/github-actions
   GCP_DEPLOYER_SA: myerp-deployer@myerp-prod.iam.gserviceaccount.com
   GCP_RUNTIME_SA: myerp-runtime@myerp-prod.iam.gserviceaccount.com
   IMAGE_REPO: asia-south1-docker.pkg.dev/myerp-prod/myerp/app
