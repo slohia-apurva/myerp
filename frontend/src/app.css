@@ -1903,6 +1903,11 @@ fieldset.item-checks {
   grid-auto-flow: column;
   gap: 12px 20px;
 }
+/* Fields filled row by row, side by side (the reverse charge pair on an item's Purchase box). */
+.item-cols.by-row {
+  grid-template-rows: none;
+  grid-auto-flow: row;
+}
 @media (max-width: 720px) {
   .item-fields,
   .item-cols {

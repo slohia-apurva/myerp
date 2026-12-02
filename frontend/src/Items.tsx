@@ -1576,8 +1576,9 @@ function ItemForm(props: {
                   <TdsSectionPicker value={tdsSection} onChange={setTdsSection} empty={type === "service" ? "None: the supplier's default" : "None: 194Q when the company deducts it"} />
                   <span className="small">e.g. 194C for an Annual Maintenance (AMC). Goods usually leave it empty.</span>
                 </label>
-                {type === "service" && (
-                  <>
+              </div>
+              {type === "service" && (
+                <div className="item-cols wide by-row">
                     <label>
                       Reverse Charge
                       <Combobox value={reverseCharge} onChange={setReverseCharge} empty="No" options={REVERSE_CHARGES.filter(([v]) => v).map(([value, label]) => ({ value, label }))} />
@@ -1600,9 +1601,8 @@ function ItemForm(props: {
                         <span className="small">When it cannot be claimed, the GST paid is added to the expense.</span>
                       </label>
                     )}
-                  </>
-                )}
-              </div>
+                </div>
+              )}
               <p className="small wide">The quantities are in the item's default unit. Safety stock and the level to refill to are set for each branch under "Stock Planning".</p>
             </div>
           </Section>
