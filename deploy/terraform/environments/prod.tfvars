@@ -13,10 +13,10 @@ db_night_stop           = true
 db_high_availability    = false
 backup_before_deploy    = true
 runtime_service_account = "myerp-runtime@myerp-prod.iam.gserviceaccount.com"
-# No domain yet: the Cloud Run address serves the tenant "apurvam" once it
-# exists. The deploy does not create it: the software owner creates the tenant
-# (Apurva Group of Companies) from the owner screen (Sidharth, 2026-12-01).
-fallback_tenant        = "apurvam"
+# No domain yet: the Cloud Run address serves this tenant. The deploy does not
+# create it: the software owner created Apurva Group of Companies, short name
+# "apurvagroup", in the Owner Console (2026-12-02).
+fallback_tenant        = "apurvagroup"
 create_fallback_tenant = false
 # Sign in with Google (OAuth client "MyERP production", in Testing with test
 # users until a domain exists; not a secret).
