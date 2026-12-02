@@ -6,6 +6,8 @@ from tenancy.views import HealthView
 urlpatterns = [
     path("api/health/", HealthView.as_view(), name="health"),
     path("api/auth/", include("accounts.urls")),
+    # The Owner Console sign-in, outside every customer (tenancy/owner.py).
+    path("api/owner/", include("tenancy.urls_owner")),
     # Versioned API for screens and, later, the mobile app (decision 0011).
     path("api/v1/", include("accounts.urls_v1")),
     path("api/v1/", include("core.urls_v1")),

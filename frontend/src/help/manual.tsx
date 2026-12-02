@@ -1318,24 +1318,36 @@ export const MANUAL: Chapter[] = [
   },
   {
     id: "central",
-    title: "Central tables",
+    title: "Owner Console",
     summary:
-      "For MyERP platform admins: the lists kept once for every customer.",
+      "For the MyERP software owner: the customers, and the lists kept once for every customer.",
     body: (
       <>
+        <p>
+          The Owner Console is for the people who run MyERP itself, not for a
+          customer. Open it by adding "#/owner" to the MyERP web address, and
+          click "Sign in with Google" with the software-owner account. Only the
+          Google accounts on the owner list (the "platform-admins" secret kept
+          in Google Cloud) get in. That account is not a user inside any
+          customer and does not need to be one: the console works even before
+          the first customer exists. It shows no customer's entries. A
+          customer's Owner cannot open it. "Sign out" at the top right ends
+          the owner sign-in.
+        </p>
+        <p>
+          The top menu has "Customers", "Central Lists" and "Requests".
+          "Customers" lists every customer group (tenant) with its contact
+          person, email and mobile, its status, its "Start Date" and its
+          "Migration Tools" tick: untick it once that customer's data is across
+          from its old program, and "Admin", "Migration Tools" leaves its menu.
+          Type under a heading to search that column.
+        </p>
         <p>
           Some lists are the same for everyone, so MyERP keeps them once in a
           central place instead of in each customer's books: the HSN codes,
           states, countries, PIN codes and which courier delivers to which PIN
-          code. Only platform admins, whose sign-in emails MyERP has been told
-          about, see "Central" in the top menu. A customer's Owner does not.
-        </p>
-        <p>
-          The screen has its tabs. "Customers" lists every customer group
-          (tenant) with its status and its "Migration Tools" tick: untick it
-          once that customer's data is across from its old program, and
-          "Admin", "Migration Tools" leaves its menu. "Shared lists" shows each central list with
-          the number of rows in it (click "Open" to look inside) and the "Load
+          code. "Central Lists" holds them in tabs. "Shared Lists" shows each central list with
+          the number of rows in it and the "Load
           lists from a file" box. "GST Units" holds the official GST unit codes
           (UQC, such as KGS or NOS) every customer's units link to: type a
           "Code" and "Name" and click "Save" to add one, "Edit" to correct a
@@ -1369,17 +1381,40 @@ export const MANUAL: Chapter[] = [
         </p>
         <h3>Add a customer</h3>
         <ol>
-          <li>Click "Central" in the top menu, then the "Customers" tab.</li>
-          <li>In the "Add customer" box click "Add customer".</li>
+          <li>In the Owner Console click "Customers", then "Add Customer".</li>
           <li>
-            Give the "Customer name", the "Short name (web address)", the
-            "Owner's sign-in email" and the "Owner's name", then click "Save".
-            Creating the customer's own database can take half a minute.
+            Under "Customer" give the "Name" (for example "Apurva Group of
+            Companies"), the "Short Name" (small letters, digits and "-"; it
+            becomes the web address later and cannot change) and the "Start
+            Date", the day the customer starts on MyERP. Monthly or yearly
+            billing will count from that date.
+          </li>
+          <li>
+            Under "Company Details" fill in the "Legal Name", "Constitution",
+            "PAN" and "Address" with its "PIN Code". Type the "GSTIN" and click
+            elsewhere: the name, address and state fill in from the GST
+            database when the lookup is set up, otherwise the state and PAN
+            come from the number. The city and state also come from the
+            central PIN list when the PIN is in it; otherwise type the "City"
+            and pick the "State". "CIN / LLPIN" is only for companies and LLPs.
+            "Billing Email" is where MyERP's own invoices will go.
+          </li>
+          <li>
+            Under "Contact" give the customer's "Contact Person", "Email" and
+            "Mobile". With "Same person is the Owner below" ticked, that person
+            also becomes the customer's Owner; untick it to give a different
+            "Name" and "Google Sign-in Email" under "Owner (Super User)".
+          </li>
+          <li>
+            Click "Save". Creating the customer's own database can take half a
+            minute; the "Customers" list then says the customer is ready.
           </li>
         </ol>
         <p>
           The Owner can then sign in with the Google account for that email
-          address and set up the companies.
+          address on the normal sign-in page and set up the companies and the
+          other users. Your software-owner account is not added to the
+          customer.
         </p>
         <h3>Load HSN codes or a courier's PIN codes</h3>
         <p>
@@ -1411,7 +1446,7 @@ export const MANUAL: Chapter[] = [
           whose API can be arranged, and then every customer sees it.
         </p>
         <ol>
-          <li>Click "Central" in the top menu and find the "Couriers" box.</li>
+          <li>In the Owner Console click "Central Lists", then the "Couriers" tab.</li>
           <li>Click "Add courier" and fill in the "Name" and "Kind".</li>
           <li>
             Fill in "Tracking number looks like" in words, and the "Tracking
@@ -1434,7 +1469,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <h3>Requests for HSN codes and GST rates</h3>
         <p>
-          Click "Central" in the top menu, then the "Requests" tab. Each line is
+          In the Owner Console click "Requests". Each line is
           an HSN or SAC code or a GST rate a customer asked for, with the
           customer, who asked, and their note. Click "Approve &amp; Add" to put
           the entry in its list for every company; the customer is shown a
@@ -1444,7 +1479,7 @@ export const MANUAL: Chapter[] = [
         <h3>Courier requests</h3>
         <p>
           When someone saves a transporter with "Not in the list", it appears in
-          the "Courier requests" box with the customer, the GSTIN and the note
+          the "Courier requests" box on Central Lists, "Couriers", with the customer, the GSTIN and the note
           they wrote. If MyERP can look the courier up, add it in the "Couriers"
           box and click "Mark as added"; click "Not needed" to set a request
           aside, or "Reopen" to bring it back.
@@ -3417,7 +3452,30 @@ export const MANUAL: Chapter[] = [
             The Purchase Invoice is entered whenever the supplier's bill comes,
             before or after the Sales Invoice.
           </li>
+          <li>
+            When the Sales Invoice is submitted, the "Email Customer" box opens
+            on it, filled in: the customer's contacts, the salesman and you in
+            "CC", the subject, a few lines saying the goods are billed and kept
+            for them, a table of the goods with both codes, batch, quantity and
+            bags, and their total held with us now. "Attached" has the invoice
+            and the "Held Stock Statement", each with a tick. Change what you
+            like and press "Send". Nothing goes out until you do.
+          </li>
+          <li>
+            "Cancel" closes the box: the invoice then shows "Not mailed yet",
+            and its "Email Customer" button opens the same mail later. Once
+            sent, the invoice shows who it went to, and the mail is written to
+            the invoice's activity.
+          </li>
         </ol>
+        <p>
+          The "Held Stock Statement" (also under "Print ▾" on such an invoice)
+          lists each lot of this customer's goods we still hold: "Received On",
+          the Stock Receipt and invoice, the item (theirs, with our code),
+          batch, what came, what is "Held Now" and "Days Held", with a total
+          per item. What has been used since is taken from the oldest lots
+          first.
+        </p>
         <p>
           The Stock Receipt made this way shows "Made with Delivery Note …" and
           has no "Cancel" of its own. To undo, cancel the Sales Invoice, then
@@ -3597,6 +3655,82 @@ export const MANUAL: Chapter[] = [
           back into the bins they came from and reverses the ledger entries.
           Files go in "Attachments" at the right, also after Submit.
         </Note>
+      </>
+    ),
+  },
+  {
+    id: "opening-stock",
+    title: "Opening stock",
+    summary: "The stock each store holds on the day the books begin: one line per batch per bin, each at its own rate. Owner only.",
+    body: (
+      <>
+        <p>
+          Opening Stock puts in the stock each store holds on the company's
+          "Books Beginning From" date, before the first entry. Only an Owner
+          sees it in the menu and can make, submit or cancel it. Open "Entry",
+          then "Stock", then "Opening Stock". The list shows each entry with
+          "Store", "Lines", "Notes", "Value ₹" and "Status".
+        </p>
+        <h3>Make one</h3>
+        <ol>
+          <li>
+            Click "New Opening Stock" and pick the "Store". "As On" is the
+            company's "Books Beginning From" date and cannot be changed. Make
+            more than one entry for a store if you count it godown by godown.
+          </li>
+          <li>
+            Add one line per batch per bin: "Item", "Batch No", "Bin", "Qty"
+            and "Rate ₹" (per stock unit). "Amount ₹" is Qty × Rate. For an
+            item without batches, "Batch No" says "No batches".
+          </li>
+          <li>
+            "Batch No" lists the item's batches. Type a new number and pick
+            'New batch "…"' to add it; give its "Mfg Date" and "Expiry Date"
+            (a blank Expiry Date is worked out from the item's best-before).
+            The new batch joins Masters › Batches on Submit.
+          </li>
+          <li>
+            The same batch can sit in several bins, each line with its own
+            rate. Each batch in each bin keeps that rate: when it is issued
+            later, it goes out at that rate, and only then at the oldest
+            other rates of the item.
+          </li>
+          <li>
+            A customer's own goods (items marked "Customer Provided") go in as
+            quantity only, held for the item's customer, with no rate.
+          </li>
+          <li>"Save" keeps a draft; "Submit" puts the stock in its bins.</li>
+        </ol>
+        <h3>From an Excel sheet</h3>
+        <p>
+          Pick the "Store", then under "Actions" click "Download Blank Sheet".
+          Fill one row per batch per bin: "Item No" (or "Item Name"), "Batch
+          No", "Mfg Date", "Expiry Date" (only for a new batch), "Bin", "Qty"
+          and "Rate". Then "Actions", "Import Lines from Excel…" adds the rows
+          to the form. Rows that cannot be read are listed with their row
+          number and left out; fix them in the sheet and import just those.
+          Nothing is saved until you press "Save". One entry takes at most
+          1,000 lines.
+        </p>
+        <h3>Check Against Opening Balances</h3>
+        <p>
+          Opening Stock makes no ledger entry: the stock ledgers (under
+          Stock-in-Hand) already carry their opening balances on the ledger
+          (Masters › Ledgers). The box "Check Against Opening Balances", on the
+          entry and above the list, shows for each stock ledger its "Opening
+          Balance in Books", the value of "This Entry", "All Opening Stock
+          Entries" and the "Difference". Each item's stock ledger comes from
+          its main item group (Masters › Item Groups). The company page shows
+          the "Opening stock difference" too; before go-live it should read
+          "Balanced".
+        </p>
+        <h3>Print and cancel</h3>
+        <p>
+          "Print" lists "Opening Stock Sheet" and "Download PDF". "Cancel"
+          (with a reason) sets a draft aside, or takes submitted stock out of
+          the bins again; this is refused once any of it has been used. Count
+          sheets can be kept in the "Attachments" box.
+        </p>
       </>
     ),
   },
@@ -5628,7 +5762,26 @@ export const MANUAL: Chapter[] = [
           after it was made, and an e-way bill by its number at any time.
           "Refresh from Portal" reads the e-way bill's validity again and
           replaces its PDF. If a PDF could not be had, the box says so; click
-          "Refresh from Portal" a little later. When the portal is down, use
+          "Refresh from Portal" a little later.
+        </p>
+        <p>
+          Changing the vehicle on the way: click "Update Shipment", change the
+          "Vehicle No" (or LR), and in "e-Way Bill on the Portal (Part B)" pick
+          the "Reason", type a "Remark" and the place the goods are at, then
+          "Save Shipment". The portal gets the new vehicle and a new e-way bill
+          PDF is added to "Attachments" (the earlier copy stays). A new
+          "Transporter" goes to the portal too, by its GSTIN (the Transporter
+          ID; give it on the transporter's record), after the vehicle: once a
+          transporter is set on the e-way bill, only that transporter can change
+          the vehicle there. Untick "Also change the vehicle, LR and
+          transporter…" to change only this invoice. "Extend Validity"
+          gives the e-way bill more days; the portal allows it only in the 8
+          hours before or after it runs out, and asks for the reason, the place
+          and PIN code where the goods are and the distance still to go.
+          "Cancel e-Way Bill" and "Cancel e-Invoice" (red) show for 24 hours
+          after making them, the portal's limit; cancel the e-way bill first,
+          then the e-invoice, then the invoice itself with "Cancel Invoice".
+          After 24 hours make a Credit Note instead. When the portal is down, use
           "More ▾": "Download e-Invoice JSON" and "Enter Portal Numbers" work as
           below.
         </p>
@@ -5710,7 +5863,17 @@ export const MANUAL: Chapter[] = [
           shows our "Bill From" address with GSTIN and FSSAI, the customer's
           address with GSTIN, FSSAI and contact, the ship-to address, and the
           terms and conditions of the sales order (else the customer's or
-          the company's default sales terms). "Print ▾" holds
+          the company's default sales terms). The tax invoice fits on one
+          page: the details ("Place of Supply", "Reverse Charge", "Due
+          Date", "Credit Term", "Your PO", "Salesman", "Transport", "Vehicle
+          / LR", "e-Way Bill" and "IRN" with its Ack) sit side by side in
+          three columns, and the e-invoice QR code is beside the title. Each
+          item shows its quantity in the stock unit with the next unit up
+          under it ("240 Nos", "10 Case"), its rate per stock unit, and
+          under the item its batch, expiry and the packages sent. The bank
+          account and UPI QR code to pay into (set under "Company" ›
+          "Printing") sit beside the totals, with the signature under the
+          totals and the terms in two columns. "Print ▾" holds
           "Tax Invoice (Original for Recipient)", "Tax Invoice (3 copies:
           Original, Duplicate, Triplicate)", "e-Way Bill" and "Download PDF".
           "Create ▾" holds "Credit Note" (see "Credit notes"); the receipt
@@ -5729,6 +5892,12 @@ export const MANUAL: Chapter[] = [
           "Pending" for an invoice still to be uploaded. Click an invoice to
           see it at the right with "Open" and "Print". Who may see or make
           sales invoices: people whose role may see or make sales entries.
+        </p>
+        <h3>Goods kept for the customer (Bill and Hold)</h3>
+        <p>
+          An invoice for goods we keep for the customer opens "Email Customer"
+          when it is submitted, shows "Not mailed yet" until the mail is sent,
+          and has "Held Stock Statement" under "Print ▾". See "Bill and Hold".
         </p>
       </>
     ),
@@ -5844,7 +6013,15 @@ export const MANUAL: Chapter[] = [
         <h3>After Submit</h3>
         <p>
           "Print ▾" holds "Credit Note" (the GST credit note to send to the
-          customer) and "Download PDF". "Create ▾" will hold the refund
+          customer) and "Download PDF". The print shows the "Customer" and
+          "Issued From" boxes, plus "Goods Returned To" with our store when
+          the goods come back. The details ("Place of Supply", "Reverse
+          Charge", "Against Invoice", "Type", "Reason", "Your Ref" and "IRN"
+          with its Ack) sit side by side in three columns. Each item shows
+          its quantity in the stock unit with the next unit up under it and
+          its rate per stock unit; a returned item shows its batch and expiry
+          under it, and a rate difference reads "Billed at 95.00, now 91.50
+          a Nos: credit 3.50 a Nos". "Create ▾" will hold the refund
           payment once it is built. "Cancel Credit Note" (with a reason)
           reverses the entries, and takes goods that came back out of stock
           again. If the e-invoice was made, cancel it on the portal too.
@@ -5945,7 +6122,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -6101,6 +6278,49 @@ export const MANUAL: Chapter[] = [
             them, the headings on every page and "Page n of m". "Export to
             Excel" gives every line in the columns you chose.
           </li>
+          <li>
+            "Reverse Charge Only" keeps the reverse charge bills (and leaves out
+            debit notes). "Choose Columns…" can add "Reverse Charge", which
+            marks those bills "RCM": on them the GST columns are the tax we pay
+            ourselves, not tax on the supplier's bill.
+          </li>
+        </ul>
+        <h3>Reverse Charge Register</h3>
+        <p>
+          Every submitted reverse charge bill (see "Reverse charge" in the
+          chapter "Purchase invoices"), with the figures for GSTR-3B. Open it
+          from "Reports › Purchase › Reverse Charge Register".
+        </p>
+        <ul>
+          <li>
+            In the "Show" box, "Month" picks one of the last twelve months, or
+            set "Posting Date From" and "To" yourself. "Branch" keeps one
+            branch. "Show Only" keeps "Unregistered Suppliers", "Services From
+            Abroad", "Not in GSTR-2B Yet" or "Input Credit Not Claimable".
+          </li>
+          <li>
+            The columns are "Posting Date", "Entry No · Bill No" (click it to
+            open the bill), "Supplier" (with the GSTIN, or "Unregistered" or
+            "Abroad"), "Service · GST %", "Taxable ₹", "IGST ₹", "CGST ₹",
+            "SGST ₹" (the GST we pay), "Self Invoice" (its number, for
+            unregistered and overseas suppliers) and "GSTR-2B": "Matched" when
+            the bill is in the uploaded 2B, "Not in 2B yet" for a registered
+            supplier who has not filed it, or "Not in 2B (no GSTIN)" for a
+            supplier who never files one. A search box under each heading, a
+            click on a heading sorts, and the total line is under the list.
+          </li>
+          <li>
+            The "For GSTR-3B" box gives what to enter in the return for every
+            bill in the dates and branch, whatever "Show Only" keeps: "3.1(d)"
+            the taxable value and the GST to pay in cash, "4A(2)" the input
+            credit on services from abroad and "4A(3)" the input credit on the
+            other reverse charge bills. Bills whose input credit cannot be
+            claimed are left out of 4A.
+          </li>
+          <li>
+            "Actions ▾" holds "Print", "Download PDF" and "Export to Excel":
+            every bill in the columns you chose, then the GSTR-3B figures.
+          </li>
         </ul>
         <h3>GSTR-2B Reconciliation</h3>
         <ul>
@@ -6137,6 +6357,12 @@ export const MANUAL: Chapter[] = [
             supplier has not filed it; your credit is at risk) or "Not in Books"
             (no bill entered for it). A debit note is matched against the
             supplier's credit note in 2B, with minus amounts.
+          </li>
+          <li>
+            A line the supplier marked reverse charge in 2B shows "Reverse
+            charge" under its match. When our bill and the 2B line disagree
+            about it, the line says "Reverse charge differs" and which side says
+            yes: check with the supplier, or switch the bill.
           </li>
           <li>
             Exact matches are accepted on upload ("Auto, on upload"). For the

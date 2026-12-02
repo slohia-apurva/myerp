@@ -205,3 +205,68 @@ def test_a_receipt_still_goes_in_when_the_goods_cannot_be_held(owner, held):  # 
     with use_tenant(w["tenant"]):
         assert not DeliveryNote.objects.filter(order_id=so.json()["id"]).exists()
         assert Notification.objects.filter(title__startswith="Bill and Hold not done").exists()
+
+
+@pytest.fixture
+def _secrets_key(settings):
+    from cryptography.fernet import Fernet
+
+    settings.MYERP_SECRETS_KEY = Fernet.generate_key().decode()
+
+
+def test_the_submitted_invoice_offers_the_held_goods_mail(owner, held, _secrets_key):  # noqa: F811
+    """After Submit the invoice shows "Not mailed yet"; the draft mail lists the
+    goods with both codes and the statement; it goes only when sent."""
+    from django.core import mail as outbox
+
+    from core import secrets
+    from core.models import MailAccount, PartyContact
+    from tests.test_sales_invoices import sales_ledger
+
+    w = held
+    sales_ledger(w)
+    lines = [{"item": w["tea"], "unit": w["case"], "qty": "10", "rate": "2280"}]
+    so = call(owner, "post", url(w), order(w, lines=lines, bill_and_hold=True, submit=True))
+    [po] = so.json()["purchase_orders"]
+    call(owner, "post", f"purchase-orders/{po['id']}/submit/")
+    [done] = receive_po(owner, w, po["id"])["bill_and_hold"]
+    inv = done["invoice"]
+    link = f"sales-invoices/{inv}/held-mail/"
+    assert call(owner, "get", link).status_code == 400  # still a draft
+    sent = call(owner, "post", f"sales-invoices/{inv}/submit/")
+    assert sent.status_code == 200, sent.json()
+    seen = sent.json()
+    assert seen["bill_and_hold"] is True and seen["hold_mail"] is None
+
+    with use_tenant(w["tenant"]):
+        PartyContact.objects.create(party_id=w["party"], name="OHF Purchase", email="p@ohf.in")
+        MailAccount.objects.create(
+            company_id=w["company"], address="accounts@x.in", from_name="Accounts",
+            password=secrets.lock("app-password"),
+        )  # fmt: skip
+    draft = call(owner, "get", link).json()
+    assert draft["mail_ready"] is True
+    assert draft["to"] == [{"name": "OHF Purchase", "email": "p@ohf.in"}]
+    assert seen["number"] in draft["subject"] and seen["number"] in draft["message"]
+    [row] = draft["rows"]
+    assert (row["their_item"], row["bags"]) == ("OHF Green Tea (customer's) IT-009001", 2)
+    assert row["our_item"].endswith("ITEM-81") and row["qty"].startswith("240 ")
+    assert "Your total held with us now: OHF Green Tea (customer's) 240" in draft["closing"]
+    pdf = call(owner, "get", f"sales-invoices/{inv}/held-stock/")
+    assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+
+    body = {
+        "to": ["p@ohf.in"],
+        "cc": [],
+        "subject": draft["subject"],
+        "message": draft["message"],
+        "closing": draft["closing"],
+        "attach": ["invoice", "statement"],
+    }
+    mailed = call(owner, "post", link, body)
+    assert mailed.status_code == 200, mailed.json()
+    m = outbox.outbox[-1]
+    assert m.to == ["p@ohf.in"] and len(m.attachments) == 2
+    assert "IT-009001" in m.body and "Dear OHF Purchase" in m.body
+    again = call(owner, "get", f"sales-invoices/{inv}/").json()
+    assert "p@ohf.in" in again["hold_mail"]["text"]

@@ -6,6 +6,7 @@ from django.test import Client
 from accounts.models import User
 from tenancy.context import use_tenant
 from tenancy.models import Country, GstRate, HsnCode, PinCode
+from tests.conftest import console_client
 
 pytestmark = pytest.mark.django_db(databases="__all__")
 
@@ -13,6 +14,10 @@ HOST = "alpha.localhost"
 
 
 def _client(alpha, email, owner=False):
+    """owner=True: a customer's Owner signed in to alpha. Otherwise someone
+    signed in to the Owner Console as `email` (no user in any customer)."""
+    if not owner:
+        return console_client(email)
     with use_tenant(alpha):
         user = User.objects.create_user(email, full_name="Pat")
         if owner:
@@ -36,18 +41,12 @@ def test_platform_admin_sees_tables_and_tenants(alpha, settings):
     assert "alpha" in [t["slug"] for t in resp.json()["tenants"]]
 
 
-def test_session_says_who_is_platform_admin(alpha, settings):
-    settings.MYERP_PLATFORM_ADMINS = "boss@x.in"
-    assert (
-        _client(alpha, "boss@x.in")
-        .get("/api/auth/session/", HTTP_HOST=HOST)
-        .json()["user"]["is_platform_admin"]
-    )
-    assert (
-        not _client(alpha, "pat@x.in")
-        .get("/api/auth/session/", HTTP_HOST=HOST)
-        .json()["user"]["is_platform_admin"]
-    )
+def test_customer_session_no_longer_names_platform_admins(alpha, settings):
+    """The software owner is not a user in any customer, so a customer's session
+    says nothing about the Owner Console (Sidharth, 2026-12-01)."""
+    settings.MYERP_PLATFORM_ADMINS = "own@x.in"
+    user = _client(alpha, "own@x.in", owner=True).get("/api/auth/session/", HTTP_HOST=HOST)
+    assert "is_platform_admin" not in user.json()["user"]
 
 
 def test_owner_and_others_are_refused(alpha, settings):
@@ -243,6 +242,24 @@ def test_only_platform_admins_may_import(alpha, settings):
     assert _upload(owner, "/api/v1/central/import/pins/", "Pin\n").status_code == 403
 
 
+CUSTOMER = {
+    "owner_email": "Boss@NewCo.in",
+    "owner_name": "Nina",
+    "start_date": "2026-12-01",
+    "contact_name": "Nina  Rao",
+    "contact_email": "Nina@NewCo.in",
+    "contact_mobile": "98300 12345",
+    "legal_name": "New Co Private Limited",
+    "constitution": "private_limited",
+    "gstin": "19aaaca1234f1z7",
+    "pan": "AAACA1234F",
+    "address": "7 Camac Street",
+    "pincode": "700017",
+    "city": "Kolkata",
+    "state_code": "",
+}
+
+
 def test_platform_admin_creates_a_customer_with_its_owner(alpha, settings, monkeypatch):
     # CREATE DATABASE cannot run inside the test's transaction, so the
     # provisioning step is stood in for by the existing test tenant.
@@ -255,12 +272,7 @@ def test_platform_admin_creates_a_customer_with_its_owner(alpha, settings, monke
     monkeypatch.setattr("core.central.create_tenant", fake_create)
     settings.MYERP_PLATFORM_ADMINS = "boss@x.in"
     client = _client(alpha, "boss@x.in")
-    body = {
-        "slug": "NewCo",
-        "name": " New  Co group",
-        "owner_email": "Boss@NewCo.in",
-        "owner_name": "Nina",
-    }
+    body = {"slug": "NewCo", "name": " New  Co group", **CUSTOMER}
     made = client.post(
         "/api/v1/central/tenants/", body, content_type="application/json", HTTP_HOST=HOST
     )
@@ -268,6 +280,25 @@ def test_platform_admin_creates_a_customer_with_its_owner(alpha, settings, monke
     assert seen == {"slug": "newco", "name": "New Co group"}
     with use_tenant(alpha):
         assert User.objects.get(email="boss@newco.in").is_owner
+        # The software owner is never made a user of the customer.
+        assert not User.objects.filter(email="boss@x.in").exists()
+    alpha.refresh_from_db()
+    assert alpha.start_date.isoformat() == "2026-12-01"
+    assert (alpha.contact_name, alpha.contact_email, alpha.contact_mobile) == (
+        "Nina Rao",
+        "nina@newco.in",
+        "98300 12345",
+    )
+    assert (alpha.legal_name, alpha.gstin, alpha.pan, alpha.state_code) == (
+        "New Co Private Limited",
+        "19AAACA1234F1Z7",
+        "AAACA1234F",
+        "19",
+    )
+    listed = client.get("/api/v1/central/", HTTP_HOST=HOST).json()
+    row = next(t for t in listed["tenants"] if t["slug"] == alpha.slug)
+    assert row["contact_email"] == "nina@newco.in" and row["state_name"] == "West Bengal"
+    assert {"code": "private_limited", "name": "Private limited company"} in listed["constitutions"]
     taken = {**body, "slug": alpha.slug}
     again = client.post(
         "/api/v1/central/tenants/", taken, content_type="application/json", HTTP_HOST=HOST
@@ -278,15 +309,27 @@ def test_platform_admin_creates_a_customer_with_its_owner(alpha, settings, monke
 def test_creating_a_customer_needs_the_basics_and_an_admin(alpha, settings):
     settings.MYERP_PLATFORM_ADMINS = "boss@x.in"
     boss = _client(alpha, "boss@x.in")
-    for bad in (
-        {"slug": "a", "name": "", "owner_email": "a@b.in"},
-        {"slug": "Bad Slug!", "name": "X", "owner_email": "a@b.in"},
-        {"slug": "okay", "name": "X", "owner_email": "nope"},
+    for bad, field in (
+        ({"slug": "a", "name": "", "owner_email": "a@b.in"}, "name"),
+        ({"slug": "Bad Slug!", "name": "X", "owner_email": "a@b.in"}, "slug"),
+        ({"slug": "okay", "name": "X", "owner_email": "nope"}, "owner_email"),
+        ({"slug": "okay", "name": "X", "start_date": None}, "start_date"),
+        ({"slug": "okay", "name": "X", "contact_mobile": "call me"}, "contact_mobile"),
+        ({"slug": "okay", "name": "X", "pan": "AAACB1234F"}, "pan"),
+        ({"slug": "okay", "name": "X", "pincode": "12"}, "pincode"),
+        ({"slug": "okay", "name": "X", "constitution": "partnership", "cin": "X1"}, "cin"),
+        (
+            {"slug": "okay", "name": "X", "gstin": "", "pincode": "999999", "city": "Nowhere"},
+            "state_code",
+        ),
     ):
         r = boss.post(
-            "/api/v1/central/tenants/", bad, content_type="application/json", HTTP_HOST=HOST
+            "/api/v1/central/tenants/",
+            {**CUSTOMER, **bad},
+            content_type="application/json",
+            HTTP_HOST=HOST,
         )
-        assert r.status_code == 400
+        assert r.status_code == 400 and field in r.json(), (bad, r.json())
     owner = _client(alpha, "owner@x.in", owner=True)
     r = owner.post(
         "/api/v1/central/tenants/",
@@ -528,3 +571,55 @@ def test_platform_admins_keep_the_dated_tds_sections(alpha, settings):
                     content_type="application/json", HTTP_HOST=HOST)  # fmt: skip
     assert odd.json()["code"] == "194J(ba)", odd.json()
     assert owner.get("/api/v1/central/tds-sections/", HTTP_HOST=HOST).status_code == 403
+
+
+def test_software_owner_signs_in_without_being_a_customer_user(alpha, settings, monkeypatch):
+    """Owner Console sign-in (Sidharth, 2026-12-01): checked only against the
+    platform-admins list, on an address that has no customer at all."""
+    settings.MYERP_PLATFORM_ADMINS = "boss@x.in"
+    settings.MYERP_GOOGLE_CLIENT_ID = "client"
+    settings.MYERP_FALLBACK_TENANT = ""
+    nowhere = "nobody.localhost"  # no such customer: customer screens answer 404
+    assert Client().get("/api/auth/session/", HTTP_HOST=nowhere).status_code == 404
+
+    def fake_verify(credential, client_id):
+        return {"email": credential, "email_verified": True, "sub": "1"}
+
+    monkeypatch.setattr("accounts.google.verify_credential", fake_verify)
+    client = Client()
+    assert client.get("/api/owner/session/", HTTP_HOST=nowhere).json() == {
+        "signed_in": False,
+        "google_client_id": "client",
+    }
+    refused = client.post(
+        "/api/owner/google/", {"credential": "pat@x.in"}, "application/json", HTTP_HOST=nowhere
+    )
+    assert refused.status_code == 403 and "not a MyERP software owner" in refused.json()["detail"]
+    assert client.get("/api/v1/central/", HTTP_HOST=nowhere).status_code == 403
+
+    signed = client.post(
+        "/api/owner/google/", {"credential": "Boss@x.in"}, "application/json", HTTP_HOST=nowhere
+    )
+    assert signed.json() == {"signed_in": True, "email": "boss@x.in"}
+    assert client.get("/api/owner/session/", HTTP_HOST=nowhere).json()["signed_in"]
+    assert client.get("/api/v1/central/", HTTP_HOST=nowhere).status_code == 200
+    # It opens no customer's screens.
+    assert client.get("/api/auth/session/", HTTP_HOST=HOST).json()["signed_in"] is False
+
+    # Taking the email off the list ends the sign-in at once.
+    settings.MYERP_PLATFORM_ADMINS = "other@x.in"
+    assert client.get("/api/v1/central/", HTTP_HOST=nowhere).status_code == 403
+    settings.MYERP_PLATFORM_ADMINS = "boss@x.in"
+    client.post("/api/owner/logout/", HTTP_HOST=nowhere)
+    assert client.get("/api/v1/central/", HTTP_HOST=nowhere).status_code == 403
+
+
+def test_owner_console_changes_need_the_csrf_token(alpha, settings):
+    settings.MYERP_PLATFORM_ADMINS = "boss@x.in"
+    from tenancy.owner import COOKIE, make_cookie
+
+    client = Client(enforce_csrf_checks=True)
+    client.cookies[COOKIE] = make_cookie("boss@x.in")
+    assert client.get("/api/v1/central/", HTTP_HOST=HOST).status_code == 200
+    r = client.post("/api/v1/central/gst-rates/", {"rate": "7"}, "application/json", HTTP_HOST=HOST)
+    assert r.status_code == 403 and "CSRF" in r.json()["detail"]

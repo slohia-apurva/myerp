@@ -230,6 +230,9 @@ def test_migration_tools_switch(owner, alpha, settings):
     """Central › Customers: platform admins switch Migration Tools off after the
     cutover; the session tells the menu, and the server refuses the imports."""
     settings.MYERP_PLATFORM_ADMINS = "owner@x.in"
+    from tenancy.owner import COOKIE, make_cookie
+
+    owner.cookies[COOKIE] = make_cookie("owner@x.in")  # also on the Owner Console
     session = owner.get("/api/auth/session/", HTTP_HOST=HOST).json()
     assert session["migration_tools"] is True
     tenants = owner.get("/api/v1/central/", HTTP_HOST=HOST).json()["tenants"]

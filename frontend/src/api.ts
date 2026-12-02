@@ -76,7 +76,7 @@ export async function api<T>(path: string, body?: unknown, method?: Method): Pro
 
 export type SignedIn = {
   signed_in: true;
-  user: { email: string; name: string; is_owner: boolean; is_platform_admin?: boolean };
+  user: { email: string; name: string; is_owner: boolean };
   permissions: string[];
   /** Admin > Migration Tools is on for this customer (platform admins switch it off after cutover). */
   migration_tools?: boolean;

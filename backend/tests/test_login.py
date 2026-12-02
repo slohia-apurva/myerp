@@ -64,7 +64,6 @@ def test_added_person_signs_in_with_google(client, alpha, sidharth, google):
             "email": "sidharth@apurva.org.in",
             "name": "Sidharth",
             "is_owner": False,
-            "is_platform_admin": False,
         },
         "permissions": [],
         "migration_tools": True,

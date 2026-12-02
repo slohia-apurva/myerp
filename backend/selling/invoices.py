@@ -50,7 +50,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from buying.api import _branch_address, _letterhead, _money, _plain
-from core import attachments, india, numbering, paging, words
+from core import attachments, india, numbering, paging, payment, words
 from core.api import Signed
 from core.companies import visible_companies
 from core.credit_terms import summary as term_summary
@@ -282,6 +282,8 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
         "eway_bill_no": inv.eway_bill_no,
         "eway_bill_date": inv.eway_bill_date,
         "eway_valid_until": inv.eway_valid_until,
+        "eway_cancelled_at": inv.eway_cancelled_at,
+        "irn_cancelled_at": inv.irn_cancelled_at,
         "needs_einvoice": einvoice_party(party),
         "eway_with_einvoice": eway_with_einvoice(inv),
         "cancel_reason": inv.cancel_reason,
@@ -290,6 +292,12 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
         "submitted_at": inv.submitted_at,
         "submitted_by_name": inv.submitted_by.display_name if inv.submitted_by else "",
     }
+    held = any(n.bill_and_hold for n in notes)
+    data["bill_and_hold"] = held
+    if held and lines and inv.status == SalesInvoice.SUBMITTED:
+        from selling.held_mail import mailed
+
+        data["hold_mail"] = mailed(inv)
     if lines:
         from selling.credit_notes import invoice_credited
 
@@ -1393,6 +1401,47 @@ COPIES = [
 ]
 
 
+def _packages(numbers: list) -> str:
+    """ "PK-000101 to PK-000110" for a run of packages, else the numbers listed."""
+    found = sorted({(p.seq, p.number) for p in numbers})
+    if len(found) > 2 and found[-1][0] - found[0][0] == len(found) - 1:
+        return f"{found[0][1]} to {found[-1][1]}"
+    return ", ".join(n for _, n in found)
+
+
+def _print_lines(lines: list[dict], inv: SalesInvoice) -> list[dict]:
+    """The invoice's lines as printed: in the stock unit with the next unit up
+    (core.print_units), and under the item its batches with their expiry and
+    the packages that went."""
+    from buying.invoice_pdf import in_stock_units
+
+    rows = list(
+        inv.lines.select_related("item__stock_unit", "unit").prefetch_related(
+            "note_line__bins__batch", "note_line__bins__package"
+        )
+    )
+    out = in_stock_units(lines, rows)
+    known = {r.pk: r for r in rows}
+    for x in out:
+        r = known.get(x.get("id"))
+        if r is None:
+            continue
+        batches: dict = {}
+        for b in r.note_line.bins.all():
+            if b.batch_id or b.package_id:
+                batches.setdefault(b.batch, []).extend([b.package] if b.package else [])
+        said = []
+        for batch, packages in batches.items():
+            bits = [f"Batch {batch.number}"] if batch else []
+            if batch and batch.expiry_date:
+                bits.append(f"Exp {batch.expiry_date:%d-%m-%Y}")
+            if packages:
+                bits.append(_packages(packages))
+            said.append(" · ".join(bits))
+        x["description"] = "\n".join(t for t in [(x.get("description") or "").strip(), *said] if t)
+    return out
+
+
 def print_data(inv: SalesInvoice) -> dict:
     """The invoice in the shape of the sales order print (buying.po_pdf)."""
     from core.models import TermsSet
@@ -1425,20 +1474,26 @@ def print_data(inv: SalesInvoice) -> dict:
     )
     due = data["first_due"]
     lr = data["lr_no"] and f"LR {data['lr_no']}"
-    transport = " · ".join(x for x in [data["transporter_name"], data["vehicle_no"], lr] if x)
+    irn = inv.irn and " · ".join(
+        x for x in [inv.irn, inv.ack_no and f"Ack {inv.ack_no}", _dt(inv.ack_date)] if x
+    )
+    # One page (Sidharth, 2026-12-01): the details sit "Label value" in three
+    # columns; the sales order, delivery note and packages are left off.
     data["print_meta"] = [
         ("Place of Supply", data["place_of_supply_name"]),
+        ("Reverse Charge", "No"),
         ("Due Date", due.strftime("%d-%m-%Y") if due else ""),
         ("Credit Term", data["credit_term_name"]),
         ("Your PO", po),
-        ("Delivery Note" + ("s" if len(notes) > 1 else ""), data["delivery_note_number"]),
-        ("Sales Order" + ("s" if len(orders) > 1 else ""), data["order_number"]),
-        ("Transport", transport),
         ("Salesman", data["salesman_name"]),
-        ("IRN", inv.irn),
-        ("Ack No / Date", " · ".join(x for x in [inv.ack_no, _dt(inv.ack_date)] if x)),
+        ("Transport", " · ".join(x for x in [data["transporter_name"], data["mode_label"]] if x)),
+        ("Vehicle / LR", " · ".join(x for x in [data["vehicle_no"], lr] if x)),
         ("e-Way Bill", " · ".join(x for x in [inv.eway_bill_no, _dt(inv.eway_bill_date)] if x)),
+        ("IRN", irn),
     ]
+    data["meta_inline"], data["meta_wide"], data["payment_beside"] = True, ("IRN",), True
+    data["lines"] = _print_lines(data["lines"], inv)
+    data["payment"] = payment.details(inv.company, inv.total, inv.number or "")
     data["signed_qr"] = inv.signed_qr
     # Until the IRN is in, the QR's place says so (an e-invoice must carry it).
     data["qr_pending"] = (

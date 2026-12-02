@@ -7,6 +7,7 @@ from selling import (
     customer_mail,
     delivery,
     einvoice_api,
+    held_mail,
     hold,
     invoices,
     pick_lists,
@@ -204,6 +205,21 @@ urlpatterns = [
         name="sales-invoice-portal-fetch",
     ),
     path(
+        "sales-invoices/<int:pk>/portal/vehicle/",
+        einvoice_api.InvoicePortalVehicleView.as_view(),
+        name="sales-invoice-portal-vehicle",
+    ),
+    path(
+        "sales-invoices/<int:pk>/portal/extend/",
+        einvoice_api.InvoicePortalExtendView.as_view(),
+        name="sales-invoice-portal-extend",
+    ),
+    path(
+        "sales-invoices/<int:pk>/portal/cancel/",
+        einvoice_api.InvoicePortalCancelView.as_view(),
+        name="sales-invoice-portal-cancel",
+    ),
+    path(
         "sales-invoices/<int:pk>/ledger-posting/",
         invoices.InvoiceLedgerPostingView.as_view(),
         name="sales-invoice-posting",
@@ -215,6 +231,16 @@ urlpatterns = [
     ),
     path(
         "sales-invoices/<int:pk>/pdf/", invoices.InvoicePdfView.as_view(), name="sales-invoice-pdf"
+    ),
+    path(
+        "sales-invoices/<int:pk>/held-mail/",
+        held_mail.HeldMailView.as_view(),
+        name="sales-invoice-held-mail",
+    ),
+    path(
+        "sales-invoices/<int:pk>/held-stock/",
+        held_mail.StatementPdfView.as_view(),
+        name="sales-invoice-held-stock",
     ),
     path(
         "sales-invoices/<int:pk>/credit-note/",

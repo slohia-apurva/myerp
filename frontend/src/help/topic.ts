@@ -20,6 +20,7 @@ export function helpTopicFor(hash: string): string {
   if (sub === "stock-transfers") return "stock-transfers";
   if (sub === "stock-receipts" || sub === "stock-deliveries") return "customer-stock";
   if (sub === "own-use") return "own-use";
+  if (sub === "opening-stock") return "opening-stock";
   if (sub === "manufacturing-orders") return "manufacturing-orders";
   if (sub === "sales-orders") return "sales-orders";
   if (sub === "pick-lists") return "pick-lists";
@@ -38,7 +39,7 @@ export function helpTopicFor(hash: string): string {
   if (sub === "warehouses") return "warehouses";
   if (sub === "stock-summary" || sub === "stock-ledger") return "stock-reports";
   if (sub === "trial-balance" || sub === "ledger-statement") return "accounts-reports";
-  if (sub === "pending-purchase-orders" || sub === "procurement-tracker" || sub === "purchase-register" || sub === "expenses-against-bills" || sub === "gstr-2b" || sub === "tds-register" || sub === "accounts-payable") return "purchase-reports";
+  if (sub === "pending-purchase-orders" || sub === "procurement-tracker" || sub === "purchase-register" || sub === "expenses-against-bills" || sub === "gstr-2b" || sub === "tds-register" || sub === "reverse-charge-register" || sub === "accounts-payable") return "purchase-reports";
   if (sub === "accounts-receivable") return "sales-reports";
   if (sub === "numbering") return "numbering";
   if (sub === "branches" || sub === "certificates" || sub === "modules") return sub;

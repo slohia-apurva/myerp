@@ -37,7 +37,7 @@ const MailTemplatesPage = lazy(() => import("./MailTemplates").then((m) => ({ de
 const BrandsPage = lazy(() => import("./Brands").then((m) => ({ default: m.BrandsPage })));
 const SalesPeoplePage = lazy(() => import("./SalesPeople").then((m) => ({ default: m.SalesPeoplePage })));
 const ItemGroupsPage = lazy(() => import("./ItemGroups").then((m) => ({ default: m.ItemGroupsPage })));
-const CentralPage = lazy(() => import("./Central").then((m) => ({ default: m.CentralPage })));
+const OwnerConsolePage = lazy(() => import("./OwnerConsole").then((m) => ({ default: m.OwnerConsolePage })));
 const CountriesPage = lazy(() => import("./Countries").then((m) => ({ default: m.CountriesPage })));
 const PinCodesPage = lazy(() => import("./PinCodes").then((m) => ({ default: m.PinCodesPage })));
 const RequestAdditionPage = lazy(() => import("./RequestAddition").then((m) => ({ default: m.RequestAdditionPage })));
@@ -45,6 +45,7 @@ const StockCheckPage = lazy(() => import("./StockCheck").then((m) => ({ default:
 const StockTransfersPage = lazy(() => import("./StockTransfers").then((m) => ({ default: m.StockTransfersPage })));
 const CustomerStockPage = lazy(() => import("./CustomerStock").then((m) => ({ default: m.CustomerStockPage })));
 const OwnUsePage = lazy(() => import("./OwnUse").then((m) => ({ default: m.OwnUsePage })));
+const OpeningStockPage = lazy(() => import("./OpeningStock").then((m) => ({ default: m.OpeningStockPage })));
 const ManufacturingOrdersPage = lazy(() => import("./ManufacturingOrders").then((m) => ({ default: m.ManufacturingOrdersPage })));
 const StockLedgerPage = lazy(() => import("./Reports").then((m) => ({ default: m.StockLedgerPage })));
 const ProcurementTrackerPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.ProcurementTrackerPage })));
@@ -53,6 +54,7 @@ const PayablesPage = lazy(() => import("./Payables").then((m) => ({ default: m.P
 const PendingPurchaseOrdersPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.PendingPurchaseOrdersPage })));
 const Gstr2bPage = lazy(() => import("./Gstr2b").then((m) => ({ default: m.Gstr2bPage })));
 const TdsRegisterPage = lazy(() => import("./TdsRegister").then((m) => ({ default: m.TdsRegisterPage })));
+const RcmRegisterPage = lazy(() => import("./RcmRegister").then((m) => ({ default: m.RcmRegisterPage })));
 const PurchaseRegisterPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.PurchaseRegisterPage })));
 const ExpensesAgainstBillsPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.ExpensesAgainstBillsPage })));
 const StockSummaryPage = lazy(() => import("./Reports").then((m) => ({ default: m.StockSummaryPage })));
@@ -75,9 +77,9 @@ const TdsAdjustmentsPage = lazy(() => import("./TdsAdjustments").then((m) => ({ 
 const TdsCheckPage = lazy(() => import("./TdsCheck").then((m) => ({ default: m.TdsCheckPage })));
 const SupplierReplyPage = lazy(() => import("./SupplierReply").then((m) => ({ default: m.SupplierReplyPage })));
 
-type Page = "home" | "users" | "roles" | "companies" | "credit-terms" | "price-lists" | "terms" | "mail-templates" | "reminder-schedule" | "units" | "item-groups" | "brands" | "sales-people" | "batches" | "items" | "boms" | "hsn" | "reset" | "bill-reading" | "gst-portal" | "migration" | "central" | "request-addition" | "countries" | "pin-codes" | "help" | "bins";
+type Page = "home" | "users" | "roles" | "companies" | "credit-terms" | "price-lists" | "terms" | "mail-templates" | "reminder-schedule" | "units" | "item-groups" | "brands" | "sales-people" | "batches" | "items" | "boms" | "hsn" | "reset" | "bill-reading" | "gst-portal" | "migration" | "request-addition" | "countries" | "pin-codes" | "help" | "bins";
 /** The screens under "Reports" in the top menu. */
-const REPORTS = ["stock-summary", "stock-ledger", "trial-balance", "ledger-statement", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "accounts-payable", "accounts-receivable"];
+const REPORTS = ["stock-summary", "stock-ledger", "trial-balance", "ledger-statement", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
 type Route = { page: Page; id?: number; sub?: string; subId?: number; topic?: string };
 
 function routeFromHash(): Route {
@@ -88,7 +90,7 @@ function routeFromHash(): Route {
   if (page === "bins") return { page, id: Number(id) || undefined };
   // The retention sample label QR opens #/batches/<id>/trace: keep that address.
   if (page === "batches" && sub === "trace") return { page: "batches", id: Number(id) || undefined, sub };
-  return { page: page === "users" || page === "roles" || page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "sales-people" || page === "batches" || page === "hsn" || page === "items" || page === "boms" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "migration" || page === "central" || page === "request-addition" || page === "countries" || page === "pin-codes" ? page : "home" };
+  return { page: page === "users" || page === "roles" || page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "sales-people" || page === "batches" || page === "hsn" || page === "items" || page === "boms" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "migration" || page === "request-addition" || page === "countries" || page === "pin-codes" ? page : "home" };
 }
 
 /** While a screen's own file is on its way: the page's empty band, so nothing jumps. */
@@ -96,7 +98,22 @@ function Opening({ children }: { children: ReactNode }) {
   return <Suspense fallback={<section className="page" aria-busy="true" />}>{children}</Suspense>;
 }
 
+const isOwnerConsole = () => /^#\/owner(\/|$|\?)/.test(window.location.hash);
+
 export function App() {
+  // The Owner Console: the software owner's own sign-in, outside every customer (OwnerConsole.tsx).
+  const [owner, setOwner] = useState(isOwnerConsole);
+  useEffect(() => {
+    const onHash = () => setOwner(isOwnerConsole());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  if (owner)
+    return (
+      <Opening>
+        <OwnerConsolePage />
+      </Opening>
+    );
   // The supplier's page from a mailed order: no sign-in (SupplierReply.tsx).
   const reply = window.location.hash.match(/^#\/po-reply\/([\w-]+)/);
   if (reply)
@@ -188,21 +205,20 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             />
           )}
           {((canReceive && current.company?.modules.includes("purchase")) || (canSeeSales && current.company?.modules.includes("sales")) || (canSeeStock && current.company?.modules.includes("stock"))) && current.company && (
-            <EntryMenu purchase={canReceive && current.company.modules.includes("purchase")} sales={canSeeSales && current.company.modules.includes("sales")} stock={canSeeStock && current.company.modules.includes("stock")} production={canSeeProduction && current.company.modules.includes("production")} active={page === "companies" && (sub === "manufacturing-orders" || sub === "stock-transfers" || sub === "stock-receipts" || sub === "stock-deliveries" || sub === "own-use" || sub === "sales-orders" || sub === "pick-lists" || sub === "scan-picking" || sub === "delivery-notes" || sub === "sales-invoices" || sub === "credit-notes" || sub === "purchase-orders" || sub === "goods-receipts" || sub === "purchase-invoices" || sub === "purchase-returns" || sub === "debit-notes" || sub === "tds-adjustments" || sub === "tds-check" || sub === "stock-check")} company={current.company} orders={canSeePurchase} tds={canSeeBooks || session.user.is_owner} />
+            <EntryMenu purchase={canReceive && current.company.modules.includes("purchase")} sales={canSeeSales && current.company.modules.includes("sales")} stock={canSeeStock && current.company.modules.includes("stock")} production={canSeeProduction && current.company.modules.includes("production")} active={page === "companies" && (sub === "manufacturing-orders" || sub === "stock-transfers" || sub === "stock-receipts" || sub === "stock-deliveries" || sub === "own-use" || sub === "opening-stock" || sub === "sales-orders" || sub === "pick-lists" || sub === "scan-picking" || sub === "delivery-notes" || sub === "sales-invoices" || sub === "credit-notes" || sub === "purchase-orders" || sub === "goods-receipts" || sub === "purchase-invoices" || sub === "purchase-returns" || sub === "debit-notes" || sub === "tds-adjustments" || sub === "tds-check" || sub === "stock-check")} company={current.company} orders={canSeePurchase} tds={canSeeBooks || session.user.is_owner} owner={session.user.is_owner} />
           )}
           {(canSeeStock || canSeeBooks || (canSeePurchase && current.company?.modules.includes("purchase"))) && current.company && (
             <ReportsMenu active={page === "companies" && REPORTS.includes(sub ?? "")} company={current.company} stock={canSeeStock} books={canSeeBooks} purchase={canSeePurchase && current.company.modules.includes("purchase")} sales={canSeeSales && current.company.modules.includes("sales")} />
           )}
           {(session.user.is_owner || canMigrate) && (
             <AdminMenu
-              active={page === "users" || page === "roles" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "migration" || (page === "companies" && !["ledgers", "groups", "couriers", "insurance", "warehouses", "sales-orders", "pick-lists", "scan-picking", "delivery-notes", "sales-invoices", "credit-notes", "purchase-orders", "goods-receipts", "purchase-invoices", "purchase-returns", "debit-notes", "tds-adjustments", "tds-check", "stock-check", "stock-transfers", "stock-receipts", "stock-deliveries", "own-use", "manufacturing-orders", ...REPORTS].includes(sub ?? ""))}
+              active={page === "users" || page === "roles" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "migration" || (page === "companies" && !["ledgers", "groups", "couriers", "insurance", "warehouses", "sales-orders", "pick-lists", "scan-picking", "delivery-notes", "sales-invoices", "credit-notes", "purchase-orders", "goods-receipts", "purchase-invoices", "purchase-returns", "debit-notes", "tds-adjustments", "tds-check", "stock-check", "stock-transfers", "stock-receipts", "stock-deliveries", "own-use", "opening-stock", "manufacturing-orders", ...REPORTS].includes(sub ?? ""))}
               canSeeMasters={canSeeMasters}
               canManageUsers={canManageUsers}
               canMigrate={canMigrate}
               isOwner={session.user.is_owner}
             />
           )}
-          {session.user.is_platform_admin && link("central", "Central")}
         </nav>
         <span className="who">
           <CompanyPicker companies={current.companies} company={current.company} onChoose={current.choose} />
@@ -241,6 +257,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <Gstr2bPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "tds-register" && canSeePurchase ? (
             <TdsRegisterPage key={id} companyId={id} />
+          ) : page === "companies" && id && sub === "reverse-charge-register" && canSeePurchase ? (
+            <RcmRegisterPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "purchase-register" && canSeePurchase ? (
             <PurchaseRegisterPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "expenses-against-bills" && canSeePurchase ? (
@@ -277,6 +295,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <ManufacturingOrdersPage key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "own-use" && canSeeStock ? (
             <OwnUsePage key={id} companyId={id} session={session} />
+          ) : page === "companies" && id && sub === "opening-stock" && canSeeStock ? (
+            <OpeningStockPage key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "stock-check" && canSeePurchase ? (
             <StockCheckPage key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "purchase-orders" && canSeePurchase ? (
@@ -327,8 +347,6 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <GstPortalPage key={current.company.id} companyId={current.company.id} companyName={current.company.name} />
           ) : page === "migration" && canMigrate ? (
             <MigrationToolsPage session={session} />
-          ) : page === "central" && session.user.is_platform_admin ? (
-            <CentralPage />
           ) : page === "request-addition" && canSeeMasters ? (
             <RequestAdditionPage />
           ) : page === "countries" && canSeeMasters ? (

@@ -5,7 +5,7 @@ import { PageHeader, Section } from "./Brand";
 /**
  * Admin › Migration Tools (Sidharth, 2026-11-21): imports from the program a
  * customer is leaving, kept apart from the everyday screens. Shown while the
- * customer's "Migration Tools" switch is on (Central › Customers); platform
+ * customer's "Migration Tools" switch is on (Owner Console › Customers); platform
  * admins untick it after the cutover. More tools join the list as they are built.
  */
 export function MigrationToolsPage(_props: { session: SignedIn }) {
@@ -38,8 +38,9 @@ export function MigrationToolsPage(_props: { session: SignedIn }) {
           </tbody>
         </table>
         <p className="small">
-          More tools (customers and suppliers, ledgers with opening balances, opening stock) join this list as they are
-          built.
+          Opening stock is entered batch by batch and bin by bin on Entry › Stock › Opening Stock (Owner only), which
+          also reads an Excel sheet. More tools (customers and suppliers, ledgers with opening balances) join this list
+          as they are built.
         </p>
       </Section>
       {open && <ErpnextItems onClose={() => setOpen(false)} />}

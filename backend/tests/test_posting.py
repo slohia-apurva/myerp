@@ -506,3 +506,39 @@ def test_posting_holds_a_lock_on_the_item_until_commit(books):
         finally:
             other.close()
         assert got is False
+
+
+def test_a_batch_goes_out_at_its_own_cost(books):
+    """Batch-wise cost (Sidharth, 1 Dec 2026): an issue of a batch takes that
+    batch's own lots first, in its own bin first, then FIFO for the rest."""
+    b = books
+    with use_tenant(b["tenant"]), tenant_atomic():
+        b9 = Batch.objects.create(item=b["green"], number="9999")
+        b["b9"] = b9
+        receive(b, 1, "100", "10", D1, item="green", where="store", batch="b1234")
+        receive(b, 2, "100", "20", D1, item="green", where="bin", batch="b1234")
+        receive(b, 3, "100", "30", D2, item="green", where="bin", batch="b9")
+        # The newer batch 9999 goes out at its own 30, not the older 10.
+        out = issue(b, 4, "40", item="green", where="bin", batch="b9")
+        assert out.stock_values == [D("-1200.00")]
+        # Batch 1234 from the bin takes the bin's lot at 20 before the store's 10.
+        out = issue(b, 5, "50", item="green", where="bin", batch="b1234")
+        assert out.stock_values == [D("-1000.00")]
+
+
+def test_a_batch_short_of_its_own_lots_falls_back_to_fifo(books):
+    b = books
+    with use_tenant(b["tenant"]), tenant_atomic():
+        receive(b, 1, "10", "10", D1, item="green", where="bin", batch="b1234")
+        receive(b, 2, "10", "50", D2, item="green", where="bin", batch="b1234")
+        out = issue(b, 3, "15", item="green", where="bin", batch="b1234")
+        assert out.stock_values == [D("-350.00")]  # 10 x 10 + 5 x 50, oldest first
+
+
+def test_an_item_without_batches_takes_its_bins_lots_first(books):
+    b = books
+    with use_tenant(b["tenant"]), tenant_atomic():
+        receive(b, 1, "10", "10", D1, where="store")
+        receive(b, 2, "10", "15", D2, where="bin")
+        out = issue(b, 3, "5", where="bin")
+        assert out.stock_values == [D("-75.00")]

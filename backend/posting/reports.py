@@ -42,6 +42,7 @@ PAGES = {
     "stock_receipt": "stock-receipts",
     "stock_delivery": "stock-deliveries",
     "own_use": "own-use",
+    "opening_stock": "opening-stock",
     "manufacturing_order": "manufacturing-orders",
 }
 NAMES = {
@@ -62,6 +63,7 @@ NAMES = {
     "stock_receipt": "Stock Receipt",
     "stock_delivery": "Stock Delivery",
     "own_use": "Own Use",
+    "opening_stock": "Opening Stock",
     "manufacturing_order": "Manufacturing Order",
 }
 

@@ -16,6 +16,7 @@ from buying import (
     planning,
     po_reminder,
     purchase_prints,
+    rcm_register,
     receipts,
     register,
     reminder_schedule,
@@ -88,6 +89,11 @@ urlpatterns = [
     ),
     path("companies/<int:pk>/gstr-2b/act/", gstr2b.Gstr2bActView.as_view(), name="gstr-2b-act"),
     path("companies/<int:pk>/gstr-2b/pdf/", gstr2b.Gstr2bPdfView.as_view(), name="gstr-2b-pdf"),
+    path(
+        "companies/<int:pk>/reverse-charge-register/",
+        rcm_register.RcmRegisterView.as_view(),
+        name="reverse-charge-register",
+    ),
     path(
         "companies/<int:pk>/procurement-tracker/",
         reports.ProcurementTrackerView.as_view(),

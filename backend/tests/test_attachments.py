@@ -134,6 +134,7 @@ def test_a_company_can_need_a_file_before_submit(owner, buyer, world, alpha):  #
         "stock_receipt",
         "stock_delivery",
         "own_use",
+        "opening_stock",
         "manufacturing_order",
     ]
     wrong = call(owner, "patch", link, {"attachments_required": ["sales_return"]})

@@ -477,7 +477,14 @@ def _opening_totals(company) -> dict:
             dr += amount
         else:
             cr += amount
-    return {"dr": str(dr), "cr": str(cr), "difference": str(dr - cr)}
+    out = {"dr": str(dr), "cr": str(cr), "difference": str(dr - cr)}
+    if "stock" in company.modules:
+        # Opening stock against the Stock-in-Hand ledgers' opening balances
+        # (stock/opening.py): to be nil before go-live.
+        from stock.opening import stock_check
+
+        out["stock_difference"] = stock_check(company)["difference"]
+    return out
 
 
 def _save(instance, data: dict, fields) -> None:

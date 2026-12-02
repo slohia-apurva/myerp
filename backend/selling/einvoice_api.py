@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -31,6 +32,7 @@ from core import gst_portal
 from core.api import Signed
 from core.models import Attachment
 from selling.invoices import (
+    MODE_CODES,
     _check,
     _fresh,
     _invoice,
@@ -78,10 +80,21 @@ def _take(inv: SalesInvoice, facts: dict) -> None:
             setattr(inv, field, value)
 
 
-def _keep_pdf(inv: SalesInvoice, kind: str, filename: str, data: bytes) -> None:
-    Attachment.objects.filter(
-        record_type=KIND, record_id=inv.pk, kind=kind, source=gst_portal.PROVIDER
-    ).delete()
+def _keep_pdf(
+    inv: SalesInvoice, kind: str, filename: str, data: bytes, replace: bool = True
+) -> None:
+    """Keeps a portal PDF. A fetch replaces the newest copy; a change on the
+    portal (new vehicle, more days) adds a copy, so the earlier ones stay."""
+    if replace:
+        newest = (
+            Attachment.objects.filter(
+                record_type=KIND, record_id=inv.pk, kind=kind, source=gst_portal.PROVIDER
+            )
+            .order_by("-id")
+            .first()
+        )
+        if newest:
+            newest.delete()
     Attachment.objects.create(
         company_id=inv.company_id,
         record_type=KIND,
@@ -95,17 +108,21 @@ def _keep_pdf(inv: SalesInvoice, kind: str, filename: str, data: bytes) -> None:
     )
 
 
-def _pdfs(inv: SalesInvoice, login) -> str:
-    """Fetches the e-way bill and e-invoice PDFs; what could not be had, as a note."""
+def _pdfs(inv: SalesInvoice, login, einvoice: bool = True, changed: bool = False) -> str:
+    """Fetches the e-way bill and e-invoice PDFs; what could not be had, as a note.
+    `changed`: the e-way bill was changed on the portal, so its new PDF is added."""
     missed = []
     if inv.eway_bill_no:
         try:
             pdf = gst_portal.eway_pdf(login, inv.eway_bill_no)
-            _keep_pdf(inv, "eway", f"EWB-{inv.eway_bill_no}.pdf", pdf)
+            name = f"EWB-{inv.eway_bill_no}.pdf"
+            if changed:
+                name = f"EWB-{inv.eway_bill_no}-{timezone.localtime():%Y%m%d-%H%M}.pdf"
+            _keep_pdf(inv, "eway", name, pdf, replace=not changed)
         except gst_portal.PortalError as exc:
             log.info("No e-way bill PDF for %s: %s", inv.number, exc)
             missed.append("e-way bill")
-    if inv.irn and inv.signed_invoice and inv.signed_qr:
+    if einvoice and inv.irn and inv.signed_invoice and inv.signed_qr:
         try:
             pdf = gst_portal.einvoice_pdf(login, inv.irn, inv.signed_invoice, inv.signed_qr)
             _keep_pdf(inv, "einvoice", f"e-Invoice-{inv.number.replace('/', '-')}.pdf", pdf)
@@ -214,3 +231,195 @@ class InvoicePortalFetchView(APIView):
         inv.save()
         note = _pdfs(inv, login)
         return Response({**_fresh(inv), "portal_note": note})
+
+
+# Changing and cancelling on the portal (PR 2) ----------------------------------
+
+
+def _live_eway(inv: SalesInvoice) -> None:
+    if not inv.eway_bill_no:
+        raise ValidationError({"detail": "This invoice has no e-way bill."})
+    if inv.eway_cancelled_at:
+        raise ValidationError({"detail": "This e-way bill is cancelled."})
+
+
+def _text(request, key: str, label: str, size: int) -> str:
+    value = str(request.data.get(key) or "").strip()
+    if not value:
+        raise ValidationError({key: [f"Give the {label}."]})
+    return value[:size]
+
+
+def _lr(inv: SalesInvoice) -> dict:
+    out = {}
+    if inv.lr_no:
+        out["transDocNo"] = inv.lr_no[:15]
+    if inv.lr_date:
+        out["transDocDate"] = inv.lr_date.strftime("%d/%m/%Y")
+    return out
+
+
+class InvoicePortalVehicleView(APIView):
+    """POST {vehicle, reason_code, remark, from_place, transporter}: sends what
+    "Update Shipment" saved to the e-way bill: with `vehicle`, the vehicle and LR
+    as its new Part B; with `transporter`, the transporter's GSTIN as its
+    Transporter ID (Sidharth, 2026-12-01). Part B goes first: once a transporter
+    is assigned, only that transporter may change Part B. One new PDF after."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        inv = _submitted(request, pk)
+        _live_eway(inv)
+        send_vehicle = bool(request.data.get("vehicle", True))
+        send_transporter = bool(request.data.get("transporter", False))
+        if not send_vehicle and not send_transporter:
+            raise ValidationError({"detail": "Nothing to send."})
+        body = None
+        if send_vehicle:
+            reason = str(request.data.get("reason_code") or "")
+            if reason not in gst_portal.VEHICLE_REASONS:
+                raise ValidationError({"reason_code": ["Pick the reason."]})
+            if inv.mode == "road" and not inv.vehicle_no:
+                raise ValidationError({"detail": "Give the vehicle number first."})
+            if inv.mode != "road" and not inv.lr_no:
+                raise ValidationError({"detail": "Give the LR / docket number first."})
+            body = {
+                "fromPlace": _text(request, "from_place", "place the goods are at", 50),
+                "fromState": int(inv.branch.state_code or "0"),
+                "reasonCode": reason,
+                "reasonRem": _text(request, "remark", "remark", 50),
+                "transMode": MODE_CODES.get(inv.mode, "1"),
+                **_lr(inv),
+            }
+            if inv.vehicle_no:
+                body["vehicleNo"] = inv.vehicle_no
+                body["vehicleType"] = "R"
+        transporter_id = ""
+        if send_transporter:
+            transporter_id = (inv.transporter.gstin if inv.transporter else "").strip().upper()
+            if not transporter_id:
+                raise ValidationError(
+                    {
+                        "detail": "The e-way bill needs the transporter's GSTIN or Transporter ID; "
+                        "add it to the transporter first."
+                    }
+                )
+        login = _login(inv)
+        gst_portal.for_record(inv.number)
+        try:
+            if body is not None:
+                _take(inv, gst_portal.update_vehicle(login, inv.eway_bill_no, body))
+            if transporter_id:
+                gst_portal.update_transporter(login, inv.eway_bill_no, transporter_id)
+        except gst_portal.PortalError as exc:
+            inv.save()  # a Part B already sent stays recorded
+            return Response({"detail": str(exc)}, status=400)
+        inv.save()
+        note = _pdfs(inv, login, einvoice=False, changed=True)
+        return Response({**_fresh(inv), "portal_note": note})
+
+
+class InvoicePortalExtendView(APIView):
+    """POST {reason_code, remark, from_place, from_pincode, remaining_km, in_transit}:
+    more days for the e-way bill (the portal allows it 8 hours either side of
+    its expiry). The state comes from the PIN code."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        from tenancy.models import PinCode
+
+        inv = _submitted(request, pk)
+        _live_eway(inv)
+        try:
+            reason = int(request.data.get("reason_code") or 0)
+        except (TypeError, ValueError):
+            reason = 0
+        if reason not in gst_portal.EXTEND_REASONS:
+            raise ValidationError({"reason_code": ["Pick the reason."]})
+        pin = str(request.data.get("from_pincode") or "").strip()
+        place = PinCode.objects.filter(pin=pin).select_related("state").first()
+        if place is None or place.state is None:
+            raise ValidationError(
+                {"from_pincode": ["Give the 6-digit PIN code where the goods are."]}
+            )
+        try:
+            remaining = int(request.data.get("remaining_km") or 0)
+        except (TypeError, ValueError):
+            remaining = 0
+        if remaining <= 0:
+            raise ValidationError({"remaining_km": ["Give the distance still to go, in km."]})
+        in_transit = bool(request.data.get("in_transit"))
+        from_place = _text(request, "from_place", "place the goods are at", 50)
+        body = {
+            "fromPlace": from_place,
+            "fromState": int(place.state.code),
+            "fromPincode": int(pin),
+            "remainingDistance": remaining,
+            "transMode": "5" if in_transit else MODE_CODES.get(inv.mode, "1"),
+            "extnRsnCode": reason,
+            "extnRemarks": _text(request, "remark", "remark", 50),
+            "consignmentStatus": "T" if in_transit else "M",
+            **_lr(inv),
+        }
+        if in_transit:
+            body.update(
+                {
+                    "transitType": "W",
+                    "addressLine1": from_place,
+                    "addressLine2": place.city or from_place,
+                    "addressLine3": place.state.name,
+                }
+            )
+        elif inv.vehicle_no:
+            body["vehicleNo"] = inv.vehicle_no
+        login = _login(inv)
+        gst_portal.for_record(inv.number)
+        try:
+            facts = gst_portal.extend_eway(login, inv.eway_bill_no, body)
+        except gst_portal.PortalError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        _take(inv, facts)
+        inv.save()
+        note = _pdfs(inv, login, einvoice=False, changed=True)
+        return Response({**_fresh(inv), "portal_note": note})
+
+
+class InvoicePortalCancelView(APIView):
+    """POST {what: "eway" | "einvoice", reason_code, remark}: cancels the e-way
+    bill or the e-invoice on the portal (within 24 hours of making it; the
+    e-way bill first). The invoice itself stays until "Cancel Invoice"."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        inv = _submitted(request, pk)
+        what = request.data.get("what")
+        remark = _text(request, "remark", "remark", 100)
+        reason = str(request.data.get("reason_code") or "")
+        login = _login(inv)
+        gst_portal.for_record(inv.number)
+        try:
+            if what == "eway":
+                _live_eway(inv)
+                if not reason.isdigit() or int(reason) not in gst_portal.EWAY_CANCEL_REASONS:
+                    raise ValidationError({"reason_code": ["Pick the reason."]})
+                inv.eway_cancelled_at = gst_portal.cancel_eway(
+                    login, inv.eway_bill_no, int(reason), remark
+                )
+            elif what == "einvoice":
+                if not inv.irn or inv.irn_cancelled_at:
+                    raise ValidationError({"detail": "This invoice has no live e-invoice."})
+                if reason not in gst_portal.EINVOICE_CANCEL_REASONS:
+                    raise ValidationError({"reason_code": ["Pick the reason."]})
+                inv.irn_cancelled_at = gst_portal.cancel_einvoice(login, inv.irn, reason, remark)
+            else:
+                raise ValidationError({"detail": "Say what to cancel."})
+        except gst_portal.PortalError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        inv.save()
+        return Response({**_fresh(inv), "portal_note": ""})

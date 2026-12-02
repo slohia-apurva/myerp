@@ -244,6 +244,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     if sale and o.get("status") == "on_hold":
         # Below the customer's Minimum Order Value (Sidharth, 2026-11-25).
         title_cell.insert(1, Paragraph("ON HOLD", style("hold", 12, 15, bold, "#B42318", "right")))
+    qr_cell = None
     if o.get("signed_qr"):
         from reportlab.graphics.barcode.qr import QrCodeWidget
         from reportlab.graphics.shapes import Drawing
@@ -254,7 +255,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         art = Drawing(side, side, transform=[side / (x1 - x0), 0, 0, side / (y1 - y0), 0, 0])
         art.add(qr)
         art.hAlign = "RIGHT"
-        title_cell.insert(0, art)
+        qr_cell = art
     elif o.get("qr_pending"):
         # An e-invoice prints the portal's signed QR code; until the IRN is in,
         # its place says so.
@@ -280,11 +281,19 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             )
         )
         held.hAlign = "RIGHT"
-        title_cell.insert(0, held)
-    band = Table(
-        [[[brand, Spacer(1, 5), lh_par], title_cell]],
-        colWidths=[width * 0.6, width * 0.4],
-    )
+        qr_cell = held
+    if qr_cell is None:
+        band = Table(
+            [[[brand, Spacer(1, 5), lh_par], title_cell]],
+            colWidths=[width * 0.6, width * 0.4],
+        )
+    else:
+        # The e-invoice QR at the far right of the title, not above it, so the
+        # heading stays as short as the order's (Sidharth, 2026-12-01).
+        band = Table(
+            [[[brand, Spacer(1, 5), lh_par], title_cell, qr_cell]],
+            colWidths=[width * 0.5, width * 0.5 - 86, 86],
+        )
     band.setStyle(
         TableStyle(
             [
@@ -292,6 +301,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                 ("LINEBELOW", (0, 0), (-1, 0), 2.2, c(LEAF)),
                 ("LEFTPADDING", (0, 0), (-1, -1), 0),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (1, 0), (1, 0), 8 if qr_cell is not None else 0),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
             ]
         )
@@ -373,12 +383,19 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     gap = 10
     cw = (width - 2 * gap) / 3
     if sale:
+        s1, s2, s3 = o.get("box_titles") or ("Customer", "Bill From", "Ship To")
         boxes = [
-            card("Customer", party_name, ab.get("customer"), k_sup),
+            card(s1, party_name, ab.get("customer"), k_sup),
             "",
-            card("Bill From", lh["name"], ab.get("bill_from"), ["gstin", "fssai"], label=True),
+            card(s2, lh["name"], ab.get("bill_from"), ["gstin", "fssai"], label=True),
             "",
-            card("Ship To", party_name, ab.get("ship_to"), ["gstin"]),
+            card(
+                s3 or "",
+                (ab.get("ship_to") or {}).get("name") or party_name,
+                ab.get("ship_to"),
+                ["gstin"],
+                label=bool(o.get("ship_ours")),
+            ),
         ]
     else:
         b1, b2, b3 = o.get("box_titles") or ("Supplier", "Bill To", "Ship To")
@@ -396,7 +413,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             ),
         ]
     # A return challan has two boxes only: its third title is None.
-    two = not sale and (o.get("box_titles") or ("", "", ""))[2] is None
+    two = (o.get("box_titles") or ("", "", ""))[2] is None
     if two:
         boxes[4] = ""
     cards = Table(
@@ -475,11 +492,45 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         per_row = 5
     meta = [(k, v) for k, v in meta if v]
     meta_rows = []
+    if o.get("meta_inline"):
+        # "Place of Supply  Maharashtra (27)" side by side, three to a row, and
+        # long values (the IRN) on a row of their own (Sidharth, 2026-12-01).
+        wide = set(o.get("meta_wide") or ())
+        short = [(k, v) for k, v in meta if k not in wide]
+        k_s = style("mk", 7.5, 10, bold, DEEP)
+        v_s = style("mv", 7.5, 10)
+        lw = 74
+        vw = width / 3 - lw
+        rows, spans = [], []
+        for i in range(0, len(short), 3):
+            cells = []
+            for k, v in short[i : i + 3]:
+                cells += [Paragraph(t(k), k_s), Paragraph(v, v_s)]
+            rows.append(cells + [""] * (6 - len(cells)))
+        for k, v in meta:
+            if k in wide:
+                spans.append(("SPAN", (1, len(rows)), (5, len(rows))))
+                rows.append([Paragraph(t(k), k_s), Paragraph(v, v_s), "", "", "", ""])
+        meta = []
+        inline_table = Table(rows, colWidths=[lw, vw] * 3) if rows else None
+        if inline_table is not None:
+            inline_table.setStyle(
+                TableStyle(
+                    [
+                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                        ("TOPPADDING", (0, 0), (-1, -1), 0),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+                        *spans,
+                    ]
+                )
+            )
     for i in range(0, len(meta), per_row):
         chunk = meta[i : i + per_row]
         cells = [[Paragraph(k.upper(), lab), Paragraph(v, body)] for k, v in chunk]
         meta_rows.append(cells + [""] * (per_row - len(chunk)))
-    meta_table = None
+    meta_table = inline_table if o.get("meta_inline") else None
     if meta_rows:
         meta_table = Table(meta_rows, colWidths=[width / per_row] * per_row)
         meta_table.setStyle(
@@ -691,6 +742,15 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         Paragraph("AMOUNT IN WORDS", lab),
         Paragraph(t(o.get("amount_words") or ""), body),
     ]
+    beside = o.get("payment") and o.get("payment_beside")
+    if beside:
+        # Under the amount in words, beside the totals, to keep an invoice on
+        # one page (Sidharth, 2026-12-01).
+        left_w = width - 196 - 16
+        left_parts += [
+            Spacer(1, 8),
+            _payment_box(o["payment"], left_w + 100, t, style, lab, c, bold, compact=True),
+        ]
     if is_import:
         left_parts.append(
             Paragraph(
@@ -756,7 +816,10 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             ]
         )
     )
-    sums = Table([[left_parts, totals]], colWidths=[width - 196, 196])
+    # With the payment box beside the totals, the signature goes under the
+    # totals too (filled in below), so a full invoice keeps to one page.
+    right_cell = [totals]
+    sums = Table([[left_parts, right_cell]], colWidths=[width - 196, 196])
     sums.setStyle(
         TableStyle(
             [
@@ -764,14 +827,14 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                 ("LEFTPADDING", (0, 0), (-1, -1), 0),
                 ("RIGHTPADDING", (0, 0), (0, 0), 16),
                 ("RIGHTPADDING", (1, 0), (1, 0), 0),
-                ("TOPPADDING", (0, 0), (-1, -1), 14),
+                ("TOPPADDING", (0, 0), (-1, -1), 8 if beside else 14),
             ]
         )
     )
 
     # --- import documents, terms and signature ---------------------------------
     story_tail = [KeepTogether(sums)]
-    if pay := o.get("payment"):
+    if (pay := o.get("payment")) and not beside:
         story_tail += [
             Spacer(1, 10),
             KeepTogether(_payment_box(pay, width, t, style, lab, c, bold)),
@@ -887,6 +950,29 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         terms_parts.append(Paragraph(t(title).upper(), lab))
         terms_parts += [Paragraph(f"{i}. {t(x)}", body) for i, x in enumerate(items_, 1)]
         terms_parts.append(Spacer(1, 4))
+    if beside and len(shown) > 1:
+        # Terms in two columns, the groups shared out, to save height.
+        cols = [[], []]
+        half = (sum(len(x) + 1 for _, x in shown) + 1) // 2
+        used = 0
+        for title, items_ in shown:
+            col = cols[0] if used < half else cols[1]
+            col.append(Paragraph(t(title).upper(), lab))
+            col += [Paragraph(f"{i}. {t(x)}", body) for i, x in enumerate(items_, 1)]
+            col.append(Spacer(1, 4))
+            used += len(items_) + 1
+        two = Table([cols], colWidths=[(width - 8) / 2] * 2)
+        two.setStyle(
+            TableStyle(
+                [
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                    ("TOPPADDING", (0, 0), (-1, -1), 0),
+                ]
+            )
+        )
+        terms_parts = [two]
 
     if o["status"] == "draft" or not o.get("submitted_at"):
         approved = "Not yet approved"
@@ -913,7 +999,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             [Paragraph("Authorised Signatory", style("as", 8, align="center"))],
             [Paragraph(t(approved), style("ap", 7.5, colour=MUTED, align="center"))],
         ],
-        colWidths=[200],
+        colWidths=[190 if beside else 200],
     )
     line.setStyle(
         TableStyle(
@@ -925,7 +1011,13 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         )
     )
     sign.append(line)
-    end = Table([[[*dues_parts, *terms_parts] or "", sign]], colWidths=[width - 216, 216])
+    if beside:
+        right_cell += [Spacer(1, 16), *sign]
+        sign = ""
+    end = Table(
+        [[[*dues_parts, *terms_parts] or "", sign]],
+        colWidths=[width - 8, 8] if beside else [width - 216, 216],
+    )
     end.setStyle(
         TableStyle(
             [
@@ -934,7 +1026,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                 ("LEFTPADDING", (0, 0), (-1, -1), 0),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 0),
                 ("LEFTPADDING", (1, 0), (1, 0), 16),
-                ("TOPPADDING", (0, 0), (-1, -1), 14),
+                ("TOPPADDING", (0, 0), (-1, -1), 8 if beside else 14),
             ]
         )
     )
@@ -1033,7 +1125,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     return out.getvalue()
 
 
-def _payment_box(pay: dict, width: float, t, style, lab, c, bold: str):
+def _payment_box(pay: dict, width: float, t, style, lab, c, bold: str, compact=False):
     """Our bank account and a UPI QR for the customer to pay into (Sidharth,
     2026-11-25). `pay` is core.payment.details(): "rows" of (label, value),
     and "upi_url" / "upi_note" when the company has a UPI ID."""
@@ -1041,12 +1133,27 @@ def _payment_box(pay: dict, width: float, t, style, lab, c, bold: str):
     from reportlab.graphics.shapes import Drawing
     from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
 
+    pairs = [(k, v) for k, v in pay["rows"] if v]
+    if compact:
+        # Three short lines: bank, account and IFSC, UPI ID.
+        got = dict(pairs)
+        account = " · ".join(
+            x for x in [got.get("Account No"), got.get("IFSC") and f"IFSC {got['IFSC']}"] if x
+        )
+        pairs = [
+            (k, v)
+            for k, v in [
+                ("Bank", got.get("Bank")),
+                ("Account No", account),
+                ("UPI ID", got.get("UPI ID")),
+            ]
+            if v
+        ]
     rows = [
         [Paragraph(t(k), style("pk", 7.5, 10, bold, DEEP)), Paragraph(t(v), style("pv", 7.5, 10))]
-        for k, v in pay["rows"]
-        if v
+        for k, v in pairs
     ]
-    facts = Table(rows, colWidths=[78, None])
+    facts = Table(rows, colWidths=[62 if compact else 78, None])
     facts.setStyle(
         TableStyle(
             [
@@ -1061,14 +1168,17 @@ def _payment_box(pay: dict, width: float, t, style, lab, c, bold: str):
     if pay.get("upi_url"):
         qr = QrCodeWidget(pay["upi_url"])
         x0, y0, x1, y1 = qr.getBounds()
-        side = 70
+        side = 54 if compact else 70
         art = Drawing(side, side, transform=[side / (x1 - x0), 0, 0, side / (y1 - y0), 0, 0])
         art.add(qr)
         qr_cell = [
             art,
             Paragraph(t(pay.get("upi_note") or ""), style("un", 6.5, 8.5, bold, DEEP, "center")),
         ]
-    box = Table([[words, qr_cell]], colWidths=[width - 196, 96] if qr_cell else [width - 104, 4])
+    qr_w = 70 if compact else 96
+    box = Table(
+        [[words, qr_cell]], colWidths=[width - 100 - qr_w, qr_w] if qr_cell else [width - 104, 4]
+    )
     box.setStyle(
         TableStyle(
             [

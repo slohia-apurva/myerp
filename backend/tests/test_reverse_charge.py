@@ -204,3 +204,59 @@ def test_the_bell_reminds_once_of_a_late_self_invoice(buyer, rcm, alpha):
         assert remind_late_self_invoices(now) == 1
         assert remind_late_self_invoices(now) == 0
         assert Notification.objects.filter(title__startswith="Self Invoice due").exists()
+
+
+def _submit(buyer, o, supplier, item, rate, gst, total=None):
+    body = {**_bill(o, supplier, item, rate=rate, gst=gst), "submit": True}
+    body["bill_total"] = total or rate
+    done = call(buyer, "post", _url(o), body)
+    assert done.status_code == 201, done.json()
+    return done.json()
+
+
+def test_the_register_lists_reverse_charge_bills_with_the_gstr3b_figures(buyer, rcm):
+    _submit(buyer, rcm, "roadways", "gta", "18500", "5")  # registered, 4A(3)
+    _submit(buyer, rcm, "abroad", "amc", "8000", "18")  # import of service, 4A(2)
+    _submit(buyer, rcm, "local", "guard", "10000", "18")  # no input credit
+    _submit(buyer, rcm, "carriers", "amc", "5000", "18", "5900")  # not reverse charge
+    url = f"companies/{rcm['company']}/reverse-charge-register/"
+    got = call(buyer, "get", url).json()
+    assert got["count"] == 3
+    who = {r["supplier"]: r for r in got["results"]}
+    assert who["Ganesh Roadways"]["who"] == "Registered"
+    assert who["Ganesh Roadways"]["gstr2b"] == "Not in 2B yet"
+    assert who["Cloud Pte"]["who"] == "Abroad" and "/RCM/" in who["Cloud Pte"]["self_invoice_no"]
+    assert who["Cloud Pte"]["igst"] == "1440.00"
+    g = got["gstr3b"]
+    assert g["liability"] == {"taxable": "36500.00", "igst": "1440.00", "cgst": "1362.50",
+                              "sgst": "1362.50", "bills": 3}  # fmt: skip
+    assert (g["import_credit"]["igst"], g["import_credit"]["bills"]) == ("1440.00", 1)
+    assert (g["other_credit"]["cgst"], g["other_credit"]["bills"]) == ("462.50", 1)
+    assert g["no_credit"]["sgst"] == "900.00"
+    abroad = call(buyer, "get", f"{url}?show=abroad").json()
+    assert abroad["count"] == 1 and abroad["gstr3b"]["liability"]["bills"] == 3
+    assert call(buyer, "get", f"{url}?show=no_credit").json()["count"] == 1
+    assert call(buyer, "get", f"{url}?supplier=roadways").json()["count"] == 1
+    assert call(buyer, "get", f"{url}?show=nothing").status_code == 400
+    assert call(buyer, "get", f"{url}?all=1").json()["totals"]["taxable"] == "36500.00"
+    # The Purchase Register keeps them with "Reverse Charge Only".
+    reg = call(buyer, "get", f"companies/{rcm['company']}/purchase-register/?rcm=1").json()
+    assert {r["supplier"] for r in reg["results"]} == set(who)
+    assert all(r["reverse_charge"] for r in reg["results"])
+
+
+def test_gstr2b_says_when_reverse_charge_differs():
+    import datetime
+
+    from buying.gstr2b import Doc, _why
+    from buying.models import Gstr2bLine
+
+    doc = Doc(ref="B1", side="bill", id=1, number="PI/1", bill_no="1", key="1",
+              date=datetime.date(2026, 11, 1), posted=datetime.date(2026, 11, 1),
+              supplier="S", gstin="", taxable=D("100"), gst=D("5"))  # fmt: skip
+    line = Gstr2bLine(kind=Gstr2bLine.INVOICE, reverse_charge=True)
+    assert _why("matched", line, doc) == "Reverse charge differs: 2B says yes, our bill says no"
+    doc.reverse_charge = True
+    assert _why("matched", line, doc) == "Reverse charge"
+    line.reverse_charge = False
+    assert "2B says no, our bill says yes" in _why("matched", line, doc)
