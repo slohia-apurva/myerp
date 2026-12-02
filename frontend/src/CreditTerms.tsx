@@ -131,6 +131,7 @@ function TermList(props: { session: SignedIn; canEdit: boolean; terms: CreditTer
               {terms.map((t) => (
                 <tr
                   key={t.id}
+                  data-id={t.id}
                   className={`${t.is_active ? "" : "off"}${selectedId === t.id ? " selected" : ""}`}
                   onClick={() => setSelected(t.id)}
                   onDoubleClick={() => openTab(`#/credit-terms?form=${t.id}`)}

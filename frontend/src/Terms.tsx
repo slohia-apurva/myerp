@@ -142,6 +142,7 @@ function ListPage(props: { session: SignedIn; canEdit: boolean; sets: TermsSet[]
               {sets.map((s) => (
                 <tr
                   key={s.id}
+                  data-id={s.id}
                   className={`${s.is_active ? "" : "off"}${selectedId === s.id ? " selected" : ""}`}
                   onClick={() => setSelected(s.id)}
                   onDoubleClick={() => openTab(`#/terms?form=${s.id}`)}

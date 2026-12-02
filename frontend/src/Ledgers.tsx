@@ -10,7 +10,7 @@ import { blankParty, GstinField, PartyFields, PartyNumber, PartySummary, type Pa
 import { longDate, money, useStates, type Company, type Group } from "./Companies";
 import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { Chevron, LevelPicker, PageHeader } from "./Brand";
-import { useExchange } from "./Exchange";
+import { exportSearch, useExchange } from "./Exchange";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
 import { useOnReturn } from "./Refresh";
 import { ColumnSearch } from "./ColumnSearch";
@@ -193,6 +193,11 @@ function LedgerList(props: { companyId: number; groupId?: number; session: Signe
     session: props.session,
     company: props.companyId,
     onImported: reload,
+    filter: {
+      search: exportSearch({ name }, { group: groupFilter, inactive }),
+      count: data?.count ?? 0,
+      active: !!(name || groupFilter),
+    },
   });
   const [openId, opened] = useOpenParam();
   useEffect(() => {

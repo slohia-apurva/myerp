@@ -1011,6 +1011,19 @@ def change_ledger(request, ledger: Ledger, data: dict) -> Ledger:
 LEDGER_PAGE = 25
 
 
+def ledger_name_search(ledgers, text: str):
+    """The Ledgers screen's search: every word typed in the name, account number
+    or customer or vendor number."""
+    for word in text.split():
+        ledgers = ledgers.filter(
+            Q(name__icontains=word)
+            | Q(account_number__icontains=word)
+            | Q(party__customer_number__icontains=word)
+            | Q(party__vendor_number__icontains=word)
+        )
+    return ledgers
+
+
 def _ledger_pages(ledgers, params) -> dict:
     """The Ledgers screen's tree, a page at a time (Sidharth 2026-11-25, preview 13):
     for each group, how many ledgers it holds directly and their opening total, and
@@ -1021,13 +1034,7 @@ def _ledger_pages(ledgers, params) -> dict:
     from django.db.models import Case, DecimalField, F, Sum, Value, When, Window
     from django.db.models.functions import RowNumber
 
-    for word in params.get("name", "").split():
-        ledgers = ledgers.filter(
-            Q(name__icontains=word)
-            | Q(account_number__icontains=word)
-            | Q(party__customer_number__icontains=word)
-            | Q(party__vendor_number__icontains=word)
-        )
+    ledgers = ledger_name_search(ledgers, params.get("name", ""))
     if params.get("inactive") != "1":
         ledgers = ledgers.filter(is_active=True)
     signed = Case(

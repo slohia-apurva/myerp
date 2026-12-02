@@ -174,6 +174,7 @@ exchange.register(
         serializer=SalesPersonSerializer,
         queryset=lambda ctx: SalesPerson.objects.select_related("user").order_by("name"),
         save=lambda ctx, person, data: _save_person(person or SalesPerson(), data),
+        search=lambda ctx, rows, params: _search(rows, params),
         exclude=("user_name", "party_count"),
         codecs={"user": USER},
         labels={
@@ -227,6 +228,14 @@ def _works_as(word: str) -> Q:
     return match
 
 
+def _search(rows, params):
+    """The People screen's column searches (also for "Export Filtered to Excel")."""
+    rows = paging.search(rows, params, SEARCHES)
+    for word in paging.words(params.get("works", "")):
+        rows = rows.filter(_works_as(word))
+    return rows
+
+
 AS = {"salesman": "is_salesman", "purchaser": "is_purchaser", "stores": "is_stores"}
 
 
@@ -259,9 +268,7 @@ class SalesPersonListView(APIView):
             return Response(_picker_rows(request.query_params))
         if "page" in request.query_params:
             params = request.query_params
-            rows = paging.search(_people(), params, SEARCHES)
-            for word in paging.words(params.get("works", "")):
-                rows = rows.filter(_works_as(word))
+            rows = _search(_people(), params)
             return Response(
                 paging.one_page(
                     rows,

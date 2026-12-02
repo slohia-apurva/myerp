@@ -144,6 +144,7 @@ function ListPage(props: { session: SignedIn; canEdit: boolean; lists: PriceList
               {lists.map((l) => (
                 <tr
                   key={l.id}
+                  data-id={l.id}
                   className={`${l.is_active ? "" : "off"}${selectedId === l.id ? " selected" : ""}`}
                   onClick={() => setSelected(l.id)}
                   onDoubleClick={() => openTab(`#/price-lists?form=${l.id}`)}

@@ -206,6 +206,7 @@ function BomList({ session, canEdit }: { session: SignedIn; canEdit: boolean }) 
               {boms.map((b) => (
                 <tr
                   key={b.id}
+                  data-id={b.id}
                   className={`${b.is_active ? "" : "off"}${selectedId === b.id ? " selected" : ""}`}
                   onClick={() => setSelected(b.id)}
                   onDoubleClick={() => openTab(`#/boms?view=${b.id}`)}
