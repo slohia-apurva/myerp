@@ -5773,3 +5773,44 @@ tr.total td {
   border-left: 2px solid var(--mint-line);
   padding: 2px 0 6px 10px;
 }
+
+/* Item-wise Purchase Analysis (Sidharth, 2026-12-02, preview mockups/item-purchase-analysis/1). */
+table.report.item-analysis td {
+  white-space: normal;
+}
+table.report.item-analysis td:is(.num, .nowrap) {
+  white-space: nowrap;
+}
+table.report.item-analysis tr.open > td,
+table.report.item-analysis tr.fold-out > td {
+  background: #f3faf6;
+}
+table.report.inner {
+  font-size: 13px;
+  margin: 2px 0 8px;
+}
+.share-bar {
+  height: 6px;
+  min-width: 60px;
+  margin-top: 4px;
+  background: #eef1f3;
+  border-radius: 3px;
+}
+.share-bar i {
+  display: block;
+  height: 6px;
+  background: var(--green);
+  border-radius: 3px;
+}
+td.share-cell {
+  width: 35%;
+  vertical-align: middle;
+}
+.rate-up {
+  color: var(--red);
+  font-weight: 600;
+}
+.rate-down {
+  color: var(--green);
+  font-weight: 600;
+}
