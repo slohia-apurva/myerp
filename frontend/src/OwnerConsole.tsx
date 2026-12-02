@@ -3,11 +3,13 @@ import { api, ApiError } from "./api";
 import { Logo, PageHeader, Section } from "./Brand";
 import { CentralListsPage, OwnerRequestsPage } from "./Central";
 import { ColumnSearch } from "./ColumnSearch";
+import { ErrorNote } from "./ErrorNote";
 import { Combobox } from "./Combobox";
 import { usePrintMenu } from "./Exchange";
 import { SignIn } from "./Login";
 import { HelpPage } from "./help/Help";
 import { FormPage } from "./Master";
+import { Pager, type Paged } from "./Pager";
 
 /**
  * The Owner Console (Sidharth, 2026-12-01): for the MyERP software owner, at #/owner.
@@ -126,6 +128,8 @@ function Console(props: { email: string; onSignOut: (s: OwnerSession) => void })
           <OwnerRequestsPage />
         ) : page === "customers" && sub === "new" ? (
           <AddCustomer />
+        ) : page === "customers" && sub ? (
+          <CustomerPage key={sub} slug={sub} />
         ) : (
           <Customers />
         )}
@@ -136,10 +140,86 @@ function Console(props: { email: string; onSignOut: (s: OwnerSession) => void })
 
 const DONE_KEY = "owner-console-done";
 
-/** Owner Console › Customers. Usage figures come in the next step (PR 2). */
+type Usage = {
+  companies: number;
+  users: number;
+  active_users: number;
+  signed_in_this_month: number;
+  last_sign_in: string | null;
+  last_sign_in_by: string;
+  entries_this_month: number;
+  entries_last_month: number;
+  database_bytes: number;
+  attachment_bytes: number;
+  attachments: number;
+  gst_calls_this_month: number;
+  gst_calls_last_month: number;
+};
+type Totals = {
+  customers: number;
+  active: number;
+  users: number;
+  signed_in_this_month: number;
+  entries_this_month: number;
+  entries_last_month: number;
+  database_bytes: number;
+  attachment_bytes: number;
+  gst_calls_this_month: number;
+  gst_calls_last_month: number;
+};
+type Row = Customer & { usage: Usage };
+type CustomerList = Paged<Row> & { totals: Totals };
+
+const n = (v: number) => v.toLocaleString("en-IN");
+
+/** 2,412,000,000 → "2.25 GB". */
+function bytes(v: number): string {
+  const units = ["bytes", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  let x = v;
+  while (x >= 1024 && i < units.length - 1) {
+    x /= 1024;
+    i += 1;
+  }
+  return i === 0 ? `${x} bytes` : `${x.toFixed(x < 10 ? 2 : x < 100 ? 1 : 0)} ${units[i]}`;
+}
+
+/** "Today 22:31", "Yesterday 17:45" or "28-11-2026 11:05". */
+function when(iso: string | null): string {
+  if (!iso) return "Never";
+  const at = new Date(iso);
+  const day = (d: Date) => d.toDateString();
+  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const now = new Date();
+  const yesterday = new Date(now.getTime() - 86400000);
+  if (day(at) === day(now)) return `Today ${time}`;
+  if (day(at) === day(yesterday)) return `Yesterday ${time}`;
+  const pad = (x: number) => String(x).padStart(2, "0");
+  return `${pad(at.getDate())}-${pad(at.getMonth() + 1)}-${at.getFullYear()} ${time}`;
+}
+
+function monthName(offset: number): string {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + offset);
+  return d.toLocaleString("en-GB", { month: "short" });
+}
+
+const SUSPENDED_KEY = "owner-console-show-suspended";
+
+/** Owner Console › Customers: every customer with how much it uses MyERP. */
 function Customers() {
-  const [setup, setSetup] = useState<Setup | null>(null);
+  const [data, setData] = useState<CustomerList | null>(null);
   const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState<string[]>([]);
+  const [suspended, setSuspended] = useState(() => {
+    try {
+      return localStorage.getItem(SUSPENDED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
   const [done] = useState(() => {
     try {
       const text = sessionStorage.getItem(DONE_KEY) ?? "";
@@ -150,17 +230,32 @@ function Customers() {
     }
   });
   const printing = usePrintMenu({ title: "Customers" });
-  const reload = useCallback(() => api<Setup>("v1/central/").then(setSetup, (e: ApiError) => setError(e.message)), []);
+  const reload = useCallback(() => {
+    const q = new URLSearchParams({ page: String(page) });
+    ["name", "slug", "contact"].forEach((key, i) => search[i] && q.set(key, search[i]));
+    if (suspended) q.set("inactive", "1");
+    return api<CustomerList>(`v1/central/customers/?${q}`).then(setData, (e: ApiError) => setError(e.message));
+  }, [page, search, suspended]);
   useEffect(() => {
     reload();
   }, [reload]);
+  const showSuspended = (on: boolean) => {
+    setSuspended(on);
+    setPage(1);
+    try {
+      localStorage.setItem(SUSPENDED_KEY, on ? "1" : "0");
+    } catch {
+      /* only a convenience */
+    }
+  };
   const setTools = (c: Customer, on: boolean) =>
     api(`v1/central/tenants/${c.slug}/`, { migration_tools: on }, "PATCH").then(reload, (e: ApiError) => setError(e.message));
+  const t = data?.totals;
   return (
     <section className="page">
       <PageHeader
         title="Customers"
-        sub="Every customer (group of companies) on MyERP."
+        sub="Every customer (group of companies) on MyERP, with how much each one uses."
         actions={
           <>
             <button type="button" onClick={() => (window.location.hash = "#/owner/customers/new")}>
@@ -173,56 +268,480 @@ function Customers() {
       {printing.panel}
       {done && <p className="note">{done}</p>}
       {error && <p className="error">{error}</p>}
-      {!setup ? (
-        !error && <p>Loading…</p>
-      ) : (
-        <>
-          <table className="list">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Short Name</th>
-                <th>Contact</th>
-                <th>Status</th>
-                <th>Start Date</th>
-                <th data-no-search>Migration Tools</th>
-              </tr>
-              <ColumnSearch />
-            </thead>
-            <tbody>
-              {setup.tenants.map((c) => (
-                <tr key={c.slug} className={c.status === "Active" ? "" : "inactive"}>
-                  <td>
-                    {c.name}
-                    {c.legal_name && c.legal_name !== c.name && <div className="small">{c.legal_name}</div>}
-                  </td>
-                  <td>{c.slug}</td>
-                  <td>
-                    {c.contact_name}
-                    {(c.contact_email || c.contact_mobile) && (
-                      <div className="small">{[c.contact_email, c.contact_mobile].filter(Boolean).join(" · ")}</div>
-                    )}
-                  </td>
-                  <td>
-                    <span className={`pill ${c.status === "Active" ? "on" : "bad"}`}>{c.status}</span>
-                  </td>
-                  <td>{showDate(c.start_date ?? c.created)}</td>
-                  <td>
-                    <label className="check">
-                      <input type="checkbox" checked={c.migration_tools} onChange={(e) => setTools(c, e.target.checked)} />
-                      {c.migration_tools ? "On" : "Off"}
-                    </label>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="small no-print">
-            "Migration Tools" shows Admin › Migration Tools (imports from ERPNext) to that customer. Untick it after the
-            customer's cutover; tick it again any time.
-          </p>
-        </>
+      {t && (
+        <div className="panel-card owner-stats">
+          <div className="stats">
+            <div className="stat">
+              <span className="stat-label">Customers</span>
+              <span className="stat-value">{n(t.customers)}</span>
+              <span className="stat-note">
+                {n(t.active)} active · {n(t.customers - t.active)} suspended
+              </span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">People Signed In ({monthName(0)})</span>
+              <span className="stat-value">{n(t.signed_in_this_month)}</span>
+              <span className="stat-note">of {n(t.users)} users</span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">Entries ({monthName(0)})</span>
+              <span className="stat-value">{n(t.entries_this_month)}</span>
+              <span className="stat-note">
+                {monthName(-1)}: {n(t.entries_last_month)}
+              </span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">Database Space</span>
+              <span className="stat-value">{bytes(t.database_bytes)}</span>
+              <span className="stat-note">of it {bytes(t.attachment_bytes)} attachments</span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">GST Portal Calls ({monthName(0)})</span>
+              <span className="stat-value">{n(t.gst_calls_this_month)}</span>
+              <span className="stat-note">
+                {monthName(-1)}: {n(t.gst_calls_last_month)}
+              </span>
+            </div>
+          </div>
+        </div>
       )}
+      <table className="list owner-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Short Name</th>
+            <th>Contact</th>
+            <th data-no-search>Status</th>
+            <th className="num" data-no-search>
+              Companies
+            </th>
+            <th className="num" data-no-search>
+              Users
+            </th>
+            <th data-no-search>Last Sign-in</th>
+            <th className="num" data-no-search>
+              Entries ({monthName(0)})
+            </th>
+            <th className="num" data-no-search>
+              Database
+            </th>
+            <th className="num" data-no-search>
+              GST Calls ({monthName(0)})
+            </th>
+            <th data-no-search>Start Date</th>
+            <th data-no-search>Migration Tools</th>
+          </tr>
+          <ColumnSearch
+            onSearch={(values) => {
+              setSearch(values);
+              setPage(1);
+            }}
+          />
+        </thead>
+        <tbody>
+          {data?.results.length === 0 && (
+            <tr>
+              <td colSpan={12} className="small">
+                No customers match.
+              </td>
+            </tr>
+          )}
+          {data?.results.map((c) => (
+            <tr key={c.slug} className={c.status === "Active" ? "" : "inactive"}>
+              <td>
+                <a href={`#/owner/customers/${c.slug}`}>{c.name}</a>
+                {c.legal_name && c.legal_name !== c.name && <div className="small">{c.legal_name}</div>}
+              </td>
+              <td>{c.slug}</td>
+              <td>
+                {c.contact_name}
+                {(c.contact_email || c.contact_mobile) && (
+                  <div className="small">{[c.contact_email, c.contact_mobile].filter(Boolean).join(" · ")}</div>
+                )}
+              </td>
+              <td>
+                <span className={`pill ${c.status === "Active" ? "on" : "bad"}`}>{c.status}</span>
+              </td>
+              <td className="num">{n(c.usage.companies)}</td>
+              <td className="num">{n(c.usage.active_users)}</td>
+              <td className="nowrap">
+                {when(c.usage.last_sign_in)}
+                {c.usage.last_sign_in_by && <div className="small">{c.usage.last_sign_in_by}</div>}
+              </td>
+              <td className="num">{n(c.usage.entries_this_month)}</td>
+              <td className="num">{bytes(c.usage.database_bytes)}</td>
+              <td className="num">{n(c.usage.gst_calls_this_month)}</td>
+              <td className="nowrap">{showDate(c.start_date ?? c.created)}</td>
+              <td>
+                <label className="check">
+                  <input type="checkbox" checked={c.migration_tools} onChange={(e) => setTools(c, e.target.checked)} />
+                  {c.migration_tools ? "On" : "Off"}
+                </label>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Pager data={data} noun="customers" onPage={setPage}>
+        <label className="show-inactive">
+          <input type="checkbox" checked={suspended} onChange={(e) => showSuspended(e.target.checked)} /> Show Suspended
+        </label>
+      </Pager>
+      <p className="small no-print">
+        "Entries" counts submitted entries (vouchers, orders, receipts, invoices, stock entries) on the day they were
+        submitted. "Database" is the size of the customer's own database, attachments included. "Migration Tools"
+        shows Admin › Migration Tools to that customer; untick it after the cutover.
+      </p>
+    </section>
+  );
+}
+
+type Detail = Row & {
+  months: string[];
+  daily: { date: string; count: number }[];
+  entries_by_month: { label: string; months: number[] }[];
+  companies: { name: string; gstin: string; modules: string[]; branches: number; entries_this_month: number }[];
+  users: { name: string; email: string; roles: string; last_sign_in: string | null; is_active: boolean }[];
+  gst_by_month: { label: string; months: number[] }[];
+  events: { at: string; by: string; action: string; note: string }[];
+};
+
+/** Owner Console › one customer: usage, companies, users, GST calls, switches, Activity. */
+function CustomerPage({ slug }: { slug: string }) {
+  const [c, setC] = useState<Detail | null>(null);
+  const [error, setError] = useState<unknown>("");
+  const [userPage, setUserPage] = useState(1);
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState("");
+  const printing = usePrintMenu({ title: c ? c.name : "Customer" });
+  const reload = useCallback(() => api<Detail>(`v1/central/tenants/${slug}/`).then(setC, setError), [slug]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+  const change = (body: Record<string, unknown>) =>
+    api(`v1/central/tenants/${slug}/`, body, "PATCH").then(
+      () => {
+        setAsking(false);
+        setReason("");
+        setError("");
+        return reload();
+      },
+      setError,
+    );
+  if (!c) return error ? <ErrorNote error={error} /> : <p>Loading…</p>;
+  const u = c.usage;
+  const active = c.status === "Active";
+  const top = Math.max(1, ...c.daily.map((d) => d.count));
+  const month = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleString("en-GB", { month: "short" });
+  const users = c.users.slice((userPage - 1) * 25, userPage * 25);
+  const userPaged: Paged<unknown> = {
+    count: c.users.length,
+    page: userPage,
+    pages: Math.max(1, Math.ceil(c.users.length / 25)),
+    page_size: 25,
+    results: users,
+  };
+  const sum = (rows: { months: number[] }[], i: number) => rows.reduce((t, r) => t + r.months[i], 0);
+  return (
+    <section className="page">
+      <PageHeader
+        title={c.name}
+        crumbs={[{ label: "Customers", href: "#/owner" }]}
+        sub={`${c.slug} · ${c.status} · started ${showDate(c.start_date ?? c.created)}`}
+        actions={
+          <>
+            {active ? (
+              <button type="button" className="link danger" onClick={() => setAsking(true)}>
+                Suspend
+              </button>
+            ) : (
+              <button type="button" onClick={() => change({ status: "active" })}>
+                Reactivate
+              </button>
+            )}
+            {printing.buttons}
+            <button type="button" className="link" onClick={() => (window.location.hash = "#/owner")}>
+              Close
+            </button>
+          </>
+        }
+      />
+      {printing.panel}
+      <ErrorNote error={error} />
+      {asking && (
+        <Section title="Suspend This Customer">
+          <p className="small">
+            Nobody at {c.name} can sign in while it is suspended. Their data stays, and "Reactivate" lets them back in.
+          </p>
+          <label>
+            <span className="req">Reason</span>
+            <input autoFocus value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+          </label>
+          <div className="buttons">
+            <button type="button" className="link danger" onClick={() => change({ status: "suspended", reason })}>
+              Suspend
+            </button>
+            <button type="button" className="link" onClick={() => setAsking(false)}>
+              Cancel
+            </button>
+          </div>
+        </Section>
+      )}
+      <div className="side-layout">
+        <div className="side-main">
+          <Section title="Usage">
+            <div className="stats">
+              <div className="stat">
+                <span className="stat-label">Entries ({monthName(0)})</span>
+                <span className="stat-value">{n(u.entries_this_month)}</span>
+                <span className="stat-note">
+                  {monthName(-1)}: {n(u.entries_last_month)}
+                </span>
+              </div>
+              <div className="stat">
+                <span className="stat-label">People Signed In ({monthName(0)})</span>
+                <span className="stat-value">{n(u.signed_in_this_month)}</span>
+                <span className="stat-note">of {n(u.active_users)} users</span>
+              </div>
+              <div className="stat">
+                <span className="stat-label">GST Portal Calls ({monthName(0)})</span>
+                <span className="stat-value">{n(u.gst_calls_this_month)}</span>
+                <span className="stat-note">
+                  {monthName(-1)}: {n(u.gst_calls_last_month)}
+                </span>
+              </div>
+            </div>
+            <p className="small">Entries per day, last 14 days</p>
+            <div className="day-bars" role="img" aria-label="Entries per day, last 14 days">
+              {c.daily.map((d) => (
+                <div key={d.date} className="day-bar">
+                  <span className="small">{n(d.count)}</span>
+                  <i style={{ height: `${Math.round((d.count / top) * 120)}px` }} />
+                  <span className="small">{Number(d.date.slice(8))}</span>
+                </div>
+              ))}
+            </div>
+          </Section>
+          <Section title="Entries by Month">
+            <table className="owner-table">
+              <thead>
+                <tr>
+                  <th>Entry</th>
+                  {c.months.map((m) => (
+                    <th key={m} className="num">
+                      {month(m)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {c.entries_by_month.map((g) => (
+                  <tr key={g.label}>
+                    <td>{g.label}</td>
+                    {g.months.map((v, i) => (
+                      <td key={i} className="num">
+                        {n(v)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                <tr className="total">
+                  <td>Total</td>
+                  {c.months.map((m, i) => (
+                    <td key={m} className="num">
+                      {n(sum(c.entries_by_month, i))}
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </Section>
+          <Section title="Companies">
+            <table className="owner-table">
+              <thead>
+                <tr>
+                  <th>Company</th>
+                  <th>GSTIN</th>
+                  <th>Modules</th>
+                  <th className="num">Branches</th>
+                  <th className="num">Entries ({monthName(0)})</th>
+                </tr>
+              </thead>
+              <tbody>
+                {c.companies.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="small">
+                      No companies yet: the customer's Owner adds them.
+                    </td>
+                  </tr>
+                )}
+                {c.companies.map((co) => (
+                  <tr key={co.name}>
+                    <td>{co.name}</td>
+                    <td>{co.gstin}</td>
+                    <td>{co.modules.join(", ")}</td>
+                    <td className="num">{n(co.branches)}</td>
+                    <td className="num">{n(co.entries_this_month)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Section>
+          <Section title="Users">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Sign-in Email</th>
+                  <th>Roles</th>
+                  <th>Last Sign-in</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((p) => (
+                  <tr key={p.email} className={p.is_active ? "" : "inactive"}>
+                    <td>{p.name}</td>
+                    <td>{p.email}</td>
+                    <td>{p.roles}</td>
+                    <td>{when(p.last_sign_in)}</td>
+                    <td>
+                      <span className={`pill ${p.is_active ? "on" : ""}`}>{p.is_active ? "Active" : "Disabled"}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <Pager data={userPaged} noun="users" onPage={setUserPage}>
+              <span className="small">Read only here: the customer's Owner adds and changes users.</span>
+            </Pager>
+          </Section>
+          <Section title="GST Portal Calls">
+            <table className="owner-table">
+              <thead>
+                <tr>
+                  <th>Call</th>
+                  {c.months.map((m) => (
+                    <th key={m} className="num">
+                      {month(m)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {c.gst_by_month.map((g) => (
+                  <tr key={g.label}>
+                    <td>{g.label}</td>
+                    {g.months.map((v, i) => (
+                      <td key={i} className="num">
+                        {n(v)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                <tr className="total">
+                  <td>Total</td>
+                  {c.months.map((m, i) => (
+                    <td key={m} className="num">
+                      {n(sum(c.gst_by_month, i))}
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+            <p className="small">Failed calls are counted too (the GSP bills them).</p>
+          </Section>
+        </div>
+        <div className="side-col">
+          <Section title="Switches">
+            <label className="check">
+              <input type="checkbox" checked={c.migration_tools} onChange={(e) => change({ migration_tools: e.target.checked })} />
+              Migration Tools
+            </label>
+            <p className="small">Shows Admin › Migration Tools to this customer. Untick after cutover.</p>
+          </Section>
+          <Section title="Details">
+            <dl className="kv">
+              <div>
+                <dt>Short Name</dt>
+                <dd>{c.slug}</dd>
+              </div>
+              <div>
+                <dt>Status</dt>
+                <dd>{c.status}</dd>
+              </div>
+              <div>
+                <dt>Start Date</dt>
+                <dd>{showDate(c.start_date ?? c.created)}</dd>
+              </div>
+              <div>
+                <dt>Contact</dt>
+                <dd>
+                  {c.contact_name || "—"}
+                  {c.contact_email && <div className="small">{c.contact_email}</div>}
+                  {c.contact_mobile && <div className="small">{c.contact_mobile}</div>}
+                </dd>
+              </div>
+              {c.legal_name && (
+                <div>
+                  <dt>Legal Name</dt>
+                  <dd>{c.legal_name}</dd>
+                </div>
+              )}
+              {c.gstin && (
+                <div>
+                  <dt>GSTIN</dt>
+                  <dd>{c.gstin}</dd>
+                </div>
+              )}
+              {c.pan && (
+                <div>
+                  <dt>PAN</dt>
+                  <dd>{c.pan}</dd>
+                </div>
+              )}
+              {c.address && (
+                <div>
+                  <dt>Address</dt>
+                  <dd>{[c.address, c.city, c.pincode, c.state_name].filter(Boolean).join(", ")}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Database</dt>
+                <dd>{bytes(u.database_bytes)}</dd>
+              </div>
+              <div>
+                <dt>Attachments</dt>
+                <dd>
+                  {bytes(u.attachment_bytes)} · {n(u.attachments)} files
+                </dd>
+              </div>
+              <div>
+                <dt>Companies</dt>
+                <dd>{n(u.companies)}</dd>
+              </div>
+              <div>
+                <dt>Users</dt>
+                <dd>
+                  {n(u.users)} ({n(u.active_users)} active)
+                </dd>
+              </div>
+            </dl>
+          </Section>
+          <Section title="Activity">
+            {c.events.length === 0 && <p className="small">Nothing yet.</p>}
+            {c.events.map((e, i) => (
+              <div key={i} className="owner-event">
+                <b>{e.action}</b>
+                {e.note && <span>: {e.note}</span>}
+                <div className="small">
+                  {e.by} · {when(e.at)}
+                </div>
+              </div>
+            ))}
+          </Section>
+        </div>
+      </div>
     </section>
   );
 }

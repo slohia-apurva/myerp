@@ -5704,3 +5704,50 @@ table.against-lines tr.against-total td {
   flex: 1;
   min-width: 0;
 }
+
+/* Owner Console (OwnerConsole.tsx): usage tiles, entries per day, Activity. */
+.owner-stats {
+  background: #fff;
+}
+.day-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  height: 160px;
+  border-bottom: 1px solid var(--line);
+  padding: 0 4px;
+}
+.day-bar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 100%;
+  min-width: 0;
+}
+.day-bar i {
+  display: block;
+  width: 100%;
+  min-height: 1px;
+  background: var(--leaf);
+  border-radius: 4px 4px 0 0;
+}
+.day-bar:last-child i {
+  background: var(--green);
+}
+tr.total td {
+  font-weight: 700;
+}
+.owner-table th.num {
+  text-align: right;
+}
+.owner-table td.nowrap {
+  white-space: nowrap;
+}
+.owner-event {
+  font-size: 14px;
+  border-left: 2px solid var(--mint-line);
+  padding: 2px 0 6px 10px;
+}

@@ -31,11 +31,15 @@ class TenantMiddleware:
             tenant_slug_from_host(request.get_host(), settings.MYERP_BASE_DOMAIN)
             or settings.MYERP_FALLBACK_TENANT
         )
-        tenant = (
-            Tenant.objects.filter(slug=slug, status=Tenant.Status.ACTIVE).first() if slug else None
-        )
+        tenant = Tenant.objects.filter(slug=slug).first() if slug else None
         if tenant is None:
             return JsonResponse({"detail": "Unknown or inactive tenant."}, status=404)
+        if tenant.status != Tenant.Status.ACTIVE:
+            # Suspended on the Owner Console: nobody signs in, the data stays.
+            return JsonResponse(
+                {"detail": "This MyERP account is suspended. Please contact MyERP."},
+                status=403,
+            )
 
         request.tenant = tenant
         with use_tenant(tenant):

@@ -64,10 +64,11 @@ def test_fallback_tenant_serves_hosts_without_subdomain(logged_in, settings):
     assert beta.get("/api/whoami/", HTTP_HOST="beta.localhost").json()["tenant"] == "beta"
 
 
-def test_suspended_tenant_gets_404(client, alpha):
+def test_suspended_tenant_is_refused_with_a_plain_message(client, alpha):
     Tenant.objects.filter(pk=alpha.pk).update(status=Tenant.Status.SUSPENDED)
     response = client.get("/api/whoami/", HTTP_HOST="alpha.localhost")
-    assert response.status_code == 404
+    assert response.status_code == 403
+    assert "suspended" in response.json()["detail"]
 
 
 def test_tenant_data_without_a_tenant_raises(tenants):
