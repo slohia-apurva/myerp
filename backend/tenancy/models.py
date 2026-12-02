@@ -385,3 +385,37 @@ class TenantEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.tenant.slug}: {self.action}"
+
+
+class TenantDocument(models.Model):
+    """A KYC document of a customer (Sidharth, 2026-12-01): GST certificate, PAN
+    card, incorporation certificate, signatory's ID, the signed MyERP agreement.
+    Kept on MyERP's side in the platform database, seen only by the software
+    owner on the Owner Console."""
+
+    KINDS = [
+        ("gst_certificate", "GST Registration Certificate"),
+        ("pan_card", "PAN Card"),
+        ("incorporation", "Certificate of Incorporation"),
+        ("signatory_id", "Signatory's ID (Aadhaar / Passport)"),
+        ("agreement", "Signed MyERP Agreement"),
+        ("other", "Other"),
+    ]
+    MAX_SIZE = 10 * 1024 * 1024
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="documents")
+    kind = models.CharField(max_length=20, choices=KINDS)
+    filename = models.CharField(max_length=200)
+    content_type = models.CharField(max_length=100, blank=True)
+    size = models.PositiveIntegerField()
+    data = models.BinaryField()
+    added_by = models.CharField(max_length=254)
+    added_at = models.DateTimeField(auto_now_add=True)
+    checked_by = models.CharField(max_length=254, blank=True)
+    checked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return f"{self.tenant.slug}: {self.filename}"

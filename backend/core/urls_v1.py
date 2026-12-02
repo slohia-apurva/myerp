@@ -85,6 +85,16 @@ urlpatterns = [
     path("central/tenants/", central.TenantCreateView.as_view(), name="central-tenant-create"),
     path("central/customers/", central.CustomerListView.as_view(), name="central-customers"),
     path(
+        "central/tenants/<slug:slug>/documents/",
+        central.TenantDocumentListView.as_view(),
+        name="central-tenant-documents",
+    ),
+    path(
+        "central/tenants/<slug:slug>/documents/<int:pk>/",
+        central.TenantDocumentDetailView.as_view(),
+        name="central-tenant-document",
+    ),
+    path(
         "central/gstin-lookup/",
         central.OwnerGstinLookupView.as_view(),
         name="central-gstin-lookup",

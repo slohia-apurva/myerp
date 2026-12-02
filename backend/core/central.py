@@ -6,11 +6,13 @@ emails are in MYERP_PLATFORM_ADMINS, signed in at the Owner Console
 (tenancy/owner.py), never as a user inside a customer. A customer's Owner is
 not one. These paths work with no customer selected (MYERP_TENANT_EXEMPT_PATHS)."""
 
+import os
 import re
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.http import HttpResponse
+from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser
@@ -31,6 +33,7 @@ from tenancy.models import (
     PinCode,
     TdsSection,
     Tenant,
+    TenantDocument,
     TenantEvent,
 )
 from tenancy.owner import OwnerView, SoftwareOwner
@@ -817,6 +820,8 @@ class TenantDetailView(OwnerView):
                 **TenantSerializer(tenant).data,
                 "usage": usage.summary(tenant),
                 **usage.detail(tenant),
+                "documents": [_document(d) for d in tenant.documents.defer("data")],
+                "document_kinds": [{"code": c, "name": n} for c, n in TenantDocument.KINDS],
                 "events": [
                     {"at": e.at.isoformat(), "by": e.by, "action": e.action, "note": e.note}
                     for e in tenant.events.all()[:50]
@@ -918,3 +923,113 @@ class CustomerListView(OwnerView):
                 },
             }
         )
+
+
+def _document(d: TenantDocument) -> dict:
+    return {
+        "id": d.id,
+        "kind": d.kind,
+        "kind_name": d.get_kind_display(),
+        "filename": d.filename,
+        "size": d.size,
+        "added_by": d.added_by,
+        "added_at": d.added_at.isoformat(),
+        "checked_by": d.checked_by,
+        "checked_at": d.checked_at.isoformat() if d.checked_at else None,
+    }
+
+
+def _tenant(slug: str) -> Tenant:
+    tenant = Tenant.objects.filter(slug=slug).first()
+    if tenant is None:
+        raise NotFound("No such customer.")
+    return tenant
+
+
+class TenantDocumentListView(OwnerView):
+    """POST a customer's KYC document: multipart {kind, file}. PDF, images or
+    Word, up to 10 MB, kept in the platform database (Sidharth, 2026-12-01)."""
+
+    parser_classes = [MultiPartParser]
+
+    def post(self, request, slug: str):
+        _platform_admin(request)
+        from core.attachments import ALLOWED
+
+        tenant = _tenant(slug)
+        kind = request.data.get("kind", "")
+        if kind not in dict(TenantDocument.KINDS):
+            raise ValidationError({"kind": ["Pick the document from the list."]})
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise ValidationError({"file": ["Choose a file."]})
+        name = os.path.basename(upload.name)[:200]
+        if os.path.splitext(name)[1].lower() not in ALLOWED:
+            raise ValidationError({"file": [f"{name}: add a PDF, image, Word or Excel file."]})
+        if upload.size > TenantDocument.MAX_SIZE:
+            raise ValidationError({"file": [f"{name} is over 10 MB."]})
+        made = TenantDocument.objects.create(
+            tenant=tenant,
+            kind=kind,
+            filename=name,
+            content_type=upload.content_type or "",
+            size=upload.size,
+            data=upload.read(),
+            added_by=request.user.email,
+        )
+        _event(request, tenant, "KYC document added", f"{made.get_kind_display()}: {name}")
+        return Response(_document(made), status=status.HTTP_201_CREATED)
+
+
+class TenantDocumentDetailView(OwnerView):
+    """GET the file (PDFs and pictures open in the browser); PATCH {"checked":
+    true/false}; DELETE takes a wrong file off. Each change goes in Activity."""
+
+    def _doc(self, slug: str, pk: int) -> TenantDocument:
+        doc = TenantDocument.objects.filter(tenant__slug=slug, pk=pk).first()
+        if doc is None:
+            raise NotFound("No such document.")
+        return doc
+
+    def get(self, request, slug: str, pk: int):
+        _platform_admin(request)
+        from core.attachments import INLINE
+
+        doc = self._doc(slug, pk)
+        ext = os.path.splitext(doc.filename)[1].lower()
+        response = HttpResponse(
+            bytes(doc.data), content_type=INLINE.get(ext, "application/octet-stream")
+        )
+        safe = doc.filename.replace('"', "").replace("\r", "").replace("\n", "")
+        how = "inline" if ext in INLINE else "attachment"
+        response["Content-Disposition"] = f'{how}; filename="{safe}"'
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    def patch(self, request, slug: str, pk: int):
+        _platform_admin(request)
+        doc = self._doc(slug, pk)
+        value = request.data.get("checked")
+        if not isinstance(value, bool):
+            raise ValidationError({"checked": ["Say true or false."]})
+        if value != bool(doc.checked_at):
+            doc.checked_by = request.user.email if value else ""
+            doc.checked_at = timezone.now() if value else None
+            doc.save(update_fields=["checked_by", "checked_at"])
+            what = "checked" if value else "marked to check again"
+            _event(
+                request,
+                doc.tenant,
+                f"KYC document {what}",
+                f"{doc.get_kind_display()}: {doc.filename}",
+            )
+        return Response(_document(doc))
+
+    def delete(self, request, slug: str, pk: int):
+        _platform_admin(request)
+        doc = self._doc(slug, pk)
+        _event(
+            request, doc.tenant, "KYC document removed", f"{doc.get_kind_display()}: {doc.filename}"
+        )
+        doc.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
