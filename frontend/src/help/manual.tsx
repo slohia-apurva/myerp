@@ -1377,6 +1377,20 @@ export const MANUAL: Chapter[] = [
           in. Both go in "Activity", with the reason.
         </p>
         <p>
+          "KYC Documents" on the customer's page keeps their GST Registration
+          Certificate, PAN Card, Certificate of Incorporation, signatory's ID
+          and the signed MyERP agreement (and "Other" papers). Pick the
+          "Document", then drop its file in the box or click "choose files"
+          (PDF, images, Word or Excel, up to 10 MB each). Click the file name
+          to open it. Tick "Checked" once you have checked a paper against the
+          customer's details; until then it shows "To check". "Remove" takes a
+          file off. The files are kept on MyERP's side and only the software
+          owner sees them; the customer never does. Adding, checking and
+          removing each go in "Activity". The same "KYC Documents" box is on
+          "Add Customer": the files you put there are added when you click
+          "Save".
+        </p>
+        <p>
           Some lists are the same for everyone, so MyERP keeps them once in a
           central place instead of in each customer's books: the HSN codes,
           states, countries, PIN codes and which courier delivers to which PIN

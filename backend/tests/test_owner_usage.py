@@ -89,3 +89,41 @@ def test_only_the_software_owner_sees_usage(alpha, settings, owner):  # noqa: F8
     settings.MYERP_PLATFORM_ADMINS = "boss@x.in"
     assert owner.get("/api/v1/central/customers/", HTTP_HOST=HOST).status_code == 403
     assert owner.get("/api/v1/central/tenants/alpha/", HTTP_HOST=HOST).status_code == 403
+
+
+def test_kyc_documents_are_kept_for_the_software_owner(alpha, settings, owner):  # noqa: F811
+    """KYC documents (Sidharth, 2026-12-01): kept on MyERP's side, added, opened,
+    marked checked and removed on the Owner Console, each in Activity."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    boss = _boss(settings)
+    url = "/api/v1/central/tenants/alpha/documents/"
+    pdf = SimpleUploadedFile("gst-reg.pdf", b"%PDF-1.4 test", content_type="application/pdf")
+    made = boss.post(url, {"kind": "gst_certificate", "file": pdf}, HTTP_HOST=HOST)
+    assert made.status_code == 201, made.json()
+    doc = made.json()
+    assert (doc["kind_name"], doc["added_by"], doc["checked_at"]) == (
+        "GST Registration Certificate",
+        "boss@x.in",
+        None,
+    )
+    bad = SimpleUploadedFile("run.exe", b"MZ", content_type="application/octet-stream")
+    assert boss.post(url, {"kind": "other", "file": bad}, HTTP_HOST=HOST).status_code == 400
+    odd = SimpleUploadedFile("a.pdf", b"%PDF", content_type="application/pdf")
+    assert boss.post(url, {"kind": "selfie", "file": odd}, HTTP_HOST=HOST).status_code == 400
+
+    opened = boss.get(f"{url}{doc['id']}/", HTTP_HOST=HOST)
+    assert opened["Content-Type"] == "application/pdf" and opened.content == b"%PDF-1.4 test"
+    checked = boss.patch(
+        f"{url}{doc['id']}/", {"checked": True}, content_type="application/json", HTTP_HOST=HOST
+    )
+    assert checked.json()["checked_by"] == "boss@x.in"
+    page = boss.get("/api/v1/central/tenants/alpha/", HTTP_HOST=HOST).json()
+    assert [d["filename"] for d in page["documents"]] == ["gst-reg.pdf"]
+    assert page["events"][0]["action"] == "KYC document checked"
+
+    # A customer's own Owner never reaches them.
+    assert owner.get(f"{url}{doc['id']}/", HTTP_HOST=HOST).status_code == 403
+    assert boss.delete(f"{url}{doc['id']}/", HTTP_HOST=HOST).status_code == 204
+    page = boss.get("/api/v1/central/tenants/alpha/", HTTP_HOST=HOST).json()
+    assert page["documents"] == [] and page["events"][0]["action"] == "KYC document removed"

@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, upload } from "./api";
 import { Logo, PageHeader, Section } from "./Brand";
 import { CentralListsPage, OwnerRequestsPage } from "./Central";
 import { ColumnSearch } from "./ColumnSearch";
@@ -404,7 +404,170 @@ type Detail = Row & {
   users: { name: string; email: string; roles: string; last_sign_in: string | null; is_active: boolean }[];
   gst_by_month: { label: string; months: number[] }[];
   events: { at: string; by: string; action: string; note: string }[];
+  documents: KycDoc[];
+  document_kinds: Choice[];
 };
+
+type KycDoc = {
+  id: number;
+  kind: string;
+  kind_name: string;
+  filename: string;
+  size: number;
+  added_by: string;
+  added_at: string;
+  checked_by: string;
+  checked_at: string | null;
+};
+
+/** The documents asked of every customer, in this order; "Other" is never "missing". */
+const KYC_KINDS: Choice[] = [
+  { code: "gst_certificate", name: "GST Registration Certificate" },
+  { code: "pan_card", name: "PAN Card" },
+  { code: "incorporation", name: "Certificate of Incorporation" },
+  { code: "signatory_id", name: "Signatory's ID (Aadhaar / Passport)" },
+  { code: "agreement", name: "Signed MyERP Agreement" },
+  { code: "other", name: "Other" },
+];
+const KYC_ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx";
+
+function addKyc(slug: string, kind: string, file: File) {
+  const form = new FormData();
+  form.append("kind", kind);
+  form.append("file", file);
+  return upload<KycDoc>(`v1/central/tenants/${slug}/documents/`, form);
+}
+
+/** Pick the document, then drop or choose its file. */
+function KycDrop(props: { kind: string; setKind: (k: string) => void; onFiles: (files: FileList | null) => void; busy?: string }) {
+  return (
+    <div className="kyc-add no-print">
+      <label>
+        Document
+        <Combobox
+          options={KYC_KINDS.map((k) => ({ value: k.code, label: k.name }))}
+          value={props.kind}
+          onChange={props.setKind}
+          ariaLabel="Document"
+        />
+      </label>
+      <div
+        className="drop"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          props.onFiles(e.dataTransfer.files);
+        }}
+      >
+        <span>
+          Drop files here, or{" "}
+          <label className="attach-pick">
+            choose files
+            <input
+              className="sr-only"
+              type="file"
+              multiple
+              accept={KYC_ACCEPT}
+              onChange={(e) => {
+                props.onFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        </span>
+        <span className="small">{props.busy || "PDF, images, Word or Excel, up to 10 MB each"}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Customer page › KYC Documents: kept on MyERP's side, seen only by the software owner. */
+function KycDocuments(props: { slug: string; docs: KycDoc[]; onChange: () => void }) {
+  const [kind, setKind] = useState("gst_certificate");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState<unknown>("");
+  const base = `v1/central/tenants/${props.slug}/documents/`;
+  const add = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setError("");
+    try {
+      for (const file of Array.from(files)) {
+        setBusy(`Adding ${file.name}…`);
+        await addKyc(props.slug, kind, file);
+      }
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy("");
+      props.onChange();
+    }
+  };
+  const act = (p: Promise<unknown>) => p.then(props.onChange, setError);
+  const rows: { kind: Choice; doc?: KycDoc }[] = [];
+  for (const k of KYC_KINDS) {
+    const mine = props.docs.filter((d) => d.kind === k.code);
+    if (mine.length) mine.forEach((doc) => rows.push({ kind: k, doc }));
+    else if (k.code !== "other") rows.push({ kind: k });
+  }
+  return (
+    <Section title="KYC Documents">
+      <table className="owner-table">
+        <thead>
+          <tr>
+            <th>Document</th>
+            <th>File</th>
+            <th>Added By</th>
+            <th>Added On</th>
+            <th>Checked</th>
+            <th className="no-print" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ kind: k, doc }) => (
+            <tr key={doc ? doc.id : k.code}>
+              <td>{k.name}</td>
+              {doc ? (
+                <>
+                  <td>
+                    <a href={`/api/${base}${doc.id}/`} target="_blank" rel="noreferrer">
+                      {doc.filename}
+                    </a>
+                    <div className="small">{bytes(doc.size)}</div>
+                  </td>
+                  <td>{doc.added_by}</td>
+                  <td className="nowrap">{when(doc.added_at)}</td>
+                  <td>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(doc.checked_at)}
+                        onChange={(e) => act(api(`${base}${doc.id}/`, { checked: e.target.checked }, "PATCH"))}
+                      />
+                      <span className={`pill ${doc.checked_at ? "on" : "warn"}`}>{doc.checked_at ? "Checked" : "To check"}</span>
+                    </label>
+                    {doc.checked_at && <div className="small">{doc.checked_by}</div>}
+                  </td>
+                  <td className="no-print">
+                    <button type="button" className="link danger" onClick={() => act(api(`${base}${doc.id}/`, undefined, "DELETE"))}>
+                      Remove
+                    </button>
+                  </td>
+                </>
+              ) : (
+                <td colSpan={5} className="small">
+                  Not added
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <KycDrop kind={kind} setKind={setKind} onFiles={add} busy={busy} />
+      <ErrorNote error={error} />
+      <p className="small">Kept on MyERP's side and seen only by the software owner; the customer never sees them.</p>
+    </Section>
+  );
+}
 
 /** Owner Console › one customer: usage, companies, users, GST calls, switches, Activity. */
 function CustomerPage({ slug }: { slug: string }) {
@@ -587,6 +750,7 @@ function CustomerPage({ slug }: { slug: string }) {
               </tbody>
             </table>
           </Section>
+          <KycDocuments slug={c.slug} docs={c.documents} onChange={reload} />
           <Section title="Users">
             <table>
               <thead>
@@ -788,6 +952,8 @@ function AddCustomer() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>("");
   const [lookup, setLookup] = useState("");
+  const [kycKind, setKycKind] = useState("gst_certificate");
+  const [kyc, setKyc] = useState<{ kind: string; file: File }[]>([]);
   useEffect(() => {
     api<Setup>("v1/central/").then(setSetup, setError);
   }, []);
@@ -837,8 +1003,13 @@ function AddCustomer() {
     };
     try {
       const made = await api<Customer & { owner: string }>("v1/central/tenants/", body);
+      const failed: string[] = [];
+      for (const k of kyc) {
+        await addKyc(made.slug, k.kind, k.file).catch((e: ApiError) => failed.push(`${k.file.name}: ${e.message}`));
+      }
+      const note = failed.length ? ` These KYC files were not added; add them on its page: ${failed.join("; ")}` : "";
       try {
-        sessionStorage.setItem(DONE_KEY, `${made.name} is ready. ${made.owner} can sign in with Google.`);
+        sessionStorage.setItem(DONE_KEY, `${made.name} is ready. ${made.owner} can sign in with Google.${note}`);
       } catch {
         /* the note is only a convenience */
       }
@@ -962,6 +1133,43 @@ function AddCustomer() {
             Same person is the Owner below
           </label>
         </div>
+      </Section>
+      <Section title="KYC Documents">
+        {kyc.length > 0 && (
+          <table className="owner-table">
+            <thead>
+              <tr>
+                <th>Document</th>
+                <th>File</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {kyc.map((k, i) => (
+                <tr key={i}>
+                  <td>{KYC_KINDS.find((x) => x.code === k.kind)?.name}</td>
+                  <td>
+                    {k.file.name} <span className="small">{bytes(k.file.size)}</span>
+                  </td>
+                  <td>
+                    <button type="button" className="link danger" onClick={() => setKyc(kyc.filter((_, j) => j !== i))}>
+                      Remove
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <KycDrop
+          kind={kycKind}
+          setKind={setKycKind}
+          onFiles={(files) => files && setKyc([...kyc, ...Array.from(files).map((file) => ({ kind: kycKind, file }))])}
+        />
+        <p className="small">
+          The GST certificate, PAN card, incorporation certificate, signatory's ID and signed agreement. Added when you
+          click "Save"; they can also be added later on the customer's page. Seen only by the software owner.
+        </p>
       </Section>
       <Section title="Owner (Super User)">
         <div className="item-fields">

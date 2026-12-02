@@ -5746,6 +5746,17 @@ tr.total td {
 .owner-table td.nowrap {
   white-space: nowrap;
 }
+.kyc-add {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) 2fr;
+  gap: 12px;
+  align-items: end;
+}
+@media (max-width: 700px) {
+  .kyc-add {
+    grid-template-columns: 1fr;
+  }
+}
 .owner-event {
   font-size: 14px;
   border-left: 2px solid var(--mint-line);
