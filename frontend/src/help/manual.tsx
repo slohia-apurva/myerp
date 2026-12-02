@@ -744,6 +744,75 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "party-verification",
+    title: "Party verification",
+    summary: "Mail every customer and supplier its own details in Excel to confirm or correct, and chase those who do not reply.",
+    body: (
+      <>
+        <p>
+          Party verification checks the details we hold for each customer and
+          supplier with the party itself. Each party gets an email from the
+          company's own mailbox with an Excel file of its own details. It types
+          any corrections in the yellow "Correct Value" column, ticks "Yes,
+          checked" and mails the file back. Parties that do not reply are
+          reminded, then called, then put on hold until they are verified.
+        </p>
+        <h3>Send the emails</h3>
+        <ol>
+          <li>Click "Masters" in the top menu, then "Accounts", then "Party verification". The list shows the customers and suppliers of the company picked at the top right.</li>
+          <li>
+            The boxes at the top count the parties by status: "Not Sent Yet",
+            "Sent, Waiting For Reply", "Replied, To Check", "No Reply, To
+            Call", "Verified" and "On Hold". Pick one under "Show Only" to list
+            just those.
+          </li>
+          <li>
+            Tick parties and click "Send Verification Email ▾" › "Send To
+            Ticked Parties", or pick "Send To All Not Sent Yet". The first 25
+            go at once; the rest are queued and go out with the hourly run, at
+            most "Mails An Hour" (200 unless changed), so the mailbox is not
+            blocked.
+          </li>
+        </ol>
+        <p>
+          The mail goes to the party's contacts ticked "Accounting", else its
+          primary contact. A party with no email address goes straight to "No
+          Reply, To Call". The wording is the "Party Verification" mail
+          template ("Masters" › "Mail" › "Mail templates"). The Excel file
+          holds the name, GST type, GSTIN, PAN, MSME number, billing address,
+          accounts contact and bank account, with the other addresses and
+          contacts on sheets of their own. Credit terms, price lists and
+          balances are never sent. "Open" on a line, then "Download Excel",
+          gives the same file, to send another way. The company's mail account must be set up
+          first, on the company screen under "Mail Account".
+        </p>
+        <h3>Reminders, calls and holds</h3>
+        <p>
+          Counting from the first mail, a reminder goes after 7 days and
+          again after 14 days (between 9 am and 7 pm). After 15 days without
+          a reply the party moves to "No Reply, To Call", and after 21 days it
+          is put "On Hold". An Owner changes these days under "Verification
+          Settings", and can untick "Put On Hold By Itself" to hold parties
+          only by hand. A verified party is asked again after 12 months
+          ("Verify Again Every"; leave it empty for never).
+        </p>
+        <p>
+          Click "Open" on a line to see everything that happened with the
+          party, to send its mail on its own ("Send Verification Email", or
+          "Send Reminder Now" once sent), and to note a call: pick "Call", fill in "Spoke To",
+          "Phone" and "What Was Confirmed Or Changed", and if the party
+          confirmed its details pick "Verified" under "Change Status To".
+          Change the details themselves on the party's ledger. Only an Owner
+          can put a party on hold, or mark a party on hold as verified.
+        </p>
+        <p>
+          A status is shared by every company in the group: a party verified
+          once is verified for all of them.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "price-lists",
     title: "Price lists",
     summary:
