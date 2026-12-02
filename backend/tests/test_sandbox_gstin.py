@@ -135,3 +135,17 @@ def test_gstinapi_until_the_sandbox_keys_are_set(monkeypatch):
     )
     with pytest.raises(LookupFailed):
         sandbox_gstin.lookup(gstin())
+
+
+def test_a_refused_gsp_sign_in_keeps_sandbox_reason(accountant, gsp, alpha):  # noqa: F811
+    """Staging 2026-12-02: "connection is refused" with nothing in the call log
+    to say why. Sandbox's reason is kept now (never the key)."""
+    gsp.routes[("POST", "/authenticate")] = Reply(
+        {"code": 403, "message": "Invalid API key or secret"}, status=403
+    )
+    reply = lookup(accountant, gstin())
+    assert reply.status_code == 503
+    with use_tenant(alpha):
+        sign_in = GstApiCall.objects.get(kind="gsp_sign_in")
+    assert (sign_in.ok, sign_in.message) == (False, "403 Invalid API key or secret")
+    assert "key_test_1" not in sign_in.message
