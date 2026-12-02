@@ -29,6 +29,7 @@ from django.core.cache import cache
 
 from core import secrets
 from core.models import GstApiCall, GstPortalLogin
+from tenancy.context import current_tenant
 
 log = logging.getLogger(__name__)
 
@@ -120,11 +121,17 @@ def _refusal(data: dict) -> str:
     return ""
 
 
-def _count(kind: str, login: GstPortalLogin | None, ok: bool, message: str = "") -> None:
-    """Every call to the GSP is kept (core.GstApiCall) to track usage."""
+def _count(
+    kind: str, login: GstPortalLogin | None, ok: bool, message: str = "", gstin: str = ""
+) -> None:
+    """Every call to the GSP is kept (core.GstApiCall) to track usage: in the
+    tenant's books, so a call made outside a tenant (the Owner console's
+    GSTIN lookup) is not kept."""
+    if current_tenant() is None:
+        return
     GstApiCall.objects.create(
         company_id=login.company_id if login else None,
-        gstin=login.gstin if login else "",
+        gstin=login.gstin if login else gstin,
         kind=kind,
         ok=ok,
         message=message[:300],
@@ -530,3 +537,33 @@ def cancel_einvoice(login: GstPortalLogin, irn: str, reason: str, remark: str) -
     )
     found = data.get("Data") or {}
     return portal_time(found.get("CancelDate")) or datetime.datetime.now(IST)
+
+
+# GSTIN search (the portal's public Search Taxpayer) --------------------------
+
+
+def search_gstin(gstin: str) -> dict:
+    """The portal's record of a GSTIN (Search Taxpayer: lgnm, tradeNam, sts,
+    dty, pradr, adadr ...), or {} when the portal has no such registration.
+    Needs only MyERP's own Sandbox login, no taxpayer login."""
+    try:
+        data = _send(
+            "POST",
+            "/gst/compliance/public/gstin/search",
+            token=_platform_token(),
+            body={"gstin": gstin},
+            refusals=True,
+        )
+    except PortalError as exc:
+        _count("gstin_lookup", None, False, str(exc), gstin=gstin)
+        raise
+    found = data.get("data")
+    if str(data.get("status_cd", "1")) == "0" or not isinstance(found, dict):
+        error = data.get("error") if isinstance(data.get("error"), dict) else {}
+        message = str(error.get("message") or data.get("message") or "")
+        _count("gstin_lookup", None, False, message or "Not found", gstin=gstin)
+        if "invalid" in message.lower() or "no record" in message.lower() or not message:
+            return {}
+        raise PortalError(message)
+    _count("gstin_lookup", None, True, gstin=gstin)
+    return found

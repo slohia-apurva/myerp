@@ -115,9 +115,9 @@ WHITENOISE_INDEX_FILE = True
 AUTH_USER_MODEL = "accounts.User"
 # OAuth client id from Google Cloud (APIs & Services > Credentials). Not a secret.
 MYERP_GOOGLE_CLIENT_ID = env("MYERP_GOOGLE_CLIENT_ID", "")
-# GSTIN lookup (core/gstin_lookup.py). The provider reads its own key from the
-# GSTINAPI_KEY environment variable; without it the lookup says it is not set up.
-GSTIN_LOOKUP_PROVIDER = env("GSTIN_LOOKUP_PROVIDER", "core.gstinapi.lookup")
+# GSTIN lookup (core/gstin_lookup.py): Sandbox (SANDBOX_API_KEY/SECRET), else
+# gstinapi.in (GSTINAPI_KEY); with neither the lookup says it is not set up.
+GSTIN_LOOKUP_PROVIDER = env("GSTIN_LOOKUP_PROVIDER", "core.sandbox_gstin.lookup")
 # The Owner's "Reset data" tool (core/data_reset.py) is refused unless this is
 # on. Turn it on for staging and trial runs, never for live books.
 ALLOW_DATA_RESET = env_bool("MYERP_ALLOW_DATA_RESET", False)
