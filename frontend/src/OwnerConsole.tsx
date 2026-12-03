@@ -622,6 +622,16 @@ function CustomerPage({ slug }: { slug: string }) {
                 Reactivate
               </button>
             )}
+            {active && (
+              <button
+                type="button"
+                className="link"
+                title="On an address shared by several customers (no domain yet), open this customer's MyERP here; sign in as one of its users"
+                onClick={() => (window.location.href = `/api/group/${c.slug}/`)}
+              >
+                Open This Customer
+              </button>
+            )}
             {printing.buttons}
             <button type="button" className="link" onClick={() => (window.location.hash = "#/owner")}>
               Close

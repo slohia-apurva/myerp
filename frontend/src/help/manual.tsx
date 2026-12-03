@@ -1498,6 +1498,13 @@ export const MANUAL: Chapter[] = [
           in. Both go in "Activity", with the reason.
         </p>
         <p>
+          While several customers share one web address (before MyERP has its
+          own domain, as on the trial site), "Open This Customer" opens that
+          customer's MyERP on this address; sign in as one of its users. The
+          choice stays in the browser. To go back to the address's usual
+          customer, open the address with /api/group/default/ after it.
+        </p>
+        <p>
           "KYC Documents" on the customer's page keeps their GST Registration
           Certificate, PAN Card, Certificate of Incorporation, signatory's ID
           and the signed MyERP agreement (and "Other" papers). Pick the

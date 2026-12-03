@@ -1,10 +1,12 @@
 from django.urls import include, path
 
 from core.views import WhoAmIView
+from tenancy.middleware import choose_group
 from tenancy.views import HealthView
 
 urlpatterns = [
     path("api/health/", HealthView.as_view(), name="health"),
+    path("api/group/<slug:slug>/", choose_group, name="choose-group"),
     path("api/auth/", include("accounts.urls")),
     # The Owner Console sign-in, outside every customer (tenancy/owner.py).
     path("api/owner/", include("tenancy.urls_owner")),
