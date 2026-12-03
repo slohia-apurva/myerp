@@ -362,6 +362,11 @@ urlpatterns = [
         name="party-tds-certificates",
     ),
     path(
+        "companies/<int:pk>/tds-certificates/",
+        tds_certificates.ReportView.as_view(),
+        name="tds-certificates-report",
+    ),
+    path(
         "tds-certificates/<int:pk>/",
         tds_certificates.CertificateView.as_view(),
         name="tds-certificate",

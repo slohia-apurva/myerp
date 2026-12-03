@@ -15,6 +15,10 @@ ledger of that company whose party has the same PAN.
   debit notes on those bills take back, in proportion.
 * The TDS Check works the year out again the same way; the TDS Register gives
   such lines reason "A" with the certificate number.
+* Reports › Purchase › Lower TDS Certificates lists a company's certificates
+  with what is used and left (`ReportView`), and the hourly scheduled run
+  rings the bell for the purchasers and Owners once when less than 10% of a
+  certificate is left, and once 15 days before it ends (`remind`).
 * Only an Owner adds or changes a certificate. Once a submitted bill has used
   it, its company, supplier, number, section, rate, dates and limit stay as
   they are (notes stay open), and it cannot be removed.
@@ -409,3 +413,153 @@ def _register_files() -> None:
 
 
 _register_files()
+
+
+# Reports › Purchase › Lower TDS Certificates ------------------------------------
+
+SHOWS = {"current": "Current", "used_up": "Used Up", "expired": "Expired", "all": "All"}
+REPORT_SEARCH = ("supplier", "pan", "number", "section")
+
+
+def _report_rows(company, today: datetime.date) -> list[dict]:
+    rows = []
+    for cert in (
+        TdsCertificate.objects.filter(company=company)
+        .select_related("company", "party")
+        .order_by("valid_to", "number")
+    ):
+        row = out(cert, today)
+        row["supplier"] = cert.party.name
+        row["pan"] = cert.party.pan
+        row["days_left"] = (cert.valid_to - today).days
+        rows.append(row)
+    return rows
+
+
+def _shown(row: dict, show: str) -> bool:
+    if show == "all":
+        return True
+    if show == "used_up":
+        return row["status"] == "Used Up"
+    if show == "expired":
+        return row["status"] == "Expired"
+    return row["status"] in ("Valid", "Not Yet Valid")
+
+
+class ReportView(APIView):
+    """GET a company's lower TDS certificates: ?show=current|used_up|expired|all,
+    ?q= (supplier, PAN, number or section), ?page=, ?all=1 for every row."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        from buying.api import VIEW, _check, _company
+        from core.paging import PAGE_SIZE
+
+        _check(request, VIEW)
+        company = _company(request, pk)
+        show = request.query_params.get("show", "current")
+        if show not in SHOWS:
+            raise ValidationError({"show": [f"Pick one of: {', '.join(SHOWS)}."]})
+        words = request.query_params.get("q", "").lower().split()
+        today = datetime.date.today()
+        every = _report_rows(company, today)
+        rows = [
+            r
+            for r in every
+            if _shown(r, show)
+            and all(any(w in str(r[k]).lower() for k in REPORT_SEARCH) for w in words)
+        ]
+        totals = {
+            "certificates": len(rows),
+            "limit": _money(sum((Decimal(r["limit"]) for r in rows), ZERO)),
+            "used": _money(sum((Decimal(r["used"]) for r in rows), ZERO)),
+            "left": _money(sum((Decimal(r["left"]) for r in rows), ZERO)),
+        }
+        count = len(rows)
+        pages = max(1, -(-count // PAGE_SIZE))
+        if request.query_params.get("all") == "1":
+            page, results = 1, rows
+        else:
+            try:
+                page = min(max(1, int(request.query_params.get("page", 1))), pages)
+            except ValueError:
+                page = 1
+            results = rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+        return Response(
+            {
+                "company_name": company.name,
+                "count": count,
+                "page": page,
+                "pages": pages,
+                "page_size": PAGE_SIZE,
+                "results": results,
+                "totals": totals,
+            }
+        )
+
+
+# The bell --------------------------------------------------------------------------
+
+LOW_SHARE = Decimal("0.10")  # less than 10% of the limit left
+ENDING_DAYS = 15
+
+
+def remind(now) -> int:
+    """Ring the bell once for each certificate nearly used up, and once for each
+    ending within 15 days with some of its limit left, for the company's
+    purchasers and Owners. Run every hour (run_scheduled)."""
+    from django.db.models import Q
+    from django.utils import timezone
+
+    from core.notifications import notify, people_with_roles
+
+    today = timezone.localdate(now)
+    sent = 0
+    certs = TdsCertificate.objects.filter(
+        Q(low_reminded_at__isnull=True) | Q(ending_reminded_at__isnull=True),
+        valid_from__lte=today,
+        valid_to__gte=today,
+    ).select_related("company", "party")
+    for cert in certs:
+        left = max(cert.limit - used(cert), ZERO)
+        if left <= 0:
+            continue
+        link = f"#/companies/{cert.company_id}/tds-certificates"
+        people = None
+        if cert.low_reminded_at is None and left < cert.limit * LOW_SHARE:
+            people = people_with_roles(cert.company, "purchase", "owner")
+            notify(
+                people,
+                cert.company,
+                f"Lower TDS certificate {cert.number} of {cert.party.name} nearly used up",
+                f"Only ₹{_plain(left)} of its limit of ₹{_plain(cert.limit)} is left "
+                f"({cert.section} at {rate_text(cert.rate)}%). After that, bills deduct "
+                "TDS at the normal rate. Ask the supplier whether a new certificate is coming.",
+                link,
+            )
+            cert.low_reminded_at = now
+            sent += 1
+        days = (cert.valid_to - today).days
+        if cert.ending_reminded_at is None and days <= ENDING_DAYS:
+            people = people or people_with_roles(cert.company, "purchase", "owner")
+            notify(
+                people,
+                cert.company,
+                f"Lower TDS certificate {cert.number} of {cert.party.name} ends on "
+                f"{_dmy(cert.valid_to)}",
+                f"₹{_plain(left)} of its limit is left. Bills after {_dmy(cert.valid_to)} "
+                "deduct TDS at the normal rate unless the supplier gives a new certificate.",
+                link,
+            )
+            cert.ending_reminded_at = now
+            sent += 1
+        if people is not None:
+            cert.save(update_fields=["low_reminded_at", "ending_reminded_at"])
+    return sent
+
+
+def _plain(value) -> str:
+    from buying.tds import _plain as plain
+
+    return plain(value)
