@@ -361,10 +361,51 @@ def refresh(inv: PurchaseInvoice) -> None:
         for r in group:
             r.rate = rate if r.base else ZERO
             r.amount = rupees(r.base * rate / 100) if r.base else ZERO
+        _certificate(inv, code, day, group, rate)
     inv.tds_rows.all().delete()
     PurchaseInvoiceTds.objects.bulk_create(rows)
     inv.tds_total = sum((r.amount for r in rows), ZERO)
     PurchaseInvoice.objects.filter(pk=inv.pk).update(tds_total=inv.tds_total)
+
+
+def _certificate(inv, code: str, day, group: list[PurchaseInvoiceTds], rate: Decimal) -> None:
+    """A lower TDS certificate covering the bill (buying/tds_certificates.py):
+    its rate on the lines' bases, in line order, until its limit is used; the
+    line where it runs out is split."""
+    from buying import tds_certificates as certs
+
+    cert = certs.for_bill(inv.company, inv.supplier, code, day)
+    if cert is None or not any(r.base for r in group):
+        return
+    left = max(cert.limit - certs.used(cert, exclude_invoice=inv.pk), ZERO)
+    cert_rate = certs.rate_text(cert.rate)
+    for r, part in zip(group, certs.split([r.base for r in group], left), strict=True):
+        if not r.base:
+            continue
+        if not part:
+            r.note = (
+                f"{r.note} Certificate {cert.number}'s limit of ₹{_plain(cert.limit)} is used up: "
+                "normal rate."
+            ).strip()[:300]
+            continue
+        rest = r.base - part
+        r.certificate = cert
+        r.certificate_base = part
+        r.certificate_rate = cert.rate
+        r.certificate_amount = rupees(part * cert.rate / 100) if part else ZERO
+        r.amount = certs.tds_on(part, cert.rate, rest, rate)
+        if rest:
+            text = (
+                f"Certificate {cert.number}: {cert_rate}% on the last ₹{_plain(part)} of its "
+                f"limit; its limit is used up, so the normal {certs.rate_text(rate)}% on the rest."
+            )
+        else:
+            text = (
+                f"{'Nil' if not cert.rate else 'Lower rate'} under certificate {cert.number} "
+                f"(₹{_plain(left)} of ₹{_plain(cert.limit)} left before this line)."
+            )
+        left -= part
+        r.note = text[:300]
 
 
 def tds_ledger(company: Company, code: str, preview: bool = False) -> Ledger:
@@ -398,17 +439,21 @@ def _by_section(rows) -> dict[str, list]:
 def bill_lines(inv: PurchaseInvoice, preview: bool = False) -> list[GLLine]:
     """Cr TDS Payable, one line per section."""
     out = []
-    for code, rows in _by_section(inv.tds_rows.all()).items():
+    from buying.tds_certificates import parts
+
+    for code, rows in _by_section(inv.tds_rows.select_related("certificate")).items():
         amount = sum((r.amount for r in rows), ZERO)
-        base = sum((r.base for r in rows), ZERO)
-        rate = rows[0].rate.normalize()
-        out.append(
-            GLLine(
-                tds_ledger(inv.company, code, preview),
-                credit=amount,
-                remarks=f"{rate:f}% on ₹{_plain(base)}",
-            )
+        on: dict[tuple, Decimal] = {}
+        for r in rows:
+            for base, rate, _, cert in parts(r):
+                key = (rate.normalize(), cert.number if cert else "")
+                on[key] = on.get(key, ZERO) + base
+        remarks = "; ".join(
+            f"{rate:f}% on ₹{_plain(base)}" + (f" (certificate {number})" if number else "")
+            for (rate, number), base in on.items()
+            if base
         )
+        out.append(GLLine(tds_ledger(inv.company, code, preview), credit=amount, remarks=remarks))
     return out
 
 
@@ -423,20 +468,16 @@ def supplier_line(inv: PurchaseInvoice, remarks: str) -> GLLine:
 
 def note_back(note: DebitNote) -> dict[str, Decimal]:
     """TDS a debit note takes back, by section: each line's share of the TDS
-    its bill line bore, in proportion to the amount debited."""
+    its bill line bore, in proportion to the amount debited (at a lower TDS
+    certificate's rate for the part it covered)."""
+    from buying.tds_certificates import note_parts
+
     inv = note.invoice
     if inv is None or not inv.tds_total:
         return {}
-    rows = {(r.line_kind, r.line_position): r for r in inv.tds_rows.all() if r.amount}
     back: dict[str, Decimal] = {}
-    for ln in note.lines.select_related("invoice_line"):
-        if ln.invoice_line_id is None:
-            continue
-        r = rows.get(("line", ln.invoice_line.position))
-        if r is None or not r.taxable:
-            continue
-        share = min(r.base, r.taxable) / r.taxable
-        back[r.section] = back.get(r.section, ZERO) + ln.taxable * share * r.rate / 100
+    for code, _, on, rate in note_parts(note):
+        back[code] = back.get(code, ZERO) + on * rate / 100
     return {code: rupees(v) for code, v in back.items() if rupees(v)}
 
 
@@ -454,6 +495,8 @@ def note_lines(note: DebitNote, preview: bool = False) -> tuple[list[GLLine], De
 
 
 def row_out(r: PurchaseInvoiceTds, day: datetime.date, individual: bool) -> dict:
+    from buying.tds_certificates import parts
+
     sec = section_on(r.section, day)
     return {
         "line_kind": r.line_kind,
@@ -469,6 +512,16 @@ def row_out(r: PurchaseInvoiceTds, day: datetime.date, individual: bool) -> dict
         "rate": f"{r.rate.normalize():f}" if r.rate else "0",
         "amount": r.amount,
         "note": r.note,
+        # Two parts when a lower TDS certificate covers only some of the line.
+        "parts": [
+            {
+                "base": base,
+                "rate": f"{rate.normalize():f}" if rate else "0",
+                "amount": amount,
+                "certificate": cert.number if cert else "",
+            }
+            for base, rate, amount, cert in parts(r)
+        ],
     }
 
 
@@ -519,7 +572,7 @@ def box(inv: PurchaseInvoice) -> dict:
         "same_pan": list(
             Ledger.objects.filter(pk__in=others).order_by("name").values_list("name", flat=True)
         ),
-        "rows": [row_out(r, day, individual) for r in inv.tds_rows.all()],
+        "rows": [row_out(r, day, individual) for r in inv.tds_rows.select_related("certificate")],
         "total": inv.tds_total,
         "adjusted": adjusted,
         "with_adjusted": inv.tds_total + sum((a["amount"] for a in adjusted), ZERO),

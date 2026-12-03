@@ -192,6 +192,7 @@ def _register() -> None:
         PurchaseReturn,
         ReminderSchedule,
         TdsAdjustment,
+        TdsCertificate,
     )
     from core import india
     from core import modules as company_modules
@@ -295,6 +296,7 @@ def _register() -> None:
             ),
             Branch: Tracked("branch", "Branch", by_company, formats={"state_code": state}),
             Certificate: Tracked("certificate", "Licence or certificate", by_company),
+            TdsCertificate: Tracked("tds_certificate", "Lower TDS certificate", by_company),
             LedgerGroup: Tracked("ledger_group", "Ledger group", by_company),
             NumberFormat: Tracked(
                 "number_format",
