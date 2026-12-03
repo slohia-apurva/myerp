@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Attachments } from "./Attachments";
-import { Section } from "./Brand";
+import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money, type Company } from "./Companies";
 import { ErrorNote } from "./ErrorNote";
+import { usePrintMenu, type PrintSheet } from "./Exchange";
+import { useKept } from "./Keep";
+import { Pager, type Paged } from "./Pager";
+import { excelItem } from "./PurchaseReports";
 import { TdsSectionPicker } from "./Tds";
 
 /** A supplier's lower or nil TDS certificates (section 197, now 395; Sidharth, 2026-12-02,
@@ -269,5 +273,143 @@ export function TdsCertificates(props: { partyId?: number; companyId: number; pa
         </button>
       )}
     </Section>
+  );
+}
+
+type ReportRow = TdsCertificate & { supplier: string; pan: string; days_left: number };
+type CertReport = Paged<ReportRow> & {
+  company_name: string;
+  totals: { certificates: number; limit: string; used: string; left: string };
+};
+
+const SHOWS = [
+  { value: "current", label: "Current" },
+  { value: "used_up", label: "Used Up" },
+  { value: "expired", label: "Expired" },
+  { value: "all", label: "All" },
+];
+const HEADS = ["Supplier", "PAN", "Certificate No.", "Section", "Rate %", "Valid From", "Valid To", "Limit ₹", "Used ₹", "Left ₹", "Bills", "Status"];
+
+/** Reports › Purchase › Lower TDS Certificates (previews mockups/lower-tds/2): the company's
+ * certificates with what each has used and has left. */
+export function TdsCertificatesReportPage({ companyId }: { companyId: number }) {
+  const [show, setShow] = useKept("TdsCertificates.show", "current");
+  const [q, setQ] = useKept("TdsCertificates.q", "");
+  const [typed, setTyped] = useState(q);
+  const [page, setPage] = useKept("TdsCertificates.page", 1);
+  const [data, setData] = useState<CertReport | null>(null);
+  const [error, setError] = useState<unknown>("");
+
+  useEffect(() => {
+    if (typed === q) return;
+    const wait = setTimeout(() => {
+      setQ(typed);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(wait);
+  }, [typed, q]);
+  const base = `v1/companies/${companyId}/tds-certificates/?show=${show}&q=${encodeURIComponent(q)}`;
+  useEffect(() => {
+    setError("");
+    api<CertReport>(`${base}&page=${page}`).then(setData, setError);
+  }, [base, page]);
+
+  const title = "Lower TDS Certificates";
+  const scope = [data?.company_name, SHOWS.find((s) => s.value === show)?.label].filter(Boolean).join(" · ");
+  const cells = (r: ReportRow) => [r.supplier, r.pan, r.number, r.section_shown, r.rate, dmy(r.valid_from), dmy(r.valid_to), money(r.limit), money(r.used), money(r.left), String(r.bills), r.status];
+  const load = useCallback(async (): Promise<PrintSheet["sheets"]> => {
+    const d = await api<CertReport>(`${base}&all=1`);
+    const rows = d.results.map(cells);
+    const t = d.totals;
+    rows.push(["Total", "", `${t.certificates}`, "", "", "", "", money(t.limit), money(t.used), money(t.left), "", ""]);
+    return [{ title, columns: HEADS, rows, text: [0, 1, 2, 3, 5, 6, 11], right: HEADS.map((_, i) => [4, 7, 8, 9, 10].includes(i)) }];
+  }, [base]);
+  const printing = usePrintMenu({ title, scope, load });
+  const excel = excelItem(title, scope, load, setError);
+  const t = data?.totals;
+  return (
+    <section className="page">
+      <PageHeader
+        title={title}
+        sub={`${data?.company_name ?? ""}: suppliers' lower or nil TDS certificates for this company, with what each has used and has left. Add them on the supplier's ledger.`}
+        actions={printing.menu([...printing.items, excel])}
+      />
+      {printing.panel}
+      <Section title="Show">
+        <div className="row report-filters narrow">
+          <label>
+            Certificates
+            <Combobox
+              ariaLabel="Certificates"
+              options={SHOWS}
+              value={show}
+              onChange={(v) => {
+                setShow(v || "current");
+                setPage(1);
+              }}
+            />
+          </label>
+          <label>
+            Search
+            <input value={typed} placeholder="Supplier, PAN, number or section" onChange={(e) => setTyped(e.target.value)} />
+          </label>
+        </div>
+      </Section>
+      <ErrorNote error={error} />
+      <div className="report-scroll">
+        <table className="report" data-title={title}>
+          <thead>
+            <tr>
+              {HEADS.map((h, i) => (
+                <th key={h} className={[4, 7, 8, 9, 10].includes(i) ? "num" : undefined}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data && data.results.length === 0 && (
+              <tr>
+                <td colSpan={HEADS.length} className="small">
+                  No certificates to show.
+                </td>
+              </tr>
+            )}
+            {data?.results.map((r) => (
+              <tr key={r.id}>
+                <td>{r.supplier}</td>
+                <td>{r.pan}</td>
+                <td className="nowrap">{r.number}</td>
+                <td>{r.section_shown}</td>
+                <td className="num">{r.rate}</td>
+                <td className="nowrap">{dmy(r.valid_from)}</td>
+                <td className="nowrap">
+                  {dmy(r.valid_to)}
+                  {r.status === "Valid" && r.days_left <= 15 && <div className="small">ends in {r.days_left} days</div>}
+                </td>
+                <td className="num">{money(r.limit)}</td>
+                <td className="num">{money(r.used)}</td>
+                <td className="num">{money(r.left)}</td>
+                <td className="num">{r.bills}</td>
+                <td>{r.status === "Valid" ? <span className="tag">Valid</span> : r.status}</td>
+              </tr>
+            ))}
+            {t && data && data.results.length > 0 && (
+              <tr className="report-total">
+                <td>Total</td>
+                <td />
+                <td>{t.certificates}</td>
+                <td colSpan={4} />
+                <td className="num">{money(t.limit)}</td>
+                <td className="num">{money(t.used)}</td>
+                <td className="num">{money(t.left)}</td>
+                <td colSpan={2} />
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <Pager data={data} noun="certificates" onPage={setPage} />
+    </section>
   );
 }

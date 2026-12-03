@@ -17,12 +17,14 @@ class Command(BaseCommand):
         "company that has it on (buying/planning.py), the automatic reminders "
         "to suppliers (buying/auto_reminders.py), the daily shipment tracking "
         "from 7 am (shipping/tracking.py), and the bell for reverse charge bills whose "
-        "Self Invoice is getting late (buying/reverse_charge.py), and the party "
-        "verification mails, reminders and holds (core/party_verification.py)."
+        "Self Invoice is getting late (buying/reverse_charge.py), the party "
+        "verification mails, reminders and holds (core/party_verification.py), and "
+        "the bell for lower TDS certificates nearly used up or about to end "
+        "(buying/tds_certificates.py)."
     )
 
     def handle(self, *args, **options):
-        from buying import auto_reminders, planning, reverse_charge
+        from buying import auto_reminders, planning, reverse_charge, tds_certificates
         from buying.models import ReminderSchedule
         from core import party_verification
         from core.models import Company
@@ -77,6 +79,15 @@ class Command(BaseCommand):
                 else:
                     if any(got.values()):
                         self.stdout.write(f"{tenant.slug}: party verification {got}")
+                try:
+                    with tenant_atomic():
+                        certs = tds_certificates.remind(now)
+                except Exception:
+                    failed += 1
+                    log.exception("TDS certificate reminders failed: %s", tenant.slug)
+                else:
+                    if certs:
+                        self.stdout.write(f"{tenant.slug}: {certs} TDS certificate reminder(s)")
                 if auto_reminders.due(ReminderSchedule.current(), now):
                     try:
                         sent, missed = auto_reminders.run(now)

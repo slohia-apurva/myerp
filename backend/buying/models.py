@@ -778,6 +778,9 @@ class TdsCertificate(models.Model):
     valid_to = models.DateField()
     limit = models.DecimalField("amount limit", **MONEY)
     notes = models.CharField(max_length=300, blank=True)
+    # When the bell said it was nearly used up, or about to end (buying/tds_certificates.py).
+    low_reminded_at = models.DateTimeField(null=True, blank=True)
+    ending_reminded_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-valid_from", "number"]

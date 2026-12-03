@@ -5131,7 +5131,9 @@ export const MANUAL: Chapter[] = [
             gives that part of the limit back. Once a submitted bill has used a
             certificate, only its "Notes" can change and it cannot be removed;
             enter a revised certificate as a new line. The TDS Check works TDS
-            out with the certificate too.
+            out with the certificate too. "Reports" › "Purchase" › "Lower TDS
+            Certificates" lists them all, and the bell warns when one is nearly
+            used up or about to end.
           </li>
           <li>
             "Print ▾" holds "Purchase Invoice" (or "Supplementary Bill") and
@@ -6447,7 +6449,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -6773,6 +6775,26 @@ export const MANUAL: Chapter[] = [
             in the return's order, challan columns blank, to hand to the return
             software or the CA), "Suppliers Without PAN…" (switches to those
             suppliers, to ask them for their PAN) and "Choose Columns…".
+          </li>
+        </ul>
+        <h3>Lower TDS Certificates</h3>
+        <ul>
+          <li>
+            "Reports" › "Purchase" › "Lower TDS Certificates" lists this
+            company's lower or nil TDS certificates, entered on the suppliers'
+            ledgers: "Supplier", "PAN", "Certificate No.", "Section", "Rate %",
+            "Valid From", "Valid To" (with "ends in n days" when 15 days or
+            fewer are left), "Limit ₹", "Used ₹", "Left ₹", "Bills" and
+            "Status", with totals. "Certificates" picks "Current" (valid now or
+            later), "Used Up", "Expired" or "All"; "Search" finds a supplier,
+            PAN, number or section. "Actions ▾" holds "Print", "Download PDF"
+            and "Export to Excel".
+          </li>
+          <li>
+            The bell tells the company's purchasers and Owners once when less
+            than 10% of a certificate's limit is left, and once 15 days before
+            it ends while some of its limit is left, so the supplier can be
+            asked for a new certificate.
           </li>
         </ul>
         <h3>Item-wise Purchase Analysis</h3>

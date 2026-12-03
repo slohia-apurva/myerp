@@ -190,3 +190,51 @@ def test_a_nil_certificate_and_a_debit_note_giving_the_limit_back(owner, buyer, 
     # The register still shows the bill under reason "A".
     got = report(buyer, g)
     assert any(r["reason"] == "A" and r["tds"] == "0.00" for r in got["results"])
+
+
+def test_the_report_and_the_bell_when_nearly_used_up_or_ending(owner, buyer, office, alpha):
+    from django.utils import timezone
+
+    from buying import tds_certificates
+    from core.models import Notification
+
+    o = office
+    _sections(alpha, o)
+    party, body = _cert(o, alpha, limit="42000")
+    made = call(owner, "post", f"parties/{party}/tds-certificates/", body).json()
+    _submit(buyer, o)  # 41,500 of 42,000 used: under 10% left
+
+    got = call(buyer, "get", f"companies/{o['company']}/tds-certificates/").json()
+    assert got["count"] == 1
+    row = got["results"][0]
+    assert (row["supplier"], row["number"], row["used"], row["left"], row["status"]) == (
+        "Darjeeling Tea Traders",
+        "LK8Q2R5XMA",
+        "41500.00",
+        "500.00",
+        "Valid",
+    )
+    assert got["totals"]["left"] == "500.00"
+    assert (
+        call(buyer, "get", f"companies/{o['company']}/tds-certificates/?q=zzz").json()["count"] == 0
+    )
+    assert (
+        call(buyer, "get", f"companies/{o['company']}/tds-certificates/?show=expired").json()[
+            "count"
+        ]
+        == 0
+    )
+    assert (
+        call(buyer, "get", f"companies/{o['company']}/tds-certificates/?show=x").status_code == 400
+    )
+
+    now = timezone.now()
+    with use_tenant(alpha):
+        assert tds_certificates.remind(now) >= 1
+        bells = Notification.objects.filter(title__contains="LK8Q2R5XMA")
+        assert any("nearly used up" in n.title for n in bells)
+        before = bells.count()
+        # Once only.
+        tds_certificates.remind(now)
+        assert Notification.objects.filter(title__contains="LK8Q2R5XMA").count() == before
+    assert made["id"]
