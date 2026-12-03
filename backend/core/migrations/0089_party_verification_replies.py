@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0087_party_verification"),
+        ("core", "0088_merge_0087_erpnext_entries_0087_party_verification"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
