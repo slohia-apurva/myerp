@@ -5028,7 +5028,8 @@ export const MANUAL: Chapter[] = [
             Against Bills" adds them up. The printed expense bill has an
             "Expense Against" table after "Ledger Posting", and a printed
             purchase bill an "Expenses Against This Bill" table with the total
-            and its share of the bill.
+            and its share of the bill. Both tables show the supplier's own
+            invoice number ("Party Invoice No", "Supplier Invoice No").
           </li>
           <li>
             <b>Reverse charge.</b> For some services the supplier's bill has no

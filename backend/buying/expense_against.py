@@ -67,6 +67,7 @@ def bill_out(kind: str, bill) -> dict:
         "bill": bill.pk,
         "number": bill.number,
         "party": bill_party(bill),
+        "bill_no": getattr(bill, "bill_no", ""),  # the supplier's invoice number
         "date": bill_date(bill),
         "value": _s(bill.taxable_total),
         "status": bill.status,
@@ -193,13 +194,22 @@ def print_tables(inv: PurchaseInvoice) -> list[dict]:
             tables.append(
                 {
                     "title": "Expense Against",
-                    "heads": ["Against", "Bill", "Party", "Date", "Bill Value ₹", "Amount ₹"],
-                    "right": [False, False, False, False, True, True],
-                    "widths": [0.15, 0.2, 0.3, 0.11, 0.12, 0.12],
+                    "heads": [
+                        "Against",
+                        "Bill",
+                        "Party Invoice No",
+                        "Party",
+                        "Date",
+                        "Bill Value ₹",
+                        "Amount ₹",
+                    ],
+                    "right": [False, False, False, False, False, True, True],
+                    "widths": [0.12, 0.17, 0.14, 0.23, 0.1, 0.12, 0.12],
                     "rows": [
                         [
                             r["kind_label"],
                             r["number"],
+                            r["bill_no"],
                             r["party"],
                             r["date"].strftime("%d-%m-%Y") if r["date"] else "",
                             _money(Decimal(r["value"])),
@@ -207,7 +217,7 @@ def print_tables(inv: PurchaseInvoice) -> list[dict]:
                         ]
                         for r in rows
                     ],
-                    "total": ["Total", "", "", "", "", _money(total)],
+                    "total": ["Total", "", "", "", "", "", _money(total)],
                     "note": f"₹{_money(total)} of this bill's ₹{_money(inv.taxable_total)} "
                     "before GST. For tracking only: the entries, stock cost and GST do not "
                     "change.",
@@ -228,12 +238,20 @@ def print_tables(inv: PurchaseInvoice) -> list[dict]:
             tables.append(
                 {
                     "title": "Expenses Against This Bill",
-                    "heads": ["Expense Bill", "Date", "Supplier", "Booked To", "Amount ₹"],
-                    "right": [False, False, False, False, True],
-                    "widths": [0.17, 0.11, 0.27, 0.26, 0.19],
+                    "heads": [
+                        "Expense Bill",
+                        "Supplier Invoice No",
+                        "Date",
+                        "Supplier",
+                        "Booked To",
+                        "Amount ₹",
+                    ],
+                    "right": [False, False, False, False, False, True],
+                    "widths": [0.17, 0.15, 0.1, 0.2, 0.2, 0.18],
                     "rows": [
                         [
                             a.invoice.number,
+                            a.invoice.bill_no,
                             a.invoice.posting_date.strftime("%d-%m-%Y")
                             if a.invoice.posting_date
                             else "",
@@ -248,7 +266,7 @@ def print_tables(inv: PurchaseInvoice) -> list[dict]:
                         ]
                         for a in links
                     ],
-                    "total": ["Total", "", "", "", _money(spent)],
+                    "total": ["Total", "", "", "", "", _money(spent)],
                     "note": f"Expenses before GST ₹{_money(spent)}{share} this bill's "
                     f"₹{_money(inv.taxable_total)} before GST. For tracking only.",
                 }

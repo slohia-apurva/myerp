@@ -191,8 +191,10 @@ def test_both_bills_print_the_link(buyer, bills, alpha):
         mine = print_data(PurchaseInvoice.objects.get(pk=fr["id"]))["linked_tables"]
         assert mine[0]["title"] == "Expense Against"
         assert [r[1] for r in mine[0]["rows"]] == [o["tea_number"], "AOL/SI/0012"]
+        assert [r[2] for r in mine[0]["rows"]] == ["DTT/0912", ""]  # the party's invoice no
         assert mine[0]["total"][-1] == "18,500.00"
         tea = print_data(PurchaseInvoice.objects.get(pk=o["tea"]))["linked_tables"]
         assert [t["title"] for t in tea] == ["Expenses Against This Bill"]
         assert tea[0]["rows"][0][-1] == "12,000.00 of 18,500.00"
+        assert tea[0]["rows"][0][1] == "SGR/1188"
         assert "12.0% of" in tea[0]["note"]
