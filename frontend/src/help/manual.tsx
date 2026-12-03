@@ -1542,7 +1542,7 @@ export const MANUAL: Chapter[] = [
   {
     id: "migration",
     title: "Migration Tools",
-    summary: "Bringing masters across from ERPNext, using its own export files.",
+    summary: "Bringing items, customers and suppliers across from ERPNext, using its own export files.",
     body: (
       <>
         <p>
@@ -1620,9 +1620,70 @@ export const MANUAL: Chapter[] = [
           add the rate before billing. Description, safety stock, lead time,
           minimum order and every other ERPNext column are left out.
         </p>
+        <h3>Customers and suppliers from ERPNext</h3>
+        <ol>
+          <li>
+            First add in MyERP any ledger groups (under Sundry Debtors or Sundry
+            Creditors) and credit terms the customers and suppliers need. The
+            import only matches them; it never makes them.
+          </li>
+          <li>
+            In ERPNext export four lists, each by "Menu" and "Export", ticking
+            "Select All", choosing Excel and leaving the file as it is: the
+            Customer list, the Supplier list, the Address list (with the child
+            table "Links") and the Contact list (with the child tables "Links",
+            "Email IDs" and "Contact Numbers").
+          </li>
+          <li>
+            In MyERP open "Admin", "Migration Tools", and click "Import Customers
+            And Suppliers…". Choose each file in its box, and the name map if you
+            have one. Under "Make Ledgers In" tick the companies that should get
+            the ledgers. Leave "Leave Out Disabled Customers And Suppliers"
+            ticked to skip those disabled in ERPNext. Click "Check".
+          </li>
+          <li>
+            The check shows how many parties are new, how many customers and
+            suppliers were joined into one party, how many are already in MyERP,
+            and the rows to fix, each with its file, row number and ERPNext
+            name: a GSTIN that is not valid, two suppliers with the same GSTIN, a
+            PIN code that is not in the list, a group or payment terms that MyERP
+            does not have. "Download Problems" saves the list. Fix them in
+            ERPNext (and export again) or in the files, and click "Check Again".
+            When nothing is left to fix, click "Import".
+          </li>
+        </ol>
         <p>
-          More tools (customers and suppliers, ledgers with opening balances,
-          opening stock) join the list as they are built.
+          A customer and a supplier with the same GSTIN (or, with no GSTIN, the
+          same name) become one party with a customer ledger and a supplier
+          ledger; in a company the supplier ledger is named with "(Supplier)"
+          after it. A party already in MyERP with the same GSTIN or name is
+          matched, not made again: only its empty fields are filled in, and its
+          own values stay. Running the import again is safe; it changes nothing
+          that is already there.
+        </p>
+        <p>
+          Each address and contact goes to the customers and suppliers its
+          "Links" name. An address takes its city and state from its PIN code;
+          the first "Preferred Billing Address" is the billing address. A phone
+          number that cannot be read is left out (the check says how many). When
+          ERPNext's ID is a code, such as CUST-00123, it is kept as the customer
+          or vendor number; otherwise MyERP gives the next number. The ERPNext
+          name is remembered so that the entries import later finds the party.
+          Opening balances stay at zero: the balances come with the entries.
+        </p>
+        <p>
+          The name map is an Excel file with up to three sheets: "Customer
+          groups" and "Supplier groups" (the ERPNext group in the first column,
+          the MyERP ledger group in a column headed "MyERP …") and "Payment
+          terms" (the ERPNext template and the MyERP credit terms). "All
+          Customer Groups" goes under Sundry Debtors and "All Supplier Groups"
+          under Sundry Creditors without a map. Write "Leave out" as the MyERP
+          group to keep a group's customers or suppliers out. Big files are
+          checked and imported 100 parties at a time.
+        </p>
+        <p>
+          More tools (the entries since your books began, and their attached
+          files) join the list as they are built.
         </p>
       </>
     ),
