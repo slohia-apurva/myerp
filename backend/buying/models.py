@@ -506,6 +506,16 @@ class PurchaseInvoice(models.Model):
     # date; and when the bell said a draft of one was getting late (20 days).
     self_invoice_no = models.CharField(max_length=30, blank=True)
     self_invoice_reminded_at = models.DateTimeField(null=True, blank=True)
+    # An import bill (Sidharth, 2026-12-03, previews mockups/import-bill): a
+    # bill against goods receipts in the supplier's currency. Every amount
+    # above stays in rupees at `exchange_rate` (rupees per unit of `currency`),
+    # so books and reports read it like any bill; fc_bill_total is the total
+    # printed on the supplier's bill and fc_total ours, both in that currency.
+    # No GST: import IGST and duty are paid on the bill of entry.
+    currency = models.CharField(max_length=3, default="INR")
+    exchange_rate = models.DecimalField(max_digits=18, decimal_places=9, null=True, blank=True)
+    fc_bill_total = models.DecimalField(**MONEY, null=True, blank=True)
+    fc_total = models.DecimalField(**MONEY, default=Decimal("0"))
     notes = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     cancel_reason = models.CharField(max_length=200, blank=True)
@@ -548,6 +558,10 @@ class PurchaseInvoiceLine(models.Model):
     sgst = models.DecimalField(**MONEY, default=Decimal("0"))
     igst = models.DecimalField(**MONEY, default=Decimal("0"))
     amount = models.DecimalField(**MONEY)
+    # An import bill's line in the supplier's currency (rate and taxable above
+    # are these at the bill's exchange rate).
+    fc_rate = models.DecimalField(**QTY, null=True, blank=True)
+    fc_amount = models.DecimalField(**MONEY, null=True, blank=True)
     # Set on Submit: the receipt value cleared, and the rate difference split
     # between the stock still on hand and "Purchase Price Difference".
     receipt_value = models.DecimalField(**MONEY, default=Decimal("0"))
@@ -700,6 +714,7 @@ class PurchaseInvoiceCharge(models.Model):
     sgst = models.DecimalField(**MONEY, default=Decimal("0"))
     igst = models.DecimalField(**MONEY, default=Decimal("0"))
     in_stock_cost = models.BooleanField(default=True)
+    fc_amount = models.DecimalField(**MONEY, null=True, blank=True)  # an import bill's charge
 
     class Meta:
         ordering = ["position"]

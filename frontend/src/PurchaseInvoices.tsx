@@ -63,8 +63,11 @@ type Line = {
   receipt_value?: string;
   stock_difference?: string;
   price_difference?: string;
+  /** An import bill's line in the supplier's currency (rate and taxable are in rupees). */
+  fc_rate?: string | null;
+  fc_amount?: string | null;
 };
-type Charge = { item: number; item_name: string; sac: string; amount: string; gst_rate: string; in_stock_cost: boolean; cgst?: string; sgst?: string; igst?: string };
+type Charge = { item: number; item_name: string; sac: string; amount: string; gst_rate: string; in_stock_cost: boolean; cgst?: string; sgst?: string; igst?: string; fc_amount?: string | null };
 export type Entry = { ledger: string; why: string; debit: string; credit: string };
 type Invoice = {
   id: number;
@@ -94,6 +97,11 @@ type Invoice = {
   credit_term_name: string;
   credit_term_summary: string;
   bill_total: string | null;
+  /** An import bill (Sidharth, 2026-12-03): the receipts' currency and rupees per unit of it. */
+  currency?: string;
+  exchange_rate?: string | null;
+  fc_bill_total?: string | null;
+  fc_total?: string;
   interstate: boolean;
   taxable_total: string;
   cgst_total: string;
@@ -110,7 +118,7 @@ type Invoice = {
   submitted_by_name: string;
   lines?: Line[];
   charges?: Charge[];
-  dues?: { due_date: string; amount: string }[];
+  dues?: Due[];
   orders?: string[];
   /** The transit insurance of the orders behind the bill (Sidharth, 2026-11-18). */
   insurance?: (OrderInsurance & { order: string })[];
@@ -125,7 +133,10 @@ type Invoice = {
   self_invoice_no?: string;
   needs_self_invoice?: boolean;
 };
+type Due = { due_date: string; amount: string; fc_amount?: string };
 type DraftFrom = {
+  currency?: string;
+  exchange_rate?: string | null;
   supplier: number;
   supplier_name: string;
   branch: number;
@@ -495,12 +506,17 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
   const [billDate, setBillDate] = useState(inv?.bill_date ?? "");
   const [postingDate, setPostingDate] = useState(inv?.posting_date ?? "");
   const [term, setTerm] = useState(String(inv?.credit_term ?? from?.credit_term ?? ""));
-  const [billTotal, setBillTotal] = useState(inv?.bill_total ?? "");
+  // An import bill: rates, charges and the bill total in the receipts' currency.
+  const [currency, setCurrency] = useState(inv?.currency ?? from?.currency ?? "INR");
+  const [xr, setXr] = useState(inv?.exchange_rate ?? from?.exchange_rate ?? "");
+  const imp = currency !== "INR";
+  const cur = imp ? currency : "₹";
+  const [billTotal, setBillTotal] = useState((inv?.currency && inv.currency !== "INR" ? inv.fc_bill_total : inv?.bill_total) ?? "");
   const [notes, setNotes] = useState(inv?.notes ?? "");
   const [interstate, setInterstate] = useState(inv?.interstate ?? from?.interstate ?? false);
-  const [lines, setLines] = useState<Line[]>(inv?.lines ?? from?.lines ?? []);
+  const [lines, setLines] = useState<Line[]>(() => (inv?.lines ?? from?.lines ?? []).map((l) => (l.fc_rate != null ? { ...l, rate: l.fc_rate } : l)));
   const [charges, setCharges] = useState<ChargeDraft[]>(() =>
-    (inv?.charges ?? from?.charges ?? []).map((c) => ({ key: nextKey++, item: String(c.item), amount: c.amount, gst_rate: c.gst_rate, in_stock_cost: c.in_stock_cost })),
+    (inv?.charges ?? from?.charges ?? []).map((c) => ({ key: nextKey++, item: String(c.item), amount: c.fc_amount ?? c.amount, gst_rate: c.gst_rate, in_stock_cost: c.in_stock_cost })),
   );
   const [saved, setSaved] = useState<Invoice | null>(inv);
   const [draftId, setDraftId] = useState<number | null>(inv?.id ?? null);
@@ -523,6 +539,10 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
       const have = new Set(lines.map((l) => l.receipt_line));
       setLines([...lines, ...got.lines.filter((l) => !have.has(l.receipt_line))]);
       if (!branch) setBranch(String(got.branch));
+      if (!lines.length) {
+        setCurrency(got.currency ?? "INR");
+        if (!xr) setXr(got.exchange_rate ?? "");
+      }
       if (!term && got.credit_term) setTerm(String(got.credit_term));
       setInterstate(got.interstate);
       if (!charges.length) setCharges(got.charges.map((c) => ({ key: nextKey++, item: String(c.item), amount: c.amount, gst_rate: c.gst_rate, in_stock_cost: c.in_stock_cost })));
@@ -543,7 +563,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
 
   // Totals as the server works them out: GST per line, the total to the rupee.
   const tax = (taxable: number, rate: number) => {
-    const t = r2((taxable * rate) / 100);
+    const t = imp ? 0 : r2((taxable * rate) / 100);
     return interstate ? { c: 0, s: 0, i: t } : { c: r2(t / 2), s: r2(t - r2(t / 2)), i: 0 };
   };
   const calc = lines.map((l) => {
@@ -561,7 +581,9 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
   const sgst = r2(all.reduce((s, x) => s + x.s, 0));
   const igst = r2(all.reduce((s, x) => s + x.i, 0));
   const exact = r2(taxable + cgst + sgst + igst);
-  const ours = billTotal && Math.abs(num(billTotal) - exact) < 1 ? num(billTotal) : Math.round(exact);
+  // An import bill's total is not rounded: it is the bill's, in its currency.
+  const ours = imp ? exact : billTotal && Math.abs(num(billTotal) - exact) < 1 ? num(billTotal) : Math.round(exact);
+  const inr = (v: number) => r2(v * num(xr));
   const matches = billTotal !== "" && Math.abs(num(billTotal) - ours) < 0.005;
 
   const sup = suppliers.find((s) => String(s.id) === supplier);
@@ -581,6 +603,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
       posting_date: postingDate || billDate || null,
       credit_term: term ? Number(term) : null,
       bill_total: billTotal === "" ? null : billTotal,
+      exchange_rate: imp && xr ? xr : null,
       notes,
       lines: lines.map((l) => ({ receipt_line: l.receipt_line, qty: l.qty || "0", rate: l.rate || "0", gst_rate: l.gst_rate || "0" })),
       charges: charges.filter((c) => c.item).map((c) => ({ item: Number(c.item), amount: c.amount || "0", gst_rate: c.gst_rate || "0", in_stock_cost: c.in_stock_cost })),
@@ -718,14 +741,36 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
                 <span className="small">Due dates count from the supplier's invoice date</span>
               </label>
               <label>
-                <span className="req">Supplier's Bill Total ₹</span>
+                <span className="req">Supplier's Bill Total {cur}</span>
                 <input inputMode="decimal" value={billTotal} onChange={(e) => setBillTotal(e.target.value)} placeholder="The grand total printed on the bill" />
                 {billTotal !== "" && (
                   <span className={matches ? "small ok-note" : "small bad-note"}>
-                    {matches ? "✓ Matches our total" : `Our total is ₹${money(String(ours))}; difference ₹${money(String(r2(num(billTotal) - ours)))}`}
+                    {matches ? "✓ Matches our total" : `Our total is ${cur}${money(String(ours))}; difference ${cur}${money(String(r2(num(billTotal) - ours)))}`}
                   </span>
                 )}
+                {imp && <span className="small">In the supplier's currency, as printed on the bill</span>}
               </label>
+              {imp && (
+                <>
+                  <label>
+                    Currency
+                    <input value={currency} readOnly aria-readonly />
+                    <span className="small">From the goods receipt; it cannot be changed</span>
+                  </label>
+                  <label>
+                    <span className="req">Exchange Rate</span>
+                    <input inputMode="decimal" value={xr} onChange={(e) => setXr(e.target.value)} placeholder={`Rupees per ${currency}`} />
+                    <span className="small">Rupees per {currency}. Starts at the receipt's rate; change it if you book at another rate</span>
+                  </label>
+                  <label>
+                    Bill in Rupees
+                    <input value={num(xr) ? `₹${money(String(inr(ours)))}` : ""} readOnly aria-readonly />
+                    <span className="small">
+                      {num(xr) ? `${currency} ${money(String(ours))} × ${Number(xr)}. ` : ""}The supplier is credited with this. No GST: import IGST and duty are paid on the bill of entry
+                    </span>
+                  </label>
+                </>
+              )}
             </div>
             {supplier && (
               <p>
@@ -750,11 +795,11 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
                       <th className="num">To Bill</th>
                       <th className="num">Bill Qty</th>
                       <th>Unit</th>
-                      <th className="num">Receipt Rate</th>
-                      <th className="num">Bill Rate</th>
-                      <th className="num">Taxable ₹</th>
-                      <th className="num">GST %</th>
-                      <th className="num">GST ₹</th>
+                      <th className="num">Receipt Rate{imp ? ` ${currency}` : ""}</th>
+                      <th className="num">Bill Rate{imp ? ` ${currency}` : ""}</th>
+                      <th className="num">{imp ? `Amount ${currency}` : "Taxable ₹"}</th>
+                      {!imp && <th className="num">GST %</th>}
+                      {!imp && <th className="num">GST ₹</th>}
                       <th className="num">Amount ₹</th>
                       <th className="no-print" />
                     </tr>
@@ -769,7 +814,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
                             <b>{l.item_name}</b>
                             <span className="small">
                               {l.item_number && `${l.item_number} · `}HSN {l.hsn}
-                              {differs && ` · bill rate differs by ₹${money(String(r2(num(l.rate) - num(l.receipt_rate))))} per ${l.unit_name}`}
+                              {differs && ` · bill rate differs by ${cur}${money(String(r2(num(l.rate) - num(l.receipt_rate))))} per ${l.unit_name}`}
                             </span>
                             <BatchesLine batches={l.batches} newTab />
                           </td>
@@ -787,16 +832,20 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
                             <input className="num-in" inputMode="decimal" value={l.rate} onChange={(e) => changeLine(i, { rate: e.target.value })} aria-label="Bill rate" />
                             {l.rate_locked && num(l.rate) > num(l.receipt_rate) && (
                               <span className="rate-differs">
-                                ₹{money(String(r2(num(l.rate) - num(l.receipt_rate))))} above the agreed price (₹{money(String(r2((num(l.rate) - num(l.receipt_rate)) * num(l.qty))))} more). The purchaser is told on Submit.
+                                {cur}
+                                {money(String(r2(num(l.rate) - num(l.receipt_rate))))} above the agreed price ({cur}
+                                {money(String(r2((num(l.rate) - num(l.receipt_rate)) * num(l.qty))))} more). The purchaser is told on Submit.
                               </span>
                             )}
                           </td>
                           <td className="num">{money(String(calc[i].taxable))}</td>
-                          <td className="num">
-                            <input className="num-in small-in" inputMode="decimal" value={l.gst_rate} onChange={(e) => changeLine(i, { gst_rate: e.target.value })} aria-label="GST %" />
-                          </td>
-                          <td className="num">{money(String(r2(calc[i].c + calc[i].s + calc[i].i)))}</td>
-                          <td className="num">{money(String(calc[i].amount))}</td>
+                          {!imp && (
+                            <td className="num">
+                              <input className="num-in small-in" inputMode="decimal" value={l.gst_rate} onChange={(e) => changeLine(i, { gst_rate: e.target.value })} aria-label="GST %" />
+                            </td>
+                          )}
+                          {!imp && <td className="num">{money(String(r2(calc[i].c + calc[i].s + calc[i].i)))}</td>}
+                          <td className="num">{imp ? (num(xr) ? money(String(inr(calc[i].amount))) : "") : money(String(calc[i].amount))}</td>
                           <td className="no-print">
                             <button type="button" className="link danger" onClick={() => setLines(lines.filter((_, n) => n !== i))}>
                               Remove
@@ -816,8 +865,8 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
                 <thead>
                   <tr>
                     <th>Charge</th>
-                    <th className="num">Taxable ₹</th>
-                    <th className="num">GST %</th>
+                    <th className="num">{imp ? `Amount ${currency}` : "Taxable ₹"}</th>
+                    {!imp && <th className="num">GST %</th>}
                     <th>Already in Stock Cost</th>
                     <th className="no-print" />
                   </tr>
@@ -839,9 +888,11 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
                       <td className="num">
                         <input className="num-in" inputMode="decimal" value={c.amount} onChange={(e) => changeCharge(c.key, { amount: e.target.value })} aria-label="Charge amount" />
                       </td>
-                      <td className="num">
-                        <input className="num-in small-in" inputMode="decimal" value={c.gst_rate} onChange={(e) => changeCharge(c.key, { gst_rate: e.target.value })} aria-label="Charge GST %" />
-                      </td>
+                      {!imp && (
+                        <td className="num">
+                          <input className="num-in small-in" inputMode="decimal" value={c.gst_rate} onChange={(e) => changeCharge(c.key, { gst_rate: e.target.value })} aria-label="Charge GST %" />
+                        </td>
+                      )}
                       <td>
                         <label className="tick">
                           <input type="checkbox" checked={c.in_stock_cost} onChange={(e) => changeCharge(c.key, { in_stock_cost: e.target.checked })} />
@@ -862,11 +913,17 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
               Add charge
             </button>
           </Fold>
-          <Fold title="Totals" open summary={`₹${money(String(ours))}`}>
-            <Totals taxable={taxable} cgst={cgst} sgst={sgst} igst={igst} roundOff={r2(ours - exact)} total={ours} />
-          </Fold>
+          {imp ? (
+            <Fold title="Totals" open summary={`${currency} ${money(String(ours))}${num(xr) ? ` = ₹${money(String(inr(ours)))} at ${Number(xr)}` : ""}`}>
+              <ImportTotals currency={currency} total={ours} rate={xr} rupees={num(xr) ? inr(ours) : ""} />
+            </Fold>
+          ) : (
+            <Fold title="Totals" open summary={`₹${money(String(ours))}`}>
+              <Totals taxable={taxable} cgst={cgst} sgst={sgst} igst={igst} roundOff={r2(ours - exact)} total={ours} />
+            </Fold>
+          )}
           {saved && <TdsBox<Invoice> billId={saved.id} tds={saved.tds} total={saved.total} draft onChanged={setSaved} />}
-          {saved && <EntriesBox entries={saved.entries ?? []} dues={saved.dues ?? []} draft />}
+          {saved && <EntriesBox entries={saved.entries ?? []} dues={saved.dues ?? []} draft currency={saved.currency} />}
           <Fold title="Notes" open={!!notes}>
             <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Notes" />
           </Fold>
@@ -885,6 +942,37 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
         />
       )}
     </section>
+  );
+}
+
+/** An import bill's totals: the bill in its currency and in rupees at its rate; no GST. */
+function ImportTotals(t: { currency: string; total: number | string; rate: string | null | undefined; rupees: number | string }) {
+  return (
+    <table className="grid totals-box">
+      <tbody>
+        <tr>
+          <td>
+            <b>Total {t.currency}</b>
+          </td>
+          <td className="num">
+            <b>{money(String(t.total))}</b>
+          </td>
+        </tr>
+        <tr>
+          <td>Exchange Rate (₹ per {t.currency})</td>
+          <td className="num">{t.rate ? Number(t.rate) : ""}</td>
+        </tr>
+        <tr>
+          <td>
+            <b>Total ₹</b>
+            <div className="small">No GST: import IGST and duty are paid on the bill of entry</div>
+          </td>
+          <td className="num">
+            <b>{t.rupees === "" ? "" : money(String(t.rupees))}</b>
+          </td>
+        </tr>
+      </tbody>
+    </table>
   );
 }
 
@@ -942,7 +1030,8 @@ export function Totals(t: {
 }
 
 /** "Entries on Submit" and "Due Dates": what a draft would post (as last saved), or what was posted. */
-export function EntriesBox({ entries, dues, draft, children }: { entries: Entry[]; dues: { due_date: string; amount: string }[]; draft?: boolean; children?: ReactNode }) {
+export function EntriesBox({ entries, dues, draft, currency, children }: { entries: Entry[]; dues: Due[]; draft?: boolean; currency?: string; children?: ReactNode }) {
+  const fc = !!currency && currency !== "INR";
   const dr = entries.reduce((s, e) => s + num(e.debit), 0);
   const cr = entries.reduce((s, e) => s + num(e.credit), 0);
   return (
@@ -990,6 +1079,7 @@ export function EntriesBox({ entries, dues, draft, children }: { entries: Entry[
             <thead>
               <tr>
                 <th>Due On</th>
+                {fc && <th className="num">Amount {currency}</th>}
                 <th className="num">Amount ₹</th>
               </tr>
             </thead>
@@ -997,6 +1087,7 @@ export function EntriesBox({ entries, dues, draft, children }: { entries: Entry[
               {dues.map((d) => (
                 <tr key={d.due_date + d.amount}>
                   <td>{shortDate(d.due_date)}</td>
+                  {fc && <td className="num">{d.fc_amount ? money(d.fc_amount) : ""}</td>}
                   <td className="num">{money(d.amount)}</td>
                 </tr>
               ))}
@@ -1050,6 +1141,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
   const draft = inv.status === "draft";
   const supp = inv.kind === "supplementary";
   const direct = inv.kind === "direct";
+  const imp = !!inv.currency && inv.currency !== "INR";
   const name = supp ? "Supplementary Bill" : "Purchase Invoice";
   return (
     <section className="page">
@@ -1162,7 +1254,9 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                   ["Against Invoice", supp ? `${inv.original_number} · Bill ${inv.original_bill_no}` : ""],
                   ["Purchase Orders", (inv.orders ?? []).join(", ")],
                   ["Later Changes", (inv.later ?? []).map((x) => `${x.kind === "debit_note" ? "Debit Note" : "Supplementary Bill"} ${x.number} (₹${money(x.total)})`).join(", ")],
-                  ["Supplier's Bill Total", inv.bill_total ? `₹${money(inv.bill_total)}` : ""],
+                  ["Supplier's Bill Total", imp && inv.fc_bill_total ? `${inv.currency} ${money(inv.fc_bill_total)}` : inv.bill_total ? `₹${money(inv.bill_total)}` : ""],
+                  ["Exchange Rate", imp && inv.exchange_rate ? `₹${Number(inv.exchange_rate)} per ${inv.currency}` : ""],
+                  ["Bill in Rupees", imp ? `₹${money(inv.total)}` : ""],
                   ["Reverse Charge", inv.reverse_charge ? `Yes · input credit ${inv.rcm_input_credit === false ? "cannot be claimed (added to cost)" : "can be claimed"}` : ""],
                   ["Reverse Charge Reason", inv.reverse_charge_reason ?? ""],
                   ["Self Invoice", inv.self_invoice_no ? `${inv.self_invoice_no} (Print ▾ › "Self Invoice")` : inv.needs_self_invoice && inv.status === "draft" ? "Numbered on Submit" : ""],
@@ -1234,17 +1328,17 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                       <th>Receipt</th>
                       <th className="num">Qty</th>
                       <th>Unit</th>
-                      <th className="num">Receipt Rate</th>
-                      <th className="num">Bill Rate</th>
-                      <th className="num">Taxable ₹</th>
-                      <th className="num">GST %</th>
-                      <th className="num">GST ₹</th>
+                      <th className="num">Receipt Rate{imp ? ` ${inv.currency}` : ""}</th>
+                      <th className="num">Bill Rate{imp ? ` ${inv.currency}` : ""}</th>
+                      <th className="num">{imp ? `Amount ${inv.currency}` : "Taxable ₹"}</th>
+                      {!imp && <th className="num">GST %</th>}
+                      {!imp && <th className="num">GST ₹</th>}
                       <th className="num">Amount ₹</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(inv.lines ?? []).map((l, i) => {
-                      const differs = num(l.rate) !== num(l.receipt_rate);
+                      const differs = num(l.fc_rate ?? l.rate) !== num(l.receipt_rate);
                       return (
                         <tr key={l.receipt_line} className={differs ? "differs" : undefined}>
                           <td>{i + 1}</td>
@@ -1270,10 +1364,10 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                             {money(l.receipt_rate)}
                             {l.rate_locked && <span title={`Locked on the order: ${l.rate_source}`}> 🔒</span>}
                           </td>
-                          <td className="num">{money(l.rate)}</td>
-                          <td className="num">{money(l.taxable ?? "0")}</td>
-                          <td className="num">{Number(l.gst_rate)}</td>
-                          <td className="num">{money(String(r2(num(l.cgst) + num(l.sgst) + num(l.igst))))}</td>
+                          <td className="num">{money(l.fc_rate ?? l.rate)}</td>
+                          <td className="num">{money(l.fc_amount ?? l.taxable ?? "0")}</td>
+                          {!imp && <td className="num">{Number(l.gst_rate)}</td>}
+                          {!imp && <td className="num">{money(String(r2(num(l.cgst) + num(l.sgst) + num(l.igst))))}</td>}
                           <td className="num">{money(l.amount ?? "0")}</td>
                         </tr>
                       );
@@ -1290,9 +1384,10 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                   <tr>
                     <th>Charge</th>
                     <th>SAC</th>
-                    <th className="num">Taxable ₹</th>
-                    <th className="num">GST %</th>
-                    <th className="num">GST ₹</th>
+                    {imp && <th className="num">Amount {inv.currency}</th>}
+                    <th className="num">{imp ? "Amount ₹" : "Taxable ₹"}</th>
+                    {!imp && <th className="num">GST %</th>}
+                    {!imp && <th className="num">GST ₹</th>}
                     <th>Booked</th>
                   </tr>
                 </thead>
@@ -1301,9 +1396,10 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                     <tr key={i}>
                       <td>{c.item_name}</td>
                       <td>{c.sac}</td>
+                      {imp && <td className="num">{money(c.fc_amount ?? "0")}</td>}
                       <td className="num">{money(c.amount)}</td>
-                      <td className="num">{Number(c.gst_rate)}</td>
-                      <td className="num">{money(String(r2(num(c.cgst) + num(c.sgst) + num(c.igst))))}</td>
+                      {!imp && <td className="num">{Number(c.gst_rate)}</td>}
+                      {!imp && <td className="num">{money(String(r2(num(c.cgst) + num(c.sgst) + num(c.igst))))}</td>}
                       <td className="small">{c.in_stock_cost ? "Already in stock cost by the receipt" : "To the charge's expense"}</td>
                     </tr>
                   ))}
@@ -1324,11 +1420,17 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
               }}
             />
           )}
-          <Fold title="Totals" open summary={`₹${money(inv.total)}`}>
-            <Totals taxable={inv.taxable_total} cgst={inv.cgst_total} sgst={inv.sgst_total} igst={inv.igst_total} roundOff={inv.round_off} total={inv.total} rcm={inv.reverse_charge} />
-          </Fold>
+          {imp ? (
+            <Fold title="Totals" open summary={`${inv.currency} ${money(inv.fc_total ?? "0")} = ₹${money(inv.total)}`}>
+              <ImportTotals currency={inv.currency ?? ""} total={inv.fc_total ?? "0"} rate={inv.exchange_rate} rupees={inv.total} />
+            </Fold>
+          ) : (
+            <Fold title="Totals" open summary={`₹${money(inv.total)}`}>
+              <Totals taxable={inv.taxable_total} cgst={inv.cgst_total} sgst={inv.sgst_total} igst={inv.igst_total} roundOff={inv.round_off} total={inv.total} rcm={inv.reverse_charge} />
+            </Fold>
+          )}
           <TdsBox<Invoice> billId={inv.id} companyId={companyId} tds={inv.tds} total={inv.total} draft={draft && can("create")} onChanged={setInv} />
-          <EntriesBox entries={inv.entries ?? []} dues={inv.dues ?? []} draft={draft} />
+          <EntriesBox entries={inv.entries ?? []} dues={inv.dues ?? []} draft={draft} currency={inv.currency} />
           {inv.notes && (
             <Fold title="Notes" open>
               <p className="pre">{inv.notes}</p>

@@ -4975,6 +4975,25 @@ export const MANUAL: Chapter[] = [
             No stock moves: the receipt brought the goods in.
           </li>
           <li>
+            An import bill: a goods receipt in a foreign currency (the order
+            was in the supplier's currency, USD say) is billed on this same
+            screen. "Supplier's Bill Total", "Bill Rate" and the charges are
+            typed in that currency, as printed on the supplier's bill. Three
+            more boxes show under "Supplier's Bill": "Currency" (from the
+            receipt, it cannot be changed), "Exchange Rate" (rupees per unit of
+            that currency; it starts at the receipt's rate, change it if you
+            book the bill at another rate) and "Bill in Rupees", which works
+            itself out. The bill has no GST: import IGST and customs duty are
+            paid on the bill of entry, which is a later entry. "Items" shows
+            each line's amount in the currency and in rupees, and "Due Dates"
+            show both. Submit credits the supplier with the rupee amount and
+            clears the receipt's rupee value out of "Goods Received but Bills
+            not Received"; when the bill's rate differs from the receipt's, the
+            difference goes to the stock still on hand and "Purchase Price
+            Difference", as for a rupee bill. The bill check is not run on an
+            import bill.
+          </li>
+          <li>
             The list shows "Submitted", "Drafts", "Cancelled", "All" and "Goods
             received, not billed": the submitted receipts still waiting for a
             bill, each with "Make Invoice". A first due date already past shows in
