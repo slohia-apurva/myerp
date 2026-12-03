@@ -22,6 +22,7 @@ asked again after `reverify_months`.
 from __future__ import annotations
 
 import io
+import json
 import secrets as pysecrets
 from datetime import timedelta
 
@@ -57,6 +58,9 @@ SHEET_DETAILS, SHEET_ADDRESSES, SHEET_CONTACTS, SHEET_CODE = (
     "MyERP",
 )
 YES = "Yes, checked"
+SENT_AS = "Sent As"
+ADDRESS_COLUMNS = ["label", "address", "city", "pincode", "state", "gstin"]
+CONTACT_COLUMNS = ["name", "designation", "phone", "email"]
 
 
 def dmy(when) -> str:
@@ -231,17 +235,19 @@ def build_sheet(party: Party, company: Company | None, v: PV) -> tuple[str, byte
             c = sh.cell(row=1, column=col, value=name)
             c.font, c.fill, c.border = head, head_fill, box
             sh.column_dimensions[c.column_letter].width = width
+        # Each row as it was sent (hidden), so a returned row is matched to the
+        # address or contact it was, even when it was changed in between.
         id_col = len(columns) + 1
-        sh.cell(row=1, column=id_col, value="ID")
+        sh.cell(row=1, column=id_col, value=SENT_AS)
         sh.column_dimensions[sh.cell(row=1, column=id_col).column_letter].hidden = True
-        for i, (pk, values) in enumerate([*rows, *[(None, [])] * blank], 2):
+        for i, (sent, values) in enumerate([*rows, *[(None, [])] * blank], 2):
             for col in range(1, len(columns) + 1):
                 value = values[col - 1] if values else None
                 c = sh.cell(row=i, column=col, value=value)
                 c.border, c.alignment, c.protection, c.number_format = box, wrap, open_cell, "@"
                 if values:
                     c.fill = yellow
-            sh.cell(row=i, column=id_col, value=pk)
+            sh.cell(row=i, column=id_col, value=json.dumps(sent) if sent else None)
         sh.freeze_panes = "A2"
         sh.protection.sheet = True
         return sh
@@ -260,7 +266,10 @@ def build_sheet(party: Party, company: Company | None, v: PV) -> tuple[str, byte
             ("Remove?", 10),
         ],  # fmt: skip
         [
-            (a.pk, [a.label, a.address, a.city, a.pincode, _state_name(a.state_code), a.gstin, ""])
+            (
+                {"label": a.label},
+                [a.label, a.address, a.city, a.pincode, _state_name(a.state_code), a.gstin, ""],
+            )
             for a in addresses
             if a is not billing
         ],
@@ -273,7 +282,7 @@ def build_sheet(party: Party, company: Company | None, v: PV) -> tuple[str, byte
         SHEET_CONTACTS,
         [("Name", 24), ("Designation", 20), ("Phone", 16), ("Email", 30), ("Remove?", 10)],
         [
-            (c.pk, [c.name, c.designation, c.phone, c.email, ""])
+            ({"name": c.name, "email": c.email}, [c.name, c.designation, c.phone, c.email, ""])
             for c in contacts
             if not (c.name == shown_name and c.email == shown_contact)
         ],

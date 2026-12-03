@@ -26,6 +26,7 @@ from core import (
     notifications,
     numbering_api,
     party_documents,
+    party_replies,
     party_verification,
     places,
     price_lists,
@@ -306,6 +307,21 @@ urlpatterns = [
         "companies/<int:pk>/party-verification/send/",
         party_verification.VerificationSendView.as_view(),
         name="party-verification-send",
+    ),
+    path(
+        "companies/<int:pk>/party-verification/replies/",
+        party_replies.RepliesUploadView.as_view(),
+        name="party-verification-replies",
+    ),
+    path(
+        "companies/<int:pk>/party-verification/<int:party_id>/reply/",
+        party_replies.ReplyView.as_view(),
+        name="party-verification-reply",
+    ),
+    path(
+        "companies/<int:pk>/party-verification/<int:party_id>/reply/file/",
+        party_replies.ReplyFileView.as_view(),
+        name="party-verification-reply-file",
     ),
     path(
         "companies/<int:pk>/party-verification/<int:party_id>/",

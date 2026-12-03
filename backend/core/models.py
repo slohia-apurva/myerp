@@ -1997,6 +1997,40 @@ class PartyVerificationNote(models.Model):
         return f"{self.get_kind_display()}: {self.text[:40]}"
 
 
+class PartyVerificationReply(models.Model):
+    """A returned verification file (Sidharth, 2026-12-03, preview
+    mockups/party-verification/3): the file as received, and what it asks to
+    change. A person ticks the changes to use and applies them, which marks the
+    party verified. See core/party_replies.py."""
+
+    PENDING, APPLIED = "pending", "applied"
+    STATUSES = [(PENDING, "To Check"), (APPLIED, "Applied")]
+
+    party = models.ForeignKey(Party, on_delete=models.CASCADE, related_name="verification_replies")
+    received_at = models.DateTimeField(auto_now_add=True)
+    received_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    file_name = models.CharField(max_length=200)
+    data = models.BinaryField()
+    # [{"key", "area", "label", "old", "new", ...}], as read from the file
+    changes = models.JSONField(default=list, blank=True)
+    checked_by = models.CharField(max_length=100, blank=True)
+    confirmed = models.BooleanField(default=False)  # "Yes, checked" picked
+    status = models.CharField(max_length=10, choices=STATUSES, default=PENDING)
+    applied_at = models.DateTimeField(null=True, blank=True)
+    applied_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    applied = models.JSONField(default=list, blank=True)  # the keys used
+
+    class Meta:
+        ordering = ["-received_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"{self.party} · {self.file_name}"
+
+
 class VerificationSettings(models.Model):
     """The group's rules for chasing parties that have not replied (one row)."""
 

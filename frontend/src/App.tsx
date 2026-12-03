@@ -55,6 +55,7 @@ const PendingPurchaseOrdersPage = lazy(() => import("./PurchaseReports").then((m
 const Gstr2bPage = lazy(() => import("./Gstr2b").then((m) => ({ default: m.Gstr2bPage })));
 const ItemPurchaseAnalysisPage = lazy(() => import("./ItemPurchaseAnalysis").then((m) => ({ default: m.ItemPurchaseAnalysisPage })));
 const TdsRegisterPage = lazy(() => import("./TdsRegister").then((m) => ({ default: m.TdsRegisterPage })));
+const PartyReplyPage = lazy(() => import("./PartyReply").then((m) => ({ default: m.PartyReplyPage })));
 const PartyVerificationPage = lazy(() => import("./PartyVerification").then((m) => ({ default: m.PartyVerificationPage })));
 const RcmRegisterPage = lazy(() => import("./RcmRegister").then((m) => ({ default: m.RcmRegisterPage })));
 const PurchaseRegisterPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.PurchaseRegisterPage })));
@@ -324,6 +325,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
               <InsurancePage key={id} companyId={id} session={session} companyName={current.companies.find((c) => c.id === id)?.name ?? ""} />
             ) : id && sub === "warehouses" ? (
               <WarehousesPage key={id} companyId={id} session={session} />
+            ) : id && sub === "party-verification" && subId ? (
+              <PartyReplyPage key={`${id}-${subId}`} companyId={id} partyId={subId} />
             ) : id && sub === "party-verification" ? (
               <PartyVerificationPage key={id} companyId={id} />
             ) : id && sub === "ledgers" ? (
