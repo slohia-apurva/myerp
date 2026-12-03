@@ -17,6 +17,7 @@ from core import (
     gst_logins,
     gst_rates,
     gstin_lookup,
+    holds,
     hsn,
     item_accounts,
     item_groups,
@@ -343,6 +344,11 @@ urlpatterns = [
         "companies/<int:pk>/party-verification/<int:party_id>/sheet/",
         party_verification.VerificationSheetView.as_view(),
         name="party-verification-sheet",
+    ),
+    path(
+        "companies/<int:pk>/party-hold/<int:ledger_id>/",
+        holds.LedgerHoldView.as_view(),
+        name="party-hold",
     ),
     path(
         "party-verification-settings/",

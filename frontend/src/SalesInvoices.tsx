@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { HoldBanner, useHold } from "./HoldBanner";
 import { useTransporterSearch } from "./Shipments";
 import { StockEntries } from "./StockEntries";
 import { api, type SignedIn } from "./api";
@@ -73,6 +74,7 @@ type Invoice = {
   number: string;
   status: string;
   status_label: string;
+  customer: number;
   customer_name: string;
   customer_gstin: string;
   delivery_notes: {
@@ -532,6 +534,7 @@ export function portalNumbers(text: string): Partial<Portal> {
 
 function InvoiceView({ companyId, id, session }: { companyId: number; id: number; session: SignedIn }) {
   const [inv, setInv] = useState<Invoice | null>(null);
+  const hold = useHold(companyId, inv?.status === "draft" ? inv.customer : null);
   const drafts = useSavedDrafts(companyId, "sales_invoice", inv && inv.status !== "draft" ? inv.id : null, inv);
   const [error, setError] = useState<unknown>("");
   const [date, setDate] = useState("");
@@ -712,7 +715,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
               </button>
             )}
             {mayEdit && can(session, "submit") && (
-              <button type="button" disabled={busy} onClick={() => save(true)}>
+              <button type="button" disabled={busy || !!hold.hold} onClick={() => save(true)}>
                 Submit
               </button>
             )}
@@ -788,6 +791,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
               </div>
             </div>
           )}
+          <HoldBanner companyId={companyId} {...hold} entry="sales invoice" />
           <ErrorNote error={error} />
           {submitted && inv.bill_and_hold && (
             <div className={inv.hold_mail ? "ok-note" : "use-note"}>

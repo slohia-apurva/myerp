@@ -29,7 +29,7 @@ from buying.api import (
     _party_fssai,
     _plain,
 )
-from core import attachments, fiscal, numbering, paging, words
+from core import attachments, fiscal, holds, numbering, paging, words
 from core.api import Signed
 from core.api import _company as _visible_company
 from core.companies import visible_companies
@@ -1094,6 +1094,7 @@ class OrderSetupView(APIView):
             .order_by("name")
         )
         owing = balances(customers)
+        held = holds.held_parties({c.party_id for c in customers})
         today = timezone.localdate()
         return Response(
             {
@@ -1123,6 +1124,7 @@ class OrderSetupView(APIView):
                         "name": c.name,
                         "is_active": c.is_active,
                         "customer_number": c.party.customer_number,
+                        "on_hold": c.party_id in held,
                         "gstin": c.party.gstin,
                         "gst_type": c.party.gst_type,
                         "gst_type_label": c.party.get_gst_type_display(),

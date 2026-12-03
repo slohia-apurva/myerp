@@ -842,6 +842,24 @@ export const MANUAL: Chapter[] = [
           A status is shared by every company in the group: a party verified
           once is verified for all of them.
         </p>
+        <h3>What "On Hold" stops</h3>
+        <p>
+          While a party is "On Hold", new purchase orders, sales orders, goods
+          receipts, delivery notes and purchase or sales invoices for it can be
+          saved as drafts but not submitted. Their forms show a red line
+          "&lt;party&gt; is On Hold until its details are verified" and
+          "Submit" is greyed out; pressed anyway (say, from an older tab) it is refused and
+          the draft is kept. Payments, receipts, returns, debit and credit notes go on
+          as before. The party's ledger shows the same red line, and the
+          supplier and customer pickers on orders show a red "On Hold" beside
+          its name.
+        </p>
+        <p>
+          To lift the hold, an Owner clicks "Mark Verified…" on the red line
+          (or "Open" on the party in "Party verification"), notes the call and
+          picks "Verified" under "Change Status To". The drafts can then be
+          submitted.
+        </p>
       </>
     ),
   },

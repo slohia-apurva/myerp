@@ -86,16 +86,24 @@ def missing_file(record, record_type: str) -> dict | None:
     }
 
 
+def _before_submit(record, record_type: str) -> dict | None:
+    """Every refusal that stops Submit but keeps the draft: a file still needed,
+    or the party On Hold till its details are verified (core/holds.py)."""
+    from core import holds
+
+    return missing_file(record, record_type) or holds.refusal(record, record_type)
+
+
 def require_file(record, record_type: str) -> None:
-    refusal = missing_file(record, record_type)
+    refusal = _before_submit(record, record_type)
     if refusal:
-        raise ValidationError({"attachments": refusal["attachments"]})
+        raise ValidationError({k: v for k, v in refusal.items() if k != "id"})
 
 
 def refuse_submit(record, record_type: str) -> Response | None:
     """For a view that saves then submits: answer 400 WITHOUT raising, so the draft
     it just saved is kept."""
-    refusal = missing_file(record, record_type)
+    refusal = _before_submit(record, record_type)
     return Response(refusal, status=status.HTTP_400_BAD_REQUEST) if refusal else None
 
 

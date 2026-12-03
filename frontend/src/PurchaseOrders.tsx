@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { HoldBanner, useHold } from "./HoldBanner";
 import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
@@ -164,6 +165,8 @@ type Supplier = {
   name: string;
   is_active: boolean;
   vendor_number: string;
+  /** On Hold till its details are verified: orders for it cannot be submitted. */
+  on_hold?: boolean;
   gstin: string;
   gst_type_label: string;
   state_code: string;
@@ -567,6 +570,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
   const newTerms = mayAddMasters ? creatable("terms", "terms", refreshSetup) : undefined;
   const newPurchaser = mayAddMasters ? creatable("sales_person", "sales-people", refreshSetup, "as=purchaser") : undefined;
   const [supplier, setSupplierId] = useState(from ? String(from.supplier) : "");
+  const hold = useHold(companyId, supplier);
   const [branch, setBranch] = useState(from ? String(from.branch) : "");
   const [orderDate, setOrderDate] = useState(order?.order_date ?? today());
   const [expected, setExpected] = useState(order?.expected_date ?? "");
@@ -941,7 +945,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
               Save
             </button>
             {canSubmit && (
-              <button type="button" disabled={busy} onClick={() => save(true)}>
+              <button type="button" disabled={busy || !!hold.hold} onClick={() => save(true)}>
                 Submit
               </button>
             )}
@@ -958,6 +962,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
               {br && <span className="tag">{br.name}</span>}
             </p>
           </div>
+          <HoldBanner companyId={companyId} {...hold} entry="purchase order" />
           <ErrorNote error={error} />
           <Fold title="Supplier and Dates" open summary={sup ? `${sup.name} · ${showDate(orderDate)}` : ""}>
             <p className="small">
@@ -974,7 +979,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                   placeholder="Type to search suppliers…"
                   options={suppliers
                     .filter((s) => s.is_active || String(s.id) === supplier)
-                    .map((s) => ({ value: String(s.id), label: s.name, hint: s.vendor_number }))}
+                    .map((s) => ({ value: String(s.id), label: s.name, hint: s.vendor_number, mark: s.on_hold ? "On Hold" : undefined }))}
                   onType={findSuppliers}
                 />
                 {sup && <span className="small">{[sup.gstin ? `GSTIN ${sup.gstin}` : sup.gst_type_label, !sup.charges_gst && "no GST on its bills"].filter(Boolean).join(" · ")}</span>}
@@ -1654,6 +1659,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const can = (p: string) => session.permissions.includes(`purchase.${p}`);
   const [order, setOrder] = useState<PurchaseOrder | null>(null);
   const drafts = useSavedDrafts(companyId, "purchase_order", order && order.status !== "draft" ? order.id : null, order);
+  const hold = useHold(companyId, order?.status === "draft" ? order.supplier : null);
   const [error, setError] = useState<unknown>("");
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
@@ -1732,7 +1738,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
             {/* The order prints in its own tab, laid out for the supplier. */}
             <ActionsMenu label="Print" items={printMenu(companyId, order.id)} />
             {draft && can("submit") && (
-              <button type="button" onClick={() => act("submit")}>
+              <button type="button" disabled={!!hold.hold} onClick={() => act("submit")}>
                 Submit
               </button>
             )}
@@ -1769,6 +1775,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               </div>
             </div>
           )}
+          <HoldBanner companyId={companyId} {...hold} entry="purchase order" />
           <ErrorNote error={error} />
           {mailed && <p className="use-note">{mailed}</p>}
           {mailing && (
