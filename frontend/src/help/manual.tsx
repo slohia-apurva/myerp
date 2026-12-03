@@ -6251,7 +6251,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Item-wise Purchase Analysis of what was bought and at what rates, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -6574,6 +6574,58 @@ export const MANUAL: Chapter[] = [
             in the return's order, challan columns blank, to hand to the return
             software or the CA), "Suppliers Without PAN…" (switches to those
             suppliers, to ask them for their PAN) and "Choose Columns…".
+          </li>
+        </ul>
+        <h3>Item-wise Purchase Analysis</h3>
+        <p>
+          What was bought in a period, item by item: how much, at what rates,
+          for what value, and how that compares with an earlier period. It
+          reads submitted bills, less debit notes.
+        </p>
+        <ul>
+          <li>
+            Pick "Posting Date From" and "To". "Compare With" sets the earlier
+            period: "Previous period" (the same number of days just before),
+            "Same period last year" or "No comparison". "Group By" gives one
+            line per "Item", "Item Group", "Brand" or "HSN". "Item Group",
+            "Brand", "Supplier" and "Branch" narrow the bills; an item group
+            takes in the groups under it.
+          </li>
+          <li>
+            "Less Debit Notes (Returns)" takes goods sent back off the quantity
+            and value, and a debit note for a rate charged higher off the value
+            only. Supplementary bills (rate revisions) add to the value, not the
+            quantity. Tick "Include Items Not Kept in Stock (bills without GRN)"
+            to add the items on bills made without a goods receipt.
+          </li>
+          <li>
+            Each line shows "Bills", "Suppliers", "Net Qty" (with what was
+            returned under it), "Avg Rate ₹" (value divided by quantity, with
+            the lowest and highest bill rate under it), "Last Rate ₹" with its
+            date, "Value ₹" before GST and its "Share" of the total. With a
+            comparison, "Earlier Avg Rate ₹" shows the rate in the earlier period
+            with its change (red when up, green when down), and "Qty vs
+            Earlier" the change in quantity, or "new".
+            Quantity is in the unit on the bill, so an item billed in two units
+            gives two lines; a group line whose items use different units shows
+            "mixed" and no quantity.
+          </li>
+          <li>
+            Click ▸ at the start of a line to see its bills, supplementary bills
+            and debit notes under it; click an entry number to open it, or the
+            item code to open the item.
+          </li>
+          <li>
+            The boxes at the top: "Items Bought" (with how many are new),
+            "Purchase Value ₹ (before GST)", "Compared With …", "Rates Up",
+            "Rates Down" and the share of the "Top 3 Lines". Under the table,
+            "By Item Group" and "Watch": rates that moved more than 5% from the
+            earlier period or differ more than 5% between bills, and how many
+            items came from a single supplier.
+          </li>
+          <li>
+            "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
+            "Choose Columns…".
           </li>
         </ul>
         <h3>Accounts Payable</h3>
