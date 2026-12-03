@@ -539,7 +539,7 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
     inv.posting_date = data.get("posting_date") or inv.bill_date
     inv.bill_total = data.get("bill_total")
     inv.currency, inv.exchange_rate = currency, rate
-    inv.fc_bill_total = inv.fc_total = None
+    inv.fc_bill_total, inv.fc_total = None, ZERO
     if currency != "INR":
         _in_rupees(inv, rows, charges)
     bill_clash(inv, drafts=True)
