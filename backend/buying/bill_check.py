@@ -683,7 +683,10 @@ def refuse_submit(inv: PurchaseInvoice, user, reason: str = "") -> Response | No
     with the Bill Check (without raising, so the saved draft is kept) when the
     bill is from another supplier or addressed to another company, or when it
     differs and no reason is given (or the Owner set "Refuse Submit" and the
-    person is not an Owner). None lets Submit go on."""
+    person is not an Owner). None lets Submit go on. An import bill is not
+    checked: the check reads Indian GST bills (GSTIN, e-invoice QR, rupees)."""
+    if inv.currency != "INR":
+        return None
     attachment = _pick(inv)
     if attachment is None:
         return None

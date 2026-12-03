@@ -14,8 +14,14 @@ Submit posts (posting.service):
   added to stock cost; Dr/Cr Round Off;
 * Cr the supplier, with due dates from the credit term counted from the bill
   date (Sidharth, 2026-11-15).
-It moves no stock: the receipt brought the goods in. Rupee receipts only for
-now; an import's bill comes with its bill of entry, later.
+It moves no stock: the receipt brought the goods in.
+
+An import bill (Sidharth, 2026-12-03, previews mockups/import-bill/1-2) bills
+receipts in the supplier's currency: rates, charges and the bill total are typed
+in that currency with the bill's exchange rate (starting at the receipt's), and
+kept in rupees at that rate as on any bill. It has no GST (import IGST and duty
+are paid on the bill of entry, a later entry) and no Bill Check (built for Indian
+GST bills). A rate other than the receipt's makes a rate difference like any.
 """
 
 from __future__ import annotations
@@ -142,7 +148,16 @@ def _invoices(company):
 def _receipt_lines():
     return GoodsReceiptLine.objects.select_related(
         "receipt", "order_line__order", "item", "unit"
-    ).filter(receipt__status=GoodsReceipt.SUBMITTED, receipt__currency="INR")
+    ).filter(receipt__status=GoodsReceipt.SUBMITTED)
+
+
+def is_import(inv: PurchaseInvoice) -> bool:
+    return inv.currency != "INR"
+
+
+def _fc(value: Decimal, rate: Decimal) -> Decimal:
+    """An amount in the supplier's currency, in rupees at `rate`."""
+    return money(value * rate)
 
 
 def _batches(rl: GoodsReceiptLine) -> list[dict]:
@@ -187,6 +202,8 @@ def _line_out(ln: PurchaseInvoiceLine, inv: PurchaseInvoice) -> dict:
         "receipt_value": ln.receipt_value,
         "stock_difference": ln.stock_difference,
         "price_difference": ln.price_difference,
+        "fc_rate": _plain(ln.fc_rate) if ln.fc_rate is not None else None,
+        "fc_amount": ln.fc_amount,
     }
 
 
@@ -202,6 +219,7 @@ def _charge_out(c: PurchaseInvoiceCharge) -> dict:
         "sgst": c.sgst,
         "igst": c.igst,
         "in_stock_cost": c.in_stock_cost,
+        "fc_amount": c.fc_amount,
     }
 
 
@@ -235,6 +253,10 @@ def _invoice_out(inv: PurchaseInvoice, lines: bool = True) -> dict:
         "credit_term_name": inv.credit_term.name if inv.credit_term else "",
         "credit_term_summary": term_summary(inv.credit_term) if inv.credit_term else "",
         "bill_total": inv.bill_total,
+        "currency": inv.currency,
+        "exchange_rate": _plain(inv.exchange_rate) if inv.exchange_rate is not None else None,
+        "fc_bill_total": inv.fc_bill_total,
+        "fc_total": inv.fc_total,
         "interstate": inv.interstate,
         "taxable_total": inv.taxable_total,
         "cgst_total": inv.cgst_total,
@@ -266,6 +288,9 @@ def _invoice_out(inv: PurchaseInvoice, lines: bool = True) -> dict:
         data["dues"] = [{"due_date": d.due_date, "amount": d.amount} for d in dues] or _due_rows(
             inv
         )
+        if is_import(inv) and inv.exchange_rate:
+            for d in data["dues"]:
+                d["fc_amount"] = money(d["amount"] / inv.exchange_rate)
         data["orders"] = sorted({(r["order_number"]) for r in data["lines"] if r["order_number"]})
         data["insurance"] = orders_insurance(
             PurchaseOrder.objects.filter(receipts__in=receipts)
@@ -392,6 +417,11 @@ class InvoiceSerializer(serializers.Serializer):
     bill_total = serializers.DecimalField(
         max_digits=18, decimal_places=2, required=False, allow_null=True
     )
+    # An import bill: rupees per unit of the receipts' currency. Its rates,
+    # charges and bill_total are then in that currency.
+    exchange_rate = serializers.DecimalField(
+        max_digits=18, decimal_places=9, required=False, allow_null=True, min_value=Decimal("0")
+    )
     notes = serializers.CharField(required=False, allow_blank=True, default="")
     lines = LineSerializer(many=True, required=False, default=list)
     charges = ChargeSerializer(many=True, required=False, default=list)
@@ -418,10 +448,19 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
 
     rows, errors, seen = [], [], set()
     interstate = None
+    currency = None
     for n, line in enumerate(data.get("lines") or [], start=1):
         rl = _receipt_lines().filter(pk=line["receipt_line"], receipt__company=company).first()
         if rl is None:
-            errors.append(f"Line {n}: pick a line of a submitted goods receipt in rupees.")
+            errors.append(f"Line {n}: pick a line of a submitted goods receipt.")
+            continue
+        if currency is None:
+            currency = rl.receipt.currency
+        elif rl.receipt.currency != currency:
+            errors.append(
+                f"Line {n}: {rl.receipt.number} is in {rl.receipt.currency}, the bill in "
+                f"{currency}. Bill each currency on its own."
+            )
             continue
         if rl.receipt.supplier_id != supplier.pk or rl.receipt.branch_id != branch.pk:
             errors.append(f"Line {n}: {rl.receipt.number} is of another supplier or branch.")
@@ -461,6 +500,13 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
         )
     if errors:
         raise ValidationError({"lines": errors})
+    currency = currency or (inv.currency if inv.pk else "INR")
+    rate = None
+    if currency != "INR":
+        rate = data.get("exchange_rate")
+        if not rate:
+            first = rows[0].receipt_line.receipt if rows else None
+            rate = first.exchange_rate if first else None
     if interstate is None:
         party = supplier.party
         interstate = bool(party and party.state_code and party.state_code != branch.state_code)
@@ -472,6 +518,8 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
         if not c["amount"]:
             continue
         cgst, sgst, igst = _gst(c["amount"], c["gst_rate"], interstate)
+        if currency != "INR":
+            cgst = sgst = igst = ZERO
         charges.append(
             PurchaseInvoiceCharge(
                 position=n,
@@ -490,6 +538,10 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
     inv.bill_date = data.get("bill_date")
     inv.posting_date = data.get("posting_date") or inv.bill_date
     inv.bill_total = data.get("bill_total")
+    inv.currency, inv.exchange_rate = currency, rate
+    inv.fc_bill_total, inv.fc_total = None, ZERO
+    if currency != "INR":
+        _in_rupees(inv, rows, charges)
     bill_clash(inv, drafts=True)
     inv.notes = data.get("notes", "").strip()
     inv.interstate = interstate
@@ -506,6 +558,9 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
     if inv.bill_total is not None and abs(inv.bill_total - exact) < RUPEE:
         inv.total = inv.bill_total
     inv.round_off = inv.total - exact
+    if currency != "INR":
+        # Rupees at the bill's rate, as typed: no rounding to the rupee.
+        inv.total, inv.round_off = exact, ZERO
     inv.save()
     inv.lines.all().delete()
     for r in rows:
@@ -517,6 +572,47 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
     PurchaseInvoiceCharge.objects.bulk_create(charges)
     inv.receipts.set({r.receipt_line.receipt_id for r in rows})
     tds.refresh(inv)
+
+
+def _in_rupees(inv: PurchaseInvoice, rows, charges) -> None:
+    """An import bill: what was typed in the supplier's currency becomes the
+    fc_ fields, and the rupee fields are those at the exchange rate. No GST.
+    The paise lost turning each line into rupees go to the last line, so the
+    rupee total is exactly the bill's total at the rate."""
+    rate = inv.exchange_rate
+    fc_total = ZERO
+    for r in rows:
+        r.fc_rate, r.fc_amount = r.rate, r.taxable
+        r.gst_rate = r.cgst = r.sgst = r.igst = ZERO
+        fc_total += r.fc_amount
+    for c in charges:
+        c.fc_amount = c.amount
+        c.gst_rate = ZERO
+        fc_total += c.fc_amount
+    inv.fc_total = fc_total
+    inv.fc_bill_total, inv.bill_total = inv.bill_total, None
+    if not rate:
+        for r in rows:
+            r.taxable = r.amount = r.rate = ZERO
+        for c in charges:
+            c.amount = ZERO
+        return
+    if inv.fc_bill_total is not None:
+        inv.bill_total = _fc(inv.fc_bill_total, rate)
+    for r in rows:
+        r.rate = (r.fc_rate * rate).quantize(Decimal("0.000001"))
+        r.taxable = r.amount = _fc(r.fc_amount, rate)
+    for c in charges:
+        c.amount = _fc(c.fc_amount, rate)
+    parts = [*rows, *charges]
+    if parts:
+        gap = _fc(fc_total, rate) - sum((p.taxable if p in rows else p.amount for p in parts), ZERO)
+        last = parts[-1]
+        if last in rows:
+            last.taxable += gap
+            last.amount += gap
+        else:
+            last.amount += gap
 
 
 # Posting ---------------------------------------------------------------------
@@ -737,7 +833,9 @@ def _submit(inv: PurchaseInvoice, user) -> None:
         errors["bill_no"] = ["Give the supplier's invoice number."]
     if inv.bill_date is None:
         errors["bill_date"] = ["Give the supplier's invoice date."]
-    if inv.bill_total is None:
+    if is_import(inv) and not inv.exchange_rate:
+        errors["exchange_rate"] = [f"Give the exchange rate: rupees per {inv.currency}."]
+    if (inv.fc_bill_total if is_import(inv) else inv.bill_total) is None:
         errors["bill_total"] = ["Type the grand total printed on the supplier's bill."]
     lines = list(inv.lines.select_related("receipt_line", "item"))
     if not lines:
@@ -746,7 +844,17 @@ def _submit(inv: PurchaseInvoice, user) -> None:
         raise ValidationError(errors)
     if inv.posting_date is None:
         inv.posting_date = inv.bill_date
-    if inv.bill_total != inv.total:
+    if is_import(inv) and inv.fc_bill_total != inv.fc_total:
+        raise ValidationError(
+            {
+                "bill_total": [
+                    f"Our total {inv.currency} {inv.fc_total} does not match the supplier's "
+                    f"bill total {inv.currency} {inv.fc_bill_total}. Check the rates, "
+                    "quantities and charges."
+                ]
+            }
+        )
+    if not is_import(inv) and inv.bill_total != inv.total:
         raise ValidationError(
             {
                 "bill_total": [
@@ -805,7 +913,8 @@ def above_locked(lines) -> list[dict]:
         if not is_locked(ol.rate_source):
             continue
         agreed = _receipt_rate(ln.receipt_line)
-        if ln.rate > agreed:
+        billed = ln.fc_rate if ln.fc_rate is not None else ln.rate
+        if billed > agreed:
             out.append(
                 {
                     "item": ln.item.name,
@@ -813,8 +922,8 @@ def above_locked(lines) -> list[dict]:
                     "qty": ln.qty,
                     "unit": ln.unit.short_name or ln.unit.name,
                     "agreed": agreed,
-                    "billed": ln.rate,
-                    "more": money((ln.rate - agreed) * ln.qty),
+                    "billed": billed,
+                    "more": money((billed - agreed) * ln.qty * (ln.invoice.exchange_rate or 1)),
                     "source": ol.rate_source,
                 }
             )
@@ -974,7 +1083,10 @@ def _draft_from(company, receipt_lines: list[GoodsReceiptLine]) -> dict:
                     }
                 )
     term = order.credit_term
+    imported = first.receipt.currency != "INR"
     return {
+        "currency": first.receipt.currency,
+        "exchange_rate": _plain(first.receipt.exchange_rate) if imported else None,
         "supplier": first.receipt.supplier_id,
         "supplier_name": first.receipt.supplier.name,
         "branch": first.receipt.branch_id,
@@ -1195,15 +1307,6 @@ class InvoiceDraftFromView(APIView):
         if not where:
             raise ValidationError({"detail": "Name a receipt, an order or a supplier."})
         lines = _open_receipt_lines(company, **where)
-        if not lines and "receipt_id" in where:
-            r = GoodsReceipt.objects.filter(pk=where["receipt_id"], company=company).first()
-            if r is not None and r.currency != "INR":
-                raise ValidationError(
-                    {
-                        "detail": "An import's bill is entered with its bill of entry, "
-                        "which comes later."
-                    }
-                )
         if lines:
             first = lines[0]
             lines = [
@@ -1211,12 +1314,13 @@ class InvoiceDraftFromView(APIView):
                 for rl in lines
                 if rl.receipt.supplier_id == first.receipt.supplier_id
                 and rl.receipt.branch_id == first.receipt.branch_id
+                and rl.receipt.currency == first.receipt.currency
             ]
         return Response(_text(_draft_from(company, lines)))
 
 
 class UnbilledView(APIView):
-    """GET: "Goods received, not billed": submitted rupee receipts with lines still to bill."""
+    """GET: "Goods received, not billed": submitted receipts with lines still to bill."""
 
     permission_classes = [Signed]
 
