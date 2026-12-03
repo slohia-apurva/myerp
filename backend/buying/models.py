@@ -753,6 +753,8 @@ class PurchaseInvoiceTds(models.Model):
     certificate_base = models.DecimalField(**MONEY, default=Decimal("0"))
     certificate_rate = models.DecimalField(max_digits=6, decimal_places=3, default=Decimal("0"))
     certificate_amount = models.DecimalField(**MONEY, default=Decimal("0"))
+    # No TDS: the supplier is a transporter with the 194C declaration (code "T").
+    transporter = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["position"]

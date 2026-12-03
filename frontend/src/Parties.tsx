@@ -63,6 +63,8 @@ export type Party = {
   pan: string;
   /** TDS as a supplier: blank deductee type is read from the PAN. */
   deductee_type?: string;
+  /** A transporter with the 194C declaration: no TDS on its freight (code "T"). */
+  transporter_declaration?: boolean;
   /** A transporter that charges GST on its own bill: its bills are not reverse charge. */
   forward_charge?: boolean;
   state_code: string;
@@ -542,6 +544,18 @@ export function PartyFields({
               />
               <span className="small">Sets the TDS rate; no PAN means the higher rate.</span>
             </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!p.transporter_declaration}
+                onChange={(e) => set({ transporter_declaration: e.target.checked })}
+              />
+              Transporter Declaration
+              <span className="small">
+                Tick for a transporter who owns 10 or fewer goods carriages and has given the declaration with its PAN. Its bills
+                under 194C then have no TDS; the TDS return shows code "T". Keep the declaration in "Documents".
+              </span>
+            </label>
           </div>
         )}
         {supplier && (
@@ -919,6 +933,7 @@ export function PartySummary({ party: p, states, supplier }: { party: Party; sta
     ...(supplier
       ? ([
           ["Deductee Type", DEDUCTEE_TYPES.find((t) => t.value === p.deductee_type)?.label ?? `From the PAN${panType(p.pan) ? `: ${panType(p.pan)}` : ""}`],
+          ...(p.transporter_declaration ? ([["Transporter Declaration", "Given: no TDS under 194C"]] as [string, string][]) : []),
           ...(p.forward_charge ? ([["Reverse Charge", "Charges GST on his own bill (forward charge)"]] as [string, string][]) : []),
         ] as [string, string][])
       : []),

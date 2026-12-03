@@ -59,10 +59,12 @@ TYPE_LABELS = {
 NO_PAN = "C"  # higher rate, no PAN (206AA)
 BELOW = "Y"  # not deducted: below the limit
 CERTIFICATE = "A"  # lower or nil rate under a certificate (197, now 395)
+TRANSPORTER = "T"  # no TDS: a transporter's declaration (194C(6))
 REASONS = {
     NO_PAN: "C: higher rate, no PAN",
     BELOW: "Y: below limit, no TDS",
     CERTIFICATE: "A: lower or nil rate, certificate",
+    TRANSPORTER: "T: transporter's declaration, no TDS",
 }
 
 DEPOSITED, TO_DEPOSIT, OVERDUE, NO_TDS = "deposited", "to_deposit", "overdue", "no_tds"
@@ -154,6 +156,7 @@ def _line(kind, doc_id, number, day, ledger, branch_id, code, base, rate, amount
         "tds": amount,
         "note": note,
         "certificate": "",
+        "transporter": False,
     }
 
 
@@ -194,6 +197,7 @@ def _bill_lines(company, start, end, below: bool) -> list[dict]:
                 )  # fmt: skip
                 g["notes"] = []
                 g["certificate"] = number
+            g["transporter"] = g["transporter"] or r.transporter
             g["base"] += base if (amount or cert) else r.taxable
             g["tds"] += amount
             g["rate"] = max(g["rate"], rate)
@@ -203,7 +207,7 @@ def _bill_lines(company, start, end, below: bool) -> list[dict]:
     out = []
     for g in grouped.values():
         g["note"] = " ".join(g.pop("notes"))
-        if g["tds"] or below or g["certificate"]:
+        if g["tds"] or below or g["certificate"] or g["transporter"]:
             out.append(g)
     return out
 
@@ -298,6 +302,8 @@ def _finish(lines: list[dict], filed: dict, today: datetime.date) -> None:
         x["reason"] = ""
         if x.get("certificate"):
             x["reason"] = CERTIFICATE
+        elif x.get("transporter") and not x["tds"]:
+            x["reason"] = TRANSPORTER
         elif not x["tds"]:
             x["reason"] = BELOW
         elif not x["pan"]:

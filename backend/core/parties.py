@@ -187,6 +187,7 @@ class PartySerializer(serializers.ModelSerializer):
             "gstin",
             "pan",
             "deductee_type",
+            "transporter_declaration",
             "forward_charge",
             "state_code",
             "country",
@@ -390,6 +391,19 @@ def save_party(
             refuse_key_changes("party", party, data)
         except ValidationError as exc:
             raise ValidationError({"party": exc.detail}) from exc
+    if (
+        data.get("transporter_declaration")
+        and len((data.get("pan", party.pan) or "").strip()) != 10
+    ):
+        raise ValidationError(
+            {
+                "party": {
+                    "transporter_declaration": [
+                        "The declaration counts only with a PAN: enter it first."
+                    ]
+                }
+            }
+        )
     for field in PARTY_FIELDS:
         if field in data:
             value = data[field]

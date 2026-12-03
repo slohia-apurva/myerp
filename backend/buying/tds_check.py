@@ -211,6 +211,9 @@ def run(
             sec = tds_sections.section_on(code, day)
             if sec is None:
                 row.why = f"{code} is not in the TDS sections list on {_dmy(day)}."
+            elif tds.transporter_exempt(party, code):
+                row.base = row.taxable
+                row.why = tds.TRANSPORTER_NOTE
             else:
                 taxables = [ln.taxable for ln, _ in group]
                 bases, notes = tds.work_out(sec, taxables, so_far, so_far_base)
