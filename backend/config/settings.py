@@ -47,7 +47,10 @@ MYERP_TENANT_DB_PREFIX = env("MYERP_TENANT_DB_PREFIX", "myerp_tenant_")
 # Paths that work without a tenant (platform-level endpoints).
 # Work with no customer: health, and the Owner Console (tenancy/owner.py and
 # core/central.py), which must open on a fresh address before any customer exists.
-MYERP_TENANT_EXEMPT_PATHS = ("/api/health/", "/api/owner/", "/api/v1/central/")
+MYERP_TENANT_EXEMPT_PATHS = ("/api/health/", "/api/owner/", "/api/v1/central/", "/api/group/")
+# On an address with no subdomain (staging before a domain), the group chosen
+# at /api/group/<slug>/ is kept in this cookie; without it the fallback serves.
+MYERP_GROUP_COOKIE = "myerp_group"
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes",

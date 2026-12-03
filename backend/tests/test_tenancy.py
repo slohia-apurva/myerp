@@ -64,6 +64,25 @@ def test_fallback_tenant_serves_hosts_without_subdomain(logged_in, settings):
     assert beta.get("/api/whoami/", HTTP_HOST="beta.localhost").json()["tenant"] == "beta"
 
 
+def test_another_group_is_chosen_on_an_address_without_subdomain(logged_in, settings):
+    """Staging has no domain yet: /api/group/<slug>/ opens another group on the
+    same address (Sidharth, 2026-12-03, the migration trial group)."""
+    settings.MYERP_FALLBACK_TENANT = "alpha"
+    client = logged_in("beta")
+    assert client.get("/api/group/nobody/", HTTP_HOST="localhost").status_code == 404
+    went = client.get("/api/group/beta/", HTTP_HOST="localhost")
+    assert went.status_code == 302 and went.cookies["myerp_group"].value == "beta"
+    assert client.get("/api/whoami/", HTTP_HOST="localhost").json()["tenant"] == "beta"
+    # A subdomain still decides for itself.
+    other = logged_in("alpha")
+    other.cookies["myerp_group"] = "beta"
+    assert other.get("/api/whoami/", HTTP_HOST="alpha.localhost").json()["tenant"] == "alpha"
+    client.get("/api/group/default/", HTTP_HOST="localhost")
+    client.cookies["myerp_group"] = "gone"  # a group since deleted: the fallback serves
+    assert client.get("/api/health/", HTTP_HOST="localhost").status_code == 200
+    assert client.get("/api/whoami/", HTTP_HOST="localhost").status_code in (200, 401, 403)
+
+
 def test_suspended_tenant_is_refused_with_a_plain_message(client, alpha):
     Tenant.objects.filter(pk=alpha.pk).update(status=Tenant.Status.SUSPENDED)
     response = client.get("/api/whoami/", HTTP_HOST="alpha.localhost")

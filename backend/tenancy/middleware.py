@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.http import JsonResponse
+from django.http import HttpResponseRedirect, JsonResponse
 
 from tenancy.context import use_tenant
 from tenancy.models import Tenant
@@ -27,11 +27,13 @@ class TenantMiddleware:
         if request.path.startswith(settings.MYERP_TENANT_EXEMPT_PATHS):
             return self.get_response(request)
 
-        slug = (
-            tenant_slug_from_host(request.get_host(), settings.MYERP_BASE_DOMAIN)
-            or settings.MYERP_FALLBACK_TENANT
-        )
-        tenant = Tenant.objects.filter(slug=slug).first() if slug else None
+        slug = tenant_slug_from_host(request.get_host(), settings.MYERP_BASE_DOMAIN)
+        tenant = None
+        if not slug and (chosen := request.COOKIES.get(settings.MYERP_GROUP_COOKIE)):
+            tenant = Tenant.objects.filter(slug=chosen).first()  # gone: the fallback serves
+        slug = slug or settings.MYERP_FALLBACK_TENANT
+        if tenant is None:
+            tenant = Tenant.objects.filter(slug=slug).first() if slug else None
         if tenant is None:
             return JsonResponse({"detail": "Unknown or inactive tenant."}, status=404)
         if tenant.status != Tenant.Status.ACTIVE:
@@ -44,3 +46,27 @@ class TenantMiddleware:
         request.tenant = tenant
         with use_tenant(tenant):
             return self.get_response(request)
+
+
+def choose_group(request, slug: str):
+    """GET /api/group/<slug>/: open another group on an address without its
+    own subdomain (staging has no domain yet, so every group shares one
+    address; Sidharth, 2026-12-03: a second group for the migration trial).
+    The choice is kept in a cookie; /api/group/default/ goes back to the
+    address's own group. Signing in is still per group."""
+    response = HttpResponseRedirect("/")
+    if slug == "default":
+        response.delete_cookie(settings.MYERP_GROUP_COOKIE)
+        return response
+    tenant = Tenant.objects.filter(slug=slug.lower()).first()
+    if tenant is None:
+        return JsonResponse({"detail": "No such group."}, status=404)
+    response.set_cookie(
+        settings.MYERP_GROUP_COOKIE,
+        tenant.slug,
+        max_age=365 * 24 * 3600,
+        secure=request.is_secure(),
+        httponly=True,
+        samesite="Lax",
+    )
+    return response
