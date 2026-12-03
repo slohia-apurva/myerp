@@ -5025,7 +5025,10 @@ export const MANUAL: Chapter[] = [
             change or remove these lines later; each change shows in Activity.
             The purchase or sales bill lists them in its "Connections" box
             under "Expenses Against It", and Reports › Purchase › "Expenses
-            Against Bills" adds them up.
+            Against Bills" adds them up. The printed expense bill has an
+            "Expense Against" table after "Ledger Posting", and a printed
+            purchase bill an "Expenses Against This Bill" table with the total
+            and its share of the bill.
           </li>
           <li>
             <b>Reverse charge.</b> For some services the supplier's bill has no

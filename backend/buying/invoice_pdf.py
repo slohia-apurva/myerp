@@ -246,6 +246,10 @@ def print_data(inv: PurchaseInvoice, self_invoice: bool = False) -> dict:
         else ""
     )
     data["terms"] = f"Notes:\n{inv.notes}" if inv.notes.strip() else ""
+    if not self_invoice:
+        from buying.expense_against import print_tables
+
+        data["linked_tables"] = print_tables(inv)
     if self_invoice:
         _as_self_invoice(data, inv)
     return data

@@ -172,3 +172,27 @@ def test_a_cancelled_bill_cannot_be_tagged(owner, buyer, bills):
     res = call(owner, "put", f"purchase-invoices/{bill['id']}/expense-against/",
                {"against": [{"kind": "sales_invoice", "bill": o["sale"]}]})  # fmt: skip
     assert res.status_code == 400 and "cancelled" in str(res.json())
+
+
+def test_both_bills_print_the_link(buyer, bills, alpha):
+    """Sidharth, 2026-12-03: the purchase invoice print shows the bills an
+    expense bill was spent for, and on the bill, the expenses against it."""
+    from buying.invoice_pdf import print_data
+    from buying.models import PurchaseInvoice
+
+    o = bills
+    against = [
+        {"kind": "purchase_invoice", "bill": o["tea"], "amount": "12000"},
+        {"kind": "sales_invoice", "bill": o["sale"], "amount": "6500"},
+    ]
+    fr = _submit(buyer, o, "SGR/1188", _freight(o), against=against)
+    assert call(buyer, "get", f"purchase-invoices/{fr['id']}/pdf/").status_code == 200
+    with use_tenant(alpha):
+        mine = print_data(PurchaseInvoice.objects.get(pk=fr["id"]))["linked_tables"]
+        assert mine[0]["title"] == "Expense Against"
+        assert [r[1] for r in mine[0]["rows"]] == [o["tea_number"], "AOL/SI/0012"]
+        assert mine[0]["total"][-1] == "18,500.00"
+        tea = print_data(PurchaseInvoice.objects.get(pk=o["tea"]))["linked_tables"]
+        assert [t["title"] for t in tea] == ["Expenses Against This Bill"]
+        assert tea[0]["rows"][0][-1] == "12,000.00 of 18,500.00"
+        assert "12.0% of" in tea[0]["note"]
