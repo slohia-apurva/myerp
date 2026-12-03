@@ -17,12 +17,14 @@ class Command(BaseCommand):
         "company that has it on (buying/planning.py), the automatic reminders "
         "to suppliers (buying/auto_reminders.py), the daily shipment tracking "
         "from 7 am (shipping/tracking.py), and the bell for reverse charge bills whose "
-        "Self Invoice is getting late (buying/reverse_charge.py)."
+        "Self Invoice is getting late (buying/reverse_charge.py), and the party "
+        "verification mails, reminders and holds (core/party_verification.py)."
     )
 
     def handle(self, *args, **options):
         from buying import auto_reminders, planning, reverse_charge
         from buying.models import ReminderSchedule
+        from core import party_verification
         from core.models import Company
         from shipping import tracking
 
@@ -67,6 +69,14 @@ class Command(BaseCommand):
                 else:
                     if late:
                         self.stdout.write(f"{tenant.slug}: {late} self invoice reminder(s)")
+                try:
+                    got = party_verification.run(now)
+                except Exception:
+                    failed += 1
+                    log.exception("Party verification failed: %s", tenant.slug)
+                else:
+                    if any(got.values()):
+                        self.stdout.write(f"{tenant.slug}: party verification {got}")
                 if auto_reminders.due(ReminderSchedule.current(), now):
                     try:
                         sent, missed = auto_reminders.run(now)

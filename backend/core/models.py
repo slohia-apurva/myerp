@@ -757,10 +757,12 @@ class MailTemplate(models.Model):
     companies; never deleted, only disabled. See core/mail_templates.py."""
 
     PURCHASE_ORDER, SHORT_EXCESS, REMINDER = "purchase_order", "short_excess", "reminder"
+    PARTY_VERIFICATION = "party_verification"
     USES = [
         (PURCHASE_ORDER, "Purchase Order"),
         (SHORT_EXCESS, "Short / Excess Supply"),
         (REMINDER, "Reminder for Pending Supply"),
+        (PARTY_VERIFICATION, "Party Verification"),
     ]
 
     name = models.CharField(max_length=80)
@@ -1921,6 +1923,103 @@ class ImportJob(models.Model):
 
     def __str__(self) -> str:
         return f"{self.master} import {self.pk}"
+
+
+class PartyVerification(models.Model):
+    """Where a customer or supplier stands in checking its details with it
+    (Sidharth, 2026-12-03, preview mockups/party-verification): it is mailed its
+    own details in Excel, confirms or corrects them and sends the file back, or
+    is called. A party with no row has not been sent anything yet. One row per
+    party, shared by every company; the company that sent the mail is kept for
+    the reminders. See core/party_verification.py."""
+
+    NOT_SENT, QUEUED, SENT = "not_sent", "queued", "sent"
+    REPLIED, TO_CALL, VERIFIED, ON_HOLD = "replied", "to_call", "verified", "on_hold"
+    STATUSES = [
+        (NOT_SENT, "Not Sent"),
+        (QUEUED, "Queued To Send"),
+        (SENT, "Sent, Waiting"),
+        (REPLIED, "Replied, To Check"),
+        (TO_CALL, "No Reply, To Call"),
+        (VERIFIED, "Verified"),
+        (ON_HOLD, "On Hold"),
+    ]
+
+    party = models.OneToOneField(Party, on_delete=models.CASCADE, related_name="verification")
+    status = models.CharField(max_length=10, choices=STATUSES, default=NOT_SENT)
+    # Written into the Excel file (hidden), so a returned file finds its party.
+    token = models.CharField(max_length=32, unique=True)
+    company = models.ForeignKey(
+        Company, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    queued_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    sent_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    sent_to = models.JSONField(default=list, blank=True)
+    reminders = models.PositiveSmallIntegerField(default=0)
+    last_mail_at = models.DateTimeField(null=True, blank=True)
+    failed = models.CharField(max_length=200, blank=True)  # why the last mail did not go
+    replied_at = models.DateTimeField(null=True, blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    verified_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    held_at = models.DateTimeField(null=True, blank=True)
+    last_note = models.CharField(max_length=300, blank=True)
+
+    def __str__(self) -> str:
+        return f"{self.party} · {self.get_status_display()}"
+
+
+class PartyVerificationNote(models.Model):
+    """A call, a note or a change of status in a party's verification, newest
+    first on its screen; never changed or deleted."""
+
+    CALL, NOTE, STATUS = "call", "note", "status"
+    KINDS = [(CALL, "Call"), (NOTE, "Note"), (STATUS, "Status")]
+
+    party = models.ForeignKey(Party, on_delete=models.CASCADE, related_name="verification_notes")
+    at = models.DateTimeField(auto_now_add=True)
+    by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    kind = models.CharField(max_length=10, choices=KINDS, default=NOTE)
+    spoke_to = models.CharField(max_length=100, blank=True)
+    phone = models.CharField(max_length=20, blank=True)
+    text = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()}: {self.text[:40]}"
+
+
+class VerificationSettings(models.Model):
+    """The group's rules for chasing parties that have not replied (one row)."""
+
+    remind_first = models.PositiveSmallIntegerField(default=7, validators=[MinValueValidator(1)])
+    remind_second = models.PositiveSmallIntegerField(default=14, validators=[MinValueValidator(1)])
+    to_call_days = models.PositiveSmallIntegerField(default=15, validators=[MinValueValidator(1)])
+    auto_hold = models.BooleanField(default=True)
+    hold_days = models.PositiveSmallIntegerField(default=21, validators=[MinValueValidator(1)])
+    # Verified parties are asked again after this many months; blank = never.
+    reverify_months = models.PositiveSmallIntegerField(
+        null=True, blank=True, default=12, validators=[MinValueValidator(1)]
+    )
+    # Mails a run of the hourly scheduler may send, so the mailbox is not blocked.
+    per_hour = models.PositiveSmallIntegerField(
+        default=200, validators=[MinValueValidator(1), MaxValueValidator(1000)]
+    )
+
+    def __str__(self) -> str:
+        return "Verification Settings"
+
+    @classmethod
+    def current(cls) -> "VerificationSettings":
+        return cls.objects.order_by("pk").first() or cls.objects.create()
 
 
 class MigrationLink(models.Model):

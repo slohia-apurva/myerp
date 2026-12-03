@@ -13,6 +13,7 @@ export function helpTopicFor(hash: string): string {
   if (page !== "companies") return "start";
   if (!id) return "companies";
   if (sub === "ledgers") return "ledgers";
+  if (sub === "party-verification") return "party-verification";
   if (sub === "groups") return "ledger-groups";
   if (sub === "shipments") return "sales-invoices";
   if (sub === "purchase-orders") return "purchase-orders";
