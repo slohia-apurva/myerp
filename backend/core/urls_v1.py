@@ -10,6 +10,7 @@ from core import (
     company_exchange,  # noqa: F401  (registers ledger groups, branches, certificates)
     credit_terms,
     data_reset,
+    erpnext_entries,
     erpnext_parties,
     exchange,
     fiscal,
@@ -191,6 +192,16 @@ urlpatterns = [
         "companies/<int:pk>/mail-account/test/",
         mail.MailTestView.as_view(),
         name="mail-account-test",
+    ),
+    path(
+        "companies/<int:pk>/erpnext-entries/",
+        erpnext_entries.ErpnextEntryListView.as_view(),
+        name="erpnext-entry-list",
+    ),
+    path(
+        "erpnext-entries/<int:pk>/",
+        erpnext_entries.ErpnextEntryDetailView.as_view(),
+        name="erpnext-entry",
     ),
     path(
         "migration/erpnext/parties/",

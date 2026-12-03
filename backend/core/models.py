@@ -2078,3 +2078,113 @@ class MigrationLink(models.Model):
 
     def __str__(self) -> str:
         return f"{self.source} {self.doctype} {self.name}"
+
+
+class ErpnextEntry(models.Model):
+    """A submitted ERPNext entry brought across as it was posted (Sidharth chose
+    "faithful copies", 2026-12-02; preview mockups/erpnext-entries/2): ERPNext's
+    own number and date, the party and bill, its item lines, and exactly the
+    ledger and stock lines ERPNext posted, values included. Read only: it can
+    be cancelled (Remove This Month), never changed. Posts through the posting
+    engine like any entry, so ledgers, stock and batches show it."""
+
+    POSTED, CANCELLED = "posted", "cancelled"
+    STATUSES = [(POSTED, "Posted"), (CANCELLED, "Cancelled")]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="erpnext_entries")
+    # The branch its ledger lines post in; stock lines post in their own store's branch.
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="erpnext_entries")
+    doctype = models.CharField(max_length=60)  # ERPNext's: "Purchase Invoice", "Stock Entry"
+    purpose = models.CharField(max_length=60, blank=True)  # a Stock Entry's: "Manufacture"
+    number = models.CharField(max_length=140)
+    posting_date = models.DateField()
+    party = models.ForeignKey(
+        "Party", null=True, blank=True, on_delete=models.PROTECT, related_name="erpnext_entries"
+    )
+    party_name = models.CharField(max_length=150, blank=True)
+    bill_no = models.CharField(max_length=140, blank=True)
+    bill_date = models.DateField(null=True, blank=True)
+    due_date = models.DateField(null=True, blank=True)
+    grand_total = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    remarks = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default=POSTED)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    imported_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    imported_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "doctype", "number"], name="erpnext_entry_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number
+
+
+class ErpnextEntryItem(models.Model):
+    """An item line as ERPNext showed it (for reading; the stock lines post)."""
+
+    entry = models.ForeignKey(ErpnextEntry, on_delete=models.CASCADE, related_name="items")
+    item = models.ForeignKey(
+        Item, null=True, blank=True, on_delete=models.PROTECT, related_name="erpnext_lines"
+    )
+    item_code = models.CharField(max_length=140, blank=True)
+    item_name = models.CharField(max_length=200, blank=True)
+    batch = models.ForeignKey(
+        "Batch", null=True, blank=True, on_delete=models.PROTECT, related_name="erpnext_lines"
+    )
+    qty = models.DecimalField(max_digits=18, decimal_places=6, default=0)
+    unit = models.CharField(max_length=40, blank=True)
+    rate = models.DecimalField(max_digits=18, decimal_places=6, default=0)
+    amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    tax_amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return self.item_code or self.item_name
+
+
+class ErpnextEntryLedgerLine(models.Model):
+    """A GL line exactly as ERPNext posted it. `against` is the bill it settles
+    (ERPNext's against voucher), for bill-wise balances."""
+
+    entry = models.ForeignKey(ErpnextEntry, on_delete=models.CASCADE, related_name="gl_lines")
+    ledger = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="erpnext_lines")
+    debit = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    credit = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    remarks = models.CharField(max_length=250, blank=True)
+    against = models.CharField(max_length=140, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return str(self.ledger_id)
+
+
+class ErpnextEntryStockLine(models.Model):
+    """A stock ledger line exactly as ERPNext posted it: signed quantity (+ in,
+    - out) and signed value."""
+
+    entry = models.ForeignKey(ErpnextEntry, on_delete=models.CASCADE, related_name="stock_lines")
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="erpnext_stock_lines")
+    location = models.ForeignKey(
+        WarehouseLocation, on_delete=models.PROTECT, related_name="erpnext_stock_lines"
+    )
+    batch = models.ForeignKey(
+        "Batch", null=True, blank=True, on_delete=models.PROTECT, related_name="erpnext_stock_lines"
+    )
+    qty = models.DecimalField(max_digits=18, decimal_places=6)
+    value = models.DecimalField(max_digits=18, decimal_places=2)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return str(self.item_id)

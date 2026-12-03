@@ -45,6 +45,7 @@ const StockCheckPage = lazy(() => import("./StockCheck").then((m) => ({ default:
 const StockTransfersPage = lazy(() => import("./StockTransfers").then((m) => ({ default: m.StockTransfersPage })));
 const CustomerStockPage = lazy(() => import("./CustomerStock").then((m) => ({ default: m.CustomerStockPage })));
 const OwnUsePage = lazy(() => import("./OwnUse").then((m) => ({ default: m.OwnUsePage })));
+const ErpnextEntriesPage = lazy(() => import("./ErpnextEntries").then((m) => ({ default: m.ErpnextEntriesPage })));
 const OpeningStockPage = lazy(() => import("./OpeningStock").then((m) => ({ default: m.OpeningStockPage })));
 const ManufacturingOrdersPage = lazy(() => import("./ManufacturingOrders").then((m) => ({ default: m.ManufacturingOrdersPage })));
 const StockLedgerPage = lazy(() => import("./Reports").then((m) => ({ default: m.StockLedgerPage })));
@@ -300,6 +301,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <ManufacturingOrdersPage key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "own-use" && canSeeStock ? (
             <OwnUsePage key={id} companyId={id} session={session} />
+          ) : page === "companies" && id && sub === "erpnext-entries" && (canSeeBooks || session.user.is_owner) ? (
+            <ErpnextEntriesPage key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "opening-stock" && canSeeStock ? (
             <OpeningStockPage key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "stock-check" && canSeePurchase ? (
