@@ -40,7 +40,7 @@ export function helpTopicFor(hash: string): string {
   if (sub === "warehouses") return "warehouses";
   if (sub === "stock-summary" || sub === "stock-ledger") return "stock-reports";
   if (sub === "trial-balance" || sub === "ledger-statement") return "accounts-reports";
-  if (sub === "pending-purchase-orders" || sub === "procurement-tracker" || sub === "purchase-register" || sub === "expenses-against-bills" || sub === "gstr-2b" || sub === "tds-register" || sub === "reverse-charge-register" || sub === "accounts-payable") return "purchase-reports";
+  if (sub === "pending-purchase-orders" || sub === "procurement-tracker" || sub === "purchase-register" || sub === "expenses-against-bills" || sub === "gstr-2b" || sub === "tds-register" || sub === "item-purchase-analysis" || sub === "reverse-charge-register" || sub === "accounts-payable") return "purchase-reports";
   if (sub === "accounts-receivable") return "sales-reports";
   if (sub === "numbering") return "numbering";
   if (sub === "branches" || sub === "certificates" || sub === "modules") return sub;

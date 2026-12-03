@@ -725,7 +725,7 @@ class PurchaseInvoiceDue(models.Model):
 class PurchaseInvoiceTds(models.Model):
     """TDS on one line of a purchase bill (buying/tds.py), worked out again on
     every save of a draft and on Submit. `section` is the line's own (from its
-    item or ledger, else the supplier's default) unless `by_hand`, when the
+    item or ledger, else 194Q for goods or none) unless `by_hand`, when the
     person chose it, or chose none, on the bill."""
 
     LINE, CHARGE, RATE, EXPENSE = "line", "charge", "rate", "expense"

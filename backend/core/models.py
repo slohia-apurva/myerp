@@ -593,7 +593,7 @@ class Ledger(models.Model):
     # Received but Bills not Received. Blank for ledgers people add.
     system_code = models.CharField(max_length=40, blank=True, editable=False)
     # The TDS section (central list, e.g. "194I(b)") a bill line booked to this
-    # expense ledger deducts under. Blank: the supplier's default.
+    # expense ledger deducts under. Blank: no TDS unless chosen on the bill.
     tds_section = models.CharField("TDS section", max_length=12, blank=True)
     # This company sends this supplier no automatic reminders (buying/auto_reminders.py).
     no_auto_reminders = models.BooleanField(default=False)
@@ -1095,8 +1095,8 @@ class Item(models.Model):
     # Offered to every customer and supplier even when theirs has a Products list.
     offer_to_all = models.BooleanField(default=False)
     # The TDS section a purchase of this item deducts under (e.g. 194C for an
-    # AMC). Blank: goods go by 194Q when the company deducts it, services by
-    # the supplier's default.
+    # AMC). Blank: goods go by 194Q when the company deducts it, services
+    # deduct none unless chosen on the bill.
     tds_section = models.CharField("TDS section", max_length=12, blank=True)
     # GST reverse charge on buying this service (Sidharth, 2026-12-01, preview
     # mockups/reverse-charge/1): we pay its GST to the government instead of the
@@ -1422,7 +1422,6 @@ class Party(models.Model):
         (OTHERS, "Others"),
     ]
     deductee_type = models.CharField(max_length=10, choices=DEDUCTEE_TYPES, blank=True)
-    tds_section = models.CharField("default TDS section", max_length=12, blank=True)
     # A goods transport agency that charges GST on its own bill (forward charge,
     # 12% or 18%): its bills are normal bills, not reverse charge.
     forward_charge = models.BooleanField(default=False)

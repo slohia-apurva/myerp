@@ -1,6 +1,6 @@
 # ruff: noqa: F811  (pytest fixtures are imported and then named as arguments)
 """TDS on every purchase bill (Sidharth, 2026-11-16, previews 86a/86b): the
-section from the item, ledger or supplier, the limits and the supplier's year
+section from the item or ledger, the limits and the supplier's year
 so far, the rate for the deductee, TDS Payable, net dues, debit notes."""
 
 import datetime
@@ -126,6 +126,16 @@ def test_a_section_changed_on_the_bill_and_no_pan(buyer, office, alpha):
                                               "section": "194C"}]})  # fmt: skip
     row = res.json()["tds"]["rows"][0]
     assert not row["by_hand"] and row["rate"] == "20" and row["amount"] == "8000.00"
+
+
+def test_a_line_whose_item_and_ledger_name_no_section_deducts_none(buyer, office, alpha):
+    """The supplier has no default section any more (Sidharth, 2026-12-03): only
+    the item or ledger gives one."""
+    _sections(alpha, office, amc="", courier="")
+    bill = call(buyer, "post", _url(office), _amc(office, "40000")).json()
+    assert [r["section"] for r in bill["tds"]["rows"]] == ["", "", ""]
+    assert bill["tds_total"] == "0.00"
+    assert not hasattr(Party, "tds_section")
 
 
 def test_masters_take_only_listed_sections(owner, office):
