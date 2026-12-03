@@ -3807,6 +3807,48 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "erpnext-entries",
+    title: "ERPNext entries",
+    summary: "Vouchers brought over from ERPNext, read only, posted with ERPNext's own ledger and stock lines.",
+    body: (
+      <>
+        <p>
+          The entries made in ERPNext before MyERP come across one month at a
+          time. Each ERPNext voucher (Purchase Invoice, Sales Invoice, Delivery
+          Note, Stock Entry, Payment Entry, Journal Entry and the rest) becomes
+          one "ERPNext Entry" with its ERPNext number, date, party, bill number
+          and item lines. Its ledger lines and stock lines are ERPNext's own,
+          values included, so the trial balance and the stock in MyERP match
+          ERPNext to the rupee.
+        </p>
+        <p>
+          To see them, open "Admin", then "Migration Tools", and under "Entries
+          brought over" click the company. The list shows "ERPNext Number",
+          "ERPNext Type", "Date", "Party", "Bill No", "Grand Total ₹" and
+          "Status"; the box at the top picks one ERPNext type, and each column
+          has its own search. Double-click an entry to open it. Only people who
+          may see the books see these entries.
+        </p>
+        <p>
+          An open entry shows the "Entry" box, its "Items", "Ledger Posting (as
+          in ERPNext)" (each ledger with its debit or credit) and "Stock Entries
+          (as in ERPNext)" (each store and batch, with the quantity in or out
+          and its value). "Close" goes back to the list and "Print" prints it.
+          Files can be added in "Attachments".
+        </p>
+        <p>
+          An ERPNext entry cannot be changed. Its lines count in the ledgers,
+          the stock reports and the stock value like any other entry, and the
+          ledgers, items and parties it uses are "in use". The only thing that
+          takes it out again is removing the whole month it came in with, which
+          marks it "Cancelled". The rules of the books still hold: a month that
+          is closed, a posting that does not balance, or stock that would go
+          below nil is refused.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "opening-stock",
     title: "Opening stock",
     summary: "The stock each store holds on the day the books begin: one line per batch per bin, each at its own rate. Owner only.",

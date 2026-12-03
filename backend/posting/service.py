@@ -87,6 +87,10 @@ class StockLine:
     lots: Sequence[int] = ()
     # A receipt that carries stock over at the value it left with (a stock
     # transfer): that value exactly, so no paisa is lost to the rate's rounding.
+    # An issue copied from another system (an ERPNext entry, core/erpnext_entries.py)
+    # goes out at the value that system gave it (positive rupees): the lots are
+    # used as usual and the last lot taken carries the difference, so the stock
+    # ledger's value stays what that system's was.
     value: Decimal | None = None
     # A customer's own goods (core.Party): received as theirs, and issued only
     # from what is theirs. Quantity only (valued=False).
@@ -329,6 +333,16 @@ def _issue(voucher: Voucher, line: StockLine, common: dict) -> tuple[StockMove, 
                 f"on {voucher.date:%d-%m-%Y} to cost this issue.",
                 "qty",
             )
+        if line.value is not None and uses:
+            if line.value < 0:
+                _refuse(f"The value of {line.item.name} cannot be below nil.", "rate")
+            diff = money(line.value) - value
+            if diff:
+                lot, take, part = uses[-1]
+                lot.value_left -= diff
+                lot.save(update_fields=["value_left"])
+                uses[-1] = (lot, take, part + diff)
+                value += diff
     move = StockMove.objects.create(
         company=voucher.company,
         branch=voucher.branch,
