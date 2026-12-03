@@ -786,6 +786,39 @@ export const MANUAL: Chapter[] = [
           gives the same file, to send another way. The company's mail account must be set up
           first, on the company screen under "Mail Account".
         </p>
+        <h3>Read the returned files</h3>
+        <ol>
+          <li>Save the Excel files attached to the parties' replies from the mailbox.</li>
+          <li>
+            On "Party verification", click "Upload Returned Files…" and choose
+            them all at once. Each file finds its party by a hidden code, even
+            if the party renamed it. "Returned Files Read" lists what happened
+            to each file.
+          </li>
+          <li>
+            A file that changes nothing and says "Yes, checked" marks the party
+            "Verified" at once. Any other file puts the party in "Replied, To
+            Check".
+          </li>
+          <li>
+            Click "Check Reply" on that party (it takes the place of "Open"
+            while a reply waits to be checked). "What Changes" lists each change
+            with what we have now, what the party says, and a check (for
+            example "PIN 411001 is Pune City, Maharashtra"). Untick anything
+            you do not want. A change marked ✕ cannot be used: a GSTIN, PAN or
+            GST type cannot change once the party is in use (a new
+            registration is a new party), and a PIN code must be in the PIN
+            code list. Bank details are never ticked to start with: confirm
+            them by phone first.
+          </li>
+          <li>
+            Click "Apply Changes And Mark Verified" (or "Mark Verified Without
+            Changes" when nothing is ticked). The changes go through the same
+            checks as the party's ledger screen; a new name renames the party
+            and its ledgers in every company. "Download Returned File" gives
+            the file as the party sent it.
+          </li>
+        </ol>
         <h3>Reminders, calls and holds</h3>
         <p>
           Counting from the first mail, a reminder goes after 7 days and

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, upload } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
@@ -51,6 +51,7 @@ type Listing = Paged<Row> & {
   can_edit: boolean;
   is_owner: boolean;
 };
+type Returned = { file: string; party: string; party_id: number | null; outcome: "verified" | "to_check" | "skipped"; why: string };
 type Note = {
   at: string;
   by: string;
@@ -110,6 +111,8 @@ export function PartyVerificationPage({ companyId }: { companyId: number }) {
   const [ticked, setTicked] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState("");
+  const [results, setResults] = useState<Returned[] | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [reload, setReload] = useState(0);
 
@@ -268,6 +271,23 @@ export function PartyVerificationPage({ companyId }: { companyId: number }) {
       else next.delete(id);
       return next;
     });
+  const takeFiles = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const form = new FormData();
+    Array.from(files).forEach((f) => form.append("files", f));
+    setBusy(true);
+    setError("");
+    setResults(null);
+    try {
+      setResults((await upload<{ results: Returned[] }>(`${base}replies/`, form)).results);
+      setReload((x) => x + 1);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+      if (picker.current) picker.current.value = "";
+    }
+  };
   const sendMenu = canEdit ? (
     <ActionsMenu
       label="Send Verification Email"
@@ -299,12 +319,52 @@ export function PartyVerificationPage({ companyId }: { companyId: number }) {
         actions={
           <>
             {sendMenu}
+            {canEdit && (
+              <button type="button" disabled={busy} onClick={() => picker.current?.click()}>
+                Upload Returned Files…
+              </button>
+            )}
             {printing.menu([columns.item, ...printing.items])}
           </>
         }
       />
       {printing.panel}
       {columns.panel}
+      <input ref={picker} type="file" multiple accept=".xlsx" hidden onChange={(e) => takeFiles(e.target.files)} />
+      {results && (
+        <Section title="Returned Files Read">
+          <table className="report">
+            <thead>
+              <tr>
+                <th>File</th>
+                <th>Party</th>
+                <th>Result</th>
+                <th className="no-print" />
+              </tr>
+            </thead>
+            <tbody>
+              {results.map((x, i) => (
+                <tr key={i}>
+                  <td>{x.file}</td>
+                  <td>{x.party || "—"}</td>
+                  <td className={x.outcome === "skipped" ? "error" : undefined}>
+                    {x.outcome === "verified" ? "Verified" : x.outcome === "to_check" ? "To check" : "Skipped"}
+                    {x.why ? `: ${x.why}` : ""}
+                  </td>
+                  <td className="no-print">
+                    {x.outcome === "to_check" && x.party_id && (
+                      <button type="button" className="link" onClick={() => openTab(`#/companies/${companyId}/party-verification/${x.party_id}`)}>
+                        Check Reply
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="small">Save the files from the replies in the mailbox, then choose them all at once. Each file finds its party by a hidden code, even if renamed.</p>
+        </Section>
+      )}
       {data && !data.mail_ready && (
         <p className="error">
           The company's mail account is not set up, so nothing can be sent yet. An Owner sets it on the <a href={`#/companies/${companyId}`}>company screen</a>, under "Mail Account".
@@ -374,9 +434,15 @@ export function PartyVerificationPage({ companyId }: { companyId: number }) {
                   </td>
                 ))}
                 <td className="no-print">
-                  <button type="button" className="link" onClick={() => setOpen(r.id)}>
-                    Open
-                  </button>
+                  {r.status === "replied" ? (
+                    <button type="button" className="link" onClick={() => openTab(`#/companies/${companyId}/party-verification/${r.id}`)}>
+                      Check Reply
+                    </button>
+                  ) : (
+                    <button type="button" className="link" onClick={() => setOpen(r.id)}>
+                      Open
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
