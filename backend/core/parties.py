@@ -36,7 +36,6 @@ from core.models import (
     TermsSet,
 )
 from core.numbering import next_number
-from core.tds_sections import check_section
 from shipping.models import CourierAccount
 from tenancy.models import PinCode
 
@@ -188,7 +187,6 @@ class PartySerializer(serializers.ModelSerializer):
             "gstin",
             "pan",
             "deductee_type",
-            "tds_section",
             "forward_charge",
             "state_code",
             "country",
@@ -365,11 +363,6 @@ def save_party(
     for field in ("customer_number", "vendor_number"):
         if not data.get(field):
             data.pop(field, None)  # blank keeps the number it has
-    if data.get("tds_section"):
-        try:
-            data["tds_section"] = check_section(data["tds_section"])
-        except ValidationError as exc:
-            raise ValidationError({"party": exc.detail}) from exc
     for field, kind, word in (
         ("price_list", PriceList.SELLING, "Selling"),
         ("buying_price_list", PriceList.BUYING, "Buying"),

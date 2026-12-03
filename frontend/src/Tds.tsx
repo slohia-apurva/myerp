@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { api } from "./api";
 import { Combobox, type Option } from "./Combobox";
 import { money } from "./Companies";
@@ -23,6 +23,8 @@ export type TdsRow = {
   rate: string;
   amount: string;
   note: string;
+  /** Two parts when a lower TDS certificate covers only some of the line (its part first). */
+  parts?: { base: string; rate: string; amount: string; certificate: string }[];
 };
 
 export type TdsInfo = {
@@ -113,18 +115,34 @@ export function TdsBox<T>(props: { billId: number; companyId?: number; tds?: Tds
             </tr>
           </thead>
           <tbody>
-            {tds.rows.map((r) => (
-              <tr key={r.line_kind + r.line_position}>
-                <td>{r.label}</td>
-                <td style={{ minWidth: "20em" }}>
-                  {draft ? <TdsSectionPicker value={r.section} onChange={(code) => change(r, code)} ariaLabel={`TDS section of ${r.label}`} /> : r.section_shown || "None"}
-                </td>
-                <td className="num">{n(r.base) ? money(r.base) : ""}</td>
-                <td className="num">{n(r.rate) ? r.rate : ""}</td>
-                <td className="num">{n(r.amount) ? money(r.amount) : ""}</td>
-                <td className="small">{r.note}</td>
-              </tr>
-            ))}
+            {tds.rows.map((r) => {
+              const parts = r.parts && r.parts.length > 1 ? r.parts : null;
+              const first = parts ? parts[0] : r;
+              const certified = !!r.parts?.[0]?.certificate;
+              return (
+                <Fragment key={r.line_kind + r.line_position}>
+                  <tr>
+                    <td rowSpan={parts ? 2 : 1}>{r.label}</td>
+                    <td rowSpan={parts ? 2 : 1} style={{ minWidth: "20em" }}>
+                      {draft ? <TdsSectionPicker value={r.section} onChange={(code) => change(r, code)} ariaLabel={`TDS section of ${r.label}`} /> : r.section_shown || "None"}
+                    </td>
+                    <td className="num">{n(first.base) ? money(first.base) : ""}</td>
+                    <td className="num">{n(first.rate) || certified ? first.rate : ""}</td>
+                    <td className="num">{n(first.amount) || certified ? money(first.amount) : ""}</td>
+                    <td className="small" rowSpan={parts ? 2 : 1}>
+                      {r.note}
+                    </td>
+                  </tr>
+                  {parts && (
+                    <tr>
+                      <td className="num">{money(parts[1].base)}</td>
+                      <td className="num">{parts[1].rate}</td>
+                      <td className="num">{money(parts[1].amount)}</td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
           </tbody>
           <tfoot>
             <tr>
@@ -163,7 +181,7 @@ export function TdsBox<T>(props: { billId: number; companyId?: number; tds?: Tds
       <ErrorNote error={error} />
       <p className="small">
         From 1 April 2026 a section shows its Income-tax Act 2025 number first, with the old one in brackets, as "393(1) Sl. 6(i) (194C)"; a bill
-        dated before that keeps the old number. Each line's section comes from its item or ledger (goods: 194Q when the company deducts it; else the supplier's default) and can be changed or
+        dated before that keeps the old number. Each line's section comes from its item or ledger (goods: 194Q when the company deducts it; else none) and can be changed or
         cleared here. MyERP checks the section's limits (one bill, and the supplier's year so far) and the rate for the deductee type; no PAN means the
         higher rate. The supplier is credited with the bill total less TDS.
       </p>

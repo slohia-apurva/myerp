@@ -1,4 +1,5 @@
-import { DEDUCTEE_TYPES, TdsSectionPicker } from "./Tds";
+import { DEDUCTEE_TYPES } from "./Tds";
+import { TdsCertificates } from "./TdsCertificates";
 import { CountryPicker, PinPicker } from "./Pin";
 import { Section } from "./Brand";
 import { SidePanel, SideRows } from "./Master";
@@ -64,7 +65,6 @@ export type Party = {
   deductee_type?: string;
   /** A transporter that charges GST on its own bill: its bills are not reverse charge. */
   forward_charge?: boolean;
-  tds_section?: string;
   state_code: string;
   country: string;
   credit_limit: string;
@@ -542,11 +542,6 @@ export function PartyFields({
               />
               <span className="small">Sets the TDS rate; no PAN means the higher rate.</span>
             </label>
-            <label>
-              Default TDS Section
-              <TdsSectionPicker value={p.tds_section ?? ""} onChange={(v) => set({ tds_section: v })} />
-              <span className="small">Used for a bill line whose item or ledger names none.</span>
-            </label>
           </div>
         )}
         {supplier && (
@@ -560,6 +555,7 @@ export function PartyFields({
           </div>
         )}
       </div>
+      {supplier && <TdsCertificates partyId={p.id} companyId={companyId} pan={p.pan} />}
       </PanelBox>
 
       <PanelBox ctx={ctx} code="addresses">
@@ -923,7 +919,6 @@ export function PartySummary({ party: p, states, supplier }: { party: Party; sta
     ...(supplier
       ? ([
           ["Deductee Type", DEDUCTEE_TYPES.find((t) => t.value === p.deductee_type)?.label ?? `From the PAN${panType(p.pan) ? `: ${panType(p.pan)}` : ""}`],
-          ["Default TDS Section", p.tds_section || "None"],
           ...(p.forward_charge ? ([["Reverse Charge", "Charges GST on his own bill (forward charge)"]] as [string, string][]) : []),
         ] as [string, string][])
       : []),

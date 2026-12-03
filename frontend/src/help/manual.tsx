@@ -744,6 +744,75 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "party-verification",
+    title: "Party verification",
+    summary: "Mail every customer and supplier its own details in Excel to confirm or correct, and chase those who do not reply.",
+    body: (
+      <>
+        <p>
+          Party verification checks the details we hold for each customer and
+          supplier with the party itself. Each party gets an email from the
+          company's own mailbox with an Excel file of its own details. It types
+          any corrections in the yellow "Correct Value" column, ticks "Yes,
+          checked" and mails the file back. Parties that do not reply are
+          reminded, then called, then put on hold until they are verified.
+        </p>
+        <h3>Send the emails</h3>
+        <ol>
+          <li>Click "Masters" in the top menu, then "Accounts", then "Party verification". The list shows the customers and suppliers of the company picked at the top right.</li>
+          <li>
+            The boxes at the top count the parties by status: "Not Sent Yet",
+            "Sent, Waiting For Reply", "Replied, To Check", "No Reply, To
+            Call", "Verified" and "On Hold". Pick one under "Show Only" to list
+            just those.
+          </li>
+          <li>
+            Tick parties and click "Send Verification Email ▾" › "Send To
+            Ticked Parties", or pick "Send To All Not Sent Yet". The first 25
+            go at once; the rest are queued and go out with the hourly run, at
+            most "Mails An Hour" (200 unless changed), so the mailbox is not
+            blocked.
+          </li>
+        </ol>
+        <p>
+          The mail goes to the party's contacts ticked "Accounting", else its
+          primary contact. A party with no email address goes straight to "No
+          Reply, To Call". The wording is the "Party Verification" mail
+          template ("Masters" › "Mail" › "Mail templates"). The Excel file
+          holds the name, GST type, GSTIN, PAN, MSME number, billing address,
+          accounts contact and bank account, with the other addresses and
+          contacts on sheets of their own. Credit terms, price lists and
+          balances are never sent. "Open" on a line, then "Download Excel",
+          gives the same file, to send another way. The company's mail account must be set up
+          first, on the company screen under "Mail Account".
+        </p>
+        <h3>Reminders, calls and holds</h3>
+        <p>
+          Counting from the first mail, a reminder goes after 7 days and
+          again after 14 days (between 9 am and 7 pm). After 15 days without
+          a reply the party moves to "No Reply, To Call", and after 21 days it
+          is put "On Hold". An Owner changes these days under "Verification
+          Settings", and can untick "Put On Hold By Itself" to hold parties
+          only by hand. A verified party is asked again after 12 months
+          ("Verify Again Every"; leave it empty for never).
+        </p>
+        <p>
+          Click "Open" on a line to see everything that happened with the
+          party, to send its mail on its own ("Send Verification Email", or
+          "Send Reminder Now" once sent), and to note a call: pick "Call", fill in "Spoke To",
+          "Phone" and "What Was Confirmed Or Changed", and if the party
+          confirmed its details pick "Verified" under "Change Status To".
+          Change the details themselves on the party's ledger. Only an Owner
+          can put a party on hold, or mark a party on hold as verified.
+        </p>
+        <p>
+          A status is shared by every company in the group: a party verified
+          once is verified for all of them.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "price-lists",
     title: "Price lists",
     summary:
@@ -998,8 +1067,8 @@ export const MANUAL: Chapter[] = [
             unit). "TDS Section" is the section a purchase of
             the item deducts TDS under, for example "194C" for an Annual
             Maintenance (AMC); goods usually leave it empty (they go by 194Q when
-            the company deducts it), and a service left empty takes the
-            supplier's default. For a service, "Reverse Charge" says whether we
+            the company deducts it), and a service left empty deducts no TDS
+            unless a section is chosen on the bill. For a service, "Reverse Charge" says whether we
             pay its GST to the government instead of the supplier ("Yes,
             always", "Yes, unless the supplier charges GST on his bill" for goods
             transport, "Yes, when the supplier is not a company" for security
@@ -1542,7 +1611,7 @@ export const MANUAL: Chapter[] = [
   {
     id: "migration",
     title: "Migration Tools",
-    summary: "Bringing masters across from ERPNext, using its own export files.",
+    summary: "Bringing items, customers and suppliers across from ERPNext, using its own export files.",
     body: (
       <>
         <p>
@@ -1620,9 +1689,70 @@ export const MANUAL: Chapter[] = [
           add the rate before billing. Description, safety stock, lead time,
           minimum order and every other ERPNext column are left out.
         </p>
+        <h3>Customers and suppliers from ERPNext</h3>
+        <ol>
+          <li>
+            First add in MyERP any ledger groups (under Sundry Debtors or Sundry
+            Creditors) and credit terms the customers and suppliers need. The
+            import only matches them; it never makes them.
+          </li>
+          <li>
+            In ERPNext export four lists, each by "Menu" and "Export", ticking
+            "Select All", choosing Excel and leaving the file as it is: the
+            Customer list, the Supplier list, the Address list (with the child
+            table "Links") and the Contact list (with the child tables "Links",
+            "Email IDs" and "Contact Numbers").
+          </li>
+          <li>
+            In MyERP open "Admin", "Migration Tools", and click "Import Customers
+            And Suppliers…". Choose each file in its box, and the name map if you
+            have one. Under "Make Ledgers In" tick the companies that should get
+            the ledgers. Leave "Leave Out Disabled Customers And Suppliers"
+            ticked to skip those disabled in ERPNext. Click "Check".
+          </li>
+          <li>
+            The check shows how many parties are new, how many customers and
+            suppliers were joined into one party, how many are already in MyERP,
+            and the rows to fix, each with its file, row number and ERPNext
+            name: a GSTIN that is not valid, two suppliers with the same GSTIN, a
+            PIN code that is not in the list, a group or payment terms that MyERP
+            does not have. "Download Problems" saves the list. Fix them in
+            ERPNext (and export again) or in the files, and click "Check Again".
+            When nothing is left to fix, click "Import".
+          </li>
+        </ol>
         <p>
-          More tools (customers and suppliers, ledgers with opening balances,
-          opening stock) join the list as they are built.
+          A customer and a supplier with the same GSTIN (or, with no GSTIN, the
+          same name) become one party with a customer ledger and a supplier
+          ledger; in a company the supplier ledger is named with "(Supplier)"
+          after it. A party already in MyERP with the same GSTIN or name is
+          matched, not made again: only its empty fields are filled in, and its
+          own values stay. Running the import again is safe; it changes nothing
+          that is already there.
+        </p>
+        <p>
+          Each address and contact goes to the customers and suppliers its
+          "Links" name. An address takes its city and state from its PIN code;
+          the first "Preferred Billing Address" is the billing address. A phone
+          number that cannot be read is left out (the check says how many). When
+          ERPNext's ID is a code, such as CUST-00123, it is kept as the customer
+          or vendor number; otherwise MyERP gives the next number. The ERPNext
+          name is remembered so that the entries import later finds the party.
+          Opening balances stay at zero: the balances come with the entries.
+        </p>
+        <p>
+          The name map is an Excel file with up to three sheets: "Customer
+          groups" and "Supplier groups" (the ERPNext group in the first column,
+          the MyERP ledger group in a column headed "MyERP …") and "Payment
+          terms" (the ERPNext template and the MyERP credit terms). "All
+          Customer Groups" goes under Sundry Debtors and "All Supplier Groups"
+          under Sundry Creditors without a map. Write "Leave out" as the MyERP
+          group to keep a group's customers or suppliers out. Big files are
+          checked and imported 100 parties at a time.
+        </p>
+        <p>
+          More tools (the entries since your books began, and their attached
+          files) join the list as they are built.
         </p>
       </>
     ),
@@ -2782,7 +2912,7 @@ export const MANUAL: Chapter[] = [
           <li>
             For an expense ledger, "TDS Section" is the section a purchase bill
             line booked to it deducts under (for example "194I(b)" for "Office
-            Rent"). Left at "None", the supplier's default section is used.
+            Rent"). Left at "None", the line deducts no TDS unless a section is chosen on the bill.
           </li>
           <li>
             Open "Opening Balance", enter the opening balance (see below) and
@@ -2896,8 +3026,7 @@ export const MANUAL: Chapter[] = [
           "Credit" ("Credit Limit", "Credit Terms", and for a customer "Minimum
           Order Value"), "Prices And Terms" ("Price List", "Terms And
           Conditions"), "Purchaser And Transport" ("Salesman And Transport" for a
-          customer) and, for a supplier only, "TDS" ("Deductee Type", "Default TDS
-          Section"). Together they hold:
+          customer) and, for a supplier only, "TDS" ("Deductee Type"). Together they hold:
         </p>
         <Fields
           rows={[
@@ -2927,8 +3056,8 @@ export const MANUAL: Chapter[] = [
               'The person in this company who looks after the customer (Salesman) or buys from the supplier (Purchaser), from the list in "Masters" › "People & Transport" › "People". A customer offers the people ticked "Salesman", a supplier those ticked "Purchaser"; type a new name and pick \'Create "…"\' to add someone. Other companies can choose someone else for the same party.',
             ],
             [
-              "Deductee Type and Default TDS Section",
-              'For a supplier. "Deductee Type" (Company, Firm or LLP, Individual or HUF, Others) sets the TDS rate; left at "From the PAN" it is read from the PAN\'s 4th letter. "Default TDS Section" is used on a purchase bill line whose item or ledger names no section, for example "194C" for a contractor. They are kept once for the supplier and used by every company. See "TDS" in the chapter "Purchase invoices".',
+              "Deductee Type",
+              'For a supplier. "Deductee Type" (Company, Firm or LLP, Individual or HUF, Others) sets the TDS rate; left at "From the PAN" it is read from the PAN\'s 4th letter. It is kept once for the supplier and used by every company. The TDS section comes from the item or expense ledger, not the supplier. See "TDS" in the chapter "Purchase invoices". Below it, the box "Lower TDS Certificates" holds the supplier\'s lower or nil TDS certificates (same chapter).',
             ],
             [
               "Charges GST On His Own Bill (Forward Charge)",
@@ -3742,6 +3871,48 @@ export const MANUAL: Chapter[] = [
           A submitted entry also shows "Stock Entries": each bin and batch the
           goods were taken from, with the quantity out and its cost (see Goods
           receipts, "Stock Entries").
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "erpnext-entries",
+    title: "ERPNext entries",
+    summary: "Vouchers brought over from ERPNext, read only, posted with ERPNext's own ledger and stock lines.",
+    body: (
+      <>
+        <p>
+          The entries made in ERPNext before MyERP come across one month at a
+          time. Each ERPNext voucher (Purchase Invoice, Sales Invoice, Delivery
+          Note, Stock Entry, Payment Entry, Journal Entry and the rest) becomes
+          one "ERPNext Entry" with its ERPNext number, date, party, bill number
+          and item lines. Its ledger lines and stock lines are ERPNext's own,
+          values included, so the trial balance and the stock in MyERP match
+          ERPNext to the rupee.
+        </p>
+        <p>
+          To see them, open "Admin", then "Migration Tools", and under "Entries
+          brought over" click the company. The list shows "ERPNext Number",
+          "ERPNext Type", "Date", "Party", "Bill No", "Grand Total ₹" and
+          "Status"; the box at the top picks one ERPNext type, and each column
+          has its own search. Double-click an entry to open it. Only people who
+          may see the books see these entries.
+        </p>
+        <p>
+          An open entry shows the "Entry" box, its "Items", "Ledger Posting (as
+          in ERPNext)" (each ledger with its debit or credit) and "Stock Entries
+          (as in ERPNext)" (each store and batch, with the quantity in or out
+          and its value). "Close" goes back to the list and "Print" prints it.
+          Files can be added in "Attachments".
+        </p>
+        <p>
+          An ERPNext entry cannot be changed. Its lines count in the ledgers,
+          the stock reports and the stock value like any other entry, and the
+          ledgers, items and parties it uses are "in use". The only thing that
+          takes it out again is removing the whole month it came in with, which
+          marks it "Cancelled". The rules of the books still hold: a month that
+          is closed, a posting that does not balance, or stock that would go
+          below nil is refused.
         </p>
       </>
     ),
@@ -4909,8 +5080,7 @@ export const MANUAL: Chapter[] = [
             receipt, and supplementary bills) has a "TDS" box once it is saved.
             Each line gets a TDS section: from the "TDS Section" on its item or
             expense ledger; for goods, "194Q" when the company ticks "Deduct TDS
-            on purchase of goods (194Q)"; otherwise the supplier's "Default TDS
-            Section". On a draft you can change or clear a line's "Section" in the
+            on purchase of goods (194Q)"; otherwise none. On a draft you can change or clear a line's "Section" in the
             box; it is saved at once and kept when the bill is saved again.
             MyERP takes the section's rates and limits from the central "TDS
             Sections" list as on the bill's date and works TDS out on the amount
@@ -4936,6 +5106,32 @@ export const MANUAL: Chapter[] = [
             with the bill total less TDS; the due dates split that net amount.
             Paying TDS to the government (challan), the 26Q return and Form 16A
             come in later pieces of work.
+          </li>
+          <li>
+            <b>Lower TDS Certificates.</b> A supplier may get a certificate from
+            the Income-tax department (section 197, now section 395; applied for
+            on Form 13, now Form 128) to have TDS deducted at a lower rate, or
+            none, by one of your companies. Enter it on the supplier's ledger,
+            tab "GST and credit", box "Lower TDS Certificates": click "+ Add
+            Certificate" and fill in "Company" (the company named on the
+            certificate), "Certificate No.", "Section", "Rate %" (0 for a nil
+            certificate), "Valid From", "Valid To" (within one financial year),
+            "Amount Limit" (the amount before GST the lower rate covers) and
+            "Notes", then click "Done". It is saved at once; attach the
+            certificate's PDF in its "Attachments" box. Only an Owner can add,
+            change or remove one. The supplier needs a PAN, and the certificate
+            covers every supplier with that PAN. A bill dated from "Valid From"
+            to "Valid To", under that section and for that company, takes the
+            certificate's rate until its limit is used. The bill line where the
+            limit runs out is split: the certificate's rate on the part still
+            within the limit, and the normal rate on the rest; the TDS box shows
+            both, and "Why" names the certificate. The box lists each certificate
+            with its "Used" (on how many bills), "Left" and "Status" ("Valid",
+            "Used Up", "Expired", "Not Yet Valid"). A debit note on such a bill
+            gives that part of the limit back. Once a submitted bill has used a
+            certificate, only its "Notes" can change and it cannot be removed;
+            enter a revised certificate as a new line. The TDS Check works TDS
+            out with the certificate too.
           </li>
           <li>
             "Print ▾" holds "Purchase Invoice" (or "Supplementary Bill") and
@@ -5175,7 +5371,7 @@ export const MANUAL: Chapter[] = [
           "Entry" in the top menu, then "Accounts", then "TDS Check". It works out again every
           submitted purchase bill of the "Financial Year", supplier by
           supplier and in date order, with today's masters: the "TDS Section"
-          on the item or ledger (or the supplier's "Default TDS Section"), the
+          on the item or ledger, the
           supplier's PAN and "Deductee Type", and the section's rates and
           limits on the bill's date. A section chosen by hand on a bill stays
           as chosen. So a bill entered before its item had a TDS Section shows
@@ -6550,7 +6746,10 @@ export const MANUAL: Chapter[] = [
           <li>
             "Reason (Form 140)" is the code the return asks for when TDS is not
             at the usual rate: "C" for the higher rate when the supplier has no
-            PAN, "Y" for no TDS below the limit.
+            PAN, "Y" for no TDS below the limit, and "A" with the certificate's
+            number for a lower or nil rate under a supplier's certificate (see
+            "Lower TDS Certificates" in the chapter "Purchase invoices"). A bill
+            line split by a certificate gives two lines, one for each rate.
           </li>
           <li>
             "Deposit" shows when each line must be paid: by the 7th of the next

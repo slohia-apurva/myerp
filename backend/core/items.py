@@ -961,8 +961,7 @@ exchange.register(
             "plans.transfer_days": "Only for Transfer: days on the way",
             "tds_section": "The section a purchase of this item deducts TDS under: its old "
             "number (194Q) or its new one (393(1) Sl. 8(ii)) where only one old section has "
-            "it; empty for none (goods: 194Q when the company deducts it; services: the "
-            "supplier's default)",
+            "it; empty for none (goods: 194Q when the company deducts it)",
             "reverse_charge": "Services only: whether we pay the GST instead of the supplier",
             "rcm_input_credit": "Under reverse charge: whether the GST paid can be claimed back",
             "units.contains_qty": "Leave empty on the stock unit's row",

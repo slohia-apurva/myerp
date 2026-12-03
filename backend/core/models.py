@@ -593,7 +593,7 @@ class Ledger(models.Model):
     # Received but Bills not Received. Blank for ledgers people add.
     system_code = models.CharField(max_length=40, blank=True, editable=False)
     # The TDS section (central list, e.g. "194I(b)") a bill line booked to this
-    # expense ledger deducts under. Blank: the supplier's default.
+    # expense ledger deducts under. Blank: no TDS unless chosen on the bill.
     tds_section = models.CharField("TDS section", max_length=12, blank=True)
     # This company sends this supplier no automatic reminders (buying/auto_reminders.py).
     no_auto_reminders = models.BooleanField(default=False)
@@ -757,10 +757,12 @@ class MailTemplate(models.Model):
     companies; never deleted, only disabled. See core/mail_templates.py."""
 
     PURCHASE_ORDER, SHORT_EXCESS, REMINDER = "purchase_order", "short_excess", "reminder"
+    PARTY_VERIFICATION = "party_verification"
     USES = [
         (PURCHASE_ORDER, "Purchase Order"),
         (SHORT_EXCESS, "Short / Excess Supply"),
         (REMINDER, "Reminder for Pending Supply"),
+        (PARTY_VERIFICATION, "Party Verification"),
     ]
 
     name = models.CharField(max_length=80)
@@ -1093,8 +1095,8 @@ class Item(models.Model):
     # Offered to every customer and supplier even when theirs has a Products list.
     offer_to_all = models.BooleanField(default=False)
     # The TDS section a purchase of this item deducts under (e.g. 194C for an
-    # AMC). Blank: goods go by 194Q when the company deducts it, services by
-    # the supplier's default.
+    # AMC). Blank: goods go by 194Q when the company deducts it, services
+    # deduct none unless chosen on the bill.
     tds_section = models.CharField("TDS section", max_length=12, blank=True)
     # GST reverse charge on buying this service (Sidharth, 2026-12-01, preview
     # mockups/reverse-charge/1): we pay its GST to the government instead of the
@@ -1420,7 +1422,6 @@ class Party(models.Model):
         (OTHERS, "Others"),
     ]
     deductee_type = models.CharField(max_length=10, choices=DEDUCTEE_TYPES, blank=True)
-    tds_section = models.CharField("default TDS section", max_length=12, blank=True)
     # A goods transport agency that charges GST on its own bill (forward charge,
     # 12% or 18%): its bills are normal bills, not reverse charge.
     forward_charge = models.BooleanField(default=False)
@@ -1922,3 +1923,234 @@ class ImportJob(models.Model):
 
     def __str__(self) -> str:
         return f"{self.master} import {self.pk}"
+
+
+class PartyVerification(models.Model):
+    """Where a customer or supplier stands in checking its details with it
+    (Sidharth, 2026-12-03, preview mockups/party-verification): it is mailed its
+    own details in Excel, confirms or corrects them and sends the file back, or
+    is called. A party with no row has not been sent anything yet. One row per
+    party, shared by every company; the company that sent the mail is kept for
+    the reminders. See core/party_verification.py."""
+
+    NOT_SENT, QUEUED, SENT = "not_sent", "queued", "sent"
+    REPLIED, TO_CALL, VERIFIED, ON_HOLD = "replied", "to_call", "verified", "on_hold"
+    STATUSES = [
+        (NOT_SENT, "Not Sent"),
+        (QUEUED, "Queued To Send"),
+        (SENT, "Sent, Waiting"),
+        (REPLIED, "Replied, To Check"),
+        (TO_CALL, "No Reply, To Call"),
+        (VERIFIED, "Verified"),
+        (ON_HOLD, "On Hold"),
+    ]
+
+    party = models.OneToOneField(Party, on_delete=models.CASCADE, related_name="verification")
+    status = models.CharField(max_length=10, choices=STATUSES, default=NOT_SENT)
+    # Written into the Excel file (hidden), so a returned file finds its party.
+    token = models.CharField(max_length=32, unique=True)
+    company = models.ForeignKey(
+        Company, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    queued_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    sent_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    sent_to = models.JSONField(default=list, blank=True)
+    reminders = models.PositiveSmallIntegerField(default=0)
+    last_mail_at = models.DateTimeField(null=True, blank=True)
+    failed = models.CharField(max_length=200, blank=True)  # why the last mail did not go
+    replied_at = models.DateTimeField(null=True, blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    verified_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    held_at = models.DateTimeField(null=True, blank=True)
+    last_note = models.CharField(max_length=300, blank=True)
+
+    def __str__(self) -> str:
+        return f"{self.party} · {self.get_status_display()}"
+
+
+class PartyVerificationNote(models.Model):
+    """A call, a note or a change of status in a party's verification, newest
+    first on its screen; never changed or deleted."""
+
+    CALL, NOTE, STATUS = "call", "note", "status"
+    KINDS = [(CALL, "Call"), (NOTE, "Note"), (STATUS, "Status")]
+
+    party = models.ForeignKey(Party, on_delete=models.CASCADE, related_name="verification_notes")
+    at = models.DateTimeField(auto_now_add=True)
+    by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    kind = models.CharField(max_length=10, choices=KINDS, default=NOTE)
+    spoke_to = models.CharField(max_length=100, blank=True)
+    phone = models.CharField(max_length=20, blank=True)
+    text = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()}: {self.text[:40]}"
+
+
+class VerificationSettings(models.Model):
+    """The group's rules for chasing parties that have not replied (one row)."""
+
+    remind_first = models.PositiveSmallIntegerField(default=7, validators=[MinValueValidator(1)])
+    remind_second = models.PositiveSmallIntegerField(default=14, validators=[MinValueValidator(1)])
+    to_call_days = models.PositiveSmallIntegerField(default=15, validators=[MinValueValidator(1)])
+    auto_hold = models.BooleanField(default=True)
+    hold_days = models.PositiveSmallIntegerField(default=21, validators=[MinValueValidator(1)])
+    # Verified parties are asked again after this many months; blank = never.
+    reverify_months = models.PositiveSmallIntegerField(
+        null=True, blank=True, default=12, validators=[MinValueValidator(1)]
+    )
+    # Mails a run of the hourly scheduler may send, so the mailbox is not blocked.
+    per_hour = models.PositiveSmallIntegerField(
+        default=200, validators=[MinValueValidator(1), MaxValueValidator(1000)]
+    )
+
+    def __str__(self) -> str:
+        return "Verification Settings"
+
+    @classmethod
+    def current(cls) -> "VerificationSettings":
+        return cls.objects.order_by("pk").first() or cls.objects.create()
+
+
+class MigrationLink(models.Model):
+    """Which MyERP record a record of the program a customer left became
+    (Migration Tools): ERPNext's Customer "Fresh Mart" is party 412. Imports
+    find their records again by it, so running one twice changes nothing, and
+    later imports (the entries) find the party an ERPNext entry names."""
+
+    source = models.CharField(max_length=20)  # "erpnext"
+    doctype = models.CharField(max_length=60)  # ERPNext's own: "Customer", "Supplier"
+    name = models.CharField(max_length=200)  # its ID there
+    record_type = models.CharField(max_length=40)  # "party"
+    record_id = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source", "doctype", "name"], name="migration_link_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.source} {self.doctype} {self.name}"
+
+
+class ErpnextEntry(models.Model):
+    """A submitted ERPNext entry brought across as it was posted (Sidharth chose
+    "faithful copies", 2026-12-02; preview mockups/erpnext-entries/2): ERPNext's
+    own number and date, the party and bill, its item lines, and exactly the
+    ledger and stock lines ERPNext posted, values included. Read only: it can
+    be cancelled (Remove This Month), never changed. Posts through the posting
+    engine like any entry, so ledgers, stock and batches show it."""
+
+    POSTED, CANCELLED = "posted", "cancelled"
+    STATUSES = [(POSTED, "Posted"), (CANCELLED, "Cancelled")]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="erpnext_entries")
+    # The branch its ledger lines post in; stock lines post in their own store's branch.
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="erpnext_entries")
+    doctype = models.CharField(max_length=60)  # ERPNext's: "Purchase Invoice", "Stock Entry"
+    purpose = models.CharField(max_length=60, blank=True)  # a Stock Entry's: "Manufacture"
+    number = models.CharField(max_length=140)
+    posting_date = models.DateField()
+    party = models.ForeignKey(
+        "Party", null=True, blank=True, on_delete=models.PROTECT, related_name="erpnext_entries"
+    )
+    party_name = models.CharField(max_length=150, blank=True)
+    bill_no = models.CharField(max_length=140, blank=True)
+    bill_date = models.DateField(null=True, blank=True)
+    due_date = models.DateField(null=True, blank=True)
+    grand_total = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    remarks = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default=POSTED)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    imported_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    imported_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "doctype", "number"], name="erpnext_entry_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number
+
+
+class ErpnextEntryItem(models.Model):
+    """An item line as ERPNext showed it (for reading; the stock lines post)."""
+
+    entry = models.ForeignKey(ErpnextEntry, on_delete=models.CASCADE, related_name="items")
+    item = models.ForeignKey(
+        Item, null=True, blank=True, on_delete=models.PROTECT, related_name="erpnext_lines"
+    )
+    item_code = models.CharField(max_length=140, blank=True)
+    item_name = models.CharField(max_length=200, blank=True)
+    batch = models.ForeignKey(
+        "Batch", null=True, blank=True, on_delete=models.PROTECT, related_name="erpnext_lines"
+    )
+    qty = models.DecimalField(max_digits=18, decimal_places=6, default=0)
+    unit = models.CharField(max_length=40, blank=True)
+    rate = models.DecimalField(max_digits=18, decimal_places=6, default=0)
+    amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    tax_amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return self.item_code or self.item_name
+
+
+class ErpnextEntryLedgerLine(models.Model):
+    """A GL line exactly as ERPNext posted it. `against` is the bill it settles
+    (ERPNext's against voucher), for bill-wise balances."""
+
+    entry = models.ForeignKey(ErpnextEntry, on_delete=models.CASCADE, related_name="gl_lines")
+    ledger = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="erpnext_lines")
+    debit = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    credit = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    remarks = models.CharField(max_length=250, blank=True)
+    against = models.CharField(max_length=140, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return str(self.ledger_id)
+
+
+class ErpnextEntryStockLine(models.Model):
+    """A stock ledger line exactly as ERPNext posted it: signed quantity (+ in,
+    - out) and signed value."""
+
+    entry = models.ForeignKey(ErpnextEntry, on_delete=models.CASCADE, related_name="stock_lines")
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="erpnext_stock_lines")
+    location = models.ForeignKey(
+        WarehouseLocation, on_delete=models.PROTECT, related_name="erpnext_stock_lines"
+    )
+    batch = models.ForeignKey(
+        "Batch", null=True, blank=True, on_delete=models.PROTECT, related_name="erpnext_stock_lines"
+    )
+    qty = models.DecimalField(max_digits=18, decimal_places=6)
+    value = models.DecimalField(max_digits=18, decimal_places=2)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return str(self.item_id)
