@@ -567,7 +567,7 @@ function LedgerPanels(props: { ledger: Ledger; companyId: number }) {
             ["Branch", l.bank_branch],
             ["In Use", l.lock?.in_use.join(", ") ?? ""],
             ["Disabled", l.is_active ? "No" : "Yes"],
-            ...(l.nature === "expense" ? ([["TDS Section", l.tds_section || "None (the supplier's default)"]] as [string, string][]) : []),
+            ...(l.nature === "expense" ? ([["TDS Section", l.tds_section || "None"]] as [string, string][]) : []),
             ["Notes", l.notes],
           ]}
         />
@@ -1073,7 +1073,7 @@ function LedgerForm(props: {
           {chosen?.nature === "expense" && (
             <label>
               TDS Section
-              <TdsSectionPicker value={tdsSection} onChange={setTdsSection} empty="None: the supplier's default" />
+              <TdsSectionPicker value={tdsSection} onChange={setTdsSection} empty="None" />
               <span className="small">e.g. 194I(b) for "Office Rent"; used on purchase bills without goods receipt</span>
             </label>
           )}

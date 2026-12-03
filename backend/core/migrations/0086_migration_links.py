@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0084_gstin_lookup_calls"),
+        ("core", "0085_drop_party_default_tds_section"),
     ]
 
     operations = [

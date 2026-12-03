@@ -10,6 +10,7 @@ from buying import (
     gstr2b,
     invoice_pdf,
     invoices,
+    item_analysis,
     mail_text,
     payables,
     payables_pdf,
@@ -80,6 +81,16 @@ urlpatterns = [
         "companies/<int:pk>/tds-register/pdf/",
         tds_register.TdsRegisterPdfView.as_view(),
         name="tds-register-pdf",
+    ),
+    path(
+        "companies/<int:pk>/item-purchase-analysis/",
+        item_analysis.ItemAnalysisView.as_view(),
+        name="item-purchase-analysis",
+    ),
+    path(
+        "companies/<int:pk>/item-purchase-analysis/pdf/",
+        item_analysis.ItemAnalysisPdfView.as_view(),
+        name="item-purchase-analysis-pdf",
     ),
     path("companies/<int:pk>/gstr-2b/", gstr2b.Gstr2bView.as_view(), name="gstr-2b"),
     path(
