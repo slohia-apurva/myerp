@@ -44,6 +44,8 @@ PAGES = {
     "own_use": "own-use",
     "opening_stock": "opening-stock",
     "manufacturing_order": "manufacturing-orders",
+    "erpnext_entry": "erpnext-entries",
+    "erpnext_entry_in": "erpnext-entries",
 }
 NAMES = {
     "goods_receipt": "Goods Receipt",
@@ -65,6 +67,8 @@ NAMES = {
     "own_use": "Own Use",
     "opening_stock": "Opening Stock",
     "manufacturing_order": "Manufacturing Order",
+    "erpnext_entry": "ERPNext Entry",
+    "erpnext_entry_in": "ERPNext Entry (second branch)",
 }
 
 

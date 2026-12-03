@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { api, type SignedIn, upload } from "./api";
 import { PageHeader, Section } from "./Brand";
 import type { Company } from "./Companies";
+import { openTab } from "./Master";
 
 /**
  * Admin › Migration Tools (Sidharth, 2026-11-21): imports from the program a
@@ -12,6 +13,10 @@ import type { Company } from "./Companies";
 export function MigrationToolsPage(_props: { session: SignedIn }) {
   const [open, setOpen] = useState(false);
   const [parties, setParties] = useState(false);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  useEffect(() => {
+    api<Company[]>("v1/companies/").then(setCompanies, () => setCompanies([]));
+  }, []);
   return (
     <section className="page">
       <PageHeader
@@ -47,6 +52,20 @@ export function MigrationToolsPage(_props: { session: SignedIn }) {
                 <button type="button" onClick={() => setParties(true)}>
                   Import Customers And Suppliers…
                 </button>
+              </td>
+            </tr>
+            <tr>
+              <td>Entries brought over</td>
+              <td>
+                Every ERPNext voucher already brought over, read only, with ERPNext's own ledger and stock lines. Open a
+                company's list:
+              </td>
+              <td>
+                {companies.map((c) => (
+                  <button key={c.id} type="button" className="link" onClick={() => openTab(`#/companies/${c.id}/erpnext-entries`)}>
+                    {c.name}
+                  </button>
+                ))}
               </td>
             </tr>
           </tbody>
