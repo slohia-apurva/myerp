@@ -45,6 +45,7 @@ const StockCheckPage = lazy(() => import("./StockCheck").then((m) => ({ default:
 const StockTransfersPage = lazy(() => import("./StockTransfers").then((m) => ({ default: m.StockTransfersPage })));
 const CustomerStockPage = lazy(() => import("./CustomerStock").then((m) => ({ default: m.CustomerStockPage })));
 const OwnUsePage = lazy(() => import("./OwnUse").then((m) => ({ default: m.OwnUsePage })));
+const ErpnextEntriesPage = lazy(() => import("./ErpnextEntries").then((m) => ({ default: m.ErpnextEntriesPage })));
 const OpeningStockPage = lazy(() => import("./OpeningStock").then((m) => ({ default: m.OpeningStockPage })));
 const ManufacturingOrdersPage = lazy(() => import("./ManufacturingOrders").then((m) => ({ default: m.ManufacturingOrdersPage })));
 const StockLedgerPage = lazy(() => import("./Reports").then((m) => ({ default: m.StockLedgerPage })));
@@ -56,6 +57,7 @@ const Gstr2bPage = lazy(() => import("./Gstr2b").then((m) => ({ default: m.Gstr2
 const ItemPurchaseAnalysisPage = lazy(() => import("./ItemPurchaseAnalysis").then((m) => ({ default: m.ItemPurchaseAnalysisPage })));
 const TdsCertificatesReportPage = lazy(() => import("./TdsCertificates").then((m) => ({ default: m.TdsCertificatesReportPage })));
 const TdsRegisterPage = lazy(() => import("./TdsRegister").then((m) => ({ default: m.TdsRegisterPage })));
+const PartyVerificationPage = lazy(() => import("./PartyVerification").then((m) => ({ default: m.PartyVerificationPage })));
 const RcmRegisterPage = lazy(() => import("./RcmRegister").then((m) => ({ default: m.RcmRegisterPage })));
 const PurchaseRegisterPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.PurchaseRegisterPage })));
 const ExpensesAgainstBillsPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.ExpensesAgainstBillsPage })));
@@ -201,7 +203,7 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
           {link("home", "Dashboard")}
           {canSeeMasters && (
             <MastersMenu
-              active={page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "sales-people" || page === "batches" || page === "items" || page === "boms" || (page === "companies" && (sub === "ledgers" || sub === "groups" || sub === "couriers" || sub === "insurance" || sub === "warehouses"))}
+              active={page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "sales-people" || page === "batches" || page === "items" || page === "boms" || (page === "companies" && (sub === "ledgers" || sub === "groups" || sub === "couriers" || sub === "insurance" || sub === "warehouses" || sub === "party-verification"))}
               company={current.company}
               canSeeMasters={canSeeMasters}
             />
@@ -214,7 +216,7 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
           )}
           {(session.user.is_owner || canMigrate) && (
             <AdminMenu
-              active={page === "users" || page === "roles" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "migration" || (page === "companies" && !["ledgers", "groups", "couriers", "insurance", "warehouses", "sales-orders", "pick-lists", "scan-picking", "delivery-notes", "sales-invoices", "credit-notes", "purchase-orders", "goods-receipts", "purchase-invoices", "purchase-returns", "debit-notes", "tds-adjustments", "tds-check", "stock-check", "stock-transfers", "stock-receipts", "stock-deliveries", "own-use", "opening-stock", "manufacturing-orders", ...REPORTS].includes(sub ?? ""))}
+              active={page === "users" || page === "roles" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "migration" || (page === "companies" && !["ledgers", "groups", "couriers", "insurance", "warehouses", "party-verification", "sales-orders", "pick-lists", "scan-picking", "delivery-notes", "sales-invoices", "credit-notes", "purchase-orders", "goods-receipts", "purchase-invoices", "purchase-returns", "debit-notes", "tds-adjustments", "tds-check", "stock-check", "stock-transfers", "stock-receipts", "stock-deliveries", "own-use", "opening-stock", "manufacturing-orders", ...REPORTS].includes(sub ?? ""))}
               canSeeMasters={canSeeMasters}
               canManageUsers={canManageUsers}
               canMigrate={canMigrate}
@@ -301,6 +303,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <ManufacturingOrdersPage key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "own-use" && canSeeStock ? (
             <OwnUsePage key={id} companyId={id} session={session} />
+          ) : page === "companies" && id && sub === "erpnext-entries" && (canSeeBooks || session.user.is_owner) ? (
+            <ErpnextEntriesPage key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "opening-stock" && canSeeStock ? (
             <OpeningStockPage key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "stock-check" && canSeePurchase ? (
@@ -326,6 +330,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
               <InsurancePage key={id} companyId={id} session={session} companyName={current.companies.find((c) => c.id === id)?.name ?? ""} />
             ) : id && sub === "warehouses" ? (
               <WarehousesPage key={id} companyId={id} session={session} />
+            ) : id && sub === "party-verification" ? (
+              <PartyVerificationPage key={id} companyId={id} />
             ) : id && sub === "ledgers" ? (
               <LedgersPage key={`${id}-${subId}`} companyId={id} groupId={subId} session={session} />
             ) : id && sub === "groups" ? (

@@ -10,6 +10,7 @@ from core import (
     company_exchange,  # noqa: F401  (registers ledger groups, branches, certificates)
     credit_terms,
     data_reset,
+    erpnext_entries,
     erpnext_parties,
     exchange,
     fiscal,
@@ -26,6 +27,7 @@ from core import (
     notifications,
     numbering_api,
     party_documents,
+    party_verification,
     places,
     price_lists,
     print_mark,
@@ -191,6 +193,16 @@ urlpatterns = [
         name="mail-account-test",
     ),
     path(
+        "companies/<int:pk>/erpnext-entries/",
+        erpnext_entries.ErpnextEntryListView.as_view(),
+        name="erpnext-entry-list",
+    ),
+    path(
+        "erpnext-entries/<int:pk>/",
+        erpnext_entries.ErpnextEntryDetailView.as_view(),
+        name="erpnext-entry",
+    ),
+    path(
         "migration/erpnext/parties/",
         erpnext_parties.ErpnextPartiesView.as_view(),
         name="migration-erpnext-parties",
@@ -296,6 +308,31 @@ urlpatterns = [
         "companies/<int:pk>/certificates/", api.CertificateListView.as_view(), name="certificates"
     ),
     path("certificates/<int:pk>/", api.CertificateDetailView.as_view(), name="certificate"),
+    path(
+        "companies/<int:pk>/party-verification/",
+        party_verification.VerificationListView.as_view(),
+        name="party-verification",
+    ),
+    path(
+        "companies/<int:pk>/party-verification/send/",
+        party_verification.VerificationSendView.as_view(),
+        name="party-verification-send",
+    ),
+    path(
+        "companies/<int:pk>/party-verification/<int:party_id>/",
+        party_verification.VerificationPartyView.as_view(),
+        name="party-verification-party",
+    ),
+    path(
+        "companies/<int:pk>/party-verification/<int:party_id>/sheet/",
+        party_verification.VerificationSheetView.as_view(),
+        name="party-verification-sheet",
+    ),
+    path(
+        "party-verification-settings/",
+        party_verification.VerificationSettingsView.as_view(),
+        name="party-verification-settings",
+    ),
     path(
         "parties/<int:pk>/documents/",
         party_documents.DocumentListView.as_view(),

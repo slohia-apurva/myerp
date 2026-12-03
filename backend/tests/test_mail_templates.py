@@ -8,15 +8,17 @@ from tests.test_brands import accountant, call, company, viewer  # noqa: F401
 pytestmark = [pytest.mark.django_db(databases="__all__"), pytest.mark.usefixtures("hsn_list")]
 
 
-def test_three_ready_made_defaults(accountant, company):  # noqa: F811
+def test_ready_made_defaults(accountant, company):  # noqa: F811
     got = call(accountant, "get", "mail-templates/").json()
     rows = {t["used_for"]: t for t in got["templates"]}
-    assert set(rows) == {"purchase_order", "short_excess", "reminder"}
+    assert set(rows) == {"purchase_order", "short_excess", "reminder", "party_verification"}
     assert all(t["is_default"] and t["is_active"] for t in rows.values())
     assert rows["reminder"]["subject"] == "Reminder: Pending Supply against PO No : {PO No}"
     uses = {u["value"]: u for u in got["uses"]}
     assert "GRN No" in uses["short_excess"]["fields"]
     assert "GRN No" not in uses["reminder"]["fields"]
+    assert "Reply By" in uses["party_verification"]["fields"]
+    assert uses["party_verification"]["attaches"] == "Party Details (Excel)"
 
 
 def test_add_a_second_reminder_and_make_it_default(accountant, company):  # noqa: F811

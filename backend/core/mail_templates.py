@@ -27,6 +27,7 @@ from core.models import MailTemplate
 from tenancy.context import tenant_atomic
 
 PO, SHORT, REMINDER = MailTemplate.PURCHASE_ORDER, MailTemplate.SHORT_EXCESS, MailTemplate.REMINDER
+VERIFY = MailTemplate.PARTY_VERIFICATION
 
 # The fields each use may hold, in the order the form lists them.
 COMMON = [
@@ -37,11 +38,13 @@ FIELDS: dict[str, list[str]] = {
     PO: COMMON,
     SHORT: [*COMMON, "GRN No", "GRN Date", "Challan No", "Short or Excess"],
     REMINDER: COMMON,
+    VERIFY: ["Party", "Customer No", "Vendor No", "Contact Name", "Reply By", "Our Company"],
 }
 ATTACHES = {
     PO: "Purchase Order (PDF)",
     SHORT: "Goods Receipt (PDF)",
     REMINDER: "Purchase Order (PDF)",
+    VERIFY: "Party Details (Excel)",
 }
 _FIELD = re.compile(r"\{([^{}]*)\}")
 
@@ -76,6 +79,18 @@ DEFAULTS = [
         "The following quantities are still to be supplied:",
         "closing": "Please let us know by when the pending quantity will be supplied. If any "
         "item cannot be supplied, please tell us so that we can plan accordingly.",
+    },
+    {
+        "name": "Party Verification",
+        "used_for": VERIFY,
+        "subject": "Please confirm your details with {Our Company}",
+        "opening": "We are checking every detail we hold about you, so that orders, invoices, "
+        "GST returns and payments reach you without mistakes.\n\n"
+        "Please open the attached Excel file and check each line. If a line is right, leave "
+        'it. If a line is wrong or empty, type the correct value in the yellow "Correct '
+        'Value" column. On the last lines, type your name and pick "Yes, checked".',
+        "closing": "Then reply to this email with the file attached, by {Reply By}. Please do "
+        "not rename the file or change the grey columns.",
     },
 ]
 

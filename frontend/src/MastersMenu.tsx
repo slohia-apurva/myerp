@@ -127,6 +127,7 @@ export function MastersMenu(props: { active: boolean; company?: Company; canSeeM
       [
         ["Ledger groups", at("groups"), own],
         ["Ledgers", at("ledgers"), own],
+        ["Party verification", at("party-verification"), own],
         ["Insurance policies", at("insurance"), own],
       ],
     ],
