@@ -3934,16 +3934,59 @@ export const MANUAL: Chapter[] = [
       <>
         <p>
           The entries made in ERPNext before MyERP come across one month at a
-          time. Each ERPNext voucher (Purchase Invoice, Sales Invoice, Delivery
+          time, from an Excel file a month made from the ERPNext backup. Each ERPNext voucher (Purchase Invoice, Sales Invoice, Delivery
           Note, Stock Entry, Payment Entry, Journal Entry and the rest) becomes
           one "ERPNext Entry" with its ERPNext number, date, party, bill number
           and item lines. Its ledger lines and stock lines are ERPNext's own,
           values included, so the trial balance and the stock in MyERP match
           ERPNext to the rupee.
         </p>
+        <h3>Bring a month across (Owner only)</h3>
+        <ol>
+          <li>
+            Open "Admin", then "Migration Tools", and under "Entries since the
+            books began" click "Import Months…" beside the company. "Next Month
+            To Import" says which month comes next. The first month is the one
+            the first file holds (ERPNext may begin after the books do, when
+            earlier years came from Tally), never before "Books Beginning
+            From"; after it each month follows in turn.
+          </li>
+          <li>
+            Once, click "Upload Name Map…" and choose an Excel file with a sheet
+            "Warehouses" (the ERPNext warehouse in the first column, the MyERP
+            store in a column headed "MyERP …", written as the branch, or
+            "Branch › Place") and a sheet "Accounts" (the ERPNext account and
+            the MyERP ledger). A warehouse or account whose name, without
+            ERPNext's " - ABC" ending, is already a MyERP branch or ledger needs
+            no line. Customers and suppliers are found through their own import.
+          </li>
+          <li>
+            Choose the "Month File" and click "Check File". The check lists each
+            ERPNext type with its count, and every line to fix with its sheet,
+            row and ERPNext number: an item, party, ledger or store not found,
+            an entry that does not balance, a date outside the month, stock that
+            would go below zero. "Download Check Sheet" saves the list. When
+            nothing is left to fix, click "Import" with the month's name.
+          </li>
+          <li>
+            The bar shows the entries coming in. You can leave the page; the
+            import carries on when you open it again. If an entry is refused
+            (a closed month, say), it stops and shows why: fix the cause and
+            click "Carry On".
+          </li>
+        </ol>
+        <p>
+          "Months Imported" lists each month with its entries and the check at
+          the month end: "Trial Balance Difference ₹" (MyERP against ERPNext's
+          trial balance, account by account), "Stock Value Difference ₹" and
+          "Stock Qty Differences" (against ERPNext's stock balance, per store
+          and batch). A green ✓ means it matches; "Open Check" shows the
+          accounts and items that differ. "Remove This Month" (the latest month
+          only) cancels its entries, newest first, so it can be imported again.
+        </p>
         <p>
           To see them, open "Admin", then "Migration Tools", and under "Entries
-          brought over" click the company. The list shows "ERPNext Number",
+          since the books began" click "See Entries" beside the company. The list shows "ERPNext Number",
           "ERPNext Type", "Date", "Party", "Bill No", "Grand Total ₹" and
           "Status"; the box at the top picks one ERPNext type, and each column
           has its own search. Double-click an entry to open it. Only people who

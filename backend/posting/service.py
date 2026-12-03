@@ -32,7 +32,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import connections
-from django.db.models import Sum
+from django.db.models import Exists, OuterRef, Sum
 from rest_framework.exceptions import ValidationError
 
 from core import fiscal
@@ -211,6 +211,15 @@ def _check_not_before_issues(voucher: Voucher, item: Item) -> None:
         valued=True,
         qty__lt=0,
         date__gt=voucher.date,
+        is_reversal=False,
+    ).exclude(  # an issue since cancelled no longer takes from the lots
+        Exists(
+            StockMove.objects.filter(
+                voucher_type=OuterRef("voucher_type"),
+                voucher_id=OuterRef("voucher_id"),
+                is_reversal=True,
+            )
+        )
     )
     if later.exists():
         last = later.order_by("-date").first()

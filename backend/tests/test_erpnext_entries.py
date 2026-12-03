@@ -189,3 +189,17 @@ def test_only_those_who_see_the_books(ready, world):  # noqa: F811
         r = receipt(w)
     viewer = _client(w["tenant"], "stores2@x.in", "storekeeper")
     assert viewer.get(f"/api/v1/erpnext-entries/{r.pk}/", HTTP_HOST=HOST).status_code == 403
+
+
+def test_a_cancelled_issue_no_longer_blocks_an_earlier_receipt(ready):
+    """Posting rule: a receipt may not be dated before a later issue, but an
+    issue since cancelled takes nothing from the lots, so it does not count
+    (needed to import a removed month again)."""
+    w = ready
+    with use_tenant(w["tenant"]):
+        receipt(w)
+        i = issue(w, day=20)
+        with pytest.raises(Exception, match="already been issued"):
+            receipt(w, number="ACC-PINV-2", day=15)
+        cancel_entry(i)
+        receipt(w, number="ACC-PINV-2", day=15)

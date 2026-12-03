@@ -10,7 +10,7 @@ import { openTab } from "./Master";
  * customer's "Migration Tools" switch is on (Owner Console › Customers); platform
  * admins untick it after the cutover. More tools join the list as they are built.
  */
-export function MigrationToolsPage(_props: { session: SignedIn }) {
+export function MigrationToolsPage(props: { session: SignedIn }) {
   const [open, setOpen] = useState(false);
   const [parties, setParties] = useState(false);
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -55,16 +55,24 @@ export function MigrationToolsPage(_props: { session: SignedIn }) {
               </td>
             </tr>
             <tr>
-              <td>Entries brought over</td>
+              <td>Entries since the books began</td>
               <td>
-                Every ERPNext voucher already brought over, read only, with ERPNext's own ledger and stock lines. Open a
-                company's list:
+                One Excel file a month, made from the ERPNext database backup, plus a name map for warehouses and
+                accounts. Owner only. Each company:
               </td>
               <td>
                 {companies.map((c) => (
-                  <button key={c.id} type="button" className="link" onClick={() => openTab(`#/companies/${c.id}/erpnext-entries`)}>
-                    {c.name}
-                  </button>
+                  <div key={c.id}>
+                    <b>{c.name}</b>{" "}
+                    {props.session.user.is_owner && (
+                      <button type="button" className="link" onClick={() => openTab(`#/companies/${c.id}/erpnext-import`)}>
+                        Import Months…
+                      </button>
+                    )}
+                    <button type="button" className="link" onClick={() => openTab(`#/companies/${c.id}/erpnext-entries`)}>
+                      See Entries
+                    </button>
+                  </div>
                 ))}
               </td>
             </tr>
@@ -72,7 +80,7 @@ export function MigrationToolsPage(_props: { session: SignedIn }) {
         </table>
         <p className="small">
           Opening stock is entered batch by batch and bin by bin on Entry › Stock › Opening Stock (Owner only), which
-          also reads an Excel sheet. More tools (the entries since your books began) join this list as they are built.
+          also reads an Excel sheet. More tools join this list as they are built.
         </p>
       </Section>
       {open && <ErpnextItems onClose={() => setOpen(false)} />}
