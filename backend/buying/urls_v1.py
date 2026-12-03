@@ -26,6 +26,7 @@ from buying import (
     supplementary,
     supplier_link,
     supplier_mail,
+    supplier_summary,
     tds,
     tds_certificates,
     tds_check,
@@ -92,6 +93,16 @@ urlpatterns = [
         "companies/<int:pk>/item-purchase-analysis/pdf/",
         item_analysis.ItemAnalysisPdfView.as_view(),
         name="item-purchase-analysis-pdf",
+    ),
+    path(
+        "companies/<int:pk>/supplier-purchase-summary/",
+        supplier_summary.SupplierSummaryView.as_view(),
+        name="supplier-purchase-summary",
+    ),
+    path(
+        "companies/<int:pk>/supplier-purchase-summary/pdf/",
+        supplier_summary.SupplierSummaryPdfView.as_view(),
+        name="supplier-purchase-summary-pdf",
     ),
     path("companies/<int:pk>/gstr-2b/", gstr2b.Gstr2bView.as_view(), name="gstr-2b"),
     path(

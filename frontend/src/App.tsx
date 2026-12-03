@@ -54,6 +54,7 @@ const ReceivablesPage = lazy(() => import("./Receivables").then((m) => ({ defaul
 const PayablesPage = lazy(() => import("./Payables").then((m) => ({ default: m.PayablesPage })));
 const PendingPurchaseOrdersPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.PendingPurchaseOrdersPage })));
 const Gstr2bPage = lazy(() => import("./Gstr2b").then((m) => ({ default: m.Gstr2bPage })));
+const SupplierPurchaseSummaryPage = lazy(() => import("./SupplierPurchaseSummary").then((m) => ({ default: m.SupplierPurchaseSummaryPage })));
 const ItemPurchaseAnalysisPage = lazy(() => import("./ItemPurchaseAnalysis").then((m) => ({ default: m.ItemPurchaseAnalysisPage })));
 const TdsRegisterPage = lazy(() => import("./TdsRegister").then((m) => ({ default: m.TdsRegisterPage })));
 const PartyVerificationPage = lazy(() => import("./PartyVerification").then((m) => ({ default: m.PartyVerificationPage })));
@@ -82,7 +83,7 @@ const SupplierReplyPage = lazy(() => import("./SupplierReply").then((m) => ({ de
 
 type Page = "home" | "users" | "roles" | "companies" | "credit-terms" | "price-lists" | "terms" | "mail-templates" | "reminder-schedule" | "units" | "item-groups" | "brands" | "sales-people" | "batches" | "items" | "boms" | "hsn" | "reset" | "bill-reading" | "gst-portal" | "migration" | "request-addition" | "countries" | "pin-codes" | "help" | "bins";
 /** The screens under "Reports" in the top menu. */
-const REPORTS = ["stock-summary", "stock-ledger", "trial-balance", "ledger-statement", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "item-purchase-analysis", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
+const REPORTS = ["stock-summary", "stock-ledger", "trial-balance", "ledger-statement", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "item-purchase-analysis", "supplier-purchase-summary", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
 type Route = { page: Page; id?: number; sub?: string; subId?: number; topic?: string };
 
 function routeFromHash(): Route {
@@ -258,6 +259,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <ReceivablesPage key={id} companyId={id} canMail={session.permissions.includes("sales.submit")} />
           ) : page === "companies" && id && sub === "gstr-2b" && canSeePurchase ? (
             <Gstr2bPage key={id} companyId={id} />
+          ) : page === "companies" && id && sub === "supplier-purchase-summary" && canSeePurchase ? (
+            <SupplierPurchaseSummaryPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "item-purchase-analysis" && canSeePurchase ? (
             <ItemPurchaseAnalysisPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "tds-register" && canSeePurchase ? (
