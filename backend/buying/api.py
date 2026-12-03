@@ -21,7 +21,7 @@ from rest_framework.views import APIView
 from audit.models import AuditEntry
 from buying import imports
 from buying.models import GoodsReceipt, PurchaseOrder, PurchaseOrderCharge, PurchaseOrderLine
-from core import attachments, fiscal, india, numbering, paging, print_mark, words
+from core import attachments, fiscal, holds, india, numbering, paging, print_mark, words
 from core.api import Signed
 from core.api import _company as _visible_company
 from core.companies import visible_companies
@@ -1178,6 +1178,7 @@ class OrderSetupView(APIView):
             .order_by("name")
         )
         today = timezone.localdate()
+        held = holds.held_parties(suppliers.values("party_id"))
         last_import: dict[int, dict] = {}
         for o in (
             PurchaseOrder.objects.filter(company=company)
@@ -1222,6 +1223,7 @@ class OrderSetupView(APIView):
                         "name": s.name,
                         "is_active": s.is_active,
                         "vendor_number": s.party.vendor_number,
+                        "on_hold": s.party_id in held,
                         "gstin": s.party.gstin,
                         "gst_type": s.party.gst_type,
                         "gst_type_label": s.party.get_gst_type_display(),

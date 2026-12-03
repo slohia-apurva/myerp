@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type Creatable, type Created, openCreate, useCreated } from "./Create";
 import { FloatingList } from "./FloatingList";
 
-export type Option = { value: string; label: string; indent?: number; hint?: string };
+/** mark: a red word after the name, such as "On Hold" on a party held till verified. */
+export type Option = { value: string; label: string; indent?: number; hint?: string; mark?: string };
 
 const CREATE = "\u0000create";
 const LIMIT = 50;
@@ -179,6 +180,12 @@ export function Combobox(props: {
             >
               {o.label}
               {o.hint && <span className="small"> {o.hint}</span>}
+              {o.mark && (
+                <>
+                  {" "}
+                  <span className="pill bad">{o.mark}</span>
+                </>
+              )}
             </li>
           ))}
           {more > 0 && (

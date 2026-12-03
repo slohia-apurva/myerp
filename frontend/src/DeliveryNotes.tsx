@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { HoldBanner, useHold } from "./HoldBanner";
 import { BatchLink } from "./BatchLink";
 import { useTransporterSearch } from "./Shipments";
 import { StockEntries } from "./StockEntries";
@@ -68,6 +69,7 @@ type Note = {
   number: string;
   status: string;
   status_label: string;
+  customer: number;
   customer_name: string;
   customer_gstin: string;
   order: number;
@@ -331,6 +333,7 @@ const binsOf = (n: Note): DraftBin[] =>
 
 function NoteView({ companyId, id, session }: { companyId: number; id: number; session: SignedIn }) {
   const [note, setNote] = useState<Note | null>(null);
+  const hold = useHold(companyId, note?.status === "draft" ? note.customer : null);
   const [error, setError] = useState<unknown>("");
   const [fields, setFields] = useState<Fields | null>(null);
   // Transporters come from the server as the person types (useTransporterSearch), never all at once.
@@ -468,7 +471,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
               </button>
             )}
             {mayEdit && can(session, "submit") && (
-              <button type="button" disabled={busy} onClick={() => save(true)}>
+              <button type="button" disabled={busy || !!hold.hold} onClick={() => save(true)}>
                 Submit
               </button>
             )}
@@ -540,6 +543,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
               </div>
             </div>
           )}
+          <HoldBanner companyId={companyId} {...hold} entry="delivery note" />
           <ErrorNote error={error} />
           <Fold title="Customer and Despatch" open summary={`${note.customer_name} · ${shortDate(mayEdit ? fields.note_date : note.note_date)}`}>
             {mayEdit && (

@@ -1,4 +1,5 @@
 import { TdsSectionPicker } from "./Tds";
+import { HoldBanner, useHold } from "./HoldBanner";
 import { Combobox } from "./Combobox";
 import { announceCreated, announceSaved, closeThisTab, creatable, useCreated, useNewName, type Creatable } from "./Create";
 import { useOpenParam } from "./ErrorNote";
@@ -541,10 +542,12 @@ function LedgerFormTab(props: { companyId: number; form: string; session: Signed
 function LedgerPanels(props: { ledger: Ledger; companyId: number }) {
   const { ledger: l } = props;
   const states = useStates();
+  const hold = useHold(props.companyId, l.party ? l.id : null);
   const opening = Number(l.opening_amount);
   const openingText = opening === 0 ? "Nil" : `${money(l.opening_amount)} ${l.opening_side === "dr" ? "Dr" : "Cr"}`;
   return (
     <>
+      <HoldBanner companyId={props.companyId} {...hold} />
       <SidePanel title="Ledger Details">
         <SideRows
           rows={[

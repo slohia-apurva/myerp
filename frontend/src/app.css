@@ -5171,7 +5171,8 @@ table.bill-check tr.bill-check-group td {
 table.bill-check tr.bill-check-bad td {
   background: #fff7f6;
 }
-.bill-check-alert {
+.bill-check-alert,
+.party-hold {
   background: #fdecea;
   border-left: 4px solid var(--red);
   border-radius: 6px;
@@ -5813,4 +5814,16 @@ td.share-cell {
 .rate-down {
   color: var(--green);
   font-weight: 600;
+}
+
+/* A party On Hold till its details are verified (HoldBanner.tsx): the Bill Check alert's look. */
+.party-hold {
+  font-weight: normal;
+  margin-bottom: 12px;
+}
+.party-hold p {
+  margin: 0;
+}
+.party-hold b {
+  color: var(--red);
 }

@@ -1,4 +1,5 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from "react";
+import { HoldBanner, useHold } from "./HoldBanner";
 import { TransitInsuranceView, type OrderInsurance } from "./Insurance";
 import { StockEntries } from "./StockEntries";
 import { api, type SignedIn } from "./api";
@@ -481,6 +482,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
   const { companyId, invoice: inv, from } = props;
   const { setup, terms } = useSetup(companyId);
   const [supplier, setSupplier] = useState(String(inv?.supplier ?? from?.supplier ?? ""));
+  const hold = useHold(companyId, supplier);
   // Suppliers come from the server as the person types (ItemSearch.ts), never all at once.
   const { items: suppliers, onType: findSuppliers } = useItemSearch<Setup["suppliers"][number]>(
     `v1/companies/${companyId}/purchase-orders/setup/`,
@@ -643,7 +645,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
               Save
             </button>
             {props.canSubmit && (
-              <button type="button" disabled={busy} onClick={() => save(true)}>
+              <button type="button" disabled={busy || !!hold.hold} onClick={() => save(true)}>
                 Submit
               </button>
             )}
@@ -665,6 +667,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
             </p>
           </div>
           {draftId && <BillCheckBox invoiceId={draftId} stamp={`${files}-${savedAt}`} canSeen={props.canSubmit} />}
+          <HoldBanner companyId={companyId} {...hold} entry="purchase invoice" />
           <ErrorNote error={error} />
           <Fold title="Supplier's Bill" open>
             <p className="small">
@@ -1009,6 +1012,7 @@ export function EntriesBox({ entries, dues, draft, children }: { entries: Entry[
 
 function InvoiceView({ companyId, id, can }: { companyId: number; id: number; can: (p: string) => boolean }) {
   const [inv, setInv] = useState<Invoice | null>(null);
+  const hold = useHold(companyId, inv?.status === "draft" ? inv.supplier : null);
   const drafts = useSavedDrafts(companyId, "purchase_invoice", inv?.status === "submitted" ? inv.id : null, inv);
   const [error, setError] = useState<unknown>("");
   const [cancelling, setCancelling] = useState(false);
@@ -1143,6 +1147,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
               </div>
             </div>
           )}
+          <HoldBanner companyId={companyId} {...hold} entry="purchase invoice" />
           <ErrorNote error={error} />
           <Fold title="Supplier's Bill" open>
             <dl className="kv">

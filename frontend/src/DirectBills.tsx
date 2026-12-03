@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
+import { HoldBanner, useHold } from "./HoldBanner";
 import { api } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { PageHeader } from "./Brand";
@@ -130,6 +131,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
     api<{ id: number; name: string }[]>("v1/credit-terms/").then(setTerms, () => setTerms([]));
   }, [companyId, visits]);
   const [supplier, setSupplier] = useState(String(bill?.supplier ?? ""));
+  const hold = useHold(companyId, supplier);
   // Suppliers come from the server as the person types (ItemSearch.ts), never all at once.
   const { items: suppliers, onType: findSuppliers } = useItemSearch<Setup["suppliers"][number]>(
     `v1/companies/${companyId}/purchase-orders/setup/`,
@@ -324,7 +326,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
               Save
             </button>
             {props.canSubmit && (
-              <button type="button" disabled={busy} onClick={() => save(true)}>
+              <button type="button" disabled={busy || !!hold.hold} onClick={() => save(true)}>
                 Submit
               </button>
             )}
@@ -341,6 +343,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
               <span className="tag">Without goods receipt</span>
             </p>
           </div>
+          <HoldBanner companyId={companyId} {...hold} entry="purchase invoice" />
           <ErrorNote error={error} />
           <Fold title="Supplier's Bill" open>
             <p className="small">

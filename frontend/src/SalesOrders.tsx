@@ -1,4 +1,5 @@
 import { deliveryBase, makeDeliveryNote } from "./DeliveryNotes";
+import { HoldBanner, useHold } from "./HoldBanner";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
@@ -158,6 +159,8 @@ type Customer = {
   name: string;
   is_active: boolean;
   customer_number: string;
+  /** On Hold till its details are verified: orders for it cannot be submitted. */
+  on_hold?: boolean;
   gstin: string;
   gst_type_label: string;
   state_code: string;
@@ -529,6 +532,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   const newCharge = mayAddMasters ? creatable("item", "items", refreshSetup) : undefined;
 
   const [customer, setCustomerId] = useState(from ? String(from.customer) : "");
+  const partyHold = useHold(companyId, customer);
   const [despatch, setDespatch] = useState(from ? (from.area ? `a${from.area}` : `b${from.branch}`) : "");
   const [orderDate, setOrderDate] = useState(order?.order_date ?? today());
   const [delivery, setDelivery] = useState(order?.delivery_date ?? "");
@@ -828,7 +832,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
               Save
             </button>
             {canSubmit && (
-              <button type="button" disabled={busy} onClick={() => save(true)}>
+              <button type="button" disabled={busy || !!partyHold.hold} onClick={() => save(true)}>
                 Submit
               </button>
             )}
@@ -845,6 +849,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
               {place && <span className="tag">{place.label}</span>}
             </p>
           </div>
+          <HoldBanner companyId={companyId} {...partyHold} entry="sales order" />
           <ErrorNote error={error} />
           {warning && <p className="use-note">{warning}</p>}
           <Fold title="Customer and Dates" open summary={cust ? `${cust.name} · ${showDate(orderDate)}` : ""}>
@@ -862,7 +867,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                   placeholder="Type to search customers…"
                   options={customers
                     .filter((c) => c.is_active || String(c.id) === customer)
-                    .map((c) => ({ value: String(c.id), label: c.name, hint: c.customer_number }))}
+                    .map((c) => ({ value: String(c.id), label: c.name, hint: c.customer_number, mark: c.on_hold ? "On Hold" : undefined }))}
                   onType={findCustomers}
                 />
                 {cust && (
@@ -1270,6 +1275,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
 function OrderView({ companyId, id, session }: { companyId: number; id: number; session: SignedIn }) {
   const can = (p: string) => session.permissions.includes(`sales.${p}`);
   const [order, setOrder] = useState<SalesOrder | null>(null);
+  const partyHold = useHold(companyId, order?.status === "draft" ? order.customer : null);
   const [error, setError] = useState<unknown>("");
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
@@ -1410,7 +1416,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               </button>
             )}
             {draft && can("submit") && (
-              <button type="button" onClick={() => act("submit")}>
+              <button type="button" disabled={!!partyHold.hold} onClick={() => act("submit")}>
                 Submit
               </button>
             )}
@@ -1471,6 +1477,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               </div>
             </div>
           )}
+          <HoldBanner companyId={companyId} {...partyHold} entry="sales order" />
           <ErrorNote error={error} />
           {held && order.hold && <HoldNote order={order} hold={order.hold} />}
           {!held && order.hold?.ended && (

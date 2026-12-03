@@ -4,7 +4,7 @@ import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
 import { Combobox } from "./Combobox";
-import { ErrorNote } from "./ErrorNote";
+import { ErrorNote, useOpenParam } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu, type PrintSheet } from "./Exchange";
 import { useKept } from "./Keep";
 import { openTab } from "./Master";
@@ -114,6 +114,13 @@ export function PartyVerificationPage({ companyId }: { companyId: number }) {
   const [results, setResults] = useState<Returned[] | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState<number | null>(null);
+  // "Mark Verified…" on an On Hold banner opens the party's calls and notes here.
+  const [openParam, opened] = useOpenParam();
+  useEffect(() => {
+    if (openParam === null) return;
+    setOpen(openParam);
+    opened();
+  }, [openParam, opened]);
   const [reload, setReload] = useState(0);
 
   const all: ReportColumn<Row>[] = useMemo(

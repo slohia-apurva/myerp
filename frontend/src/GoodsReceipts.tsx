@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { HoldBanner, useHold } from "./HoldBanner";
 import { BatchLink } from "./BatchLink";
 import { TransitInsuranceView, type OrderInsurance } from "./Insurance";
 import { useTransporterSearch } from "./Shipments";
@@ -645,6 +646,7 @@ function ReceiptForm(props: {
   const { companyId, receipt: r } = props;
   const { setup, refresh: refreshSetup } = useSetup(companyId);
   const [supplier, setSupplier] = useState(r ? String(r.supplier) : "");
+  const hold = useHold(companyId, supplier);
   const [branch, setBranch] = useState(r ? String(r.branch) : "");
   const [date, setDate] = useState(r?.receipt_date ?? new Date().toISOString().slice(0, 10));
   const [orders, setOrders] = useState<number[]>(r?.orders ?? []);
@@ -931,7 +933,7 @@ function ReceiptForm(props: {
               Save
             </button>
             {setup?.can_submit && (
-              <button type="button" disabled={busy} onClick={submit}>
+              <button type="button" disabled={busy || !!hold.hold} onClick={submit}>
                 Submit
               </button>
             )}
@@ -964,6 +966,7 @@ function ReceiptForm(props: {
             </p>
           </div>
           {draftId && <BillCheckBox invoiceId={draftId} path={`v1/goods-receipts/${draftId}/challan-check/`} words={CHALLAN_WORDS} stamp={`${files}-${saves}`} canSeen={!!setup?.can_submit} />}
+          <HoldBanner companyId={companyId} {...hold} entry="goods receipt" />
           <ErrorNote error={error} />
           <Fold title="Supplier and Receipt" open summary={sup ? `${showDate(date)} · ${br?.name ?? ""}` : ""}>
             <p className="small">
@@ -1486,6 +1489,7 @@ function PackagesBox({ rows, ticked, onTick }: { rows: PackageRow[]; ticked: num
 function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
   const { setup } = useSetup(companyId);
   const [r, setR] = useState<GoodsReceipt | null>(null);
+  const hold = useHold(companyId, r?.status === "draft" ? r.supplier : null);
   const drafts = useSavedDrafts(companyId, "goods_receipt", r?.status === "submitted" ? r.id : null, r);
   const [noLedgers, setNoLedgers] = useState<MissingLedgers | null>(null);
   const [error, setError] = useState<unknown>("");
@@ -1558,7 +1562,7 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
             )}
             <ActionsMenu label="Print" items={printMenu(companyId, r.id, { submitted: r.status === "submitted", bags: ticked })} />
             {draft && setup?.can_submit && (
-              <button type="button" onClick={() => act("submit")}>
+              <button type="button" disabled={!!hold.hold} onClick={() => act("submit")}>
                 Submit
               </button>
             )}
@@ -1609,6 +1613,7 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
               </div>
             </div>
           )}
+          <HoldBanner companyId={companyId} {...hold} entry="goods receipt" />
           <ErrorNote error={error} />
           {r.status !== "cancelled" && <BillCheckBox invoiceId={r.id} path={`v1/goods-receipts/${r.id}/challan-check/`} words={CHALLAN_WORDS} stamp={String(files)} canSeen={!!setup?.can_submit} />}
           <Fold title="Supplier and Receipt" open>
