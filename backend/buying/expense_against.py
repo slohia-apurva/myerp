@@ -176,6 +176,86 @@ class AgainstListSerializer(serializers.Serializer):
     against = AgainstSerializer(many=True)
 
 
+def _money(v) -> str:
+    from buying.invoice_pdf import _money as m
+
+    return m(v)
+
+
+def print_tables(inv: PurchaseInvoice) -> list[dict]:
+    """For the purchase invoice print (buying/invoice_pdf.py): the bills an
+    expense bill was spent for, and the expense bills against this bill."""
+    tables = []
+    if inv.kind == PurchaseInvoice.DIRECT:
+        rows = rows_out(inv)
+        if rows:
+            total = sum((Decimal(r["amount"]) for r in rows), ZERO)
+            tables.append(
+                {
+                    "title": "Expense Against",
+                    "heads": ["Against", "Bill", "Party", "Date", "Bill Value ₹", "Amount ₹"],
+                    "right": [False, False, False, False, True, True],
+                    "widths": [0.15, 0.2, 0.3, 0.11, 0.12, 0.12],
+                    "rows": [
+                        [
+                            r["kind_label"],
+                            r["number"],
+                            r["party"],
+                            r["date"].strftime("%d-%m-%Y") if r["date"] else "",
+                            _money(Decimal(r["value"])),
+                            _money(Decimal(r["amount"])),
+                        ]
+                        for r in rows
+                    ],
+                    "total": ["Total", "", "", "", "", _money(total)],
+                    "note": f"₹{_money(total)} of this bill's ₹{_money(inv.taxable_total)} "
+                    "before GST. For tracking only: the entries, stock cost and GST do not "
+                    "change.",
+                }
+            )
+    if inv.kind != PurchaseInvoice.SUPPLEMENTARY:
+        links = [
+            a
+            for a in inv.expenses_against.select_related("invoice__supplier").prefetch_related(
+                "invoice__expense_lines__booked_to"
+            )
+            if a.invoice.status == PurchaseInvoice.SUBMITTED
+        ]
+        if links:
+            links.sort(key=lambda a: (a.invoice.posting_date or a.invoice.created_at.date(), a.pk))
+            spent = sum((a.amount for a in links), ZERO)
+            share = f", {spent * 100 / inv.taxable_total:.1f}% of" if inv.taxable_total else " of"
+            tables.append(
+                {
+                    "title": "Expenses Against This Bill",
+                    "heads": ["Expense Bill", "Date", "Supplier", "Booked To", "Amount ₹"],
+                    "right": [False, False, False, False, True],
+                    "widths": [0.17, 0.11, 0.27, 0.26, 0.19],
+                    "rows": [
+                        [
+                            a.invoice.number,
+                            a.invoice.posting_date.strftime("%d-%m-%Y")
+                            if a.invoice.posting_date
+                            else "",
+                            a.invoice.supplier.name,
+                            _what(a.invoice),
+                            _money(a.amount)
+                            + (
+                                f" of {_money(a.invoice.taxable_total)}"
+                                if a.amount != a.invoice.taxable_total
+                                else ""
+                            ),
+                        ]
+                        for a in links
+                    ],
+                    "total": ["Total", "", "", "", _money(spent)],
+                    "note": f"Expenses before GST ₹{_money(spent)}{share} this bill's "
+                    f"₹{_money(inv.taxable_total)} before GST. For tracking only.",
+                }
+            )
+    return tables
+
+
 # Views -----------------------------------------------------------------------
 
 

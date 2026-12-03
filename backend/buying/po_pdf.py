@@ -907,6 +907,47 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             )
         )
         story_tail += [Spacer(1, 14), KeepTogether([Paragraph("LEDGER POSTING", lab), pt])]
+    # Tracking tables after the posting, such as the bills an expense bill was
+    # spent for (buying/expense_against.py): {title, heads, rows, right, widths,
+    # total, note}.
+    for extra in o.get("linked_tables") or []:
+        eh = style("eh", 7.5, colour=MUTED)
+        ehr = style("ehr", 7.5, colour=MUTED, align="right")
+        nums = extra["right"]
+        edata = [
+            [Paragraph(t(h), ehr if r else eh) for h, r in zip(extra["heads"], nums, strict=True)]
+        ]
+        edata += [
+            [Paragraph(t(v), body_r if r else body) for v, r in zip(row, nums, strict=True)]
+            for row in extra["rows"]
+        ]
+        n = len(edata)
+        if extra.get("total"):
+            edata.append(
+                [
+                    Paragraph(t(v), bold_r if r else bold_s)
+                    for v, r in zip(extra["total"], nums, strict=True)
+                ]
+            )
+        widths = [width * f for f in extra["widths"]]  # shares of the page width
+        et = Table(edata, colWidths=widths, hAlign="LEFT")
+        et.setStyle(
+            TableStyle(
+                [
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                    ("TOPPADDING", (0, 0), (-1, -1), 2),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                    ("LINEBELOW", (0, 0), (-1, 0), 0.6, c(CARD_LINE)),
+                ]
+                + ([("LINEABOVE", (0, n), (-1, n), 0.8, c(DEEP))] if extra.get("total") else [])
+            )
+        )
+        part = [Paragraph(t(extra["title"]).upper(), lab), et]
+        if extra.get("note"):
+            part.append(Paragraph(t(extra["note"]), style("en", 7, 9.5, colour=MUTED)))
+        story_tail += [Spacer(1, 14), KeepTogether(part)]
     docs = imp.get("documents_labels") or []
     if is_import and (docs or imp.get("packing")):
         dl = []
