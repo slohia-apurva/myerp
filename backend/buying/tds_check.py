@@ -45,6 +45,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from buying import tds
+from buying import tds_certificates as certs
 from buying.api import _company
 from buying.invoices import _text
 from buying.models import (
@@ -185,6 +186,7 @@ def run(
         adjusted[(ln.invoice_id, ln.adjustment.section)] += ln.amount
         set_by.setdefault((ln.invoice_id, ln.adjustment.section), ln.adjustment.number)
     running: dict[tuple[int, str], tuple[Decimal, Decimal]] = {}
+    cert_left: dict[int, Decimal] = {}  # each lower TDS certificate's limit left, in date order
     out: dict[tuple[int, str], list[BillRow]] = defaultdict(list)
     for inv in bills:
         party = inv.supplier.party
@@ -217,6 +219,21 @@ def run(
                 row.rate = rate if row.base else ZERO
                 row.due = money(sum((tds.rupees(b * rate / 100) for b in bases if b), ZERO))
                 row.why = next((text for text, _ in notes if text), "")
+                cert = certs.for_bill(company, inv.supplier, code, day)
+                if cert is not None and row.base:
+                    if cert.pk not in cert_left:
+                        cert_left[cert.pk] = max(cert.limit - certs.used(cert, before=start), ZERO)
+                    split = certs.split(bases, cert_left[cert.pk])
+                    cert_left[cert.pk] -= sum(split, ZERO)
+                    pairs = zip(bases, split, strict=True)
+                    row.due = money(
+                        sum((certs.tds_on(p, cert.rate, b - p, rate) for b, p in pairs), ZERO)
+                    )
+                    if any(split):
+                        row.why = (
+                            f"Certificate {cert.number}: {certs.rate_text(cert.rate)}% on "
+                            f"₹{tds._plain(sum(split, ZERO))}. {row.why}"
+                        ).strip()
             running[key] = (so_far + row.taxable, so_far_base + row.base)
             row.year_so_far = so_far + row.taxable
             here[code] = row
