@@ -1422,6 +1422,10 @@ class Party(models.Model):
         (OTHERS, "Others"),
     ]
     deductee_type = models.CharField(max_length=10, choices=DEDUCTEE_TYPES, blank=True)
+    # A transporter who owns ten or fewer goods carriages and has given the
+    # declaration with its PAN (section 194C(6), now 393(4)): no TDS on its
+    # freight bills under 194C; the TDS return shows code "T".
+    transporter_declaration = models.BooleanField(default=False)
     # A goods transport agency that charges GST on its own bill (forward charge,
     # 12% or 18%): its bills are normal bills, not reverse charge.
     forward_charge = models.BooleanField(default=False)

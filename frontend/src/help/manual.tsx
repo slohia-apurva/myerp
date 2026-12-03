@@ -3056,8 +3056,8 @@ export const MANUAL: Chapter[] = [
               'The person in this company who looks after the customer (Salesman) or buys from the supplier (Purchaser), from the list in "Masters" › "People & Transport" › "People". A customer offers the people ticked "Salesman", a supplier those ticked "Purchaser"; type a new name and pick \'Create "…"\' to add someone. Other companies can choose someone else for the same party.',
             ],
             [
-              "Deductee Type",
-              'For a supplier. "Deductee Type" (Company, Firm or LLP, Individual or HUF, Others) sets the TDS rate; left at "From the PAN" it is read from the PAN\'s 4th letter. It is kept once for the supplier and used by every company. The TDS section comes from the item or expense ledger, not the supplier. See "TDS" in the chapter "Purchase invoices". Below it, the box "Lower TDS Certificates" holds the supplier\'s lower or nil TDS certificates (same chapter).',
+              "Deductee Type and Transporter Declaration",
+              'For a supplier. "Deductee Type" (Company, Firm or LLP, Individual or HUF, Others) sets the TDS rate; left at "From the PAN" it is read from the PAN\'s 4th letter. It is kept once for the supplier and used by every company. The TDS section comes from the item or expense ledger, not the supplier. Tick "Transporter Declaration" for a transporter with 10 or fewer goods carriages that has given its declaration with its PAN: its 194C bills then have no TDS. See "TDS" in the chapter "Purchase invoices". Below it, the box "Lower TDS Certificates" holds the supplier\'s lower or nil TDS certificates (same chapter).',
             ],
             [
               "Charges GST On His Own Bill (Forward Charge)",
@@ -5131,7 +5131,13 @@ export const MANUAL: Chapter[] = [
             gives that part of the limit back. Once a submitted bill has used a
             certificate, only its "Notes" can change and it cannot be removed;
             enter a revised certificate as a new line. The TDS Check works TDS
-            out with the certificate too. "Reports" › "Purchase" › "Lower TDS
+            out with the certificate too. A transporter who owns 10 or fewer goods
+            carriages and has given the declaration with its PAN (section 194C(6))
+            has no TDS deducted at all: tick "Transporter Declaration" in the
+            supplier's "TDS" box (it needs the PAN) and keep the declaration in its
+            "Documents". Its bills' 194C lines then show "Transporter's declaration
+            (10 or fewer goods carriages): no TDS.", the TDS Check agrees, and the
+            TDS Register gives them reason "T". "Reports" › "Purchase" › "Lower TDS
             Certificates" lists them all, and the bell warns when one is nearly
             used up or about to end.
           </li>
@@ -6748,7 +6754,8 @@ export const MANUAL: Chapter[] = [
           <li>
             "Reason (Form 140)" is the code the return asks for when TDS is not
             at the usual rate: "C" for the higher rate when the supplier has no
-            PAN, "Y" for no TDS below the limit, and "A" with the certificate's
+            PAN, "Y" for no TDS below the limit, "T" for no TDS on a
+            transporter's freight after its declaration, and "A" with the certificate's
             number for a lower or nil rate under a supplier's certificate (see
             "Lower TDS Certificates" in the chapter "Purchase invoices"). A bill
             line split by a certificate gives two lines, one for each rate.

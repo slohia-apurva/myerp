@@ -106,6 +106,22 @@ def deductee_label(party: Party | None) -> str:
     return f"{kind} (from PAN {party.pan})"
 
 
+# A transporter owning ten or fewer goods carriages that has given the
+# declaration with its PAN has no TDS on its freight under 194C (194C(6), now
+# 393(4) of the 2025 Act; Sidharth, 2026-12-02); the return shows code "T".
+TRANSPORTER_SECTION = "194C"
+TRANSPORTER_NOTE = "Transporter's declaration (10 or fewer goods carriages): no TDS."
+
+
+def transporter_exempt(party: Party | None, code: str) -> bool:
+    return (
+        code == TRANSPORTER_SECTION
+        and party is not None
+        and party.transporter_declaration
+        and len((party.pan or "").strip()) == 10
+    )
+
+
 def rate_for(section: TdsSection, party: Party | None) -> Decimal:
     if deductee_type(party) == Party.INDIVIDUAL:
         rate = section.rate_individual
@@ -350,6 +366,11 @@ def refresh(inv: PurchaseInvoice) -> None:
         if sec is None:
             for r in group:
                 r.note = f"{code} is not in the TDS sections list on {day:%d-%m-%Y}."
+            continue
+        if transporter_exempt(party, code):
+            for r in group:
+                r.base, r.rate, r.amount, r.transporter = r.taxable, ZERO, ZERO, True
+                r.note = TRANSPORTER_NOTE
             continue
         rate = rate_for(sec, party)
         so_far, so_far_base = year_so_far(inv, code)

@@ -238,3 +238,25 @@ def test_the_report_and_the_bell_when_nearly_used_up_or_ending(owner, buyer, off
         tds_certificates.remind(now)
         assert Notification.objects.filter(title__contains="LK8Q2R5XMA").count() == before
     assert made["id"]
+
+
+def test_a_transporter_with_the_declaration_has_no_194c_tds(owner, buyer, accounts, office, alpha):
+    o = office
+    _sections(alpha, o)
+    with use_tenant(alpha):
+        party = Ledger.objects.get(pk=o["local"]).party
+        Party.objects.filter(pk=party.pk).update(transporter_declaration=True)
+    bill = _submit(buyer, o)
+    rows = [r for r in bill["tds"]["rows"] if r["section"]]
+    assert [(r["base"], r["amount"]) for r in rows] == [("40000.00", "0.00"), ("1500.00", "0.00")]
+    assert "Transporter's declaration" in rows[0]["note"] and bill["tds_total"] == "0.00"
+    assert _row(_check(accounts, o), o)["gap"] == "0.00"
+    got = report(buyer, o)
+    assert [(r["base"], r["tds"], r["reason"]) for r in got["results"]] == [
+        ("41500.00", "0.00", "T")
+    ]
+    # Without a PAN the declaration does not count, and the form refuses it.
+    with use_tenant(alpha):
+        Party.objects.filter(pk=party.pk).update(pan="", gstin="")
+    again = _submit(buyer, o, bill_no="SOS/0420")
+    assert again["tds_total"] != "0.00"
