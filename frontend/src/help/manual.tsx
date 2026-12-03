@@ -998,8 +998,8 @@ export const MANUAL: Chapter[] = [
             unit). "TDS Section" is the section a purchase of
             the item deducts TDS under, for example "194C" for an Annual
             Maintenance (AMC); goods usually leave it empty (they go by 194Q when
-            the company deducts it), and a service left empty takes the
-            supplier's default. For a service, "Reverse Charge" says whether we
+            the company deducts it), and a service left empty deducts no TDS
+            unless a section is chosen on the bill. For a service, "Reverse Charge" says whether we
             pay its GST to the government instead of the supplier ("Yes,
             always", "Yes, unless the supplier charges GST on his bill" for goods
             transport, "Yes, when the supplier is not a company" for security
@@ -2782,7 +2782,7 @@ export const MANUAL: Chapter[] = [
           <li>
             For an expense ledger, "TDS Section" is the section a purchase bill
             line booked to it deducts under (for example "194I(b)" for "Office
-            Rent"). Left at "None", the supplier's default section is used.
+            Rent"). Left at "None", the line deducts no TDS unless a section is chosen on the bill.
           </li>
           <li>
             Open "Opening Balance", enter the opening balance (see below) and
@@ -2896,8 +2896,7 @@ export const MANUAL: Chapter[] = [
           "Credit" ("Credit Limit", "Credit Terms", and for a customer "Minimum
           Order Value"), "Prices And Terms" ("Price List", "Terms And
           Conditions"), "Purchaser And Transport" ("Salesman And Transport" for a
-          customer) and, for a supplier only, "TDS" ("Deductee Type", "Default TDS
-          Section"). Together they hold:
+          customer) and, for a supplier only, "TDS" ("Deductee Type"). Together they hold:
         </p>
         <Fields
           rows={[
@@ -2927,8 +2926,8 @@ export const MANUAL: Chapter[] = [
               'The person in this company who looks after the customer (Salesman) or buys from the supplier (Purchaser), from the list in "Masters" › "People & Transport" › "People". A customer offers the people ticked "Salesman", a supplier those ticked "Purchaser"; type a new name and pick \'Create "…"\' to add someone. Other companies can choose someone else for the same party.',
             ],
             [
-              "Deductee Type and Default TDS Section",
-              'For a supplier. "Deductee Type" (Company, Firm or LLP, Individual or HUF, Others) sets the TDS rate; left at "From the PAN" it is read from the PAN\'s 4th letter. "Default TDS Section" is used on a purchase bill line whose item or ledger names no section, for example "194C" for a contractor. They are kept once for the supplier and used by every company. See "TDS" in the chapter "Purchase invoices".',
+              "Deductee Type",
+              'For a supplier. "Deductee Type" (Company, Firm or LLP, Individual or HUF, Others) sets the TDS rate; left at "From the PAN" it is read from the PAN\'s 4th letter. It is kept once for the supplier and used by every company. The TDS section comes from the item or expense ledger, not the supplier. See "TDS" in the chapter "Purchase invoices".',
             ],
             [
               "Charges GST On His Own Bill (Forward Charge)",
@@ -4909,8 +4908,7 @@ export const MANUAL: Chapter[] = [
             receipt, and supplementary bills) has a "TDS" box once it is saved.
             Each line gets a TDS section: from the "TDS Section" on its item or
             expense ledger; for goods, "194Q" when the company ticks "Deduct TDS
-            on purchase of goods (194Q)"; otherwise the supplier's "Default TDS
-            Section". On a draft you can change or clear a line's "Section" in the
+            on purchase of goods (194Q)"; otherwise none. On a draft you can change or clear a line's "Section" in the
             box; it is saved at once and kept when the bill is saved again.
             MyERP takes the section's rates and limits from the central "TDS
             Sections" list as on the bill's date and works TDS out on the amount
@@ -5175,7 +5173,7 @@ export const MANUAL: Chapter[] = [
           "Entry" in the top menu, then "Accounts", then "TDS Check". It works out again every
           submitted purchase bill of the "Financial Year", supplier by
           supplier and in date order, with today's masters: the "TDS Section"
-          on the item or ledger (or the supplier's "Default TDS Section"), the
+          on the item or ledger, the
           supplier's PAN and "Deductee Type", and the section's rates and
           limits on the bill's date. A section chosen by hand on a bill stays
           as chosen. So a bill entered before its item had a TDS Section shows

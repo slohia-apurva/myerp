@@ -163,7 +163,7 @@ export function TdsBox<T>(props: { billId: number; companyId?: number; tds?: Tds
       <ErrorNote error={error} />
       <p className="small">
         From 1 April 2026 a section shows its Income-tax Act 2025 number first, with the old one in brackets, as "393(1) Sl. 6(i) (194C)"; a bill
-        dated before that keeps the old number. Each line's section comes from its item or ledger (goods: 194Q when the company deducts it; else the supplier's default) and can be changed or
+        dated before that keeps the old number. Each line's section comes from its item or ledger (goods: 194Q when the company deducts it; else none) and can be changed or
         cleared here. MyERP checks the section's limits (one bill, and the supplier's year so far) and the rate for the deductee type; no PAN means the
         higher rate. The supplier is credited with the bill total less TDS.
       </p>
