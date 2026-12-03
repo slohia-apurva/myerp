@@ -22,7 +22,7 @@ def seed(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0085_drop_party_default_tds_section"),
+        ("core", "0086_migration_links"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

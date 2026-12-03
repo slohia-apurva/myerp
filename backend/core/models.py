@@ -2020,3 +2020,27 @@ class VerificationSettings(models.Model):
     @classmethod
     def current(cls) -> "VerificationSettings":
         return cls.objects.order_by("pk").first() or cls.objects.create()
+
+
+class MigrationLink(models.Model):
+    """Which MyERP record a record of the program a customer left became
+    (Migration Tools): ERPNext's Customer "Fresh Mart" is party 412. Imports
+    find their records again by it, so running one twice changes nothing, and
+    later imports (the entries) find the party an ERPNext entry names."""
+
+    source = models.CharField(max_length=20)  # "erpnext"
+    doctype = models.CharField(max_length=60)  # ERPNext's own: "Customer", "Supplier"
+    name = models.CharField(max_length=200)  # its ID there
+    record_type = models.CharField(max_length=40)  # "party"
+    record_id = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source", "doctype", "name"], name="migration_link_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.source} {self.doctype} {self.name}"

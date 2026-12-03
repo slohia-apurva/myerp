@@ -1611,7 +1611,7 @@ export const MANUAL: Chapter[] = [
   {
     id: "migration",
     title: "Migration Tools",
-    summary: "Bringing masters across from ERPNext, using its own export files.",
+    summary: "Bringing items, customers and suppliers across from ERPNext, using its own export files.",
     body: (
       <>
         <p>
@@ -1689,9 +1689,70 @@ export const MANUAL: Chapter[] = [
           add the rate before billing. Description, safety stock, lead time,
           minimum order and every other ERPNext column are left out.
         </p>
+        <h3>Customers and suppliers from ERPNext</h3>
+        <ol>
+          <li>
+            First add in MyERP any ledger groups (under Sundry Debtors or Sundry
+            Creditors) and credit terms the customers and suppliers need. The
+            import only matches them; it never makes them.
+          </li>
+          <li>
+            In ERPNext export four lists, each by "Menu" and "Export", ticking
+            "Select All", choosing Excel and leaving the file as it is: the
+            Customer list, the Supplier list, the Address list (with the child
+            table "Links") and the Contact list (with the child tables "Links",
+            "Email IDs" and "Contact Numbers").
+          </li>
+          <li>
+            In MyERP open "Admin", "Migration Tools", and click "Import Customers
+            And Suppliers…". Choose each file in its box, and the name map if you
+            have one. Under "Make Ledgers In" tick the companies that should get
+            the ledgers. Leave "Leave Out Disabled Customers And Suppliers"
+            ticked to skip those disabled in ERPNext. Click "Check".
+          </li>
+          <li>
+            The check shows how many parties are new, how many customers and
+            suppliers were joined into one party, how many are already in MyERP,
+            and the rows to fix, each with its file, row number and ERPNext
+            name: a GSTIN that is not valid, two suppliers with the same GSTIN, a
+            PIN code that is not in the list, a group or payment terms that MyERP
+            does not have. "Download Problems" saves the list. Fix them in
+            ERPNext (and export again) or in the files, and click "Check Again".
+            When nothing is left to fix, click "Import".
+          </li>
+        </ol>
         <p>
-          More tools (customers and suppliers, ledgers with opening balances,
-          opening stock) join the list as they are built.
+          A customer and a supplier with the same GSTIN (or, with no GSTIN, the
+          same name) become one party with a customer ledger and a supplier
+          ledger; in a company the supplier ledger is named with "(Supplier)"
+          after it. A party already in MyERP with the same GSTIN or name is
+          matched, not made again: only its empty fields are filled in, and its
+          own values stay. Running the import again is safe; it changes nothing
+          that is already there.
+        </p>
+        <p>
+          Each address and contact goes to the customers and suppliers its
+          "Links" name. An address takes its city and state from its PIN code;
+          the first "Preferred Billing Address" is the billing address. A phone
+          number that cannot be read is left out (the check says how many). When
+          ERPNext's ID is a code, such as CUST-00123, it is kept as the customer
+          or vendor number; otherwise MyERP gives the next number. The ERPNext
+          name is remembered so that the entries import later finds the party.
+          Opening balances stay at zero: the balances come with the entries.
+        </p>
+        <p>
+          The name map is an Excel file with up to three sheets: "Customer
+          groups" and "Supplier groups" (the ERPNext group in the first column,
+          the MyERP ledger group in a column headed "MyERP …") and "Payment
+          terms" (the ERPNext template and the MyERP credit terms). "All
+          Customer Groups" goes under Sundry Debtors and "All Supplier Groups"
+          under Sundry Creditors without a map. Write "Leave out" as the MyERP
+          group to keep a group's customers or suppliers out. Big files are
+          checked and imported 100 parties at a time.
+        </p>
+        <p>
+          More tools (the entries since your books began, and their attached
+          files) join the list as they are built.
         </p>
       </>
     ),
@@ -2996,7 +3057,7 @@ export const MANUAL: Chapter[] = [
             ],
             [
               "Deductee Type",
-              'For a supplier. "Deductee Type" (Company, Firm or LLP, Individual or HUF, Others) sets the TDS rate; left at "From the PAN" it is read from the PAN\'s 4th letter. It is kept once for the supplier and used by every company. The TDS section comes from the item or expense ledger, not the supplier. See "TDS" in the chapter "Purchase invoices".',
+              'For a supplier. "Deductee Type" (Company, Firm or LLP, Individual or HUF, Others) sets the TDS rate; left at "From the PAN" it is read from the PAN\'s 4th letter. It is kept once for the supplier and used by every company. The TDS section comes from the item or expense ledger, not the supplier. See "TDS" in the chapter "Purchase invoices". Below it, the box "Lower TDS Certificates" holds the supplier\'s lower or nil TDS certificates (same chapter).',
             ],
             [
               "Charges GST On His Own Bill (Forward Charge)",
@@ -5005,6 +5066,32 @@ export const MANUAL: Chapter[] = [
             come in later pieces of work.
           </li>
           <li>
+            <b>Lower TDS Certificates.</b> A supplier may get a certificate from
+            the Income-tax department (section 197, now section 395; applied for
+            on Form 13, now Form 128) to have TDS deducted at a lower rate, or
+            none, by one of your companies. Enter it on the supplier's ledger,
+            tab "GST and credit", box "Lower TDS Certificates": click "+ Add
+            Certificate" and fill in "Company" (the company named on the
+            certificate), "Certificate No.", "Section", "Rate %" (0 for a nil
+            certificate), "Valid From", "Valid To" (within one financial year),
+            "Amount Limit" (the amount before GST the lower rate covers) and
+            "Notes", then click "Done". It is saved at once; attach the
+            certificate's PDF in its "Attachments" box. Only an Owner can add,
+            change or remove one. The supplier needs a PAN, and the certificate
+            covers every supplier with that PAN. A bill dated from "Valid From"
+            to "Valid To", under that section and for that company, takes the
+            certificate's rate until its limit is used. The bill line where the
+            limit runs out is split: the certificate's rate on the part still
+            within the limit, and the normal rate on the rest; the TDS box shows
+            both, and "Why" names the certificate. The box lists each certificate
+            with its "Used" (on how many bills), "Left" and "Status" ("Valid",
+            "Used Up", "Expired", "Not Yet Valid"). A debit note on such a bill
+            gives that part of the limit back. Once a submitted bill has used a
+            certificate, only its "Notes" can change and it cannot be removed;
+            enter a revised certificate as a new line. The TDS Check works TDS
+            out with the certificate too.
+          </li>
+          <li>
             "Print ▾" holds "Purchase Invoice" (or "Supplementary Bill") and
             "Download PDF", once the bill is saved. The print has the company's
             heading (and its image on the first page when "Printing" is ticked on
@@ -6617,7 +6704,10 @@ export const MANUAL: Chapter[] = [
           <li>
             "Reason (Form 140)" is the code the return asks for when TDS is not
             at the usual rate: "C" for the higher rate when the supplier has no
-            PAN, "Y" for no TDS below the limit.
+            PAN, "Y" for no TDS below the limit, and "A" with the certificate's
+            number for a lower or nil rate under a supplier's certificate (see
+            "Lower TDS Certificates" in the chapter "Purchase invoices"). A bill
+            line split by a certificate gives two lines, one for each rate.
           </li>
           <li>
             "Deposit" shows when each line must be paid: by the 7th of the next

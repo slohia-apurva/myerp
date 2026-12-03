@@ -36,6 +36,7 @@ from buying.models import (
     TdsAdjustmentLine,
     TdsReturnFiled,
 )
+from buying.tds_certificates import note_parts, parts
 from buying.tds_check import quarter_label, quarter_start
 from core import paging, print_mark, printout
 from core.api import Signed
@@ -57,7 +58,12 @@ TYPE_LABELS = {
 # The return's codes for a deduction at other than the usual rate.
 NO_PAN = "C"  # higher rate, no PAN (206AA)
 BELOW = "Y"  # not deducted: below the limit
-REASONS = {NO_PAN: "C: higher rate, no PAN", BELOW: "Y: below limit, no TDS"}
+CERTIFICATE = "A"  # lower or nil rate under a certificate (197, now 395)
+REASONS = {
+    NO_PAN: "C: higher rate, no PAN",
+    BELOW: "Y: below limit, no TDS",
+    CERTIFICATE: "A: lower or nil rate, certificate",
+}
 
 DEPOSITED, TO_DEPOSIT, OVERDUE, NO_TDS = "deposited", "to_deposit", "overdue", "no_tds"
 STATUS_LABELS = {
@@ -147,6 +153,7 @@ def _line(kind, doc_id, number, day, ledger, branch_id, code, base, rate, amount
         "rate": rate,
         "tds": amount,
         "note": note,
+        "certificate": "",
     }
 
 
@@ -172,27 +179,31 @@ def _bill_lines(company, start, end, below: bool) -> list[dict]:
         rows = rows.filter(invoice__posting_date__gte=start)
     if end:
         rows = rows.filter(invoice__posting_date__lte=end)
-    grouped: dict[tuple[int, str], dict] = {}
-    for r in rows.order_by("invoice_id", "position"):
-        key = (r.invoice_id, r.section)
-        g = grouped.get(key)
-        if g is None:
-            inv = r.invoice
-            g = grouped[key] = _line(
-                BILL, inv.pk, inv.number, inv.posting_date, inv.supplier, inv.branch_id,
-                r.section, ZERO, r.rate, ZERO,
-            )  # fmt: skip
-            g["notes"] = []
-        g["base"] += r.base if r.amount else r.taxable
-        g["tds"] += r.amount
-        g["rate"] = max(g["rate"], r.rate)
-        for said in _sentences(r.note):
-            if said not in g["notes"]:
-                g["notes"].append(said)
+    grouped: dict[tuple[int, str, str], dict] = {}
+    for r in rows.select_related("certificate").order_by("invoice_id", "position"):
+        # One line per rate: a lower TDS certificate's part apart from the rest.
+        for base, rate, amount, cert in parts(r):
+            number = cert.number if cert else ""
+            key = (r.invoice_id, r.section, number)
+            g = grouped.get(key)
+            if g is None:
+                inv = r.invoice
+                g = grouped[key] = _line(
+                    BILL, inv.pk, inv.number, inv.posting_date, inv.supplier, inv.branch_id,
+                    r.section, ZERO, rate, ZERO,
+                )  # fmt: skip
+                g["notes"] = []
+                g["certificate"] = number
+            g["base"] += base if (amount or cert) else r.taxable
+            g["tds"] += amount
+            g["rate"] = max(g["rate"], rate)
+            for said in _sentences(r.note):
+                if said not in g["notes"]:
+                    g["notes"].append(said)
     out = []
     for g in grouped.values():
         g["note"] = " ".join(g.pop("notes"))
-        if g["tds"] or below:
+        if g["tds"] or below or g["certificate"]:
             out.append(g)
     return out
 
@@ -207,25 +218,31 @@ def _note_lines(company, start, end) -> list[dict]:
         notes = notes.filter(note_date__lte=end)
     out = []
     for note in notes:
-        rates = {r.section: r.rate for r in note.invoice.tds_rows.all() if r.amount}
-        for code, amount in tds.note_back(note).items():
-            rate = rates.get(code, ZERO)
-            base = (amount * 100 / rate).quantize(PAISE) if rate else ZERO
-            out.append(
-                _line(
-                    NOTE,
-                    note.pk,
-                    note.number,
-                    note.note_date,
-                    note.supplier,
-                    note.branch_id,
-                    code,
-                    -base,
-                    rate,
-                    -amount,
-                    f"TDS taken back on {note.invoice.number}",
-                )  # fmt: skip
-            )
+        back = tds.note_back(note)
+        on: dict[tuple[str, str], list] = {}
+        for code, cert, base, rate in note_parts(note):
+            if code not in back:
+                continue
+            g = on.setdefault((code, cert.number if cert else ""), [ZERO, rate, ZERO])
+            g[0] += base
+            g[2] += base * rate / 100
+        # Each part rounded; the section's last part takes what rounding leaves.
+        last: dict[str, tuple[str, str]] = {key[0]: key for key in on}
+        for (code, number), (base, rate, amount) in on.items():
+            if (code, number) == last[code]:
+                amount = back[code] - sum(
+                    (tds.rupees(v[2]) for k, v in on.items() if k[0] == code and k != last[code]),
+                    ZERO,
+                )
+            else:
+                amount = tds.rupees(amount)
+            line = _line(
+                NOTE, note.pk, note.number, note.note_date, note.supplier, note.branch_id,
+                code, -base.quantize(PAISE), rate, -amount,
+                f"TDS taken back on {note.invoice.number}",
+            )  # fmt: skip
+            line["certificate"] = number
+            out.append(line)
     return out
 
 
@@ -267,11 +284,21 @@ def _adjustment_lines(company, start, end) -> list[dict]:
     return out
 
 
+def reason_label(x: dict) -> str:
+    """The reason code's words, with the certificate's number for "A"."""
+    text = REASONS.get(x["reason"], "")
+    if x["reason"] == CERTIFICATE and x.get("certificate"):
+        text += f" {x['certificate']}"
+    return text
+
+
 def _finish(lines: list[dict], filed: dict, today: datetime.date) -> None:
     """Reason code, deposit date and status, interest if past due."""
     for x in lines:
         x["reason"] = ""
-        if not x["tds"]:
+        if x.get("certificate"):
+            x["reason"] = CERTIFICATE
+        elif not x["tds"]:
             x["reason"] = BELOW
         elif not x["pan"]:
             x["reason"] = NO_PAN
@@ -333,7 +360,7 @@ def lines_for(company, params) -> tuple[list[dict], list[dict]]:
     filed = {r.quarter_start: r for r in TdsReturnFiled.objects.filter(company=company)}
     _finish(every, filed, timezone.localdate())
     for x in every:
-        x["reason_label"] = REASONS.get(x["reason"], "")
+        x["reason_label"] = reason_label(x)
         x["status_label"] = STATUS_LABELS[x["status"]]
     rows = every
     if branch := params.get("branch", ""):
@@ -703,7 +730,7 @@ def register_pdf(company, params) -> bytes:
                 cell(printout.indian(_money(x["base"])), right=True, ink=ink),
                 cell(f"{_rate(x['rate'])}%", right=True, ink=ink),
                 cell(printout.indian(_money(x["tds"])), right=True, ink=ink),
-                cell(REASONS.get(x["reason"], ""), x["note"], ink=ink),
+                cell(reason_label(x), x["note"], ink=ink),
                 cell(STATUS_LABELS[dep], when, ink=RED if dep == OVERDUE else ink),
             ]
         )
