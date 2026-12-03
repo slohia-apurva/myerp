@@ -11,6 +11,7 @@ from core import (
     credit_terms,
     data_reset,
     erpnext_entries,
+    erpnext_months,
     erpnext_parties,
     exchange,
     fiscal,
@@ -203,6 +204,31 @@ urlpatterns = [
         "erpnext-entries/<int:pk>/",
         erpnext_entries.ErpnextEntryDetailView.as_view(),
         name="erpnext-entry",
+    ),
+    path(
+        "companies/<int:pk>/erpnext-months/",
+        erpnext_months.ErpnextMonthsView.as_view(),
+        name="erpnext-months",
+    ),
+    path(
+        "companies/<int:pk>/erpnext-maps/",
+        erpnext_months.ErpnextMapsView.as_view(),
+        name="erpnext-maps",
+    ),
+    path(
+        "erpnext-months/<int:pk>/step/",
+        erpnext_months.ErpnextMonthStepView.as_view(),
+        name="erpnext-month-step",
+    ),
+    path(
+        "erpnext-months/<int:pk>/remove/",
+        erpnext_months.ErpnextMonthRemoveView.as_view(),
+        name="erpnext-month-remove",
+    ),
+    path(
+        "erpnext-months/<int:pk>/check/",
+        erpnext_months.ErpnextMonthCheckView.as_view(),
+        name="erpnext-month-check",
     ),
     path(
         "migration/erpnext/parties/",

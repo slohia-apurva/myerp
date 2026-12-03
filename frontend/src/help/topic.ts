@@ -22,7 +22,7 @@ export function helpTopicFor(hash: string): string {
   if (sub === "stock-receipts" || sub === "stock-deliveries") return "customer-stock";
   if (sub === "own-use") return "own-use";
   if (sub === "opening-stock") return "opening-stock";
-  if (sub === "erpnext-entries") return "erpnext-entries";
+  if (sub === "erpnext-entries" || sub === "erpnext-import") return "erpnext-entries";
   if (sub === "manufacturing-orders") return "manufacturing-orders";
   if (sub === "sales-orders") return "sales-orders";
   if (sub === "pick-lists") return "pick-lists";

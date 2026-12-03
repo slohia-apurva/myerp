@@ -13,10 +13,10 @@ date must be in an open month, the GL must balance and stock may never go below
 zero, as for any entry; issues go out at ERPNext's value (posting StockLine.value).
 Stock lines in a store of another branch than the entry's (a transfer between
 branches) post as a second voucher, "erpnext_entry_in". An entry is never
-changed; the month import (next step) cancels it to take a month out again.
+changed; the month import cancels it to take a month out again.
 
-`make_entry` is what the import calls; this module also serves the list and the
-read-only view (Admin › Migration Tools › ERPNext Entries).
+`make_entry` is what the month import (core.erpnext_months) calls; this
+module also serves the list and the read-only view (Admin › Migration Tools › ERPNext Entries).
 """
 
 from __future__ import annotations
@@ -75,6 +75,7 @@ class LedgerLine:
     credit: Decimal = Decimal("0")
     remarks: str = ""
     against: str = ""
+    account: str = ""  # ERPNext's account name
 
 
 @dataclass
@@ -105,12 +106,12 @@ class EntryData:
     stock: list[StockRow] = field(default_factory=list)
 
 
-def make_entry(company: Company, data: EntryData, user=None) -> ErpnextEntry:
+def make_entry(company: Company, data: EntryData, user=None, month=None) -> ErpnextEntry:
     """Save one ERPNext entry and post it. Refused (ValidationError) like any
     entry: a closed month, unbalanced lines, stock going below zero."""
     with tenant_atomic():
         if ErpnextEntry.objects.filter(
-            company=company, doctype=data.doctype, number=data.number
+            company=company, doctype=data.doctype, number=data.number, status=ErpnextEntry.POSTED
         ).exists():
             raise ValidationError(
                 {"detail": [f"{data.doctype} {data.number} is already in MyERP."]}
@@ -132,6 +133,7 @@ def make_entry(company: Company, data: EntryData, user=None) -> ErpnextEntry:
             grand_total=data.grand_total,
             remarks=data.remarks,
             imported_by=user,
+            month=month,
         )
         ErpnextEntryItem.objects.bulk_create(
             [
@@ -159,6 +161,7 @@ def make_entry(company: Company, data: EntryData, user=None) -> ErpnextEntry:
                     credit=x.credit,
                     remarks=x.remarks[:250],
                     against=x.against[:140],
+                    account=x.account[:140],
                 )
                 for x in data.gl
             ]

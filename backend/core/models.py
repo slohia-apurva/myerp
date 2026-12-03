@@ -2117,11 +2117,18 @@ class ErpnextEntry(models.Model):
         "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     imported_at = models.DateTimeField(auto_now_add=True)
+    # The month import that brought it (None for one made otherwise).
+    month = models.ForeignKey(
+        "ErpnextMonth", null=True, blank=True, on_delete=models.PROTECT, related_name="entries"
+    )
 
     class Meta:
         constraints = [
+            # A month taken out again (cancelled) can be imported once more.
             models.UniqueConstraint(
-                fields=["company", "doctype", "number"], name="erpnext_entry_unique"
+                fields=["company", "doctype", "number"],
+                condition=models.Q(status="posted"),
+                name="erpnext_entry_unique",
             )
         ]
 
@@ -2164,6 +2171,7 @@ class ErpnextEntryLedgerLine(models.Model):
     credit = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     remarks = models.CharField(max_length=250, blank=True)
     against = models.CharField(max_length=140, blank=True)
+    account = models.CharField(max_length=140, blank=True)  # ERPNext's account, for the check
 
     class Meta:
         ordering = ["id"]
@@ -2192,3 +2200,56 @@ class ErpnextEntryStockLine(models.Model):
 
     def __str__(self) -> str:
         return str(self.item_id)
+
+
+class ErpnextMonth(models.Model):
+    """One month of ERPNext entries brought across by Admin › Migration Tools ›
+    Entries From ERPNext (preview mockups/erpnext-entries/1, approved
+    2026-12-03): checked, then imported step by step, oldest month first, and
+    compared with ERPNext's own trial balance and stock balance at the month
+    end. Only the latest month can be taken out again ("Remove This Month")."""
+
+    IMPORTING, STOPPED, IMPORTED, REMOVING, REMOVED = (
+        "importing",
+        "stopped",
+        "imported",
+        "removing",
+        "removed",
+    )
+    STATUSES = [
+        (IMPORTING, "Importing"),
+        (STOPPED, "Stopped"),
+        (IMPORTED, "Imported"),
+        (REMOVING, "Removing"),
+        (REMOVED, "Removed"),
+    ]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="erpnext_months")
+    month = models.DateField()  # its first day
+    status = models.CharField(max_length=10, choices=STATUSES, default=IMPORTING)
+    file_name = models.CharField(max_length=200, blank=True)
+    # The checked entries, every name already found (core.erpnext_months), and
+    # ERPNext's own balances at the month end; the import works through them.
+    data = models.JSONField(default=dict)
+    total = models.PositiveIntegerField(default=0)
+    done = models.PositiveIntegerField(default=0)
+    error = models.TextField(blank=True)  # why the import stopped
+    check_result = models.JSONField(default=dict)  # the month-end comparison
+    created_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["month", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "month"],
+                condition=~models.Q(status="removed"),
+                name="erpnext_month_once",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.month:%B %Y}"
