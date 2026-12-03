@@ -204,6 +204,7 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
         ["TDS Register", `#/companies/${id}/tds-register`, !!props.purchase],
         ["Lower TDS Certificates", `#/companies/${id}/tds-certificates`, !!props.purchase],
         ["Item-wise Purchase Analysis", `#/companies/${id}/item-purchase-analysis`, !!props.purchase],
+        ["Supplier-wise Purchase Summary", `#/companies/${id}/supplier-purchase-summary`, !!props.purchase],
         ["Reverse Charge Register", `#/companies/${id}/reverse-charge-register`, !!props.purchase],
         ["Accounts Payable", `#/companies/${id}/accounts-payable`, !!props.purchase],
       ],

@@ -6449,7 +6449,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -6843,6 +6843,50 @@ export const MANUAL: Chapter[] = [
             "By Item Group" and "Watch": rates that moved more than 5% from the
             earlier period or differ more than 5% between bills, and how many
             items came from a single supplier.
+          </li>
+          <li>
+            "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
+            "Choose Columns…".
+          </li>
+        </ul>
+        <h3>Supplier-wise Purchase Summary</h3>
+        <p>
+          What was bought from each supplier in a period, with the GST, the
+          returns, the TDS and what each supplier is still owed, set against an
+          earlier period.
+        </p>
+        <ul>
+          <li>
+            Pick "Posting Date From" and "To" and "Compare With" ("Previous
+            period", "Same period last year" or "No comparison"). "Item Group",
+            "State" and "Branch" narrow the bills. "Less Debit Notes (Returns)"
+            takes debit notes off; "Include Bills Without GRN (services,
+            expenses)" adds bills made without a goods receipt. "Same PAN as One
+            Supplier" joins supplier ledgers whose parties share a PAN into one
+            line.
+          </li>
+          <li>
+            Each line shows "Bills", "Items", "Taxable ₹", "GST ₹", "Debit Notes
+            ₹", "Net Purchases ₹" (before GST, after debit notes), its "Share",
+            "Earlier ₹" with the change or "new", "TDS ₹", "Still Owed ₹" (the
+            supplier's unpaid bills today, from Accounts Payable, with the
+            overdue part) and the "Last Bill" date. With an "Item Group" picked,
+            the figures come from that group's bill lines and TDS is not shown.
+          </li>
+          <li>
+            Click ▸ at the start of a line to see the items bought from that
+            supplier, with links to its "Ledger Statement", "Accounts Payable"
+            and "Purchase Register". Click the supplier's name to open its
+            Ledger Statement for the dates.
+          </li>
+          <li>
+            The boxes at the top: "Suppliers" (new and unregistered), "Net
+            Purchases ₹", "Compared With …", "Top 5 Suppliers", "GST on Bills ₹"
+            and "Still Owed ₹" with the overdue part. Under the table, "By State"
+            (own state with CGST and SGST, or other states with IGST) and
+            "Watch": a supplier over 30% of the value, bills past their due
+            date, suppliers without a GSTIN, and suppliers bought from earlier
+            but not in these dates.
           </li>
           <li>
             "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
