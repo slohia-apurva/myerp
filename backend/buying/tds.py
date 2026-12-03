@@ -4,9 +4,9 @@ Every purchase bill (against goods receipts, without goods receipt, and
 supplementary bills) works out TDS line by line:
 
 * The line's section comes from its item or ledger ("TDS Section"); else, for
-  goods, 194Q when the company ticks "Deduct TDS on purchase of goods"; else,
-  for a service or a ledger, the supplier's "Default TDS Section". The person
-  may change or clear it on the bill (`by_hand`).
+  goods, 194Q when the company ticks "Deduct TDS on purchase of goods"; else
+  none (the supplier's own "Default TDS Section" was dropped, Sidharth
+  2026-12-03). The person may change or clear it on the bill (`by_hand`).
 * The section's rates and limits are the central dated list's row in force on
   the bill's date (tenancy.TdsSection). TDS is on the amount before GST.
 * Limits: a bill whose lines in the section pass the one-bill limit, or a year
@@ -143,9 +143,6 @@ def _default(inv: PurchaseInvoice, item: Item | None, ledger: Ledger | None, day
         if goods is not None and inv.company.deduct_194q:
             return goods.code, "Goods: the company deducts TDS on purchase of goods."
         return "", "Goods: no TDS (the company does not deduct on purchase of goods)."
-    party = inv.supplier.party
-    if party is not None and party.tds_section:
-        return party.tds_section, "The supplier's default section."
     return "", ""
 
 

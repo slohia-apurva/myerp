@@ -196,9 +196,10 @@ def test_daily_round_asks_only_connected_transporters(seller, books, monkeypatch
         from core.models import Company
 
         company = Company.objects.get(pk=w["company"])
-        seven = timezone.localtime().replace(hour=7, minute=5)
-        if seven > timezone.localtime():  # before 7:05 today: yesterday's round, not a later one
-            seven -= datetime.timedelta(days=1)
+        # Yesterday's round, so it is always before the "Refresh Tracking Now" below
+        # (today's 7:05 is still to come when the suite runs before 7 am IST).
+        yesterday = timezone.localtime() - datetime.timedelta(days=1)
+        seven = yesterday.replace(hour=7, minute=5, second=0, microsecond=0)
         six = seven.replace(hour=6)
         assert not tracking.due(company, six) and tracking.due(company, seven)
         run = tracking.refresh(company, seven)

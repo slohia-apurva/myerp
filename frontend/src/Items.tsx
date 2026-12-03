@@ -765,7 +765,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                   ["Preferred supplier", i.preferred_supplier_name ?? ""],
                   ["Lead time", i.lead_time_days === null ? "" : `${i.lead_time_days} days`],
                   ["Minimum order qty", i.min_order_qty === null ? "" : plain(i.min_order_qty)],
-                  ["TDS Section", i.tds_section || (i.item_type === "goods" ? "None (194Q when the company deducts it)" : "None (the supplier's default)")],
+                  ["TDS Section", i.tds_section || (i.item_type === "goods" ? "None (194Q when the company deducts it)" : "None")],
                   ...(i.item_type === "service"
                     ? ([
                         [
@@ -1578,7 +1578,7 @@ function ItemForm(props: {
                 </label>
                 <label>
                   TDS Section
-                  <TdsSectionPicker value={tdsSection} onChange={setTdsSection} empty={type === "service" ? "None: the supplier's default" : "None: 194Q when the company deducts it"} />
+                  <TdsSectionPicker value={tdsSection} onChange={setTdsSection} empty={type === "service" ? "None" : "None: 194Q when the company deducts it"} />
                   <span className="small">e.g. 194C for an Annual Maintenance (AMC). Goods usually leave it empty.</span>
                 </label>
               </div>
