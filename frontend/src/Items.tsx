@@ -96,6 +96,8 @@ export type Item = {
   add_to_stock: string;
   allow_sales: boolean;
   offer_to_all: boolean;
+  no_salesman_commission: boolean;
+  no_purchaser_commission: boolean;
   notes: string;
   is_active: boolean;
   units: ItemUnit[];
@@ -378,6 +380,8 @@ function ItemList({ session, company }: { session: SignedIn; company?: Company }
     { key: "qc", label: "QC Required", cell: (i) => yes(i.qc_required) },
     { key: "allow_purchase", label: "Allow Purchase", cell: (i) => yes(i.allow_purchase) },
     { key: "allow_sales", label: "Allow Sales", cell: (i) => yes(i.allow_sales) },
+    { key: "no_salesman_commission", label: "No Salesman Commission", cell: (i) => yes(i.no_salesman_commission) },
+    { key: "no_purchaser_commission", label: "No Purchaser Commission", cell: (i) => yes(i.no_purchaser_commission) },
     { key: "lead", label: "Lead Time (days)", num: true, cell: (i) => (i.lead_time_days == null ? "" : String(i.lead_time_days)) },
     { key: "moq", label: "Min Order Qty", num: true, cell: (i) => plain(i.min_order_qty) },
     // Sidharth 2026-11-26: see and fill in each item's TDS Section ("none" finds the empty ones).
@@ -968,6 +972,8 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                   ...(i.item_type === "service" ? ([["Use as Sales Charge", i.sales_charge ? "Yes" : "No"]] as [string, string][]) : []),
                   ["Offer to all", i.offer_to_all ? "Yes" : "No"],
                   ["Maintain stock", i.maintain_stock ? "Yes" : "No"],
+                  ["Salesman commission", i.no_salesman_commission ? "None" : "Given"],
+                  ["Purchaser commission", i.no_purchaser_commission ? "None" : "Given"],
                 ]}
               />
             </SidePanel>
@@ -1054,6 +1060,8 @@ function ItemForm(props: {
   const [addToStock, setAddToStock] = useState(from?.add_to_stock ?? "value");
   const [allowSales, setAllowSales] = useState(from?.allow_sales ?? true);
   const [offerAll, setOfferAll] = useState(from?.offer_to_all ?? false);
+  const [noSalesmanCommission, setNoSalesmanCommission] = useState(from?.no_salesman_commission ?? false);
+  const [noPurchaserCommission, setNoPurchaserCommission] = useState(from?.no_purchaser_commission ?? false);
   const [stock, setStock] = useState(from ? String(from.stock_unit) : "");
   const { groups: itemGroups, refresh: refreshGroups } = useItemGroups();
   const newGroup = creatable("item_group", "item-groups", refreshGroups);
@@ -1240,6 +1248,8 @@ function ItemForm(props: {
       add_to_stock: addToStock,
       allow_sales: allowSales,
       offer_to_all: offerAll,
+      no_salesman_commission: noSalesmanCommission,
+      no_purchaser_commission: noPurchaserCommission,
       is_active: !disabled,
       stock_unit: Number(stock),
       hsn,
@@ -2243,7 +2253,16 @@ function ItemForm(props: {
                   Maintain stock
                 </Locked>
               </label>
+              <label className="check">
+                <input type="checkbox" checked={noSalesmanCommission} onChange={(e) => setNoSalesmanCommission(e.target.checked)} />
+                No Commission to Salesman
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={noPurchaserCommission} onChange={(e) => setNoPurchaserCommission(e.target.checked)} />
+                No Commission to Purchaser
+              </label>
               <p className="small">"Maintain stock" says whether stock of this item is kept, goods or service.</p>
+              <p className="small">"No Commission to Salesman / Purchaser" marks items left out when their commission is worked out.</p>
             </div>
           </SidePanel>
           <SidePanel title="Tips">

@@ -1081,6 +1081,7 @@ export const MANUAL: Chapter[] = [
             the "Default unit of measure" (the unit stock is counted in, such as
             Packet) and the "Brand" (it must be filled in; see the chapter "Brands"). In the "Switches" panel on the right, tick "Disabled" to stop using the item, and untick "Allow
             purchase" or "Allow sales" where the item is not bought or sold. Tick "Offer to all" to offer the item to every customer and supplier even when theirs has a Products list.
+            Tick "No Commission to Salesman" or "No Commission to Purchaser" for an item on which that person gets no commission; the item's view shows "Salesman commission" and "Purchaser commission" as "None" or "Given". New items start unticked. Both ticks can be changed even after the item is in use, come in "Export to Excel" and "Import from Excel…", and can be added to the item list with "Choose Columns…".
             "Maintain stock" is separate from goods or service: untick it for an
             item whose stock is not to be kept, and tick it for a service whose
             stock is. For a service that keeps stock (job work, where the

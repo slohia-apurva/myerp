@@ -346,6 +346,23 @@ def test_item_ticks_allow_purchase_sales_and_stock(accountant, unit):
     assert any("Allow purchase" in str(e) for e in entries)
 
 
+def test_items_can_be_marked_no_commission(accountant, unit):
+    """Sidharth 2026-12-04: items on which the salesman or the purchaser gets no
+    commission; both start unticked and stay open to change."""
+    item = make(accountant, unit).json()
+    assert item["no_salesman_commission"] is False
+    assert item["no_purchaser_commission"] is False
+    changed = call(
+        accountant, "patch", f"items/{item['id']}/", {"no_salesman_commission": True}
+    ).json()
+    assert changed["no_salesman_commission"] is True
+    assert changed["no_purchaser_commission"] is False
+    page = call(accountant, "get", "items/?page=1&sort=-no_salesman_commission").json()
+    assert page["results"][0]["id"] == item["id"]
+    entries = call(accountant, "get", f"audit/?type=item&id={item['id']}").json()["entries"]
+    assert any("No commission to salesman" in str(e) for e in entries)
+
+
 def test_maintain_stock_is_separate_from_goods_or_service(accountant, unit):
     plain = make(accountant, unit).json()
     assert plain["item_type"] == "goods" and plain["maintain_stock"] is True
