@@ -1851,6 +1851,43 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "group-companies",
+    title: "Group Companies and Shared Premises",
+    summary:
+      "For Owners: the group's other companies as customers and suppliers, and branches of two companies at one address, so stock sold from one company to the other can stay in the same bins.",
+    body: (
+      <>
+        <p>
+          Only an Owner sees it: click "Admin" in the top menu, then "Group
+          Companies". It is for the company picked at the top right. Set it once,
+          before one company of the group sells stock to another while the goods
+          stay where they are.
+        </p>
+        <ul>
+          <li>
+            <b>Our Other Companies.</b> Each other company of the group, with its
+            customer and supplier ledger here, and this company's customer and
+            supplier ledger there. They are found by GSTIN (the company's own, or a
+            branch's). Click "Make Missing Parties" to add the missing ones in both
+            companies, from the company's own name, GSTIN and address.
+          </li>
+          <li>
+            <b>Shared Premises.</b> Pick "Our Branch" and "Their Branch at the Same
+            Address", then click "Pair Branches". A bin is then the same bin in
+            both companies when its area, rack and bin names are the same (F01 /
+            A-02 here is F01 / A-02 there), and each branch's default store matches
+            the other's. The table shows how many areas, racks and bins the branch
+            has, and how many are missing in the other company; those are added
+            there when stock is first put in them. "Remove" takes a pair away.
+          </li>
+        </ul>
+        <p>
+          A branch can be paired with only one branch of each other company.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "gst-portal",
     title: "GST Portal Access",
     summary:

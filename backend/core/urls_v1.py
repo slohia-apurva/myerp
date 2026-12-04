@@ -15,6 +15,7 @@ from core import (
     erpnext_parties,
     exchange,
     fiscal,
+    group_companies,
     gst_logins,
     gst_rates,
     gstin_lookup,
@@ -178,6 +179,11 @@ urlpatterns = [
         "companies/<int:pk>/print-image/",
         print_mark.PrintImageView.as_view(),
         name="company-print-image",
+    ),
+    path(
+        "companies/<int:pk>/group-companies/",
+        group_companies.GroupCompaniesView.as_view(),
+        name="group-companies",
     ),
     path("companies/<int:pk>/mail-account/", mail.MailAccountView.as_view(), name="mail-account"),
     path(

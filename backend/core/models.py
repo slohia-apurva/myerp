@@ -360,6 +360,34 @@ class WarehouseLocation(models.Model):
         return self.name
 
 
+class SharedPremises(models.Model):
+    """Two branches of different companies of the group at one address: the
+    same warehouse, racks and bins (Sidharth, 2026-12-04). Stock one company
+    sells to the other "in place" stays in the same bins: a bin here is the
+    bin with the same area, rack and bin names there (core/group_companies.py).
+    Set by an Owner; kept once, with the lower branch id first."""
+
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
+    partner = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
+    created_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["branch_id", "partner_id"]
+        constraints = [
+            models.UniqueConstraint("branch", "partner", name="shared_premises_once"),
+            models.CheckConstraint(
+                condition=models.Q(branch__lt=models.F("partner")),
+                name="shared_premises_lower_first",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.branch} = {self.partner}"
+
+
 class Certificate(models.Model):
     """A licence, registration or certificate the company must keep valid:
     FSSAI licence, organic (NPOP) scope certificate, ISO / FSSC 22000, LUT,
