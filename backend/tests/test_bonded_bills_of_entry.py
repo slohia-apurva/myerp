@@ -132,15 +132,15 @@ def test_goods_go_into_bond_and_come_out_in_parts(buyer, owner, bonded, alpha): 
     ln = first["lines"][0]
     # 40% of the assessable value; duty at its own rates.
     assert (ln["assessable"], ln["bcd"], ln["sws"], ln["igst"]) == (
-        "96237.00", "9623.70", "962.37", "5341.15",
+        "96237.00", "9623.70", "962.40", "5341.20",
     )  # fmt: skip
-    assert (ln["moved_value"], ln["stock_difference"]) == ("96084.00", "10586.07")
+    assert (ln["moved_value"], ln["stock_difference"]) == ("96084.00", "10585.80")
     with use_tenant(alpha):
         assert (on_hand(tea, bond, batch), on_hand(tea, bin2, batch)) == (600, 400)
-        assert stock_value(company) == before + D("10586.07")
+        assert stock_value(company) == before + D("10585.80")
         payable = accounts.system_ledger(company, accounts.CUSTOMS_DUTY_PAYABLE)
-        assert gl_balance(payable) == -D("15927.22")
-        assert gl_balance(accounts.system_ledger(company, accounts.INPUT_IGST)) == D("5341.15")
+        assert gl_balance(payable) == -D("15927.00")
+        assert gl_balance(accounts.system_ledger(company, accounts.INPUT_IGST)) == D("5341.20")
 
     shown = call(buyer, "get", f"bills-of-entry/{into['id']}/").json()
     assert shown["still_in_bond"] == "600"

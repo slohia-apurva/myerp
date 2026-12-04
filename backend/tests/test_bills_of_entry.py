@@ -54,12 +54,12 @@ def test_a_bill_of_entry_adds_duty_to_stock_and_takes_igst_credit(buyer, owner, 
     assert made.status_code == 201, made.json()
     e = made.json()
     ln = e["lines"][0]
-    # 2,550 x 94.35; BCD 10%; SWS 10% of BCD; IGST 5% on all three.
+    # 2,550 x 94.35; BCD 10%; SWS 10% of BCD; IGST 5% on all three; each to 10 paise.
     assert (ln["assessable"], ln["bcd"], ln["sws"], ln["igst"]) == (
-        "240592.50", "24059.25", "2405.93", "13352.88",
+        "240592.50", "24059.30", "2405.90", "13352.90",
     )  # fmt: skip
     assert (e["duty_total"], e["igst_total"], e["total"], e["port_code"]) == (
-        "26465.18", "13352.88", "39818.06", "INCCU1",
+        "26465.20", "13352.90", "39818.00", "INCCU1",
     )  # fmt: skip
     # The same bill of entry (number and port) cannot be entered twice.
     twice = call(buyer, "post", base, _body(draft, lines=[]))
@@ -73,14 +73,14 @@ def test_a_bill_of_entry_adds_duty_to_stock_and_takes_igst_credit(buyer, owner, 
     assert e["status"] == "submitted" and "BOE" in e["number"]
     # 600 of the 1,000 Kg are still in stock: they take 60% of the duty.
     assert (e["lines"][0]["stock_difference"], e["lines"][0]["price_difference"]) == (
-        "15879.11", "10586.07",
+        "15879.06", "10586.04",
     )  # fmt: skip
     with use_tenant(alpha):
         company = _company(g)
-        assert stock_value(company) == before + D("15879.11")
+        assert stock_value(company) == before + D("15879.06")
         payable = accounts.system_ledger(company, accounts.CUSTOMS_DUTY_PAYABLE)
-        assert gl_balance(payable) == -D("39818.06")
-        assert gl_balance(accounts.system_ledger(company, accounts.INPUT_IGST)) == D("13352.88")
+        assert gl_balance(payable) == -D("39818.00")
+        assert gl_balance(accounts.system_ledger(company, accounts.INPUT_IGST)) == D("13352.90")
 
     # Nothing is left to clear; the receipt cannot be cancelled meanwhile.
     more = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}")
@@ -127,3 +127,25 @@ def test_part_clearances_and_a_cha_who_paid(buyer, imported, alpha):  # noqa: F8
     assert paid.status_code == 201, paid.json()
     with use_tenant(alpha):
         assert gl_balance(Ledger.objects.get(pk=cha.pk)) == -D(paid.json()["total"])
+
+
+def test_duties_and_total_as_customs_work_them_out(buyer, imported):  # noqa: F811
+    """BE 8774919 (Sidharth, 2026-12-04): FOB terms with freight 20% and insurance
+    1.125% of the invoice value, each duty to 10 paise, the total paid to the rupee."""
+    g = imported
+    base = f"companies/{g['company']}/bills-of-entry/"
+    draft = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}").json()
+    body = _body(draft, customs_rate="94.20", freight_pct="20", insurance_pct="1.125")
+    body["lines"][0].update(bcd_rate="20", igst_rate="5")
+    made = call(buyer, "post", base, body)
+    assert made.status_code == 201, made.json()
+    e = made.json()
+    ln = e["lines"][0]
+    # 2,550 x 1.21125 x 94.20; BCD 58,190.872 -> 58,190.9; IGST 17,748.198 -> 17,748.2.
+    assert (ln["assessable"], ln["bcd"], ln["sws"], ln["igst"]) == (
+        "290954.36", "58190.90", "5819.10", "17748.20",
+    )  # fmt: skip
+    assert (e["duty_total"], e["igst_total"], e["round_off"], e["total"]) == (
+        "64010.00", "17748.20", "-0.20", "81758.00",
+    )  # fmt: skip
+    assert (e["freight_pct"], e["insurance_pct"]) == ("20", "1.125")

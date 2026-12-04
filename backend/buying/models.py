@@ -1404,6 +1404,11 @@ class BillOfEntry(models.Model):
     boe_type = models.CharField(max_length=10, choices=TYPES, default=HOME)
     currency = models.CharField(max_length=3, default="USD")
     customs_rate = models.DecimalField(max_digits=18, decimal_places=9, null=True, blank=True)
+    # On FOB (or C&F) terms customs add freight and insurance as a share of the
+    # invoice value: 20% and 1.125% when the actual figures are not known
+    # (BE 8774919: 2,524.50 x 1.21125 x 94.20 = 2,88,044.82).
+    freight_pct = models.DecimalField(max_digits=6, decimal_places=3, default=Decimal("0"))
+    insurance_pct = models.DecimalField(max_digits=6, decimal_places=3, default=Decimal("0"))
     paid_by = models.CharField(max_length=5, choices=PAID_BY, default=US)
     cha = models.ForeignKey(
         Ledger, null=True, blank=True, on_delete=models.PROTECT, related_name="cha_bills_of_entry"
@@ -1422,6 +1427,8 @@ class BillOfEntry(models.Model):
     assessable_total = models.DecimalField(**MONEY, default=Decimal("0"))
     duty_total = models.DecimalField(**MONEY, default=Decimal("0"))  # BCD + SWS + other
     igst_total = models.DecimalField(**MONEY, default=Decimal("0"))
+    # The total paid is rounded to the rupee (Customs Act s. 154A); this is the difference.
+    round_off = models.DecimalField(**MONEY, default=Decimal("0"))
     total = models.DecimalField(**MONEY, default=Decimal("0"))  # paid to customs
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     cancel_reason = models.CharField(max_length=200, blank=True)
