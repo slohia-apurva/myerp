@@ -297,6 +297,7 @@ export function AdminMenu(props: { active: boolean; canSeeMasters: boolean; canM
         ["User roles", "#/roles", props.canManageUsers],
         ["Bill Reading", "#/bill-reading", props.isOwner],
         ["GST Portal Access", "#/gst-portal", props.isOwner],
+        ["Group Companies", "#/group-companies", props.isOwner],
         ["Migration Tools", "#/migration", props.canMigrate],
         ["Reset data", "#/reset", props.isOwner],
       ]}

@@ -5828,3 +5828,10 @@ td.share-cell {
 .party-hold b {
   color: var(--red);
 }
+
+/* Group Companies: the four steps of a transfer that stays in place. */
+.group-flow {
+  margin: 0;
+  padding-left: 22px;
+  line-height: 1.6;
+}
