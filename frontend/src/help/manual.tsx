@@ -5545,6 +5545,25 @@ export const MANUAL: Chapter[] = [
           "Purchase Price Difference". No quantity moves. A higher price needs a
           Supplementary Bill instead (see Purchase invoices).
         </p>
+        <p>
+          With the "Reason" "Charges claimed back" a debit note takes back only
+          the bill's charges, for example freight the supplier agreed to bear;
+          no goods or return are needed. Make it from the invoice's "Create ▾" ›
+          "Debit Note (charges claimed back)". The "Charges Claimed Back" box
+          lists every charge on the bill: "On the Bill", "Claimed Before" (by
+          earlier notes, including shares taken back on goods-returned notes)
+          and "Claim Now", filled in at what is still unclaimed. Type a smaller
+          amount to claim part of it, or "Remove" a line; a charge can never be
+          claimed for more than is left. GST % comes from the bill. "Submit"
+          debits the supplier and reverses that much input GST. "How It Comes
+          Off" says where the charge goes: freight the goods receipt added to
+          the goods' cost ("From the goods' stock cost") is taken off the cost
+          of those goods still in store, and the share for goods already used
+          or sold goes to "Purchase Price Difference"; any other charge ("From
+          the charge's expense") is credited back to its own expense ledger. No
+          quantity moves. "Cancel debit note" puts the stock cost back and the
+          charge can be claimed again.
+        </p>
         <ul>
           <li>
             "Debit Note Details": "Against Invoice" is the supplier's bill (the
@@ -5586,7 +5605,9 @@ export const MANUAL: Chapter[] = [
             other charges are shared by value. Change an amount, "Remove" a line,
             or "Add charge" (for example return freight we paid, which is
             credited back to that charge's expense ledger). GST is worked out on
-            the charges too. A "Rate charged higher" note has no charges.
+            the charges too. A "Rate charged higher" note has no charges; a
+            "Charges claimed back" note has its own "Charges Claimed Back" box
+            (see above).
           </li>
           <li>
             The "Attachments" box keeps the supplier's credit note and other

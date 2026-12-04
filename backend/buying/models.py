@@ -904,7 +904,11 @@ class DebitNote(models.Model):
 
     DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
     STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
-    REASONS = [("returned", "Goods returned"), ("rate", "Rate charged higher")]
+    REASONS = [
+        ("returned", "Goods returned"),
+        ("rate", "Rate charged higher"),
+        ("charges", "Charges claimed back"),
+    ]
 
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="debit_notes")
     supplier = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="debit_notes")
