@@ -875,6 +875,12 @@ def _cancel(r: GoodsReceipt, user, reason: str) -> None:
         raise ValidationError(
             {"detail": f"This receipt is billed by {billed}; cancel the invoice first."}
         )
+    from buying.bills_of_entry import receipt_cleared
+
+    if boes := receipt_cleared(r):
+        raise ValidationError(
+            {"detail": f"Bill of entry {boes} is against this receipt; cancel it first."}
+        )
     from buying.returns import receipt_returned
 
     if returned := receipt_returned(r):

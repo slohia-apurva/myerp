@@ -1364,3 +1364,100 @@ class GstBillAction(GstAction):
 
     def __str__(self) -> str:
         return f"GST action on {self.invoice or self.debit_note}"
+
+
+class BillOfEntry(models.Model):
+    """The customs bill of entry for imported goods (Sidharth, 2026-12-03/04,
+    previews mockups/bill-of-entry/1-2), made from a goods receipt in a
+    foreign currency. Its lines carry each item's assessable value and the
+    duties as assessed. Submit adds the customs duty (BCD, SWS, other) to the
+    cost of the receipt's stock still on hand (the rest to "Purchase Price
+    Difference"), takes the import IGST as input credit, and credits "Customs
+    Duty Payable" (we pay the challan) or the CHA's ledger (the CHA paid).
+    No stock moves. A receipt may be cleared on several bills of entry."""
+
+    DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
+    STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
+    HOME = "home"
+    TYPES = [(HOME, "Home Consumption")]  # into-bond and ex-bond come next
+    US, CHA = "us", "cha"
+    PAID_BY = [(US, "Us, by ICEGATE challan"), (CHA, "Our CHA")]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="bills_of_entry")
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="bills_of_entry")
+    supplier = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="bills_of_entry")
+    receipts = models.ManyToManyField(GoodsReceipt, related_name="bills_of_entry", blank=True)
+    number = models.CharField(max_length=30, blank=True)  # ours, given on Submit
+    boe_no = models.CharField(max_length=20, blank=True)  # the customs bill of entry number
+    boe_date = models.DateField(null=True, blank=True)
+    port_code = models.CharField(max_length=10, blank=True)
+    boe_type = models.CharField(max_length=10, choices=TYPES, default=HOME)
+    currency = models.CharField(max_length=3, default="USD")
+    customs_rate = models.DecimalField(max_digits=18, decimal_places=9, null=True, blank=True)
+    paid_by = models.CharField(max_length=5, choices=PAID_BY, default=US)
+    cha = models.ForeignKey(
+        Ledger, null=True, blank=True, on_delete=models.PROTECT, related_name="cha_bills_of_entry"
+    )
+    challan_no = models.CharField(max_length=30, blank=True)
+    challan_date = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    assessable_total = models.DecimalField(**MONEY, default=Decimal("0"))
+    duty_total = models.DecimalField(**MONEY, default=Decimal("0"))  # BCD + SWS + other
+    igst_total = models.DecimalField(**MONEY, default=Decimal("0"))
+    total = models.DecimalField(**MONEY, default=Decimal("0"))  # paid to customs
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-boe_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                "company", "number", condition=~models.Q(number=""), name="boe_number_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number or f"Draft bill of entry {self.pk}"
+
+
+class BillOfEntryLine(models.Model):
+    """A quantity of a goods receipt line cleared by the bill of entry, with
+    its value in the supplier's currency, the assessable value in rupees and
+    each duty as assessed. Stock and price difference are set on Submit."""
+
+    entry = models.ForeignKey(BillOfEntry, on_delete=models.CASCADE, related_name="lines")
+    position = models.PositiveSmallIntegerField()
+    receipt_line = models.ForeignKey(
+        GoodsReceiptLine, on_delete=models.PROTECT, related_name="boe_lines"
+    )
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+")
+    qty = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.000001"))])
+    fc_value = models.DecimalField(**MONEY, default=Decimal("0"))
+    assessable = models.DecimalField(**MONEY, default=Decimal("0"))
+    bcd_rate = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0"))
+    bcd = models.DecimalField(**MONEY, default=Decimal("0"))
+    sws = models.DecimalField(**MONEY, default=Decimal("0"))
+    other_duty = models.DecimalField(**MONEY, default=Decimal("0"))
+    igst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"))
+    igst = models.DecimalField(**MONEY, default=Decimal("0"))
+    stock_difference = models.DecimalField(**MONEY, default=Decimal("0"))
+    price_difference = models.DecimalField(**MONEY, default=Decimal("0"))
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.item_id}: {self.qty}"
+
+    @property
+    def duty(self) -> Decimal:
+        return self.bcd + self.sws + self.other_duty

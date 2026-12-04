@@ -1,0 +1,129 @@
+"""Bills of entry (Sidharth, 2026-12-04, previews mockups/bill-of-entry/1-2):
+customs duty onto the cost of the imported stock, import IGST as input credit."""
+
+from decimal import Decimal as D
+
+import pytest
+
+from core.models import Ledger
+from posting import accounts
+from posting.service import gl_balance, stock_value
+from tenancy.context import use_tenant
+from tests.test_goods_receipts import grn, store  # noqa: F401
+from tests.test_import_bills import imported  # noqa: F401
+from tests.test_purchase_orders import TODAY, buyer, call, owner, world  # noqa: F401
+
+pytestmark = [pytest.mark.django_db(databases="__all__"), pytest.mark.usefixtures("hsn_list")]
+
+
+def _body(draft, **more):
+    return {
+        "supplier": draft["supplier"],
+        "branch": draft["branch"],
+        "boe_no": "4821937",
+        "boe_date": TODAY.isoformat(),
+        "port_code": "inccu1",
+        "customs_rate": "94.35",
+        "paid_by": "us",
+        "challan_no": "ICG/558190",
+        "lines": [
+            {"receipt_line": ln["receipt_line"], "qty": ln["qty"], "bcd_rate": "10",
+             "other_duty": "0", "igst_rate": "5"}
+            for ln in draft["lines"]
+        ],
+        **more,
+    }  # fmt: skip
+
+
+def _company(g):
+    from core.models import Company
+
+    return Company.objects.get(pk=g["company"])
+
+
+def test_a_bill_of_entry_adds_duty_to_stock_and_takes_igst_credit(buyer, owner, imported, alpha):  # noqa: F811
+    g = imported
+    base = f"companies/{g['company']}/bills-of-entry/"
+    draft = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}")
+    assert draft.status_code == 200, draft.json()
+    draft = draft.json()
+    assert (draft["currency"], draft["receipt_rate"]) == ("USD", "94.2")
+    assert [(x["qty"], x["fc_value"]) for x in draft["lines"]] == [("1000", "2550.00")]
+
+    made = call(buyer, "post", base, _body(draft))
+    assert made.status_code == 201, made.json()
+    e = made.json()
+    ln = e["lines"][0]
+    # 2,550 x 94.35; BCD 10%; SWS 10% of BCD; IGST 5% on all three.
+    assert (ln["assessable"], ln["bcd"], ln["sws"], ln["igst"]) == (
+        "240592.50", "24059.25", "2405.93", "13352.88",
+    )  # fmt: skip
+    assert (e["duty_total"], e["igst_total"], e["total"], e["port_code"]) == (
+        "26465.18", "13352.88", "39818.06", "INCCU1",
+    )  # fmt: skip
+    # The same bill of entry (number and port) cannot be entered twice.
+    twice = call(buyer, "post", base, _body(draft, lines=[]))
+    assert twice.status_code == 400 and "already entered" in str(twice.json())
+
+    with use_tenant(alpha):
+        before = stock_value(_company(g))
+    done = call(buyer, "patch", f"bills-of-entry/{e['id']}/", _body(draft, submit=True))
+    assert done.status_code == 200, done.json()
+    e = done.json()
+    assert e["status"] == "submitted" and "BOE" in e["number"]
+    # 600 of the 1,000 Kg are still in stock: they take 60% of the duty.
+    assert (e["lines"][0]["stock_difference"], e["lines"][0]["price_difference"]) == (
+        "15879.11", "10586.07",
+    )  # fmt: skip
+    with use_tenant(alpha):
+        company = _company(g)
+        assert stock_value(company) == before + D("15879.11")
+        payable = accounts.system_ledger(company, accounts.CUSTOMS_DUTY_PAYABLE)
+        assert gl_balance(payable) == -D("39818.06")
+        assert gl_balance(accounts.system_ledger(company, accounts.INPUT_IGST)) == D("13352.88")
+
+    # Nothing is left to clear; the receipt cannot be cancelled meanwhile.
+    more = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}")
+    assert more.status_code == 400 and "already on a bill of entry" in str(more.json())
+    grn_cancel = call(owner, "post", f"goods-receipts/{g['receipt']}/cancel/", {"reason": "x"})
+    assert grn_cancel.status_code == 400 and e["number"] in str(grn_cancel.json())
+    links = call(
+        buyer, "get", f"companies/{g['company']}/connections/goods_receipt/{g['receipt']}/"
+    )
+    assert links.status_code == 200, links.json()
+    assert e["number"] in str(links.json())
+
+    gone = call(owner, "post", f"bills-of-entry/{e['id']}/cancel/", {"reason": "Wrong rate"})
+    assert gone.status_code == 200, gone.json()
+    with use_tenant(alpha):
+        assert stock_value(_company(g)) == before
+        assert gl_balance(accounts.system_ledger(_company(g), accounts.CUSTOMS_DUTY_PAYABLE)) == 0
+
+
+def test_part_clearances_and_a_cha_who_paid(buyer, imported, alpha):  # noqa: F811
+    g = imported
+    base = f"companies/{g['company']}/bills-of-entry/"
+    draft = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}").json()
+    draft["lines"][0]["qty"] = "400"
+    first = call(buyer, "post", base, _body(draft, submit=True))
+    assert first.status_code == 201, first.json()
+    # The rest on a second bill of entry: only 600 Kg are left to clear.
+    left = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}").json()
+    assert left["lines"][0]["qty"] == "600"
+    left["lines"][0]["qty"] = "700"
+    over = call(buyer, "post", base, _body(left, boe_no="4821990"))
+    assert over.status_code == 400 and "600" in str(over.json())
+
+    with use_tenant(alpha):
+        cha = Ledger.objects.create(
+            company_id=g["company"], group=Ledger.objects.get(pk=g["ceylon"]).group,
+            name="Kolkata Clearing Agents",
+        )  # fmt: skip
+    left["lines"][0]["qty"] = "600"
+    no_cha = call(buyer, "post", base, _body(left, boe_no="4821990", paid_by="cha", submit=True))
+    assert no_cha.status_code == 400 and "cha" in no_cha.json()
+    paid = call(buyer, "post", base,
+                _body(left, boe_no="4821991", paid_by="cha", cha=cha.pk, submit=True))  # fmt: skip
+    assert paid.status_code == 201, paid.json()
+    with use_tenant(alpha):
+        assert gl_balance(Ledger.objects.get(pk=cha.pk)) == -D(paid.json()["total"])

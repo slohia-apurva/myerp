@@ -5391,6 +5391,73 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "bills-of-entry",
+    title: "Bills of entry",
+    summary:
+      "The customs bill of entry of an import: duty onto the cost of the goods, import IGST as input credit.",
+    body: (
+      <>
+        <p>
+          A bill of entry records the customs duty and IGST paid on imported
+          goods. Make it from the import goods receipt: open the receipt and
+          click "Create ▾", then "Bill of Entry (customs duty)". It is listed
+          under "Entry", then "Purchase", then "Bill of Entry". Only a receipt
+          in a foreign currency offers it.
+        </p>
+        <ul>
+          <li>
+            "Bill of Entry": type the "Bill of Entry No", "Bill of Entry Date"
+            and "Port Code" (INCCU1 for Kolkata sea, say) as printed on it. The
+            same number of the same port cannot be entered twice. "Type" is
+            "Home Consumption" for goods cleared straight out; into-bond and
+            ex-bond come later. "Customs Exchange Rate" is the rupees per unit
+            of the supplier's currency printed on the bill of entry; it is only
+            used for the assessable value, not for the supplier's bill.
+          </li>
+          <li>
+            "Duty Paid By": "Us, by ICEGATE challan" credits "Customs Duty
+            Payable" (made automatically under Duties &amp; Taxes) until the
+            challan payment is entered; "Our CHA" asks for the CHA's ledger,
+            which is credited instead, so the CHA's bill settles it. "Challan
+            No" and "Challan Date" are for reference.
+          </li>
+          <li>
+            "Items and Duties" lists each line of the receipt still to be
+            cleared. "Assessable ₹" starts at the value times the customs rate;
+            add freight and insurance for an FOB order, or correct it to the
+            bill of entry. Type "BCD %" and "IGST %"; "BCD ₹", "SWS ₹" (10% of
+            BCD) and "IGST ₹" (on Assessable + BCD + SWS + Other Duty) work
+            themselves out. "Other Duty ₹" is anti-dumping, safeguard duty or
+            cess. Type an amount to set it to the paise as assessed; "Work Out"
+            goes back to the rates.
+          </li>
+          <li>
+            Part clearance: lower "Qty" (or "Remove" a line) and clear the rest
+            on another bill of entry later. Together they never clear more than
+            was received.
+          </li>
+          <li>
+            "Submit" gives the entry its number and posts it on the bill of
+            entry date: the customs duty (BCD + SWS + Other) goes onto the cost
+            of the receipt's batches still in stock, and the part for goods
+            already used goes to "Purchase Price Difference"; the IGST goes to
+            "Input IGST"; "Customs Duty Payable" or the CHA is credited with the
+            total. No stock moves. "Ledger Posting" shows the entries before and
+            after.
+          </li>
+          <li>
+            "Cancel bill of entry" asks why and reverses the entries; it is
+            refused once the stock it added duty to has been used since. A goods
+            receipt with a bill of entry cannot be cancelled until the bill of
+            entry is. The bill of entry shows in the "Connections" of the
+            receipt, its order and its purchase invoice, and "Print ▾" makes it
+            as a PDF. Attach the bill of entry and the challan in "Attachments".
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
     id: "debit-notes",
     title: "Debit notes",
     summary:

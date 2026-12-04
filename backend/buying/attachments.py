@@ -50,3 +50,15 @@ def _tds_adjustment(request, pk: int) -> attachments.Found:
 
 
 attachments.register("tds_adjustment", _tds_adjustment, "TDS Adjustment")
+
+
+def _bill_of_entry(request, pk: int) -> attachments.Found:
+    from buying.bills_of_entry import _entry
+
+    if not request.user.can("purchase.view"):
+        raise attachments.NotFound("No such bill of entry.")
+    return attachments.Found(_entry(request, pk), request.user.can("purchase.create"))
+
+
+# The bill of entry from ICEGATE, the duty challan, the CHA's checklist.
+attachments.register("bill_of_entry", _bill_of_entry, "Bill of Entry")

@@ -95,6 +95,19 @@ locks.register("branch", lambda branch: _notes(branch=branch))
 locks.register("item", lambda item: _notes(lines__item=item))
 
 
+def _bills_of_entry(**where) -> str:
+    from buying.models import BillOfEntry
+
+    n = BillOfEntry.objects.filter(**where).exclude(status=BillOfEntry.DRAFT).distinct().count()
+    return f"{n} bill{'' if n == 1 else 's'} of entry" if n else ""
+
+
+locks.register("ledger", lambda ledger: _bills_of_entry(supplier=ledger))
+locks.register("ledger", lambda ledger: _bills_of_entry(cha=ledger))
+locks.register("branch", lambda branch: _bills_of_entry(branch=branch))
+locks.register("item", lambda item: _bills_of_entry(lines__item=item))
+
+
 def _tds_adjustments(**where) -> str:
     rows = TdsAdjustment.objects.filter(**where).exclude(status=TdsAdjustment.DRAFT)
     return locks._count(rows.distinct(), "TDS adjustment")
