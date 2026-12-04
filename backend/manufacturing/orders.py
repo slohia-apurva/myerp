@@ -42,7 +42,7 @@ from manufacturing.models import Bom, ManufacturingOrder, ManufacturingOrderLine
 from posting.models import StockMove
 from selling.models import SalesOrder
 from selling.stock import on_hand, places
-from stock.transfers import TRANSIT, _area, _branch
+from stock.transfers import HELD, _area, _branch
 from tenancy.context import tenant_atomic
 
 KIND = "manufacturing_order"  # the series and the attachments' record type
@@ -881,7 +881,7 @@ class OrderFormView(APIView):
         branches = list(company.branches.filter(no_stock=False).order_by("name"))
         areas = (
             WarehouseLocation.objects.filter(branch__company=company, kind=WarehouseLocation.AREA)
-            .exclude(purpose=TRANSIT)
+            .exclude(purpose__in=HELD)
             .order_by("name")
         )
         boms = (

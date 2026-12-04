@@ -139,6 +139,10 @@ def save_location(company, location: L | None, data: dict) -> L:
         raise ValidationError(
             {"purpose": ["The In Transit place is kept by stock transfers and cannot be changed."]}
         )
+    if location.purpose == "bonded" or (purpose == "bonded" and location.purpose != purpose):
+        raise ValidationError(
+            {"purpose": ["The In Customs Bond place is kept by bills of entry: it cannot change."]}
+        )
 
     if not new and location.is_default:
         if data.get("is_active") is False:
