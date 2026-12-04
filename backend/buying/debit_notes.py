@@ -15,11 +15,19 @@ A note "Rate charged higher" (Sidharth, 2026-11-16, preview 78) takes no
 return: it debits the supplier for a lower agreed rate on goods billed and
 kept, reverses that much input GST, and takes the difference off the stock
 still on hand, the rest to "Purchase Price Difference" (buying/rates.py).
+
+A note "Charges claimed back" (Sidharth, 2026-12-04, charge-debit-note
+previews 1-2) takes no goods: it claims all or part of the bill's charges
+(freight the supplier agreed to bear). A charge the receipt put into the
+goods' cost comes off the stock still on hand, the share for goods already
+used to "Purchase Price Difference"; any other charge goes back to its own
+expense ledger. The input GST on it is reversed.
 """
 
 from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
+from types import SimpleNamespace
 
 from django.db.models import F, Q, Sum
 from django.utils import timezone
@@ -55,6 +63,7 @@ KIND = "debit_note"
 ZERO = Decimal("0")
 RUPEE = Decimal("1")
 RATE = "rate"
+CHARGES = "charges"
 
 
 # What is left to debit -------------------------------------------------------
@@ -127,8 +136,21 @@ def _line_out(ln: DebitNoteLine, note: DebitNote) -> dict:
     }
 
 
+def claimed(bill_charge_id: int, note: DebitNote | None = None) -> Decimal:
+    """How much of a bill's charge submitted debit notes have taken back (on
+    goods-returned notes as the goods' share, or claimed outright), this
+    note left out."""
+    rows = DebitNoteCharge.objects.filter(
+        bill_charge_id=bill_charge_id, note__status=DebitNote.SUBMITTED
+    )
+    if note is not None and note.pk:
+        rows = rows.exclude(note=note)
+    return rows.aggregate(s=Sum("amount"))["s"] or ZERO
+
+
 def _charge_out(c: DebitNoteCharge) -> dict:
     return {
+        "claimed_before": claimed(c.bill_charge_id, c.note) if c.bill_charge_id else None,
         "id": c.pk,
         "item": c.item_id,
         "item_name": c.item.name,
@@ -199,6 +221,45 @@ def bill_shares(inv: PurchaseInvoice, lines: list[tuple]) -> list[dict]:
                 "bill_charge": c.pk,
                 "bill_amount": c.amount,
                 "amount": share,
+                "gst_rate": _plain(c.gst_rate),
+                "in_stock_cost": c.in_stock_cost,
+            }
+        )
+    return out
+
+
+def charge_bill(inv: PurchaseInvoice | None) -> PurchaseInvoice:
+    """A bill whose charges a note may claim back."""
+    if inv is None or inv.status != PurchaseInvoice.SUBMITTED:
+        raise ValidationError({"invoice": ["Pick a submitted purchase invoice of this company."]})
+    if inv.kind == PurchaseInvoice.SUPPLEMENTARY:
+        raise ValidationError(
+            {"invoice": ["Pick the original purchase invoice, not a supplementary bill."]}
+        )
+    if inv.currency != "INR":
+        raise ValidationError(
+            {"invoice": ["An import bill's charges cannot be claimed back on a debit note yet."]}
+        )
+    return inv
+
+
+def claim_lines(inv: PurchaseInvoice) -> list[dict]:
+    """Each of the bill's charges at what is still unclaimed, for a new note."""
+    out = []
+    for c in inv.charges.select_related("item"):
+        before = claimed(c.pk)
+        left = c.amount - before
+        if left <= 0:
+            continue
+        out.append(
+            {
+                "item": c.item_id,
+                "item_name": c.item.name,
+                "sac": c.item.hsn,
+                "bill_charge": c.pk,
+                "bill_amount": c.amount,
+                "claimed_before": before,
+                "amount": left,
                 "gst_rate": _plain(c.gst_rate),
                 "in_stock_cost": c.in_stock_cost,
             }
@@ -294,10 +355,17 @@ def _entries(note: DebitNote) -> list[dict]:
             {"ledger": e.ledger.name, "why": e.remarks, "debit": e.debit, "credit": e.credit}
             for e in rows
         ]
-    if note.status != DebitNote.DRAFT or not note.lines.exists():
+    if note.status != DebitNote.DRAFT:
+        return []
+    if not note.lines.exists() and not (note.reason == CHARGES and note.charges.exists()):
         return []
     try:
-        gl = _rate_plan(note, preview=True)[0] if note.reason == RATE else _plan(note, True)[0]
+        if note.reason == RATE:
+            gl = _rate_plan(note, preview=True)[0]
+        elif note.reason == CHARGES:
+            gl = _charge_plan(note, preview=True)[0]
+        else:
+            gl = _plan(note, True)[0]
     except ValidationError as exc:
         from buying.invoices import _first_error
 
@@ -375,6 +443,48 @@ def _charges(inv: PurchaseInvoice, data: dict) -> list[DebitNoteCharge]:
     return out
 
 
+def _claims(inv: PurchaseInvoice, data: dict, note: DebitNote) -> list[DebitNoteCharge]:
+    """A "Charges claimed back" note's charges: only the bill's own, each no
+    more than is still unclaimed, at the bill's GST."""
+    if any(ln["qty"] for ln in data.get("lines") or []):
+        raise ValidationError({"lines": ["A note for charges takes no items."]})
+    out, errors = [], []
+    for n, c in enumerate(data.get("charges") or [], start=1):
+        if not c["amount"]:
+            continue
+        bc = (
+            PurchaseInvoiceCharge.objects.select_related("item")
+            .filter(pk=c.get("bill_charge") or 0, invoice=inv)
+            .first()
+        )
+        if bc is None:
+            errors.append(f"Charge {n}: pick a charge of bill {inv.bill_no}.")
+            continue
+        left = bc.amount - claimed(bc.pk, note)
+        if c["amount"] > left:
+            errors.append(
+                f"{bc.item.name}: only ₹{left:,.2f} of its ₹{bc.amount:,.2f} is left to claim."
+            )
+            continue
+        cgst, sgst, igst = _gst(c["amount"], bc.gst_rate, inv.interstate)
+        out.append(
+            DebitNoteCharge(
+                position=len(out) + 1,
+                item=bc.item,
+                bill_charge=bc,
+                amount=c["amount"],
+                gst_rate=bc.gst_rate,
+                cgst=cgst,
+                sgst=sgst,
+                igst=igst,
+                in_stock_cost=bc.in_stock_cost,
+            )
+        )
+    if errors:
+        raise ValidationError({"charges": errors})
+    return out
+
+
 def _save(note: DebitNote, data: dict) -> None:
     company = note.company
     inv = (
@@ -384,6 +494,10 @@ def _save(note: DebitNote, data: dict) -> None:
         .select_related("supplier", "branch")
         .first()
     )
+    if data.get("reason") == CHARGES:
+        charge_bill(inv)
+        _fill(note, inv, data, [], _claims(inv, data, note))
+        return
     rates.regular_bill(inv)
     if data.get("reason") == RATE:
         rows = [
@@ -607,6 +721,89 @@ def _rate_plan(note: DebitNote, preview: bool = False):
     return gl, revalue, per_line
 
 
+def _charge_plan(note: DebitNote, preview: bool = False):
+    """Charges claimed back: Dr the supplier; Cr each charge booked to expense
+    to its own ledger; a charge in the goods' cost comes off the stock still
+    on hand (the receipt's lots are revalued), the share for goods already
+    used to "Purchase Price Difference"; Cr the input GST; Round Off."""
+    inv = note.invoice
+    charges = list(note.charges.select_related("item"))
+    back, note.tds_total = tds.note_lines(note, preview)
+    names = ", ".join(c.item.name for c in charges) or "charges"
+    gl = [
+        GLLine(
+            note.supplier,
+            debit=note.total - note.tds_total,
+            remarks=_less_tds(f"Against bill {inv.bill_no}: {names} claimed back".strip(), note),
+        ),
+        *back,
+    ]
+    for c in charges:
+        if not c.in_stock_cost:
+            gl.append(
+                GLLine(
+                    accounts.cogs_ledger(note.company, c.item),
+                    credit=c.amount,
+                    remarks=f"{c.item.name} claimed back from the supplier",
+                )
+            )
+    revalue = []
+    stock = sum((c.amount for c in charges if c.in_stock_cost), ZERO)
+    if stock:
+        # Off the goods the receipt spread its charges on, in that proportion
+        # (by the bill's value when the receipt spread none).
+        ils = [
+            il
+            for il in inv.lines.select_related("item", "receipt_line").order_by("position")
+            if il.receipt_line_id and il.qty
+        ]
+        weights = {
+            il.pk: il.receipt_line.charges_value * il.qty / il.receipt_line.accepted_qty
+            if il.receipt_line.accepted_qty
+            else ZERO
+            for il in ils
+        }
+        if not any(weights.values()):
+            weights = {il.pk: il.taxable for il in ils}
+        ils = [il for il in ils if weights[il.pk] > 0]
+        weight = sum(weights.values(), ZERO)
+        if not ils:
+            raise ValidationError(
+                {"charges": ["This bill has no goods for the stock-cost charge to come off."]}
+            )
+        parts, left = [], stock
+        for n, il in enumerate(ils):
+            share = left if n == len(ils) - 1 else money(stock * weights[il.pk] / weight)
+            left -= share
+            parts.append(SimpleNamespace(pk=il.pk, invoice_line=il, qty=il.qty, taxable=share))
+        split, revalue, _ = rates.plan(note, parts, rates.DOWN, preview)
+        gl += split
+    gl += rates.gst_lines(note, rates.DOWN, preview)
+    if note.round_off:
+        gl.append(
+            _side(system_ledger(note.company, accounts.ROUND_OFF, preview), -note.round_off, "")
+        )
+    return gl, revalue
+
+
+def _submit_charges(note: DebitNote, user) -> None:
+    charges = list(note.charges.select_related("item", "bill_charge"))
+    if not charges:
+        raise ValidationError({"charges": ["Give the amount to claim on at least one charge."]})
+    for c in charges:
+        bc = PurchaseInvoiceCharge.objects.select_for_update().get(pk=c.bill_charge_id)
+        left = bc.amount - claimed(bc.pk, note)
+        if c.amount > left:
+            raise ValidationError(
+                {"charges": [f"{c.item.name}: only ₹{left:,.2f} is left to claim."]}
+            )
+    note.number = numbering.next_document_number(note.company, KIND, note.note_date, note.branch)
+    note.save(update_fields=["number"])
+    gl, revalue = _charge_plan(note)
+    voucher = Voucher(note.company, note.branch, note.note_date, KIND, note.pk, note.number, user)
+    service.post(voucher, gl=gl, revalue=revalue)
+
+
 def _submit_rate(note: DebitNote, user) -> None:
     lines = list(note.lines.select_related("item", "invoice_line"))
     if not lines:
@@ -637,6 +834,10 @@ def _submit(note: DebitNote, user) -> None:
         )
     if note.reason == RATE:
         _submit_rate(note, user)
+        _done(note, user)
+        return
+    if note.reason == CHARGES:
+        _submit_charges(note, user)
         _done(note, user)
         return
     lines = list(note.lines.select_related("item", "invoice_line", "return_line"))
@@ -973,6 +1174,33 @@ class NoteDraftFromView(APIView):
                         {"detail": "Nothing on this bill is left to change the rate of."}
                     )
                 return Response({**_draft_for(inv, lines), "reason": RATE})
+            if q.get("reason") == CHARGES:
+                charge_bill(inv)
+                if not (claims := claim_lines(inv)):
+                    raise ValidationError(
+                        {
+                            "detail": "Nothing is left to claim: this bill has no charges, "
+                            "or they are all claimed back already."
+                        }
+                    )
+                return Response(
+                    _text(
+                        {
+                            "invoice": inv.pk,
+                            "invoice_number": inv.number,
+                            "bill_no": inv.bill_no,
+                            "bill_date": inv.bill_date,
+                            "supplier": inv.supplier_id,
+                            "supplier_name": inv.supplier.name,
+                            "branch": inv.branch_id,
+                            "interstate": inv.interstate,
+                            "lines": [],
+                            "charges": claims,
+                            "charge_items": charge_items(),
+                            "reason": CHARGES,
+                        }
+                    )
+                )
             return Response(_draft_from_invoice(inv))
         if (v := q.get("return", "")).isdigit():
             r = PurchaseReturn.objects.filter(

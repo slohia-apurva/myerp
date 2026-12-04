@@ -100,6 +100,16 @@ def note_parts(note: DebitNote) -> list[tuple[str, TdsCertificate | None, Decima
         share = min(r.base, r.taxable) / r.taxable
         for on, rate, _, cert in parts(r):
             out.append((r.section, cert, ln.taxable * share * on / r.base, rate))
+    if note.reason == "charges":
+        # Charges claimed back (2026-12-04): each takes back its share of the
+        # TDS its bill charge bore.
+        for c in note.charges.select_related("bill_charge"):
+            r = rows.get(("charge", c.bill_charge.position)) if c.bill_charge_id else None
+            if r is None or not r.taxable:
+                continue
+            share = min(r.base, r.taxable) / r.taxable
+            for on, rate, _, cert in parts(r):
+                out.append((r.section, cert, c.amount * share * on / r.base, rate))
     return out
 
 

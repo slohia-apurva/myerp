@@ -85,7 +85,13 @@ def debit_note_data(note: DebitNote) -> dict:
     data["charges"] = [
         {
             **c,
-            "basis_label": "Share of the bill's charge" if c["bill_charge"] else "Added",
+            "basis_label": (
+                "Claimed back"
+                if note.reason == "charges"
+                else "Share of the bill's charge"
+                if c["bill_charge"]
+                else "Added"
+            ),
         }
         for c in data.get("charges") or []
     ]
