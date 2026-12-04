@@ -257,12 +257,7 @@ def print_tables(inv: PurchaseInvoice) -> list[dict]:
                             else "",
                             a.invoice.supplier.name,
                             _what(a.invoice),
-                            _money(a.amount)
-                            + (
-                                f" of {_money(a.invoice.taxable_total)}"
-                                if a.amount != a.invoice.taxable_total
-                                else ""
-                            ),
+                            _money(a.amount),  # only the share for this bill
                         ]
                         for a in links
                     ],
