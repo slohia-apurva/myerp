@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { MadeBy, MadeByNote } from "./InPlace";
 import { HoldBanner, useHold } from "./HoldBanner";
 import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
@@ -78,6 +79,8 @@ export type Charge = {
   add_to_stock: string;
 };
 export type PurchaseOrder = OrderInsurance & {
+  /** Goods Stay in Place: the group company's Sales Invoice that made it. */
+  made_by?: MadeBy | null;
   id: number;
   company: number;
   number: string;
@@ -1776,6 +1779,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
             </div>
           )}
           <HoldBanner companyId={companyId} {...hold} entry="purchase order" />
+          <MadeByNote made={order.made_by} />
           <ErrorNote error={error} />
           {mailed && <p className="use-note">{mailed}</p>}
           {mailing && (

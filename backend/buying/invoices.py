@@ -299,6 +299,9 @@ def _invoice_out(inv: PurchaseInvoice, lines: bool = True) -> dict:
         )
         data["entries"] = _entries(inv)
         data["tds"] = tds.box(inv)
+        from selling.in_place import made_by
+
+        data["made_by"] = made_by("purchase_invoice", inv)  # Goods Stay in Place
         if inv.kind == PurchaseInvoice.SUPPLEMENTARY:
             from buying.supplementary import rate_line_out
 
@@ -991,6 +994,9 @@ def tell_rate_differences(inv: PurchaseInvoice, lines) -> None:
 def _cancel(inv: PurchaseInvoice, user, reason: str) -> None:
     from buying.debit_notes import invoice_debited
     from buying.tds_check import covering, tds_in_quarter
+    from selling.in_place import guard
+
+    guard("purchase_invoice", inv)
 
     if adjusted := covering(inv):
         raise ValidationError(

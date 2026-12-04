@@ -219,6 +219,7 @@ def _order_out(o: SalesOrder, lines: bool = True) -> dict:
         # Why Submit held it, below the customer's Minimum Order Value (selling/hold.py).
         "hold": o.hold or None,
         "bill_and_hold": o.bill_and_hold,
+        "in_place": o.in_place,
         "min_order_value": str(o.customer.min_order_value),
         "customer": o.customer_id,
         "customer_name": o.customer.name,
@@ -463,6 +464,7 @@ class OrderSerializer(serializers.Serializer):
     lines = LineSerializer(many=True)
     charges = ChargeSerializer(many=True, required=False)
     bill_and_hold = serializers.BooleanField(required=False, default=False)
+    in_place = serializers.BooleanField(required=False, default=False)
     submit = serializers.BooleanField(required=False, default=False)
 
 
@@ -648,6 +650,11 @@ def _save_order(o: SalesOrder, data: dict) -> None:
         setattr(o, field, data.get(field, "").strip())
     o.interstate = interstate
     o.bill_and_hold = bool(data.get("bill_and_hold"))
+    o.in_place = bool(data.get("in_place"))
+    if o.in_place:
+        from selling import in_place
+
+        in_place.order_problems(o, bool(charges))
     both = [*rows, *charges]
     o.taxable_total = sum((r.taxable for r in rows), ZERO) + sum((c.amount for c in charges), ZERO)
     o.cgst_total = sum((r.cgst for r in both), ZERO)
@@ -734,6 +741,10 @@ def _submit(o: SalesOrder, user) -> None:
     attachments.require_file(o, "sales_order")
     if not o.lines.exists():
         raise ValidationError({"lines": ["Add at least one item before submitting."]})
+    if o.in_place:
+        from selling import in_place
+
+        in_place.check_submit(o, user)
     if not o.delivery_date:
         raise ValidationError({"delivery_date": ["Give the date the customer wants the goods by."]})
     fiscal.assert_open(o.company, o.order_date)
@@ -761,6 +772,11 @@ def go_ahead(o: SalesOrder, user) -> None:
     # The stores' pick list, with bins and batches chosen (Sidharth, 2026-11-19).
     from selling import picking
 
+    if o.in_place:  # picked by MyERP at once; nothing to buy or send
+        from selling import in_place
+
+        in_place.go_ahead(o, user)
+        return
     if not o.bill_and_hold:  # Bill and Hold goods are never picked or sent
         picking.make(o, user)
     # Draft purchase orders for what the branch buys and will run short of

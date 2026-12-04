@@ -126,6 +126,12 @@ class SalesOrder(models.Model):
     # No pick list; each purchase receipt makes and submits the delivery note
     # and the customer's stock receipt, and a draft invoice (selling/bill_and_hold.py).
     bill_and_hold = models.BooleanField(default=False)
+    # Goods Stay in Place (Sidharth, 2026-12-04, mockups/inter-company): a sale
+    # to another company of the group whose branch shares these premises. No
+    # stores pick list; Submit picks by the rule and makes the delivery note, and
+    # the invoice's Submit makes and submits the other company's purchase order,
+    # goods receipt (same bins, batches, bags) and bill (selling/in_place.py).
+    in_place = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-order_date", "-id"]
@@ -365,6 +371,8 @@ class DeliveryNote(models.Model):
     # Bill and Hold: nothing leaves; the goods become the customer's own stock
     # here on the stock receipt made with this note (no transport, no e-way bill).
     bill_and_hold = models.BooleanField(default=False)
+    # Goods Stay in Place: sold to a group company at shared premises; nothing moves.
+    in_place = models.BooleanField(default=False)
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     interstate = models.BooleanField(default=False)
     # At the order's rates, for the challan and the e-way bill.
@@ -738,3 +746,26 @@ class CreditNoteLine(models.Model):
 
     def __str__(self) -> str:
         return f"{self.item} × {self.qty}"
+
+
+class InPlaceTransfer(models.Model):
+    """What a Goods Stay in Place invoice made in the buying company, made and
+    submitted with the invoice and cancelled only with it (selling/in_place.py)."""
+
+    invoice = models.OneToOneField(
+        SalesInvoice, on_delete=models.PROTECT, related_name="in_place_transfer"
+    )
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    purchase_order = models.ForeignKey(
+        "buying.PurchaseOrder", on_delete=models.PROTECT, related_name="+"
+    )
+    goods_receipt = models.ForeignKey(
+        "buying.GoodsReceipt", on_delete=models.PROTECT, related_name="+"
+    )
+    purchase_invoice = models.ForeignKey(
+        "buying.PurchaseInvoice", on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.invoice} -> {self.purchase_invoice}"

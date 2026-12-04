@@ -1,4 +1,5 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from "react";
+import { MadeBy, MadeByNote } from "./InPlace";
 import { HoldBanner, useHold } from "./HoldBanner";
 import { TransitInsuranceView, type OrderInsurance } from "./Insurance";
 import { StockEntries } from "./StockEntries";
@@ -70,6 +71,8 @@ type Line = {
 type Charge = { item: number; item_name: string; sac: string; amount: string; gst_rate: string; in_stock_cost: boolean; cgst?: string; sgst?: string; igst?: string; fc_amount?: string | null };
 export type Entry = { ledger: string; why: string; debit: string; credit: string };
 type Invoice = {
+  /** Goods Stay in Place: the group company's Sales Invoice that made it. */
+  made_by?: MadeBy | null;
   id: number;
   company: number;
   kind: string;
@@ -1246,6 +1249,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
             </div>
           )}
           <HoldBanner companyId={companyId} {...hold} entry="purchase invoice" />
+          <MadeByNote made={inv.made_by} />
           <ErrorNote error={error} />
           <Fold title="Supplier's Bill" open>
             <dl className="kv">

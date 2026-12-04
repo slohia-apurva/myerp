@@ -191,6 +191,7 @@ def note_out(n: DeliveryNote, lines: bool = True) -> dict:
         "gross_weight": _plain(n.gross_weight),
         "notes": n.notes,
         "bill_and_hold": n.bill_and_hold,
+        "in_place": n.in_place,
         "stock_receipts": [
             {"id": e.pk, "number": e.number, "status": e.status} for e in n.stock_receipts.all()
         ],
@@ -622,6 +623,10 @@ def _submit(n: DeliveryNote, user) -> None:
     n.pick_list.status = PickList.DELIVERED
     n.pick_list.save(update_fields=["status"])
     order_status(n.order)
+    if n.in_place:  # Goods Stay in Place: the draft invoice at once
+        from selling.in_place import after_note
+
+        after_note(n, user)
 
 
 def _use_package(package_id: int, qty: Decimal) -> None:
@@ -664,7 +669,7 @@ def _cancel(n: DeliveryNote, user, reason: str) -> None:
         p = n.pick_list
         if p.status == PickList.DELIVERED:
             # A Bill and Hold list is not kept: nothing is to be picked by the stores.
-            p.status = PickList.CANCELLED if n.bill_and_hold else PickList.PICKED
+            p.status = PickList.CANCELLED if n.bill_and_hold or n.in_place else PickList.PICKED
             p.save(update_fields=["status"])
         order_status(SalesOrder.objects.get(pk=n.order_id))
     n.status = DeliveryNote.CANCELLED
