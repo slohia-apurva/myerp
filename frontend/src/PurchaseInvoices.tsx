@@ -1191,6 +1191,12 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                           label: "Debit Note (rate charged higher)",
                           onClick: () => openTab(`#/companies/${companyId}/debit-notes?form=new&invoice=${inv.id}&reason=rate`),
                         },
+                        {
+                          label: "Debit Note (charges claimed back)",
+                          disabled: !(inv.charges ?? []).length,
+                          title: (inv.charges ?? []).length ? undefined : "This bill has no charges",
+                          onClick: () => openTab(`#/companies/${companyId}/debit-notes?form=new&invoice=${inv.id}&reason=charges`),
+                        },
                       ]),
                   draftOr(companyId, drafts, "supplementary_bill", {
                     label: "Supplementary Bill (rate charged lower)",

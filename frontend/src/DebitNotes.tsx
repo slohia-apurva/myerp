@@ -22,7 +22,9 @@ import { Connections } from "./Connections";
  * Purchase Return, debited against the supplier's bill at the bill's rate and GST. Submit
  * debits the supplier, clears the returned goods from "Goods Received but Bills not
  * Received" and reverses the input GST. A note "Rate charged higher" (preview 78) takes a lower
- * agreed rate off goods billed and kept instead. Served by buying/debit_notes.py. */
+ * agreed rate off goods billed and kept instead. A note "Charges claimed back" (2026-12-04) takes
+ * only the bill's charges, such as freight the supplier agreed to bear. Served by
+ * buying/debit_notes.py. */
 
 type Line = RateLine & {
   return_line: number | null;
@@ -37,6 +39,7 @@ type Charge = {
   sac?: string;
   bill_charge: number | null;
   bill_amount?: string | null;
+  claimed_before?: string | null;
   amount: string;
   gst_rate: string;
   in_stock_cost: boolean;
@@ -45,9 +48,33 @@ type Charge = {
   igst?: string;
 };
 type ChargeItem = { id: number; name: string; sac: string; add_to_stock: string; gst_rate: string | null };
-type ChargeDraft = { key: number; item: string; bill_charge: number | null; bill_amount: string | null; amount: string; gst_rate: string; in_stock_cost: boolean };
+type ChargeDraft = {
+  key: number;
+  item: string;
+  bill_charge: number | null;
+  bill_amount: string | null;
+  amount: string;
+  gst_rate: string;
+  in_stock_cost: boolean;
+  item_name?: string;
+  sac?: string;
+  claimed_before?: string | null;
+};
 let nextKey = 1;
-const draftOf = (c: Charge): ChargeDraft => ({ key: nextKey++, item: String(c.item), bill_charge: c.bill_charge, bill_amount: c.bill_amount ?? null, amount: String(c.amount), gst_rate: c.gst_rate, in_stock_cost: c.in_stock_cost });
+const draftOf = (c: Charge): ChargeDraft => ({
+  key: nextKey++,
+  item: String(c.item),
+  bill_charge: c.bill_charge,
+  bill_amount: c.bill_amount ?? null,
+  amount: String(c.amount),
+  gst_rate: c.gst_rate,
+  in_stock_cost: c.in_stock_cost,
+  item_name: c.item_name,
+  sac: c.sac,
+  claimed_before: c.claimed_before,
+});
+/** How a charge claimed back comes off: the goods' cost, or the charge's own expense. */
+const comesOff = (inStock: boolean) => (inStock ? "From the goods' stock cost" : "From the charge's expense");
 type Note = {
   id: number;
   number: string;
@@ -101,7 +128,9 @@ type InvoiceRow = { id: number; number: string; bill_no: string; bill_date: stri
 const REASONS = [
   { value: "returned", label: "Goods returned" },
   { value: "rate", label: "Rate charged higher" },
+  { value: "charges", label: "Charges claimed back" },
 ];
+const reasonQuery = (why: string | null) => (why === "rate" || why === "charges" ? `&reason=${why}` : "");
 
 const base = (companyId: number) => `#/companies/${companyId}/debit-notes`;
 const showDate = (iso: string | null) => (iso ? longDate(iso) : "");
@@ -303,15 +332,15 @@ function NoteFormTab({ companyId, form, canSubmit }: { companyId: number; form: 
   const [error, setError] = useState<unknown>("");
   const invoice = hashParam("invoice");
   const ret = hashParam("return");
-  const rate = hashParam("reason") === "rate";
+  const why = hashParam("reason");
   useEffect(() => {
     if (form !== "new") {
       api<Note>(`v1/debit-notes/${Number(form)}/`).then(setNote, setError);
       return;
     }
-    const q = invoice ? `invoice=${invoice}${rate ? "&reason=rate" : ""}` : ret ? `return=${ret}` : "";
+    const q = invoice ? `invoice=${invoice}${reasonQuery(why)}` : ret ? `return=${ret}` : "";
     if (q) api<DraftFrom>(`v1/companies/${companyId}/debit-notes/draft-from/?${q}`).then(setFrom, setError);
-  }, [companyId, form, invoice, ret, rate]);
+  }, [companyId, form, invoice, ret, why]);
   const title = form === "new" ? "New Debit Note" : "Edit Debit Note";
   const shell = (msg?: unknown) => (
     <section className="page">
@@ -334,6 +363,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
   const [noteDate, setNoteDate] = useState(note?.note_date ?? today());
   const [reason, setReason] = useState(note?.reason ?? props.from?.reason ?? "returned");
   const isRate = reason === "rate";
+  const isCharges = reason === "charges";
   const [supNo, setSupNo] = useState(note?.supplier_note_no ?? "");
   const [supDate, setSupDate] = useState(note?.supplier_note_date ?? "");
   const [notes, setNotes] = useState(note?.notes ?? "");
@@ -369,7 +399,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
       return;
     }
     try {
-      const got = await api<DraftFrom>(`v1/companies/${companyId}/debit-notes/draft-from/?invoice=${v}${why === "rate" ? "&reason=rate" : ""}`);
+      const got = await api<DraftFrom>(`v1/companies/${companyId}/debit-notes/draft-from/?invoice=${v}${reasonQuery(why)}`);
       setFrom(got);
       setLines(got.lines);
       setCharges((got.charges ?? []).map(draftOf));
@@ -487,7 +517,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
           savedAt
             ? `Saved as a draft at ${savedAt}. Carry on, or click "Close" and finish it later.`
             : head.number
-              ? `${isRate ? "Rate charged higher · purchase invoice" : "From purchase invoice"} ${head.number} (Bill ${head.bill_no})`
+              ? `${isRate ? "Rate charged higher · purchase invoice" : isCharges ? "Charges claimed back · purchase invoice" : "From purchase invoice"} ${head.number} (Bill ${head.bill_no})`
               : undefined
         }
         crumbs={[{ label: "Entry › Purchase › Debit Note", href: base(companyId) }]}
@@ -517,6 +547,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
               <span className="tag">Draft</span>
               {head.bill_no && <span className="tag">Bill {head.bill_no}</span>}
               {isRate && <span className="tag">Rate charged higher</span>}
+              {isCharges && <span className="tag">Charges claimed back</span>}
               {returns.map((n) => (
                 <span key={n} className="tag">
                   Return {n}
@@ -557,6 +588,59 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
               </label>
             </div>
           </Fold>
+          {isCharges ? (
+            <Fold title="Charges Claimed Back" open summary={charges.length ? `${charges.length}` : "None"}>
+              {charges.length === 0 ? (
+                <p className="small">Pick the purchase invoice: its charges are listed here.</p>
+              ) : (
+                <div className="table-scroll">
+                  <table className="grid">
+                    <thead>
+                      <tr>
+                        <th>Charge</th>
+                        <th>SAC</th>
+                        <th className="num">On the Bill ₹</th>
+                        <th className="num">Claimed Before ₹</th>
+                        <th className="num">Claim Now ₹</th>
+                        <th className="num">GST %</th>
+                        <th className="num">GST ₹</th>
+                        <th>How It Comes Off</th>
+                        <th className="no-print" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {charges.map((c, i) => (
+                        <tr key={c.key}>
+                          <td>
+                            <b>{c.item_name}</b>
+                          </td>
+                          <td>{c.sac}</td>
+                          <td className="num">{money(c.bill_amount ?? "0")}</td>
+                          <td className="num">{money(c.claimed_before ?? "0")}</td>
+                          <td className="num">
+                            <input className="num-in" inputMode="decimal" value={c.amount} onChange={(e) => changeCharge(c.key, { amount: e.target.value })} aria-label="Claim now" />
+                          </td>
+                          <td className="num">{Number(c.gst_rate)}</td>
+                          <td className="num">{money(String(r2(ccalc[i].c + ccalc[i].s + ccalc[i].i)))}</td>
+                          <td className="small">{comesOff(c.in_stock_cost)}</td>
+                          <td className="no-print">
+                            <button type="button" className="link danger" onClick={() => setCharges(charges.filter((x) => x.key !== c.key))}>
+                              Remove
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <p className="small">
+                Every charge on the bill is listed at what is still unclaimed. Type a smaller amount to claim part of it, or remove a line. A charge cannot be claimed for more than "On the
+                Bill" less "Claimed Before" (which counts shares already taken back on goods-returned notes). GST % comes from the bill. A charge the receipt added to the goods' cost comes off
+                the stock still in store; the share for goods already used goes to "Purchase Price Difference".
+              </p>
+            </Fold>
+          ) : (
           <Fold title="Items" open summary={lines.length ? `${lines.length} ${lines.length === 1 ? "line" : "lines"}` : ""}>
             {lines.length === 0 ? (
               <p className="small">Pick the purchase invoice, or open this from a Purchase Invoice's or Purchase Return's "Create ▾".</p>
@@ -617,7 +701,8 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
               </>
             )}
           </Fold>
-          {!isRate && (
+          )}
+          {!isRate && !isCharges && (
             <Fold title="Charges" open summary={charges.length ? `${charges.length}` : "None"}>
               <p className="small">
                 Filled in from the bill: each charge's share for the goods sent back. Change an amount, remove a line, or add a charge (for example return freight we
@@ -686,7 +771,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
           </Fold>
           {saved && (
             <EntriesBox entries={saved.entries ?? []} dues={[]} draft>
-              {isRate && <p className="small">No quantity moves: only the value of the stock still on hand changes.</p>}
+              {(isRate || isCharges) && <p className="small">No quantity moves: only the value of the stock still on hand changes.</p>}
             </EntriesBox>
           )}
           {saved && <DuesAfter dues={saved.dues_after ?? []} />}
@@ -810,6 +895,7 @@ function NoteView({ companyId, id, can }: { companyId: number; id: number; can: 
               <span className={pillClass(note.status)}>{note.status_label}</span>
               <span className="tag">Bill {note.bill_no}</span>
               {note.reason === "rate" && <span className="tag">Rate charged higher</span>}
+              {note.reason === "charges" && <span className="tag">Charges claimed back</span>}
               {(note.returns ?? []).map((n) => (
                 <span key={n} className="tag">
                   Return {n}
@@ -858,6 +944,7 @@ function NoteView({ companyId, id, can }: { companyId: number; id: number; can: 
                 ))}
             </dl>
           </Fold>
+          {note.reason !== "charges" && (
           <Fold title="Items" open>
             {note.reason === "rate" ? (
               <RateLinesTable lines={note.lines ?? []} way="down" interstate={note.interstate} />
@@ -901,17 +988,18 @@ function NoteView({ companyId, id, can }: { companyId: number; id: number; can: 
               </div>
             )}
           </Fold>
+          )}
           {(note.charges ?? []).length > 0 && (
-            <Fold title="Charges" open>
+            <Fold title={note.reason === "charges" ? "Charges Claimed Back" : "Charges"} open>
               <table className="grid">
                 <thead>
                   <tr>
                     <th>Charge</th>
                     <th>SAC</th>
-                    <th>From the Bill</th>
+                    <th>{note.reason === "charges" ? "On the Bill" : "From the Bill"}</th>
                     <th className="num">Taxable ₹</th>
                     <th className="num">GST %</th>
-                    <th>In Stock Cost</th>
+                    <th>{note.reason === "charges" ? "How It Comes Off" : "In Stock Cost"}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -919,10 +1007,12 @@ function NoteView({ companyId, id, can }: { companyId: number; id: number; can: 
                     <tr key={i}>
                       <td>{c.item_name}</td>
                       <td>{c.sac}</td>
-                      <td className="small">{c.bill_charge ? `Share of ₹${money(c.bill_amount ?? "0")} on the bill` : "Added by hand"}</td>
+                      <td className="small">
+                        {note.reason === "charges" ? `₹${money(c.bill_amount ?? "0")} on the bill` : c.bill_charge ? `Share of ₹${money(c.bill_amount ?? "0")} on the bill` : "Added by hand"}
+                      </td>
                       <td className="num">{money(c.amount)}</td>
                       <td className="num">{c.gst_rate}</td>
-                      <td>{c.in_stock_cost ? "Yes" : "No"}</td>
+                      <td>{note.reason === "charges" ? comesOff(c.in_stock_cost) : c.in_stock_cost ? "Yes" : "No"}</td>
                     </tr>
                   ))}
                 </tbody>
