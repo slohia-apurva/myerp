@@ -34,7 +34,7 @@ in bond. Who may do what: the purchase rights."""
 from __future__ import annotations
 
 from datetime import timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Q, Sum
 from django.utils import timezone
@@ -222,6 +222,8 @@ def entry_out(e: BillOfEntry, lines: bool = True) -> dict:
         "boe_type_label": e.get_boe_type_display(),
         "currency": e.currency,
         "customs_rate": _plain(e.customs_rate) if e.customs_rate is not None else None,
+        "freight_pct": _plain(e.freight_pct),
+        "insurance_pct": _plain(e.insurance_pct),
         "paid_by": e.paid_by,
         "paid_by_label": e.get_paid_by_display(),
         "cha": e.cha_id,
@@ -241,6 +243,7 @@ def entry_out(e: BillOfEntry, lines: bool = True) -> dict:
         "assessable_total": e.assessable_total,
         "duty_total": e.duty_total,
         "igst_total": e.igst_total,
+        "round_off": e.round_off,
         "total": e.total,
         "receipts": [{"id": r.pk, "number": r.number} for r in receipts],
         "cancel_reason": e.cancel_reason,
@@ -456,6 +459,12 @@ class EntrySerializer(serializers.Serializer):
     customs_rate = serializers.DecimalField(
         max_digits=18, decimal_places=9, min_value=Decimal("0"), required=False, allow_null=True
     )
+    freight_pct = serializers.DecimalField(
+        max_digits=6, decimal_places=3, min_value=Decimal("0"), required=False, default=ZERO
+    )
+    insurance_pct = serializers.DecimalField(
+        max_digits=6, decimal_places=3, min_value=Decimal("0"), required=False, default=ZERO
+    )
     paid_by = serializers.ChoiceField(choices=BillOfEntry.PAID_BY, default=BillOfEntry.US)
     cha = serializers.IntegerField(required=False, allow_null=True)
     challan_no = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
@@ -470,18 +479,39 @@ class EntrySerializer(serializers.Serializer):
     submit = serializers.BooleanField(required=False, default=False)
 
 
+def customs(amount: Decimal) -> Decimal:
+    """A duty as customs work it out: to 10 paise (Sidharth, 2026-12-04, BE 8774919:
+    BCD 20% of 2,88,044.82 is 57,609.0; IGST 5% of 3,51,414.72 is 17,570.7)."""
+    return money(amount.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def to_rupee(amount: Decimal) -> Decimal:
+    """What is paid: the total duty to the nearest rupee (Customs Act s. 154A)."""
+    return amount.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+
+
 def duties(assessable: Decimal, bcd_rate: Decimal, other: Decimal, igst_rate: Decimal, given: dict):
-    """(BCD, SWS, IGST): worked out, unless the amount as assessed is given."""
+    """(BCD, SWS, IGST): worked out as customs do, unless the amount as assessed is given."""
     bcd = given.get("bcd")
     if bcd is None:
-        bcd = money(assessable * bcd_rate / 100)
+        bcd = customs(assessable * bcd_rate / 100)
     sws = given.get("sws")
     if sws is None:
-        sws = money(bcd * SWS_SHARE)
+        sws = customs(bcd * SWS_SHARE)
     igst = given.get("igst")
     if igst is None:
-        igst = money((assessable + bcd + sws + other) * igst_rate / 100)
+        igst = customs((assessable + bcd + sws + other) * igst_rate / 100)
     return bcd, sws, igst
+
+
+def duty_of(e: BillOfEntry, lines: list[BillOfEntryLine]) -> dict[int, Decimal]:
+    """Each line's customs duty; the total's rounding to the rupee goes with the
+    line of the most duty (it is duty paid, so it is part of the goods' cost)."""
+    out = {ln.pk: ln.duty for ln in lines}
+    if lines and e.round_off:
+        top = max(lines, key=lambda ln: (ln.duty, -ln.position))
+        out[top.pk] += e.round_off
+    return out
 
 
 def _save(e: BillOfEntry, data: dict) -> None:
@@ -521,7 +551,10 @@ def _save(e: BillOfEntry, data: dict) -> None:
         rate, currency = into.customs_rate, into.currency
     else:
         rate = data.get("customs_rate")
-        rows, errors, currency = _receipt_lines(e, kind, supplier, branch, rate, data)
+        # The invoice value plus freight and insurance (FOB terms), at the customs rate.
+        load = 1 + (data["freight_pct"] + data["insurance_pct"]) / 100
+        loaded = rate * load if rate else rate
+        rows, errors, currency = _receipt_lines(e, kind, supplier, branch, loaded, data)
     if errors:
         raise ValidationError({"lines": errors})
 
@@ -533,6 +566,8 @@ def _save(e: BillOfEntry, data: dict) -> None:
     e.currency = currency or e.currency
     e.customs_rate = rate
     e.paid_by = data["paid_by"]
+    if kind != EX:
+        e.freight_pct, e.insurance_pct = data["freight_pct"], data["insurance_pct"]
     e.challan_no = data.get("challan_no", "").strip()
     e.challan_date = data.get("challan_date")
     e.into_bond = into
@@ -546,7 +581,9 @@ def _save(e: BillOfEntry, data: dict) -> None:
     e.assessable_total = sum((r.assessable for r in rows), ZERO)
     e.duty_total = sum((r.duty for r in rows), ZERO)
     e.igst_total = sum((r.igst for r in rows), ZERO)
-    e.total = e.duty_total + e.igst_total
+    paid = e.duty_total + e.igst_total
+    e.round_off = to_rupee(paid) - paid if kind != INTO else ZERO
+    e.total = paid + e.round_off
     e.save()
     e.lines.all().delete()
     for r in rows:
@@ -725,12 +762,14 @@ def _plan(e: BillOfEntry, preview: bool = False):
     per_line = {}
     stock_by_ledger: dict[int, list] = {}
     used = ZERO
+    duty = duty_of(e, lines)
     for ln in lines:
         if e.boe_type == EX:
             # The cleared goods carry the duty into their bin (_move_out_of_bond).
-            on_hand, rest, rv = ln.duty, ZERO, []
+            on_hand, rest, rv = duty[ln.pk], ZERO, []
         else:
-            on_hand, rest, rv = rate_split(ln, ln.qty, ln.duty) if ln.duty else (ZERO, ZERO, [])
+            d = duty[ln.pk]
+            on_hand, rest, rv = rate_split(ln, ln.qty, d) if d else (ZERO, ZERO, [])
         revalue += rv
         used += rest
         per_line[ln.pk] = (on_hand, rest)
@@ -896,14 +935,15 @@ def _move_out_of_bond(e: BillOfEntry, lines: list[BillOfEntryLine], user) -> lis
     moved: dict[int, Decimal] = {}
     for (ln, _), value in zip(outs, sent.stock_values, strict=True):
         moved[ln.pk] = moved.get(ln.pk, ZERO) - value
-    ins, duty_left = [], {ln.pk: ln.duty for ln in lines}
+    duty_line = duty_of(e, lines)
+    ins, duty_left = [], dict(duty_line)
     count = {ln.pk: sum(1 for x, _ in outs if x.pk == ln.pk) for ln in lines}
     for (ln, out), value in zip(outs, sent.stock_values, strict=True):
         count[ln.pk] -= 1
         if count[ln.pk] == 0:
             duty = duty_left[ln.pk]
         else:
-            duty = money(ln.duty * -value / moved[ln.pk]) if moved[ln.pk] else ZERO
+            duty = money(duty_line[ln.pk] * -value / moved[ln.pk]) if moved[ln.pk] else ZERO
         duty_left[ln.pk] -= duty
         ins.append(
             StockLine(
@@ -1240,6 +1280,10 @@ class PdfView(APIView):
                 data["igst_total"],
             ]
         )
+        rows.append(
+            ["", f"Paid to customs, rounded off by {data['round_off']}", "", "", "", "", "", "",
+             data["total"]]
+        )  # fmt: skip
         sheet = {
             "title": "",
             "columns": [

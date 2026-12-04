@@ -5425,9 +5425,12 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             "Items and Duties" lists each line of the receipt still to be
-            cleared. "Assessable ₹" starts at the value times the customs rate;
-            add freight and insurance for an FOB order, or correct it to the
-            bill of entry. Type "BCD %" and "IGST %"; "BCD ₹", "SWS ₹" (10% of
+            cleared. "Assessable ₹" is the value plus "Freight %" and
+            "Insurance %" of it (on FOB terms customs take 20% and 1.125% when
+            the actual figures are not known), times the customs rate; correct
+            it to the bill of entry if it differs. Each duty is worked out to 10
+            paise and "Total Paid to Customs" is rounded to the rupee, as on the
+            bill of entry; the rounding goes with the duty into the goods' cost. Type "BCD %" and "IGST %"; "BCD ₹", "SWS ₹" (10% of
             BCD) and "IGST ₹" (on Assessable + BCD + SWS + Other Duty) work
             themselves out. "Other Duty ₹" is anti-dumping, safeguard duty or
             cess. Type an amount to set it to the paise as assessed. Changing
