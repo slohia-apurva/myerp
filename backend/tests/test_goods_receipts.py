@@ -159,6 +159,14 @@ def test_a_storekeeper_saves_a_draft_then_submits_it(store, grn, alpha):
     tea, box = body["lines"]
     assert (tea["value"], tea["charges_value"]) == ("156000.00", "6000.00")
     assert (box["value"], box["charges_value"]) == ("900.00", "300.00")
+    # The "Charges" box (2026-12-04): the order's freight and each line's share.
+    (freight,) = body["charges"]
+    assert (freight["order_amount"], freight["amount"], freight["add_to_stock"]) == (
+        "6300.00",
+        "6300.00",
+        "qty",
+    )
+    assert [x["amount"] for x in freight["lines"]] == ["6000.00", "300.00"]
     with use_tenant(alpha):
         batch = Batch.objects.get(item_id=grn["tea"], number="DTT-26-118")
         assert str(batch.expiry_date) == "2028-11-02"  # from the item's 24 months

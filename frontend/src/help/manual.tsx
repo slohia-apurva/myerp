@@ -4693,7 +4693,13 @@ export const MANUAL: Chapter[] = [
           <li>
             Puts the accepted goods into stock: one entry for each bin and
             batch, at the order's rate after discount, plus the order's charges
-            marked "Add to Stock Cost" (spread by quantity or value).
+            marked "Add to Stock Cost" (spread by quantity or value). The
+            receipt's "Charges" box shows each charge on its orders: "On the
+            Order", how it was "Added to Stock Cost" ("By Quantity", "By Value"
+            or "No (booked on the bill)") and what it added here ("Will Add" on
+            a draft), with each line's share under it. Charges are not typed on
+            the receipt: they come from the Purchase Order, and the supplier's
+            bill settles them under "Charges on the Bill".
           </li>
           <li>
             Books the value: "Stock" (the item group's Stock Ledger) Dr, "Goods

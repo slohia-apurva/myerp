@@ -93,6 +93,17 @@ export type ReceiptLine = LineInfo & {
   charges_value: string;
   putaways: Putaway[];
 };
+/** A charge on the receipt's orders and what it added to each line's stock value (2026-12-04). */
+type ReceiptCharge = {
+  item_name: string;
+  sac: string;
+  order_number: string;
+  order_amount: string;
+  add_to_stock: string;
+  add_to_stock_label: string;
+  amount: string;
+  lines: { position: number; item_name: string; amount: string }[];
+};
 export type GoodsReceipt = {
   id: number;
   company: number;
@@ -139,6 +150,7 @@ export type GoodsReceipt = {
   draft_bills?: { id: number; bill_no: string }[];
   lines?: ReceiptLine[];
   packages?: PackageRow[];
+  charges?: ReceiptCharge[];
 };
 type BillLine = { item_name: string; item_number: string; unit_name: string; accepted_qty: string; billed_qty: string; pending_qty: string };
 /** batch_number: the batch asked for on the order; batch: the item's batch of that number, if any. */
@@ -1750,6 +1762,7 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
               </table>
             </div>
           </Fold>
+          {!!r.charges?.length && <ChargesBox charges={r.charges} draft={r.status === "draft"} />}
           {!!r.packages?.length && <PackagesBox rows={r.packages} ticked={ticked} onTick={setTicked} />}
           {(r.qc_cartons || r.qc_batch_print || r.qc_by_name) && (
             <Fold title="Quality Check" open>
@@ -1788,5 +1801,61 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
         </DocSide>
       </div>
     </section>
+  );
+}
+
+/** "Charges" (Sidharth, 2026-12-04): the order charges this receipt put into the goods' stock
+ * value, how each was spread and each line's share. Read-only: charges are entered on the
+ * Purchase Order, and the supplier's bill settles them under "Charges on the Bill". */
+function ChargesBox({ charges, draft }: { charges: ReceiptCharge[]; draft: boolean }) {
+  const added = charges.filter((c) => c.add_to_stock !== "no");
+  const total = added.reduce((s, c) => s + Number(c.amount), 0);
+  const summary =
+    charges.length === 1
+      ? `${charges[0].item_name} ₹${money(added.length ? charges[0].amount : charges[0].order_amount)} · ${added.length ? (draft ? "added on Submit" : "in stock cost") : "not in stock cost"}`
+      : `${charges.length} charges · ₹${money(String(total))} in stock cost`;
+  return (
+    <Fold title="Charges" summary={summary}>
+      <div className="table-scroll">
+        <table className="grid">
+          <thead>
+            <tr>
+              <th>Charge</th>
+              <th>SAC</th>
+              <th>Order</th>
+              <th className="num">On the Order ₹</th>
+              <th>Added to Stock Cost</th>
+              <th className="num">{draft ? "Will Add ₹" : "Added Here ₹"}</th>
+            </tr>
+          </thead>
+          {charges.map((c, i) => (
+            <tbody key={i}>
+              <tr>
+                <td>
+                  <b>{c.item_name}</b>
+                </td>
+                <td>{c.sac}</td>
+                <td className="nowrap">{c.order_number}</td>
+                <td className="num">{money(c.order_amount)}</td>
+                <td>{c.add_to_stock === "no" ? "No (booked on the bill)" : c.add_to_stock_label}</td>
+                <td className="num">{c.add_to_stock === "no" ? "" : money(c.amount)}</td>
+              </tr>
+              {c.lines.map((l) => (
+                <tr key={l.position}>
+                  <td colSpan={5} className="small">
+                    Line {l.position}: {l.item_name}
+                  </td>
+                  <td className="num small">{money(l.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+      <p className="small">
+        Charges come from the Purchase Order. Those marked "Add to Stock Cost" are spread over the goods by quantity or by value and added to their stock value on Submit. The supplier's bill (Purchase
+        Invoice) settles them under "Charges on the Bill".
+      </p>
+    </Fold>
   );
 }

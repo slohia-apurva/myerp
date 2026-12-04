@@ -265,6 +265,7 @@ def _receipt_out(r: GoodsReceipt, lines: bool = True) -> dict:
     if lines:
         out["lines"] = [_line_out(ln) for ln in r.lines.all()]
         out["packages"] = packages_of(r) if r.status != GoodsReceipt.DRAFT else []
+        out["charges"] = receipt_charges(r)
     return out
 
 
@@ -542,31 +543,74 @@ def _factor(item: Item, unit_id: int) -> Decimal:
     return row.factor
 
 
-def _charges_for(lines: list[GoodsReceiptLine]) -> dict[int, Decimal]:
-    """The order charges marked "Add to Stock Cost", spread over this receipt's
-    lines: each order line carries its share of the charge (by quantity or by
-    value), per unit ordered, times what was accepted now."""
-    out: dict[int, Decimal] = defaultdict(lambda: ZERO)
+def _charge_shares(lines: list[GoodsReceiptLine]) -> list[tuple]:
+    """Each order charge marked "Add to Stock Cost", with its share on each of
+    this receipt's lines: each order line carries its share of the charge (by
+    quantity or by value), per unit ordered, times what was accepted now."""
+    out = []
     by_order = defaultdict(list)
     for ln in lines:
         by_order[ln.order_line.order_id].append(ln)
     for ln_list in by_order.values():
         order = ln_list[0].order_line.order
         stock_lines = [ol for ol in order.lines.select_related("item") if ol.item.maintain_stock]
-        for charge in order.charges.all():
+        for charge in order.charges.select_related("item"):
             if charge.add_to_stock == Item.NO_STOCK_COST or not charge.amount:
+                out.append((order, charge, {}))
                 continue
 
             def weight(ol, basis=charge.add_to_stock):
                 return ol.qty if basis == Item.BY_QTY else ol.taxable
 
             total = sum((weight(ol) for ol in stock_lines), ZERO)
-            if not total:
-                continue
-            for ln in ln_list:
-                ol = ln.order_line
-                share = charge.amount * weight(ol) / total
-                out[ln.pk] += share / ol.qty * ln.accepted_qty
+            shares = {}
+            if total:
+                for ln in ln_list:
+                    ol = ln.order_line
+                    shares[ln.pk] = charge.amount * weight(ol) / total / ol.qty * ln.accepted_qty
+            out.append((order, charge, shares))
+    return out
+
+
+def _charges_for(lines: list[GoodsReceiptLine]) -> dict[int, Decimal]:
+    """Each receipt line's part of the order charges added to stock cost."""
+    out: dict[int, Decimal] = defaultdict(lambda: ZERO)
+    for _, _, shares in _charge_shares(lines):
+        for pk, share in shares.items():
+            out[pk] += share
+    return out
+
+
+def receipt_charges(r: GoodsReceipt) -> list[dict]:
+    """The receipt's "Charges" box (Sidharth, 2026-12-04): each charge on its
+    orders, how it was spread and what it added to the stock value of each
+    line, in rupees. A charge not added to stock cost is shown as such: the
+    bill books it."""
+    lines = list(r.lines.select_related("item", "order_line__order").order_by("position"))
+    rate = r.exchange_rate if r.currency != "INR" and r.exchange_rate else Decimal("1")
+    out = []
+    for order, charge, shares in _charge_shares(lines):
+        parts = [
+            {
+                "position": ln.position,
+                "item_name": ln.item.name,
+                "amount": money(shares[ln.pk] * rate),
+            }
+            for ln in lines
+            if shares.get(ln.pk)
+        ]
+        out.append(
+            {
+                "item_name": charge.item.name,
+                "sac": charge.item.hsn,
+                "order_number": order.number,
+                "order_amount": money(charge.amount * rate),
+                "add_to_stock": charge.add_to_stock,
+                "add_to_stock_label": charge.get_add_to_stock_display(),
+                "amount": sum((p["amount"] for p in parts), ZERO),
+                "lines": parts,
+            }
+        )
     return out
 
 
