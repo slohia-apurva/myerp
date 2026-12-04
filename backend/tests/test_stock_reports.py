@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 
 from accounts.models import Role
-from core.models import Batch, Branch, WarehouseLocation
+from core.models import Batch, Branch, Brand, Item, WarehouseLocation
 from tenancy.context import use_tenant
 from tests.test_goods_receipts import (  # noqa: F401  (fixtures)
     box_line,
@@ -142,3 +142,16 @@ def test_items_show_their_stock_in_the_company(store, grn, received):  # noqa: F
     assert [(b["number"], b["qty"]) for b in one["batches"]] == [("DTT-26-118", "600.000000")]
     last = one["last_received"]
     assert last["number"] == received["number"] and last["page"] == "goods-receipts"
+
+
+def test_summary_lines_carry_item_group_and_brand(store, grn, received, alpha):  # noqa: F811
+    # Item Group and Brand columns (Sidharth, 2026-12-04).
+    with use_tenant(alpha):
+        tea = Item.objects.get(name="CTC Tea")
+        tea.brand = Brand.objects.create(name="Apurvam")
+        tea.save(update_fields=["brand"])
+        group = tea.item_group.name if tea.item_group else ""
+    lines = summary(store, grn).json()["lines"]
+    got = {(r["item_name"], r["item_group"], r["brand"]) for r in lines}
+    assert ("CTC Tea", group, "Apurvam") in got
+    assert all("item_group" in r and "brand" in r for r in lines)

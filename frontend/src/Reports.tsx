@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { BatchLink } from "./BatchLink";
-import { api } from "./api";
+import { api, download } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { ErrorNote } from "./ErrorNote";
-import { usePrintMenu } from "./Exchange";
+import { usePrintMenu, type MenuItem, type PrintSheet } from "./Exchange";
 import { openTab } from "./Master";
 import { useKept } from "./Keep";
 
@@ -17,7 +17,7 @@ import { useKept } from "./Keep";
 type Branch = { id: number; name: string };
 type ItemRow = { id: number; name: string; item_number: string; maintain_stock?: boolean };
 
-type SummaryLine = { item: number; item_number: string; item_name: string; batch: string; batch_id: number | null; warehouse: string; bin: string; unit: string; qty: string; rate: string; value: string };
+type SummaryLine = { item: number; item_number: string; item_name: string; item_group: string; brand: string; batch: string; batch_id: number | null; warehouse: string; bin: string; unit: string; qty: string; rate: string; value: string };
 type Summary = { company_name: string; as_on: string; lines: SummaryLine[]; total_value: string };
 
 type Entry = { type: string; type_label: string; id: number; number: string; page: string };
@@ -110,6 +110,8 @@ const matches = (text: string, typed: string) =>
     .filter(Boolean)
     .every((w) => text.toLowerCase().includes(w));
 
+const HEADINGS = ["Item No", "Item Name", "Item Group", "Brand", "Batch", "Warehouse", "Bin", "Unit", "Quantity", "Rate ₹", "Value ₹"];
+
 /** Reports › Stock Summary: what is on hand on a day, one line per item, batch and bin, every
  * field its own column with a search box under its heading (Sidharth, 2026-11-18, preview
  * mockups/reports/3-stock-summary-flat-preview.png). The totals add up the lines shown. */
@@ -119,35 +121,88 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
   const [item, setItem] = useKept("Reports.116.item", hashParam("item"));
   const [data, setData] = useState<Summary | null>(null);
   const [error, setError] = useState<unknown>("");
-  const [search, setSearch] = useKept<string[]>("Reports.119.search", []);
+  const [search, setSearch] = useKept<string[]>("Reports.119.search2", []);
   useEffect(() => {
     const params = new URLSearchParams({ as_on: asOn });
     if (item) params.set("item", item);
     setError("");
     api<Summary>(`v1/companies/${companyId}/stock-summary/?${params}`).then(setData, setError);
   }, [companyId, asOn, item]);
-  const cells = (r: SummaryLine) => [r.item_number, r.item_name, r.batch, r.warehouse, r.bin, r.unit, qty(r.qty), r.rate ? rupees(r.rate) : "", rupees(r.value)];
+  const cells = (r: SummaryLine) => [r.item_number, r.item_name, r.item_group, r.brand, r.batch, r.warehouse, r.bin, r.unit, qty(r.qty), r.rate ? rupees(r.rate) : "", rupees(r.value)];
   const shown = useMemo(
     () => (data?.lines ?? []).filter((r) => cells(r).every((text, i) => !search[i]?.trim() || matches(text, search[i]))),
     [data, search],
   );
-  const units = new Set(shown.map((r) => r.unit));
-  const totalQty = shown.reduce((t, r) => t + Number(r.qty), 0);
-  const totalValue = shown.reduce((t, r) => t + Number(r.value), 0);
+  const totals = (lines: SummaryLine[]) => {
+    const units = new Set(lines.map((r) => r.unit));
+    const unit = units.size === 1 ? [...units][0] : "";
+    return {
+      unit,
+      qty: unit ? qty(String(lines.reduce((t, r) => t + Number(r.qty), 0))) : "",
+      value: rupees(String(lines.reduce((t, r) => t + Number(r.value), 0))),
+    };
+  };
+  const total = totals(shown);
   const typed = search.filter((v) => v.trim()).length > 0;
-  const printing = usePrintMenu({
-    title: "Stock Summary",
-    scope: [data?.company_name, `As on ${dmy(asOn)}`].filter(Boolean).join(" · "),
-  });
+  const all = data?.lines ?? [];
+
+  // Print, PDF and Excel, each for every line ("All") or only the lines the column
+  // searches show ("Filtered") (Sidharth, 2026-12-04, preview
+  // mockups/stock-summary/1-group-brand-and-filtered-preview.png).
+  const sheetOf = (lines: SummaryLine[]): PrintSheet["sheets"] => {
+    const t = totals(lines);
+    return [
+      {
+        title: "Stock Summary",
+        columns: HEADINGS,
+        rows: [...lines.map(cells), ["Total", "", "", "", "", "", "", t.unit, t.qty, "", t.value]],
+        right: HEADINGS.map((_, i) => i >= 8),
+        text: [0, 1, 2, 3, 4, 5, 6, 7],
+      },
+    ];
+  };
+  const scope = [data?.company_name, `As on ${dmy(asOn)}`].filter(Boolean).join(" · ");
+  const searched = HEADINGS.map((h, i) => (search[i]?.trim() ? `${h} "${search[i].trim()}"` : ""))
+    .filter(Boolean)
+    .join(", ");
+  const filteredScope = `${scope} · Filtered: ${searched}`;
+  const printAll = usePrintMenu({ title: "Stock Summary", scope, load: async () => sheetOf(all) });
+  const printFiltered = usePrintMenu({ title: "Stock Summary", scope: filteredScope, load: async () => sheetOf(shown) });
+  const [excelError, setExcelError] = useState("");
+  const excel = (lines: SummaryLine[], scopeText: string, stem: string) => () => {
+    setExcelError("");
+    download("v1/print/xlsx/", { title: "Stock Summary", scope: scopeText, sheets: sheetOf(lines) }, `${stem}-${today()}.xlsx`).catch((e) =>
+      setExcelError((e as Error).message),
+    );
+  };
+  const count = (n: number) => `${n.toLocaleString("en-IN")} ${n === 1 ? "line" : "lines"}`;
+  const filtered = (item: MenuItem): MenuItem =>
+    !typed
+      ? { ...item, disabled: true, title: "Type in a column search first" }
+      : shown.length === 0
+        ? { ...item, disabled: true, detail: count(0), title: "Nothing matches the column searches" }
+        : { ...item, detail: count(shown.length) };
+  const menuItems: MenuItem[] = [
+    { label: "Print All", onClick: printAll.items[0].onClick, detail: count(all.length) },
+    filtered({ label: "Print Filtered", onClick: printFiltered.items[0].onClick }),
+    { label: "Download PDF All", onClick: printAll.items[1].onClick, detail: count(all.length) },
+    filtered({ label: "Download PDF Filtered", onClick: printFiltered.items[1].onClick }),
+    { label: "Export All to Excel", onClick: excel(all, scope, "stock-summary"), detail: count(all.length) },
+    filtered({ label: "Export Filtered to Excel", onClick: excel(shown, filteredScope, "stock-summary-filtered") }),
+  ];
 
   return (
     <section className="page">
       <PageHeader
         title="Stock Summary"
-        sub={`${data?.company_name ?? ""}: what is in stock on a day, one line per item, batch and bin.`}
-        actions={printing.buttons}
+        sub={`${data?.company_name ?? ""}: what is in stock on a day, one line per item, batch and bin.${
+          data ? ` ${count(all.length)}${typed ? ` · ${shown.length.toLocaleString("en-IN")} match your searches` : ""}` : ""
+        }`}
+        actions={printAll.menu(menuItems)}
       />
-      {printing.panel}
+      {printAll.panel}
+      {printFiltered.panel}
+      {excelError && <p className="error">{excelError}</p>}
       <Section title="Show">
         <div className="row report-filters">
           <label>
@@ -171,6 +226,8 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
             <tr>
               <th>Item No</th>
               <th>Item Name</th>
+              <th>Item Group</th>
+              <th>Brand</th>
               <th>Batch</th>
               <th>Warehouse</th>
               <th>Bin</th>
@@ -184,7 +241,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
           <tbody>
             {shown.length === 0 && (
               <tr>
-                <td colSpan={9} className="small">
+                <td colSpan={11} className="small">
                   {typed ? "Nothing matches the column searches." : `Nothing in stock on ${dmy(data.as_on)}.`}
                 </td>
               </tr>
@@ -204,6 +261,8 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                   </a>
                 </td>
                 <td>{r.item_name}</td>
+                <td>{r.item_group}</td>
+                <td>{r.brand}</td>
                 <td>
                   <BatchLink id={r.batch_id} number={r.batch} />
                 </td>
@@ -222,10 +281,12 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                 <td />
                 <td />
                 <td />
-                <td>{units.size === 1 ? [...units][0] : ""}</td>
-                <td className="num">{units.size === 1 ? qty(String(totalQty)) : ""}</td>
                 <td />
-                <td className="num">{rupees(String(totalValue))}</td>
+                <td />
+                <td>{total.unit}</td>
+                <td className="num">{total.qty}</td>
+                <td />
+                <td className="num">{total.value}</td>
               </tr>
             )}
           </tbody>

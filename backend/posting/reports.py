@@ -159,7 +159,9 @@ class StockSummaryView(APIView):
             cells[key][1] += row["v"] or ZERO
         cells = {k: v for k, v in cells.items() if v[0] != 0 or v[1] != 0}
 
-        items = Item.objects.select_related("stock_unit").in_bulk({k[0] for k in cells})
+        items = Item.objects.select_related("stock_unit", "item_group", "brand").in_bulk(
+            {k[0] for k in cells}
+        )
         batches = Batch.objects.in_bulk({k[1] for k in cells if k[1]})
         places = WarehouseLocation.objects.select_related("parent", "branch__company").in_bulk(
             {k[2] for k in cells}
@@ -175,6 +177,10 @@ class StockSummaryView(APIView):
                     "item": it,
                     "item_number": item_obj.item_number,
                     "item_name": item_obj.name,
+                    # Item Group and Brand columns (Sidharth, 2026-12-04, preview
+                    # mockups/stock-summary/1-group-brand-and-filtered-preview.png).
+                    "item_group": item_obj.item_group.name if item_obj.item_group else "",
+                    "brand": item_obj.brand.name if item_obj.brand else "",
                     "batch": batches[bt].number if bt else "",
                     "batch_id": bt or None,
                     "warehouse": place.branch.name,

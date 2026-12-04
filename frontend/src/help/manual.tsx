@@ -6699,7 +6699,7 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Each line is one item in one batch in one bin: "Item No", "Item
-            Name", "Batch", "Warehouse", "Bin", "Unit", "Quantity", "Rate ₹" (the
+            Name", "Item Group", "Brand", "Batch", "Warehouse", "Bin", "Unit", "Quantity", "Rate ₹" (the
             average cost) and "Value ₹". The warehouse shows the branch's name
             as typed on the branch, and a bin shows its own name alone, without
             its rack. This is how bins read
@@ -6713,6 +6713,15 @@ export const MANUAL: Chapter[] = [
           <li>
             "Total" adds up the lines shown, so a search gives its own total.
             The quantity total shows when all those lines are in one unit.
+          </li>
+          <li>
+            "Actions ▾" offers each of print, PDF and Excel twice. "Print All",
+            "Download PDF All" and "Export All to Excel" take every line on the
+            day. "Print Filtered", "Download PDF Filtered" and "Export Filtered
+            to Excel" take only the lines your column searches show, with their
+            total, and name the searches under the title; they are greyed out
+            until something is typed in a search box. The grey figure at the
+            right of each says how many lines it holds.
           </li>
           <li>
             The value is what the goods were received at: the order rate before
