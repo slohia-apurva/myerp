@@ -89,6 +89,8 @@ LABELS = {
     "maintain_stock": "Maintain stock",
     "allow_purchase": "Allow purchase",
     "allow_sales": "Allow sales",
+    "no_salesman_commission": "No commission to salesman",
+    "no_purchaser_commission": "No commission to purchaser",
     "whole_numbers": "Whole numbers only",
     "carrier_id": "Courier in MyERP's list",
     "account_code": "Account or customer code",

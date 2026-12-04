@@ -1098,6 +1098,11 @@ class Item(models.Model):
     add_to_stock = models.CharField(max_length=5, choices=STOCK_COST, default=BY_VALUE)
     # Offered to every customer and supplier even when theirs has a Products list.
     offer_to_all = models.BooleanField(default=False)
+    # Items on which no commission is given (Sidharth, 2026-12-04,
+    # mockups/item-commission): left out when salesman or purchaser commission
+    # is worked out. Tracking only for now; nothing calculates commission yet.
+    no_salesman_commission = models.BooleanField(default=False)
+    no_purchaser_commission = models.BooleanField(default=False)
     # The TDS section a purchase of this item deducts under (e.g. 194C for an
     # AMC). Blank: goods go by 194Q when the company deducts it, services
     # deduct none unless chosen on the bill.
