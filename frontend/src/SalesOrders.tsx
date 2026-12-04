@@ -127,6 +127,8 @@ type SalesOrder = {
   hold?: Hold | null;
   /** Bill and Hold (Sidharth, 2026-12-01): billed and kept at our factory as the customer's own item. */
   bill_and_hold?: boolean;
+  /** Goods Stay in Place (Sidharth, 2026-12-04): sold to a group company at shared premises; nothing moves. */
+  in_place?: boolean;
   min_order_value?: string;
   /** Made on Submit (Sidharth, 2026-11-19): the newest is the one that counts. */
   pick_lists?: PickBrief[];
@@ -547,6 +549,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   const [mailTo, setMailTo] = useState<number[]>(from?.mail_to ?? []);
   const [poNo, setPoNo] = useState(order?.customer_po_no ?? "");
   const [billHold, setBillHold] = useState(from?.bill_and_hold ?? false);
+  const [inPlace, setInPlace] = useState(from?.in_place ?? false);
   const [poDate, setPoDate] = useState(order?.customer_po_date ?? "");
   const [termsSet, setTermsSet] = useState(from?.terms_set ? String(from.terms_set) : "");
   const [termsText, setTermsText] = useState(from?.terms ?? "");
@@ -770,6 +773,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
       customer_po_no: poNo,
       customer_po_date: poDate || null,
       bill_and_hold: billHold,
+      in_place: inPlace,
       terms_set: termsSet ? Number(termsSet) : null,
       terms: termsText,
       notes,
@@ -954,6 +958,16 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                   Purchase Receipt makes the Delivery Note and the customer's Stock Receipt, and a draft Sales Invoice.
                 </span>
               </label>
+              {(props.session.user.is_owner || inPlace) && (
+                <label className="check wide">
+                  <input type="checkbox" checked={inPlace} onChange={(e) => setInPlace(e.target.checked)} />
+                  <span>
+                    <b>Goods Stay in Place</b>: sold to another company of our group at the same premises; nothing moves. Submit (Owner only) picks
+                    the goods and makes the Delivery Note; the Sales Invoice's Submit makes and submits the other company's Purchase Order, Goods
+                    Receipt (same bins, batches and bags) and Purchase Invoice.
+                  </span>
+                </label>
+              )}
             </div>
           </Fold>
           <Fold title="Addresses" open summary={[billBranch && `Bill from ${billBranch.name}`, shipAddr && `ship to ${shipAddr}`].filter(Boolean).join(" · ")}>
@@ -1367,6 +1381,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
     ["Customer's PO No", order.customer_po_no],
     ["Customer's PO Date", showDate(order.customer_po_date)],
     ["Bill and Hold", order.bill_and_hold ? "Yes: kept at our factory as the customer's own item" : ""],
+    ["Goods Stay in Place", order.in_place ? "Yes: sold to our group company at the same premises; nothing moves" : ""],
     ["Made By", order.created_by_name],
   ];
   return (
@@ -1458,6 +1473,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               <span className={pillClass(order.status)}>{order.status_label}</span>
               <span className="tag">{order.despatch_from}</span>
               {order.bill_and_hold && <span className="tag">Bill and Hold</span>}
+              {order.in_place && <span className="tag">Goods Stay in Place</span>}
             </p>
           </div>
           {order.status === "cancelled" && <p className="use-note">Cancelled: {order.cancel_reason}</p>}

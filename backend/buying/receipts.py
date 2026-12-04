@@ -263,6 +263,9 @@ def _receipt_out(r: GoodsReceipt, lines: bool = True) -> dict:
         **_billing(r),
     }
     if lines:
+        from selling.in_place import made_by
+
+        out["made_by"] = made_by("goods_receipt", r)  # Goods Stay in Place
         out["lines"] = [_line_out(ln) for ln in r.lines.all()]
         out["packages"] = packages_of(r) if r.status != GoodsReceipt.DRAFT else []
         out["charges"] = receipt_charges(r)
@@ -919,6 +922,9 @@ def packages_of(r: GoodsReceipt) -> list[dict]:
 
 def _cancel(r: GoodsReceipt, user, reason: str) -> None:
     from buying.invoices import receipt_billed
+    from selling.in_place import guard
+
+    guard("goods_receipt", r)
 
     if billed := receipt_billed(r):
         raise ValidationError(

@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { MadeBy, MadeByNote } from "./InPlace";
 import { HoldBanner, useHold } from "./HoldBanner";
 import { BatchLink } from "./BatchLink";
 import { TransitInsuranceView, type OrderInsurance } from "./Insurance";
@@ -105,6 +106,8 @@ type ReceiptCharge = {
   lines: { position: number; item_name: string; amount: string }[];
 };
 export type GoodsReceipt = {
+  /** Goods Stay in Place: the group company's Sales Invoice that made it. */
+  made_by?: MadeBy | null;
   id: number;
   company: number;
   number: string;
@@ -1640,6 +1643,7 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
             </div>
           )}
           <HoldBanner companyId={companyId} {...hold} entry="goods receipt" />
+          <MadeByNote made={r.made_by} />
           <ErrorNote error={error} />
           {r.status !== "cancelled" && <BillCheckBox invoiceId={r.id} path={`v1/goods-receipts/${r.id}/challan-check/`} words={CHALLAN_WORDS} stamp={String(files)} canSeen={!!setup?.can_submit} />}
           <Fold title="Supplier and Receipt" open>

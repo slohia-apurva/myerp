@@ -298,6 +298,11 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
         from selling.held_mail import mailed
 
         data["hold_mail"] = mailed(inv)
+    data["in_place"] = any(n.in_place for n in notes)
+    if data["in_place"] and lines:
+        from selling.in_place import made
+
+        data["in_place_made"] = made(inv)
     if lines:
         from selling.credit_notes import invoice_credited
 
@@ -740,6 +745,11 @@ def _submit(inv: SalesInvoice, user) -> None:
     attachments.require_file(inv, KIND)
     if not inv.lines.exists():
         raise ValidationError({"detail": "There is nothing to bill."})
+    from selling import in_place
+
+    staying = in_place.is_in_place(inv)
+    if staying:
+        in_place.check_invoice(inv, user)
     if refusal := ledgers_refusal(inv, user):
         raise accounts.AccountsMissing(refusal)
     inv.number = numbering.next_document_number(
@@ -759,6 +769,8 @@ def _submit(inv: SalesInvoice, user) -> None:
     inv.submitted_by = user
     inv.save()
     tracking.sync(inv, user)  # the shipment takes the invoice number
+    if staying:  # the buying company's order, receipt and bill, submitted
+        in_place.after_invoice(inv, user)
 
 
 def _cancel(inv: SalesInvoice, user, reason: str) -> None:
@@ -774,6 +786,9 @@ def _cancel(inv: SalesInvoice, user, reason: str) -> None:
         status=CreditNote.CANCELLED, cancel_reason=f"Invoice cancelled: {reason}"[:200]
     )
     if inv.status == SalesInvoice.SUBMITTED:
+        from selling.in_place import undo
+
+        undo(inv, user, reason)  # the buying company's entries go first
         service.cancel(KIND, inv.pk, user)
     inv.status = SalesInvoice.CANCELLED
     inv.cancel_reason = reason[:200]

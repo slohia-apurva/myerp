@@ -97,6 +97,8 @@ type Note = {
   notes: string;
   /** Bill and Hold (Sidharth, 2026-12-01): nothing left; the goods became the customer's own stock. */
   bill_and_hold?: boolean;
+  /** Goods Stay in Place (Sidharth, 2026-12-04): sold to a group company at shared premises. */
+  in_place?: boolean;
   stock_receipts?: { id: number; number: string; status: string }[];
   interstate: boolean;
   taxable_total: string;
@@ -524,6 +526,13 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                   </span>
                 ))}
               . Cancelling this note takes that receipt back too, once its invoice is cancelled.
+            </p>
+          )}
+          {note.in_place && (
+            <p className="ok-note">
+              <b>Goods Stay in Place:</b> sold to {note.customer_name}, our group company at the same premises. Nothing is sent (no transport, no
+              e-way bill). Submit makes the draft Sales Invoice; its Submit puts the goods into the same bins, batches and bags in{" "}
+              {note.customer_name}'s books.
             </p>
           )}
           {cancelling && (

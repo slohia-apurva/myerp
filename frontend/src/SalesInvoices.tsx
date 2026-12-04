@@ -91,6 +91,19 @@ type Invoice = {
   customer_po_no: string;
   // Bill and Hold: the goods stay with us as the customer's; "Email Customer" tells them.
   bill_and_hold?: boolean;
+  /** Goods Stay in Place (Sidharth, 2026-12-04): what the invoice made in the buying group company. */
+  in_place?: boolean;
+  in_place_made?: {
+    company: number;
+    company_name: string;
+    purchase_order: number;
+    purchase_order_number: string;
+    goods_receipt: number;
+    goods_receipt_number: string;
+    purchase_invoice: number;
+    purchase_invoice_number: string;
+    cancelled: boolean;
+  } | null;
   hold_mail?: { at: string; by: string; text: string } | null;
   salesman_name: string;
   invoice_date: string;
@@ -793,6 +806,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
           )}
           <HoldBanner companyId={companyId} {...hold} entry="sales invoice" />
           <ErrorNote error={error} />
+          {inv.in_place && <InPlaceNote inv={inv} />}
           {submitted && inv.bill_and_hold && (
             <div className={inv.hold_mail ? "ok-note" : "use-note"}>
               {inv.hold_mail ? (
@@ -1761,5 +1775,29 @@ function PortalChange(props: { form: PortalForm; busy: boolean; onChange: (f: Po
         </button>
       </div>
     </fieldset>
+  );
+}
+
+/** Goods Stay in Place (Sidharth, 2026-12-04, preview mockups/inter-company/2): what this invoice made in
+ * the buying group company, or will make on Submit. */
+function InPlaceNote({ inv }: { inv: Invoice }) {
+  const m = inv.in_place_made;
+  if (!m) {
+    return (
+      <p className="use-note">
+        <b>Goods Stay in Place:</b> {inv.customer_name} is our group company at the same premises. Submit (Owner only) also makes and submits its
+        Purchase Order, Goods Receipt (same bins, batches and bags) and Purchase Invoice, with this invoice's PDF attached.
+      </p>
+    );
+  }
+  const at = (page: string, id: number) => `#/companies/${m.company}/${page}?view=${id}`;
+  return (
+    <p className={m.cancelled ? "use-note" : "ok-note"}>
+      <b>Goods Stay in Place:</b> {m.cancelled ? "was transferred to" : "transferred to"} <b>{m.company_name}</b> without moving. Made and
+      submitted there: Purchase Order <a href={at("purchase-orders", m.purchase_order)}>{m.purchase_order_number}</a>, Goods Receipt{" "}
+      <a href={at("goods-receipts", m.goods_receipt)}>{m.goods_receipt_number}</a> and Purchase Invoice{" "}
+      <a href={at("purchase-invoices", m.purchase_invoice)}>{m.purchase_invoice_number}</a>
+      {m.cancelled ? ", all cancelled with this invoice." : ". Cancelling this invoice cancels them too."}
+    </p>
   );
 }

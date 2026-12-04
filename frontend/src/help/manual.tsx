@@ -1883,6 +1883,8 @@ export const MANUAL: Chapter[] = [
         </ul>
         <p>
           A branch can be paired with only one branch of each other company.
+          How a sale between the companies then works is in "Goods Stay in
+          Place".
         </p>
       </>
     ),
@@ -3787,6 +3789,63 @@ export const MANUAL: Chapter[] = [
           are ours again. It is refused once the customer's goods have been
           used, for example on a Manufacturing Order.
         </p>
+      </>
+    ),
+  },
+  {
+    id: "goods-stay-in-place",
+    title: "Goods Stay in Place: selling stock to our other company without moving it",
+    summary:
+      "One company of the group sells stock to another at the same premises: one Sales Invoice, and the other company's Purchase Order, Goods Receipt and Purchase Invoice are made by themselves, with the goods in the same bins.",
+    body: (
+      <>
+        <p>
+          Sometimes stock passes from one of our companies to the other while
+          it stays where it is: a sales bill in one company and a purchase bill
+          in the other. MyERP makes the other company's entries by itself.
+          First, an Owner sets up "Group Companies and Shared Premises" once
+          (see that chapter): both companies as each other's customer and
+          supplier, and the two branches at the same address paired.
+        </p>
+        <ol>
+          <li>
+            In the selling company, make a Sales Order to the other company and
+            tick "Goods Stay in Place" (only an Owner sees the tick). It takes
+            no charges. On "Submit" (Owner only) MyERP picks the goods by the
+            usual rule (earliest expiry first) and makes the draft Delivery Note;
+            no pick list goes to the stores. If the branch does not have all of
+            it free, Submit says which line is short.
+          </li>
+          <li>
+            Open the Delivery Note. It has no transporter and needs no e-way
+            bill. Check the bins, batches and bags, change them if need be, and
+            "Submit". The draft Sales Invoice is made at once.
+          </li>
+          <li>
+            Check the Sales Invoice and "Submit" it (Owner only); make the
+            e-invoice as usual. With it, in the other company, MyERP makes and
+            submits: a Purchase Order at the invoice's rates; a Goods Receipt
+            into the same bins of the paired branch (a bin it does not have yet
+            is added with the same area, rack and bin names), with the same
+            batches, and the same bag numbers so the labels stay right; and a
+            Purchase Invoice whose bill number, date and total are the
+            invoice's. The invoice's PDF is attached to the receipt and the
+            bill. The invoice shows a green note with links to all three, and
+            each of them says which invoice made it.
+          </li>
+          <li>
+            If something is missing in the other company (for example its
+            item group ledgers), the invoice is not submitted and the message
+            says what to set.
+          </li>
+          <li>
+            To undo, cancel the Sales Invoice: the other company's Purchase
+            Invoice, Goods Receipt and Purchase Order are cancelled with it.
+            This is refused once the other company has used, moved or sold any
+            of the goods. Then the Delivery Note can be cancelled as usual. The
+            other company's entries cannot be cancelled on their own.
+          </li>
+        </ol>
       </>
     ),
   },

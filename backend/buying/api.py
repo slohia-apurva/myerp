@@ -458,6 +458,9 @@ def _order_out(o: PurchaseOrder, lines: bool = True) -> dict:
         from buying.supplier_link import response_box
 
         data["supplier_response"] = response_box(o)
+        from selling.in_place import made_by
+
+        data["made_by"] = made_by("purchase_order", o)  # Goods Stay in Place
     return data
 
 
@@ -1079,6 +1082,9 @@ class OrderCancelView(APIView):
         o = _order(request, pk, lock=True)
         if o.status == PurchaseOrder.CANCELLED:
             raise ValidationError({"detail": "This order is already cancelled."})
+        from selling.in_place import guard
+
+        guard("purchase_order", o)
         if o.status != PurchaseOrder.DRAFT and o.status != PurchaseOrder.ORDERED:
             raise ValidationError(
                 {"detail": "Goods have been received against this order; it cannot be cancelled."}
