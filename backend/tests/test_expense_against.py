@@ -195,6 +195,6 @@ def test_both_bills_print_the_link(buyer, bills, alpha):
         assert mine[0]["total"][-1] == "18,500.00"
         tea = print_data(PurchaseInvoice.objects.get(pk=o["tea"]))["linked_tables"]
         assert [t["title"] for t in tea] == ["Expenses Against This Bill"]
-        assert tea[0]["rows"][0][-1] == "12,000.00 of 18,500.00"
+        assert tea[0]["rows"][0][-1] == "12,000.00"  # this bill's share only
         assert tea[0]["rows"][0][1] == "SGR/1188"
         assert "12.0% of" in tea[0]["note"]
