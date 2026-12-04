@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("buying", "0041_bonded_bills_of_entry"),
+        ("buying", "0042_debit_note_charges_reason"),
     ]
 
     operations = [
