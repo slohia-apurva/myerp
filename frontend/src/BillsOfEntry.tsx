@@ -302,7 +302,30 @@ function worked(l: Draft, rate: string, ex = false) {
   const sws = l.fixed.sws ? num(l.sws) : r2(bcd * 0.1);
   const other = num(l.other_duty);
   const igst = l.fixed.igst ? num(l.igst) : r2(((assessable + bcd + sws + other) * num(l.igst_rate)) / 100);
-  return { fc, assessable, bcd, sws, other, igst };
+  // What the rates give for each amount, from the amounts before it: shown beside a typed amount that differs.
+  const auto = {
+    assessable: share,
+    bcd: r2((assessable * num(l.bcd_rate)) / 100),
+    sws: r2(bcd * 0.1),
+    igst: r2(((assessable + bcd + sws + other) * num(l.igst_rate)) / 100),
+  };
+  return { fc, assessable, bcd, sws, other, igst, auto };
+}
+
+const AMOUNTS = ["assessable", "bcd", "sws", "igst"] as const;
+type Amount = (typeof AMOUNTS)[number];
+/** Each amount is worked out from the ones before it, so a change sets the ones after it back to the rates
+ * (Sidharth, 2026-12-04: a changed assessable value and BCD left the IGST of the first save). */
+const freed = (fixed: Draft["fixed"], keys: readonly Amount[]) => ({ ...fixed, ...Object.fromEntries(keys.map((k) => [k, false])) });
+const after = (key: Amount) => AMOUNTS.slice(AMOUNTS.indexOf(key) + 1);
+/** A saved line keeps as typed only the amounts that differ from what the rates give. */
+function savedFixed(l: Draft, rate: string, ex: boolean): Draft["fixed"] {
+  let fixed = { assessable: false, bcd: false, sws: false, igst: false };
+  for (const key of AMOUNTS) {
+    const c = worked({ ...l, fixed }, rate, ex);
+    if (Math.abs(num(l[key]) - c[key]) >= 0.005) fixed = { ...fixed, [key]: true };
+  }
+  return fixed;
 }
 
 function BondTable({ lines, currency }: { lines: Line[]; currency: string }) {
@@ -516,15 +539,15 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
   const [challanNo, setChallanNo] = useState(entry?.challan_no ?? "");
   const [challanDate, setChallanDate] = useState(entry?.challan_date ?? "");
   const [notes, setNotes] = useState(entry?.notes ?? "");
+  const withFixed = (l: Draft) => (entry ? { ...l, fixed: savedFixed(l, entry.customs_rate ?? "", ex) } : l);
   const [lines, setLines] = useState<Draft[]>(() =>
-    (entry?.lines ?? from?.lines ?? []).map((l) => ({
+    (entry?.lines ?? from?.lines ?? []).map((l) => withFixed({
       ...l,
       // An ex-bond draft starts with all that is in bond: its value is what is left, to the paisa.
       rest: !entry && l.source ? { assessable: num(l.assessable), fc: num(l.fc_value) } : undefined,
       fc_rate: l.fc_rate ?? (l.source && num(l.qty) ? String(num(l.fc_value) / num(l.qty)) : l.fc_rate),
       bcd_rate: l.bcd_rate === "0" && !entry && !into ? "" : l.bcd_rate,
-      // A saved line keeps its amounts as entered.
-      fixed: { assessable: !!entry, bcd: !!entry, sws: !!entry, igst: !!entry },
+      fixed: { assessable: false, bcd: false, sws: false, igst: false },
     })),
   );
   const [again, setAgain] = useState(0);
@@ -545,10 +568,15 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
   const calc = lines.map((l) => worked(l, rate, ex));
   const duty = r2(calc.reduce((n, c) => n + c.bcd + c.sws + c.other, 0));
   const igst = r2(calc.reduce((n, c) => n + c.igst, 0));
-  const change = (i: number, patch: Partial<Draft>) => setLines((ls) => ls.map((l, n) => (n === i ? { ...l, ...patch } : l)));
-  const typed = (i: number, key: "assessable" | "bcd" | "sws" | "igst", value: string) =>
-    setLines((ls) => ls.map((l, n) => (n === i ? { ...l, [key]: value, fixed: { ...l.fixed, [key]: true } } : l)));
-  const reset = (i: number) => change(i, { fixed: { assessable: false, bcd: false, sws: false, igst: false } });
+  // A new quantity or rate works the amounts after it out again.
+  const frees = (patch: Partial<Draft>): readonly Amount[] =>
+    "qty" in patch ? AMOUNTS : "bcd_rate" in patch ? after("assessable") : "other_duty" in patch || "igst_rate" in patch ? ["igst"] : [];
+  const change = (i: number, patch: Partial<Draft>) =>
+    setLines((ls) => ls.map((l, n) => (n === i ? { ...l, ...patch, fixed: freed(patch.fixed ?? l.fixed, frees(patch)) } : l)));
+  const typed = (i: number, key: Amount, value: string) =>
+    setLines((ls) => ls.map((l, n) => (n === i ? { ...l, [key]: value, fixed: freed({ ...l.fixed, [key]: true }, after(key)) } : l)));
+  // "Work Out": the duties from the rates again; a typed assessable value (freight, insurance) stays.
+  const reset = (i: number) => change(i, { fixed: freed(lines[i].fixed, after("assessable")) });
   const close = () =>
     closeThisTab(() => {
       window.location.hash = base(companyId);
@@ -784,7 +812,14 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                 <tbody>
                   {lines.map((l, i) => {
                     const c = calc[i];
-                    const shown = (key: "assessable" | "bcd" | "sws" | "igst") => (l.fixed[key] ? (l[key] ?? "") : c[key] ? c[key].toFixed(2) : "");
+                    const shown = (key: Amount) => (l.fixed[key] ? (l[key] ?? "") : c[key] ? c[key].toFixed(2) : "");
+                    // A typed amount that is not what the rates give says what they give, so a stale one shows.
+                    const note = (key: Amount) =>
+                      key !== "assessable" && (key !== "bcd" || num(l.bcd_rate) > 0) && l.fixed[key] && Math.abs(num(l[key]) - c.auto[key]) >= 0.01 ? (
+                        <span className="small" title="What the rates give; Work Out uses it">
+                          Rates give {money(c.auto[key].toFixed(2))}
+                        </span>
+                      ) : null;
                     return (
                       <tr key={l.source ?? l.receipt_line}>
                         <td>{i + 1}</td>
@@ -823,9 +858,11 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                         </td>
                         <td className="num">
                           <input className="num-in" inputMode="decimal" value={shown("bcd")} onChange={(e) => typed(i, "bcd", e.target.value)} aria-label="BCD amount" />
+                          {note("bcd")}
                         </td>
                         <td className="num">
                           <input className="num-in" inputMode="decimal" value={shown("sws")} onChange={(e) => typed(i, "sws", e.target.value)} aria-label="SWS amount" />
+                          {note("sws")}
                         </td>
                         <td className="num">
                           <input className="num-in" inputMode="decimal" value={l.other_duty} onChange={(e) => change(i, { other_duty: e.target.value })} aria-label="Other duty" />
@@ -835,11 +872,12 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                         </td>
                         <td className="num">
                           <input className="num-in" inputMode="decimal" value={shown("igst")} onChange={(e) => typed(i, "igst", e.target.value)} aria-label="IGST amount" />
+                          {note("igst")}
                         </td>
                           </>
                         )}
                         <td className="no-print nowrap">
-                          {(l.fixed.assessable || l.fixed.bcd || l.fixed.sws || l.fixed.igst) && (
+                          {(l.fixed.bcd || l.fixed.sws || l.fixed.igst) && (
                             <button type="button" className="link" onClick={() => reset(i)} title="Work the amounts out again from the rates">
                               Work Out
                             </button>
