@@ -53,6 +53,7 @@ from posting import accounts, service
 from posting import api as posting_api
 from posting.service import GLLine, StockLine, Voucher, money
 from shipping.models import CourierAccount
+from stock.transfers import bond_place
 from tenancy.context import tenant_atomic
 
 ZERO = Decimal("0")
@@ -450,6 +451,10 @@ def _save(r: GoodsReceipt, data: dict) -> None:
             kind=WarehouseLocation.RACK
         )
     }
+    if r.currency != "INR":
+        # Imports may go into a customs bonded warehouse (buying.bills_of_entry).
+        bond = bond_place(branch)
+        places[bond.pk] = bond
     r.lines.all().delete()
     errors: dict[str, list[str]] = {}
     seen = set()
@@ -1232,6 +1237,10 @@ class ReceiptSetupView(APIView):
                     for p in places
                     if p.kind != WarehouseLocation.RACK
                 ],
+                # Each branch's In Customs Bond place: offered on import receipts only.
+                "bond_places": {
+                    b.pk: {"id": p.pk, "name": p.name} for b in branches for p in [bond_place(b)]
+                },
                 "transporters": []
                 if paging.lean_setup(request.query_params)
                 else [

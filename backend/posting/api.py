@@ -269,6 +269,8 @@ STOCK_KINDS = {
     "stock_delivery",
     "opening_stock",
     "own_use",
+    "bill_of_entry",
+    "bill_of_entry_out",
 }
 # Invoices move no stock themselves: the box names the entries that did.
 MOVED_BY = {"purchase_invoice": "goods_receipt", "sales_invoice": "delivery_note"}
@@ -388,4 +390,6 @@ class StockEntriesView(APIView):
         kinds = [kind]
         if kind == "stock_transfer":
             kinds = ["stock_transfer", "stock_transfer_in", "stock_transfer_receipt"]
+        if kind == "bill_of_entry":  # an ex-bond bill: out of bond, into the bins
+            kinds = ["bill_of_entry_out", "bill_of_entry"]
         return Response(stock_entries(company, kinds, entry))

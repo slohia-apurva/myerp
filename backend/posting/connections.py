@@ -326,13 +326,13 @@ def _dn_buy(n):
 
 def _boe(e):
     receipts = list(e.receipts.all())
-    return PURCHASE_CHAIN, [
-        (
-            "Came From",
-            [("purchase_order", _orders_of(receipts)), ("goods_receipt", receipts)],
-        ),
-        ("Billed", [("purchase_invoice", _invoices_of(receipts))]),
-    ]
+    came = [("purchase_order", _orders_of(receipts)), ("goods_receipt", receipts)]
+    if e.into_bond_id:  # an ex-bond bill takes goods from its into-bond bill
+        came.append(("bill_of_entry", [e.into_bond]))
+    groups = [("Came From", came), ("Billed", [("purchase_invoice", _invoices_of(receipts))])]
+    if e.boe_type == "into_bond":
+        groups.append(("Cleared From Bond", [("bill_of_entry", e.ex_bonds.all())]))
+    return PURCHASE_CHAIN, groups
 
 
 def _invoices_of(receipts):

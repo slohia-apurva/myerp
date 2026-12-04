@@ -47,7 +47,7 @@ from posting import accounts, service
 from posting.service import StockLine, Voucher, money
 from stock.customer import customer_goods
 from stock.models import OpeningStock, OpeningStockLine
-from stock.transfers import TRANSIT, _branch, _company, _unit_name, may
+from stock.transfers import HELD, _branch, _company, _unit_name, may
 from tenancy.context import tenant_atomic
 
 KIND = "opening_stock"  # the voucher type, the attachments' record type and the series
@@ -241,7 +241,7 @@ def _places(branch) -> dict[int, WarehouseLocation]:
         p.pk: p
         for p in WarehouseLocation.objects.filter(branch=branch, is_active=True)
         .exclude(kind=WarehouseLocation.RACK)
-        .exclude(purpose=TRANSIT)
+        .exclude(purpose__in=HELD)
     }
 
 
@@ -694,7 +694,7 @@ class OpeningStockFormView(APIView):
         places = (
             WarehouseLocation.objects.filter(branch__in=branches, is_active=True)
             .exclude(kind=WarehouseLocation.RACK)
-            .exclude(purpose=TRANSIT)
+            .exclude(purpose__in=HELD)
             .order_by("kind", "name")
         )
         items = (

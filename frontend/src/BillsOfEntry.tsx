@@ -15,15 +15,29 @@ import { Pager } from "./Pager";
 import { LedgerPosting } from "./LedgerPosting";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
-import { Connections } from "./Connections";
+import { Connections, draftOr, useSavedDrafts } from "./Connections";
+import { StockEntries } from "./StockEntries";
 
 /** Entry › Purchase › Bill of Entry (Sidharth, 2026-12-04, previews mockups/bill-of-entry/1-2): the customs
  * bill of entry of an import goods receipt. Its duties (BCD, SWS, other) go onto the cost of the batches still
  * in stock (the rest to "Purchase Price Difference"); import IGST is input credit; "Customs Duty Payable" (we
- * paid the challan) or the CHA's ledger is credited. Served by buying/bills_of_entry.py. */
+ * paid the challan) or the CHA's ledger is credited. Served by buying/bills_of_entry.py.
+ * Bonded warehouse (Sidharth, 2026-12-04, mockups/bonded-warehouse/1-3): an Into-Bond bill (no duty, posts
+ * nothing) for goods received into "In Customs Bond", then Ex-Bond bills made from it that clear part of the
+ * goods into a bin, each with its share of the assessable value and its own duty. */
 
 type Line = {
   receipt_line: number;
+  /** Ex-bond: the into-bond line, what it still has in bond, and the bin the goods go to. */
+  source?: number;
+  in_bond?: string;
+  cleared?: string;
+  source_qty?: string;
+  source_assessable?: string;
+  move_to?: number | null;
+  move_to_name?: string;
+  moved_value?: string;
+  batches?: string;
   receipt_number: string;
   item_name: string;
   item_number?: string;
@@ -65,6 +79,13 @@ type Entry = {
   cha_name: string;
   challan_no: string;
   challan_date: string | null;
+  bonded_warehouse: string;
+  bond_ends: string | null;
+  into_bond: number | null;
+  into_bond_number: string;
+  into_bond_boe: string;
+  still_in_bond?: string;
+  ex_bonds?: { id: number; number: string; status: string; boe_no: string; boe_date: string | null; qty: string; duty_total: string; igst_total: string; moved_to: string }[];
   notes: string;
   assessable_total: string;
   duty_total: string;
@@ -76,7 +97,22 @@ type Entry = {
   submitted_at: string | null;
   lines?: Line[];
 };
-type DraftFrom = { supplier: number; supplier_name: string; branch: number; branch_name: string; currency: string; receipt_rate: string; lines: Line[] };
+type DraftFrom = {
+  boe_type: string;
+  supplier: number;
+  supplier_name: string;
+  branch: number;
+  branch_name: string;
+  currency: string;
+  receipt_rate?: string;
+  into_bond?: number;
+  into_bond_number?: string;
+  into_bond_boe?: string;
+  customs_rate?: string;
+  port_code?: string;
+  bonded_warehouse?: string;
+  lines: Line[];
+};
 
 const base = (companyId: number) => `#/companies/${companyId}/bills-of-entry`;
 const crumb = "Entry › Purchase › Bill of Entry";
@@ -88,7 +124,11 @@ const num = (v: string | number | null | undefined) => {
 };
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const pillClass = (status: string) => (status === "submitted" ? "pill on" : "pill");
-const TYPES = [{ value: "home", label: "Home Consumption" }];
+const TYPES = [
+  { value: "home", label: "Home Consumption" },
+  { value: "into_bond", label: "Into-Bond (Warehousing)" },
+];
+const typeLabel = (t: string) => (t === "ex_bond" ? "Ex-Bond" : (TYPES.find((x) => x.value === t)?.label ?? t));
 const PAID_BY = [
   { value: "us", label: "Us, by ICEGATE challan" },
   { value: "cha", label: "Our CHA" },
@@ -116,6 +156,7 @@ export function BillsOfEntryPage({ companyId, session }: { companyId: number; se
 
 const VIEWS = [
   { value: "submitted", label: "Submitted" },
+  { value: "in_bond", label: "In Bond" },
   { value: "draft", label: "Drafts" },
   { value: "cancelled", label: "Cancelled" },
   { value: "all", label: "All" },
@@ -124,6 +165,7 @@ const COLUMNS: Column<Entry>[] = [
   { key: "number", label: "BOE Entry No", fixed: true, text: (r) => r.number || "Draft", cell: (r) => (r.number ? <b>{r.number}</b> : <span className="small">Draft</span>) },
   { key: "boe_no", label: "Bill of Entry No", standard: true, nowrap: true, text: (r) => r.boe_no, cell: (r) => r.boe_no },
   { key: "date", label: "Date", standard: true, nowrap: true, text: (r) => `${dmy(r.boe_date)} ${showDate(r.boe_date)}`, cell: (r) => dmy(r.boe_date) },
+  { key: "type", label: "Type", standard: true, nowrap: true, text: (r) => r.boe_type_label, cell: (r) => r.boe_type_label },
   { key: "port", label: "Port", standard: true, nowrap: true, text: (r) => r.port_code, cell: (r) => r.port_code },
   { key: "supplier", label: "Supplier", standard: true, text: (r) => r.supplier_name, cell: (r) => r.supplier_name },
   { key: "receipts", label: "Goods Receipts", standard: true, text: (r) => r.receipts.map((x) => x.number).join(", "), cell: (r) => r.receipts.map((x) => x.number).join(", ") },
@@ -242,13 +284,20 @@ function EntryList({ companyId }: { companyId: number }) {
 
 // The duties table ------------------------------------------------------------------------------
 
-type Draft = Line & { fixed: { bcd: boolean; sws: boolean; igst: boolean; assessable: boolean } };
+type Draft = Line & { fixed: { bcd: boolean; sws: boolean; igst: boolean; assessable: boolean }; rest?: { assessable: number; fc: number } };
 
 /** Each line's duties as the server works them out, unless an amount was typed as assessed. */
-function worked(l: Draft, rate: string) {
+function worked(l: Draft, rate: string, ex = false) {
   const fcRate = l.fc_rate ? num(l.fc_rate) : num(l.qty) ? num(l.fc_value) / num(l.qty) : 0;
-  const fc = r2(fcRate * num(l.qty));
-  const assessable = l.fixed.assessable ? num(l.assessable) : r2(fc * num(rate));
+  let fc = r2(fcRate * num(l.qty));
+  let share = r2(fc * num(rate));
+  if (ex) {
+    // An ex-bond line takes its share of the into-bond value; all that is left when it clears the rest.
+    const all = num(l.qty) >= num(l.in_bond);
+    share = all && l.rest ? l.rest.assessable : num(l.source_qty) ? r2((num(l.source_assessable) * num(l.qty)) / num(l.source_qty)) : 0;
+    fc = all && l.rest ? l.rest.fc : r2(fcRate * num(l.qty));
+  }
+  const assessable = l.fixed.assessable ? num(l.assessable) : share;
   const bcd = l.fixed.bcd ? num(l.bcd) : r2((assessable * num(l.bcd_rate)) / 100);
   const sws = l.fixed.sws ? num(l.sws) : r2(bcd * 0.1);
   const other = num(l.other_duty);
@@ -256,7 +305,62 @@ function worked(l: Draft, rate: string) {
   return { fc, assessable, bcd, sws, other, igst };
 }
 
-function DutiesTable({ lines, currency }: { lines: Line[]; currency: string }) {
+function BondTable({ lines, currency }: { lines: Line[]; currency: string }) {
+  const sum = (k: keyof Line) => r2(lines.reduce((n, l) => n + num(l[k] as string), 0));
+  return (
+    <div className="table-scroll">
+      <table className="grid po-lines">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Item</th>
+            <th className="num">Qty Into Bond</th>
+            <th className="num">Value {currency}</th>
+            <th className="num">Assessable ₹</th>
+            <th className="num">Cleared</th>
+            <th className="num">Still in Bond</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l, i) => (
+            <tr key={l.receipt_line}>
+              <td>{i + 1}</td>
+              <td className="po-item">
+                <b>{l.item_name}</b>
+                <span className="small">
+                  {l.item_number && `${l.item_number} · `}CTH {l.hsn} · {l.receipt_number}
+                </span>
+              </td>
+              <td className="num nowrap">
+                {Number(l.qty)} {l.unit_name}
+              </td>
+              <td className="num">{money(l.fc_value)}</td>
+              <td className="num">{money(l.assessable ?? "0")}</td>
+              <td className="num nowrap">
+                {Number(l.cleared ?? 0)} {l.unit_name}
+              </td>
+              <td className="num nowrap">
+                <b>
+                  {Number(l.in_bond ?? 0)} {l.unit_name}
+                </b>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colSpan={3}>Total</td>
+            <td className="num">{money(sum("fc_value"))}</td>
+            <td className="num">{money(sum("assessable"))}</td>
+            <td colSpan={2} />
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string; ex?: boolean }) {
   const sum = (k: keyof Line) => r2(lines.reduce((n, l) => n + num(l[k] as string), 0));
   return (
     <div className="table-scroll">
@@ -266,6 +370,7 @@ function DutiesTable({ lines, currency }: { lines: Line[]; currency: string }) {
             <th>#</th>
             <th>Item</th>
             <th className="num">Qty</th>
+            {ex && <th>Moved To</th>}
             <th className="num">Value {currency}</th>
             <th className="num">Assessable ₹</th>
             <th className="num">BCD %</th>
@@ -284,13 +389,16 @@ function DutiesTable({ lines, currency }: { lines: Line[]; currency: string }) {
                 <b>{l.item_name}</b>
                 <span className="small">
                   {l.item_number && `${l.item_number} · `}CTH {l.hsn} · {l.receipt_number}
-                  {(num(l.stock_difference) || num(l.price_difference)) > 0 &&
+                  {l.batches && ` · Batch ${l.batches}`}
+                  {ex && num(l.moved_value) > 0 && ` · cost ₹${money(l.moved_value ?? "0")} + duty ₹${money(l.stock_difference ?? "0")}`}
+                  {!ex && (num(l.stock_difference) || num(l.price_difference)) > 0 &&
                     ` · duty ₹${money(l.stock_difference ?? "0")} to stock on hand${num(l.price_difference) ? `, ₹${money(l.price_difference ?? "0")} to Purchase Price Difference` : ""}`}
                 </span>
               </td>
               <td className="num nowrap">
                 {Number(l.qty)} {l.unit_name}
               </td>
+              {ex && <td>{l.move_to_name}</td>}
               <td className="num">{money(l.fc_value)}</td>
               <td className="num">{money(l.assessable ?? "0")}</td>
               <td className="num">{Number(l.bcd_rate)}</td>
@@ -304,7 +412,7 @@ function DutiesTable({ lines, currency }: { lines: Line[]; currency: string }) {
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={3}>Total</td>
+            <td colSpan={ex ? 4 : 3}>Total</td>
             <td className="num">{money(sum("fc_value"))}</td>
             <td className="num">{money(sum("assessable"))}</td>
             <td />
@@ -353,17 +461,25 @@ function FormTab(props: { companyId: number; form: string; canSubmit: boolean; m
   const [from, setFrom] = useState<DraftFrom | null>(null);
   const [error, setError] = useState<unknown>("");
   const receipt = hashParam("receipt");
+  const intoBond = hashParam("into_bond");
+  const kind = hashParam("type");
   useEffect(() => {
     if (form !== "new") {
       api<Entry>(`v1/bills-of-entry/${Number(form)}/`).then(setEntry, setError);
+      return;
+    }
+    setFrom(null);
+    setError("");
+    if (intoBond) {
+      api<DraftFrom>(`v1/companies/${companyId}/bills-of-entry/draft-from/?into_bond=${intoBond}`).then(setFrom, setError);
       return;
     }
     if (!receipt) {
       setError('Make a bill of entry from an import Goods Receipt: open it and click "Create ▾ › Bill of Entry".');
       return;
     }
-    api<DraftFrom>(`v1/companies/${companyId}/bills-of-entry/draft-from/?receipt=${receipt}`).then(setFrom, setError);
-  }, [companyId, form, receipt]);
+    api<DraftFrom>(`v1/companies/${companyId}/bills-of-entry/draft-from/?receipt=${receipt}${kind ? `&type=${kind}` : ""}`).then(setFrom, setError);
+  }, [companyId, form, receipt, intoBond, kind]);
   const title = form === "new" ? "New Bill of Entry" : "Edit Bill of Entry";
   const shell = (msg?: unknown) => (
     <section className="page">
@@ -374,17 +490,27 @@ function FormTab(props: { companyId: number; form: string; canSubmit: boolean; m
   if (error) return shell(error);
   if (form === "new" ? !from : !entry) return shell();
   if (entry && entry.status !== "draft") return shell("A submitted bill of entry cannot be changed. Cancel it and make a new one.");
-  return <EntryForm {...props} title={title} entry={entry} from={from} />;
+  const pickType = (t: string) => {
+    window.location.hash = `${base(companyId)}?form=new&receipt=${receipt}&type=${t}`;
+  };
+  return <EntryForm key={from ? `${from.boe_type}-${from.lines.length}` : `e${entry?.id}`} {...props} title={title} entry={entry} from={from} pickType={receipt ? pickType : undefined} />;
 }
 
-function EntryForm(props: { companyId: number; title: string; entry: Entry | null; from: DraftFrom | null; canSubmit: boolean; mayAddMasters: boolean }) {
+function EntryForm(props: { companyId: number; title: string; entry: Entry | null; from: DraftFrom | null; canSubmit: boolean; mayAddMasters: boolean; pickType?: (t: string) => void }) {
   const { companyId, entry, from } = props;
   const currency = entry?.currency ?? from?.currency ?? "USD";
   const [boeNo, setBoeNo] = useState(entry?.boe_no ?? "");
   const [boeDate, setBoeDate] = useState(entry?.boe_date ?? "");
-  const [port, setPort] = useState(entry?.port_code ?? "");
-  const [type, setType] = useState(entry?.boe_type ?? "home");
-  const [rate, setRate] = useState(entry?.customs_rate ?? "");
+  const [port, setPort] = useState(entry?.port_code ?? from?.port_code ?? "");
+  const type = entry?.boe_type ?? from?.boe_type ?? "home";
+  const into = type === "into_bond";
+  const ex = type === "ex_bond";
+  const [rate, setRate] = useState(entry?.customs_rate ?? from?.customs_rate ?? "");
+  const [warehouse, setWarehouse] = useState(entry?.bonded_warehouse ?? "");
+  const [bondEnds, setBondEnds] = useState(entry?.bond_ends ?? "");
+  const intoBondId = entry?.into_bond ?? from?.into_bond ?? null;
+  const intoBondText = [entry?.into_bond_number ?? from?.into_bond_number, entry?.into_bond_boe ?? from?.into_bond_boe].filter(Boolean).join(" · ");
+  const fixedWarehouse = entry?.bonded_warehouse ?? from?.bonded_warehouse ?? "";
   const [paidBy, setPaidBy] = useState(entry?.paid_by ?? "us");
   const [cha, setCha] = useState(entry?.cha ? String(entry.cha) : "");
   const [challanNo, setChallanNo] = useState(entry?.challan_no ?? "");
@@ -393,20 +519,30 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
   const [lines, setLines] = useState<Draft[]>(() =>
     (entry?.lines ?? from?.lines ?? []).map((l) => ({
       ...l,
-      bcd_rate: l.bcd_rate === "0" && !entry ? "" : l.bcd_rate,
+      // An ex-bond draft starts with all that is in bond: its value is what is left, to the paisa.
+      rest: !entry && l.source ? { assessable: num(l.assessable), fc: num(l.fc_value) } : undefined,
+      fc_rate: l.fc_rate ?? (l.source && num(l.qty) ? String(num(l.fc_value) / num(l.qty)) : l.fc_rate),
+      bcd_rate: l.bcd_rate === "0" && !entry && !into ? "" : l.bcd_rate,
       // A saved line keeps its amounts as entered.
       fixed: { assessable: !!entry, bcd: !!entry, sws: !!entry, igst: !!entry },
     })),
   );
   const [again, setAgain] = useState(0);
   const { items: chas, onType: findChas } = useItemSearch<{ id: number; name: string }>(`v1/companies/${companyId}/bills-of-entry/setup/`, [cha], again, (a) => (a as { chas: { id: number; name: string }[] }).chas);
+  // Ex-bond: the bins and areas of the store the cleared goods may go to.
+  const branchId = entry?.branch ?? from?.branch;
+  const [places, setPlaces] = useState<{ id: number; name: string; kind: string }[]>([]);
+  useEffect(() => {
+    if (!ex || !branchId) return;
+    api<{ places: { id: number; name: string; kind: string }[] }>(`v1/companies/${companyId}/bills-of-entry/setup/?branch=${branchId}`).then((d) => setPlaces(d.places), setError);
+  }, [ex, branchId, companyId]);
   const [draftId, setDraftId] = useState<number | null>(entry?.id ?? null);
   const [saved, setSaved] = useState(0);
   const [savedAt, setSavedAt] = useState("");
   const [error, setError] = useState<unknown>("");
   const [busy, setBusy] = useState(false);
 
-  const calc = lines.map((l) => worked(l, rate));
+  const calc = lines.map((l) => worked(l, rate, ex));
   const duty = r2(calc.reduce((n, c) => n + c.bcd + c.sws + c.other, 0));
   const igst = r2(calc.reduce((n, c) => n + c.igst, 0));
   const change = (i: number, patch: Partial<Draft>) => setLines((ls) => ls.map((l, n) => (n === i ? { ...l, ...patch } : l)));
@@ -428,6 +564,9 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
       port_code: port,
       boe_type: type,
       customs_rate: rate || null,
+      bonded_warehouse: warehouse,
+      bond_ends: bondEnds || null,
+      into_bond: intoBondId,
       paid_by: paidBy,
       cha: paidBy === "cha" && cha ? Number(cha) : null,
       challan_no: challanNo,
@@ -435,6 +574,8 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
       notes,
       lines: lines.map((l, i) => ({
         receipt_line: l.receipt_line,
+        source: l.source ?? null,
+        move_to: l.move_to ?? null,
         qty: l.qty || "0",
         assessable: l.fixed.assessable ? l.assessable || "0" : null,
         bcd_rate: l.bcd_rate || "0",
@@ -533,21 +674,56 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
               </label>
               <label>
                 <span className="req">Type</span>
-                <Combobox required value={type} onChange={setType} options={TYPES} ariaLabel="Type" />
-                <span className="small">Into-Bond and Ex-Bond come next</span>
+                {props.pickType ? (
+                  <Combobox required value={type} onChange={props.pickType} options={TYPES} ariaLabel="Type" />
+                ) : (
+                  <input value={typeLabel(type)} disabled readOnly aria-label="Type" />
+                )}
+                <span className="small">{ex ? "Clears part of the goods in bond" : into ? "Goods kept in a customs bonded warehouse: no duty yet" : "Goods cleared straight out"}</span>
               </label>
+              {ex && (
+                <label>
+                  Into-Bond Bill
+                  <input value={intoBondText} disabled readOnly aria-label="Into-bond bill" />
+                </label>
+              )}
+              {into ? (
+                <>
+                  <label>
+                    <span className="req">Bonded Warehouse</span>
+                    <input value={warehouse} maxLength={120} onChange={(e) => setWarehouse(e.target.value)} placeholder="Code and name, e.g. CCU-WH-017 Balmer Lawrie CFS" />
+                    <span className="small">As on the bill of entry</span>
+                  </label>
+                  <label>
+                    Warehousing Period Ends
+                    <input type="date" value={bondEnds} onChange={(e) => setBondEnds(e.target.value)} />
+                    <span className="small">Left blank: one year from the bill of entry date. Change it if customs extends the period</span>
+                  </label>
+                </>
+              ) : (
+                ex && (
+                  <label>
+                    Bonded Warehouse
+                    <input value={fixedWarehouse} disabled readOnly aria-label="Bonded warehouse" />
+                  </label>
+                )
+              )}
               <label>
                 <span className="req">Customs Exchange Rate</span>
-                <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder={`Rupees per ${currency}`} />
+                <input inputMode="decimal" value={rate} disabled={ex} onChange={(e) => setRate(e.target.value)} placeholder={`Rupees per ${currency}`} />
                 <span className="small">
-                  ₹ per {currency} as printed on the bill of entry{from?.receipt_rate ? ` (the receipt was at ${from.receipt_rate})` : ""}. Used only for the assessable value
+                  {ex
+                    ? "Comes from the into-bond bill: it fixed the assessable value"
+                    : `₹ per ${currency} as printed on the bill of entry${from?.receipt_rate ? ` (the receipt was at ${from.receipt_rate})` : ""}. Used only for the assessable value`}
                 </span>
               </label>
-              <label>
-                <span className="req">Duty Paid By</span>
-                <Combobox required value={paidBy} onChange={setPaidBy} options={PAID_BY} ariaLabel="Duty paid by" />
-              </label>
-              {paidBy === "cha" && (
+              {!into && (
+                <label>
+                  <span className="req">Duty Paid By</span>
+                  <Combobox required value={paidBy} onChange={setPaidBy} options={PAID_BY} ariaLabel="Duty paid by" />
+                </label>
+              )}
+              {!into && paidBy === "cha" && (
                 <label>
                   <span className="req">CHA</span>
                   <Combobox
@@ -562,33 +738,46 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                   <span className="small">The CHA's ledger is credited with the duty and IGST</span>
                 </label>
               )}
-              <label>
-                Challan No
-                <input value={challanNo} maxLength={30} onChange={(e) => setChallanNo(e.target.value)} />
-              </label>
-              <label>
-                Challan Date
-                <input type="date" value={challanDate} onChange={(e) => setChallanDate(e.target.value)} />
-              </label>
+              {!into && (
+                <>
+                  <label>
+                    Challan No
+                    <input value={challanNo} maxLength={30} onChange={(e) => setChallanNo(e.target.value)} />
+                  </label>
+                  <label>
+                    Challan Date
+                    <input type="date" value={challanDate} onChange={(e) => setChallanDate(e.target.value)} />
+                  </label>
+                </>
+              )}
             </div>
           </Fold>
-          <Fold title="Items and Duties" open summary={`${lines.length} ${lines.length === 1 ? "line" : "lines"}`}>
+          <Fold title={into ? "Items in Bond" : "Items and Duties"} open summary={`${lines.length} ${lines.length === 1 ? "line" : "lines"}`}>
             <div className="table-scroll">
               <table className="grid po-lines">
                 <thead>
                   <tr>
                     <th>#</th>
                     <th>Item</th>
-                    <th className="num">To Clear</th>
-                    <th className="num">Qty</th>
+                    <th className="num">{ex ? "In Bond" : into ? "Put Into Bond" : "To Clear"}</th>
+                    <th className="num">{ex ? "Qty to Clear" : into ? "Qty Into Bond" : "Qty"}</th>
+                    {ex && (
+                      <th>
+                        <span className="req">Move To</span>
+                      </th>
+                    )}
                     <th className="num">Value {currency}</th>
                     <th className="num">Assessable ₹</th>
-                    <th className="num">BCD %</th>
-                    <th className="num">BCD ₹</th>
-                    <th className="num">SWS ₹</th>
-                    <th className="num">Other Duty ₹</th>
-                    <th className="num">IGST %</th>
-                    <th className="num">IGST ₹</th>
+                    {!into && (
+                      <>
+                        <th className="num">BCD %</th>
+                        <th className="num">BCD ₹</th>
+                        <th className="num">SWS ₹</th>
+                        <th className="num">Other Duty ₹</th>
+                        <th className="num">IGST %</th>
+                        <th className="num">IGST ₹</th>
+                      </>
+                    )}
                     <th className="no-print" />
                   </tr>
                 </thead>
@@ -597,12 +786,13 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                     const c = calc[i];
                     const shown = (key: "assessable" | "bcd" | "sws" | "igst") => (l.fixed[key] ? (l[key] ?? "") : c[key] ? c[key].toFixed(2) : "");
                     return (
-                      <tr key={l.receipt_line}>
+                      <tr key={l.source ?? l.receipt_line}>
                         <td>{i + 1}</td>
                         <td className="po-item">
                           <b>{l.item_name}</b>
                           <span className="small">
                             {l.item_number && `${l.item_number} · `}CTH {l.hsn} · {l.receipt_number}
+                            {l.batches && ` · Batch ${l.batches}`}
                           </span>
                         </td>
                         <td className="num nowrap">
@@ -611,10 +801,23 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                         <td className="num">
                           <input className="num-in" inputMode="decimal" value={l.qty} onChange={(e) => change(i, { qty: e.target.value })} aria-label="Quantity cleared" />
                         </td>
+                        {ex && (
+                          <td className="grn-bin">
+                            <Combobox
+                              value={l.move_to ? String(l.move_to) : ""}
+                              onChange={(v) => change(i, { move_to: v ? Number(v) : null })}
+                              options={places.map((p) => ({ value: String(p.id), label: p.name, hint: p.kind === "area" ? "Area" : "Bin" }))}
+                              placeholder="Bin or area…"
+                              ariaLabel={`Move to ${i + 1}`}
+                            />
+                          </td>
+                        )}
                         <td className="num">{money(String(c.fc))}</td>
                         <td className="num">
                           <input className="num-in" inputMode="decimal" value={shown("assessable")} onChange={(e) => typed(i, "assessable", e.target.value)} aria-label="Assessable value" />
                         </td>
+                        {!into && (
+                          <>
                         <td className="num">
                           <input className="num-in small-in" inputMode="decimal" value={l.bcd_rate} onChange={(e) => change(i, { bcd_rate: e.target.value })} aria-label="BCD %" />
                         </td>
@@ -633,6 +836,8 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                         <td className="num">
                           <input className="num-in" inputMode="decimal" value={shown("igst")} onChange={(e) => typed(i, "igst", e.target.value)} aria-label="IGST amount" />
                         </td>
+                          </>
+                        )}
                         <td className="no-print nowrap">
                           {(l.fixed.assessable || l.fixed.bcd || l.fixed.sws || l.fixed.igst) && (
                             <button type="button" className="link" onClick={() => reset(i)} title="Work the amounts out again from the rates">
@@ -649,15 +854,29 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                 </tbody>
               </table>
             </div>
+            {into ? (
+              <p className="small">
+                The goods the receipt put into "In Customs Bond". "Assessable ₹" is the value times the customs rate: it is shared out over the ex-bond bills that clear the goods, each of which pays its
+                own duty.
+              </p>
+            ) : ex ? (
+              <p className="small">
+                "Assessable ₹" is this quantity's share of the into-bond value; the bill that clears the last of it takes whatever is left, so the paise add up. SWS is 10% of BCD. IGST is on Assessable +
+                BCD + SWS + Other Duty, at the rates on this bill's date. "Move To" is the bin the goods go to. Lower "Qty to Clear" to leave the rest in bond.
+              </p>
+            ) : (
             <p className="small">
               "Assessable ₹" starts at the value times the customs rate: add freight and insurance for an FOB order, or correct it to the bill of entry. SWS is 10% of BCD. IGST is on Assessable + BCD + SWS +
               Other Duty. "Other Duty" is anti-dumping, safeguard duty or cess. Type an amount to set it as assessed; "Work Out" goes back to the rates. Lower "Qty" (or remove a line) to clear the rest on
               another bill of entry.
             </p>
+            )}
           </Fold>
-          <Fold title="Totals" open summary={`₹${money(String(r2(duty + igst)))}`}>
-            <TotalsTable duty={duty} igst={igst} />
-          </Fold>
+          {!into && (
+            <Fold title="Totals" open summary={`₹${money(String(r2(duty + igst)))}`}>
+              <TotalsTable duty={duty} igst={igst} />
+            </Fold>
+          )}
           {draftId && <LedgerPosting url={`v1/bills-of-entry/${draftId}/ledger-posting/`} stamp={saved} />}
           <Fold title="Notes" open={!!notes}>
             <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Notes" />
@@ -684,6 +903,7 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
   useCreated("bill_of_entry_saved", (c) => {
     if (c.id === id) reload();
   });
+  const drafts = useSavedDrafts(companyId, "bill_of_entry", entry?.boe_type === "into_bond" ? id : null, entry?.status);
   const close = () =>
     closeThisTab(() => {
       window.location.hash = base(companyId);
@@ -707,6 +927,16 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
       </section>
     );
   const draft = entry.status === "draft";
+  const into = entry.boe_type === "into_bond";
+  const ex = entry.boe_type === "ex_bond";
+  const createItems =
+    into && entry.status === "submitted"
+      ? [
+          num(entry.still_in_bond) > 0
+            ? draftOr(companyId, drafts, "bill_of_entry", { label: "Ex-Bond Bill of Entry (take goods out)", onClick: () => openTab(`${base(companyId)}?form=new&into_bond=${entry.id}`) })
+            : { label: "Ex-Bond Bill of Entry", onClick: () => undefined, disabled: true, title: "Nothing is left in bond" },
+        ]
+      : [];
   return (
     <section className="page">
       <PageHeader
@@ -733,6 +963,7 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
               </button>
             )}
             <ActionsMenu label="Print" items={printItems(id)} />
+            {createItems.length > 0 && can("create") && <ActionsMenu label="Create" main items={createItems} />}
             {draft && can("create") && (
               <button type="button" onClick={() => openTab(`${base(companyId)}?form=${entry.id}`)}>
                 Open to Submit
@@ -762,7 +993,13 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
                 <b>Why is this bill of entry cancelled?</b>
                 <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Wrong customs rate" />
               </label>
-              <p className="small">The entries are reversed and the duty comes off the batch cost. Refused once that stock has been used since.</p>
+              <p className="small">
+                {into
+                  ? "Refused while it has ex-bond bills of entry: cancel those first."
+                  : ex
+                    ? "The goods go back into bond and the duty comes off their cost. Refused once they have been used since."
+                    : "The entries are reversed and the duty comes off the batch cost. Refused once that stock has been used since."}
+              </p>
               <div className="buttons">
                 <button type="button" className="link" onClick={() => setCancelling(false)}>
                   Keep the bill of entry
@@ -782,8 +1019,12 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
                   ["Bill of Entry Date", showDate(entry.boe_date)],
                   ["Port Code", entry.port_code],
                   ["Type", entry.boe_type_label],
+                  ["Into-Bond Bill", ex ? [entry.into_bond_number, entry.into_bond_boe].filter(Boolean).join(" · ") : ""],
+                  ["Bonded Warehouse", entry.bonded_warehouse],
+                  ["Warehousing Period Ends", into ? showDate(entry.bond_ends) : ""],
+                  ["Still in Bond", into && entry.status === "submitted" ? `${Number(entry.still_in_bond ?? 0)} ${entry.lines?.[0]?.unit_name ?? ""}`.trim() : ""],
                   ["Customs Exchange Rate", entry.customs_rate ? `₹${Number(entry.customs_rate)} per ${entry.currency}` : ""],
-                  ["Duty Paid By", entry.paid_by_label + (entry.cha_name ? ` (${entry.cha_name})` : "")],
+                  ["Duty Paid By", into ? "" : entry.paid_by_label + (entry.cha_name ? ` (${entry.cha_name})` : "")],
                   ["Challan", [entry.challan_no, dmy(entry.challan_date)].filter(Boolean).join(" · ")],
                   ["Branch", entry.branch_name],
                 ] as [string, string][]
@@ -797,13 +1038,59 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
                 ))}
             </dl>
           </Fold>
-          <Fold title="Items and Duties" open>
-            <DutiesTable lines={entry.lines ?? []} currency={entry.currency} />
-          </Fold>
-          <Fold title="Totals" open summary={`₹${money(entry.total)}`}>
-            <TotalsTable duty={entry.duty_total} igst={entry.igst_total} />
-          </Fold>
+          {into ? (
+            <>
+              <Fold title="Items in Bond" open>
+                <BondTable lines={entry.lines ?? []} currency={entry.currency} />
+              </Fold>
+              <Fold title="Ex-Bond Bills of Entry" open summary={`${entry.ex_bonds?.length ?? 0}`}>
+                {(entry.ex_bonds ?? []).length === 0 ? (
+                  <p className="small">None yet. Use "Create ▾ › Ex-Bond Bill of Entry" to take goods out of bond.</p>
+                ) : (
+                  <table className="grid po-lines">
+                    <thead>
+                      <tr>
+                        <th>Entry</th>
+                        <th>BOE No</th>
+                        <th>BOE Date</th>
+                        <th className="num">Qty Cleared</th>
+                        <th className="num">Duty ₹</th>
+                        <th className="num">IGST ₹</th>
+                        <th>Moved To</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(entry.ex_bonds ?? []).map((x) => (
+                        <tr key={x.id}>
+                          <td>
+                            <a href={`${base(companyId)}?view=${x.id}`}>{x.number}</a>
+                            {x.status === "draft" && <span className="pill">Draft</span>}
+                          </td>
+                          <td>{x.boe_no}</td>
+                          <td>{dmy(x.boe_date)}</td>
+                          <td className="num">{Number(x.qty)}</td>
+                          <td className="num">{money(x.duty_total)}</td>
+                          <td className="num">{money(x.igst_total)}</td>
+                          <td>{x.moved_to}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </Fold>
+            </>
+          ) : (
+            <>
+              <Fold title="Items and Duties" open>
+                <DutiesTable lines={entry.lines ?? []} currency={entry.currency} ex={ex} />
+              </Fold>
+              <Fold title="Totals" open summary={`₹${money(entry.total)}`}>
+                <TotalsTable duty={entry.duty_total} igst={entry.igst_total} />
+              </Fold>
+            </>
+          )}
           <LedgerPosting url={`v1/bills-of-entry/${entry.id}/ledger-posting/`} stamp={entry.status} />
+          {ex && entry.status !== "draft" && <StockEntries companyId={companyId} kind="bill_of_entry" id={entry.id} stamp={entry.status} />}
           {entry.notes && (
             <Fold title="Notes" open>
               <p className="pre">{entry.notes}</p>

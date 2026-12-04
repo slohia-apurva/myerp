@@ -45,7 +45,7 @@ from selling.pick_lists import package_out
 from stock.customer import customer_goods
 from stock.models import OwnUse, OwnUseBin, OwnUseLine
 from stock.transfers import (
-    TRANSIT,
+    HELD,
     _area,
     _branch,
     _company,
@@ -635,7 +635,7 @@ class OwnUseFormView(APIView):
         branches = list(company.branches.filter(no_stock=False).order_by("name"))
         areas = (
             WarehouseLocation.objects.filter(branch__company=company, kind=WarehouseLocation.AREA)
-            .exclude(purpose=TRANSIT)
+            .exclude(purpose__in=HELD)
             .order_by("name")
         )
         params = request.query_params

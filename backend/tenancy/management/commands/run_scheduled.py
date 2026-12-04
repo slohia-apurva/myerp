@@ -24,7 +24,13 @@ class Command(BaseCommand):
     )
 
     def handle(self, *args, **options):
-        from buying import auto_reminders, planning, reverse_charge, tds_certificates
+        from buying import (
+            auto_reminders,
+            bills_of_entry,
+            planning,
+            reverse_charge,
+            tds_certificates,
+        )
         from buying.models import ReminderSchedule
         from core import party_verification
         from core.models import Company
@@ -79,6 +85,15 @@ class Command(BaseCommand):
                 else:
                     if any(got.values()):
                         self.stdout.write(f"{tenant.slug}: party verification {got}")
+                try:
+                    with tenant_atomic():
+                        bonds = bills_of_entry.remind_bond_ending(now)
+                except Exception:
+                    failed += 1
+                    log.exception("Bond period reminders failed: %s", tenant.slug)
+                else:
+                    if bonds:
+                        self.stdout.write(f"{tenant.slug}: {bonds} bond period reminder(s)")
                 try:
                     with tenant_atomic():
                         certs = tds_certificates.remind(now)

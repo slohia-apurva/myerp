@@ -159,6 +159,8 @@ type Place = { id: number; branch: number; kind: string; name: string; is_defaul
 type Setup = {
   branches: { id: number; name: string; state_code: string }[];
   locations: Place[];
+  /** Each branch's In Customs Bond place, offered on import receipts only. */
+  bond_places?: Record<string, { id: number; name: string }>;
   /** Masters › People ticked "Stores": for Received By and QC By. */
   suppliers: { id: number; name: string }[];
   package_types: [string, string][];
@@ -724,7 +726,13 @@ function ReceiptForm(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromOrder, setup, companyId]);
 
-  const places = (setup?.locations ?? []).filter((p) => String(p.branch) === branch);
+  // An import may go into a customs bonded warehouse: the store's "In Customs Bond" place (Sidharth, 2026-12-04).
+  const importing = (pending.find((o) => orders.includes(o.id))?.currency ?? r?.currency ?? "INR") !== "INR";
+  const bond = setup?.bond_places?.[branch];
+  const places = [
+    ...(setup?.locations ?? []).filter((p) => String(p.branch) === branch),
+    ...(importing && bond ? [{ id: bond.id, branch: Number(branch), kind: "area", name: bond.name, is_default: false, purpose: "bonded" }] : []),
+  ];
   const defaultPlace = places.find((p) => p.purpose === "receiving") ?? places.find((p) => p.is_default);
   // The batch asked for on the order starts the line's bins (a batch-tracked item only).
   const fromOrderBatch = (l: PendingLine) =>
@@ -1156,6 +1164,11 @@ function ReceiptForm(props: {
               new number and pick 'New batch "…"' to make it here, with its Mfg Date and Expiry (Expiry fills from the item's best-before when left blank). New batches go into the Batches master on
               Submit.
             </p>
+            {importing && bond && (
+              <p className="small">
+                Goods kept in a customs bonded warehouse go to "{bond.name}": they are yours but cannot be used until an ex-bond bill of entry clears them into a bin.
+              </p>
+            )}
           </Fold>
           <Fold title="Quality Check" open={anyQc || !!(qcCartons || qcPrint)} summary={anyQc ? 'For items marked "QC required"' : "Optional"}>
             <div className="item-fields">
@@ -1219,7 +1232,7 @@ function PutawayBox(props: {
     ...props.batches.map((b) => ({ value: `b${b.id}`, label: b.number, hint: [b.expiry_date && `exp ${shortDate(b.expiry_date)}`, b.status_label].filter(Boolean).join(" · ") })),
     ...typedNew.filter((n) => !props.batches.some((b) => b.number.toLowerCase() === n.toLowerCase())).map((n) => ({ value: `n${n}`, label: n, hint: "New batch" })),
   ];
-  const placeOptions = props.places.map((p) => ({ value: String(p.id), label: p.name, hint: p.kind === "area" ? "Area" : "Bin" }));
+  const placeOptions = props.places.map((p) => ({ value: String(p.id), label: p.name, hint: p.purpose === "bonded" ? "Not yet cleared by customs" : p.kind === "area" ? "Area" : "Bin" }));
   const ok = Math.abs(done - acc) < 1e-9;
   const typeOptions = props.packageTypes.map(([value, label]) => ({ value, label }));
   const count = l.puts.reduce((s, p) => s + (packed(p) ? num(p.pkgs) : 0), 0);

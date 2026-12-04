@@ -35,7 +35,13 @@ SOURCES = {"goods_receipt", "stock_receipt", "production_entry", "opening_stock"
 # Goods coming back from a customer.
 BACK = {"credit_note"}
 # Our own goods moving between our branches: neither in nor out.
-TRANSFERS = {"stock_transfer", "stock_transfer_in", "stock_transfer_receipt"}
+TRANSFERS = {
+    "stock_transfer",
+    "stock_transfer_in",
+    "stock_transfer_receipt",
+    "bill_of_entry_out",  # out of the In Customs Bond place into a bin
+    "bill_of_entry",
+}
 # Out to a customer: counted in "Customers Who Got It".
 TO_CUSTOMER = {"delivery_note", "stock_delivery"}
 

@@ -5409,8 +5409,9 @@ export const MANUAL: Chapter[] = [
             "Bill of Entry": type the "Bill of Entry No", "Bill of Entry Date"
             and "Port Code" (INCCU1 for Kolkata sea, say) as printed on it. The
             same number of the same port cannot be entered twice. "Type" is
-            "Home Consumption" for goods cleared straight out; into-bond and
-            ex-bond come later. "Customs Exchange Rate" is the rupees per unit
+            "Home Consumption" for goods cleared straight out, or "Into-Bond
+            (Warehousing)" for goods kept in a customs bonded warehouse (see
+            below). "Customs Exchange Rate" is the rupees per unit
             of the supplier's currency printed on the bill of entry; it is only
             used for the assessable value, not for the supplier's bill.
           </li>
@@ -5452,6 +5453,47 @@ export const MANUAL: Chapter[] = [
             entry is. The bill of entry shows in the "Connections" of the
             receipt, its order and its purchase invoice, and "Print ▾" makes it
             as a PDF. Attach the bill of entry and the challan in "Attachments".
+          </li>
+        </ul>
+        <h3>Goods kept in a bonded warehouse</h3>
+        <p>
+          Sometimes the goods go into a customs bonded warehouse and are taken
+          out in smaller lots, each on its own ex-bond bill of entry.
+        </p>
+        <ul>
+          <li>
+            On the import goods receipt, put those goods in the place "In
+            Customs Bond" (offered in "Bin" only on a receipt in a foreign
+            currency). The goods are yours and show in stock reports, but they
+            cannot be picked, issued, sold or moved until they are cleared.
+          </li>
+          <li>
+            "Create ▾", then "Bill of Entry", on that receipt opens an
+            "Into-Bond (Warehousing)" bill of entry. Type its number, date, port,
+            "Bonded Warehouse" (its code and name) and "Customs Exchange Rate",
+            which fixes the assessable value of all the goods. "Warehousing
+            Period Ends" is one year from the bill of entry date unless you
+            change it. It has no duty and posts nothing. Its page shows "Still in
+            Bond" and every ex-bond bill taken from it, and the list's "In Bond"
+            view shows the ones with goods left. Thirty days before the period
+            ends the purchase team and Owners get a bell notice if goods are
+            still in bond.
+          </li>
+          <li>
+            To take goods out, open the into-bond bill and click "Create ▾",
+            then "Ex-Bond Bill of Entry". Type its number and date, "Qty to
+            Clear" and "Move To" (the bin or area the goods go to), and the duty
+            rates on that date. "Assessable ₹" is that quantity's share of the
+            into-bond value; the bill that clears the last of it takes whatever
+            is left, so the paise add up. "Duty Paid By" works as above.
+          </li>
+          <li>
+            Submitting an ex-bond bill moves the goods from "In Customs Bond"
+            into the bin, same batch, at their cost plus the duty; the IGST goes
+            to "Input IGST" in the month of the ex-bond bill. "Stock Entries"
+            shows the move. Cancelling it puts the goods back into bond and
+            takes the duty off, and is refused once they have been used. An
+            into-bond bill cannot be cancelled while it has ex-bond bills.
           </li>
         </ul>
       </>

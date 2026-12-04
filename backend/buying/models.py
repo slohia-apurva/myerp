@@ -1378,8 +1378,14 @@ class BillOfEntry(models.Model):
 
     DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
     STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
-    HOME = "home"
-    TYPES = [(HOME, "Home Consumption")]  # into-bond and ex-bond come next
+    HOME, INTO_BOND, EX_BOND = "home", "into_bond", "ex_bond"
+    # Into-bond and ex-bond (Sidharth, 2026-12-04, mockups/bonded-warehouse/1-3):
+    # goods kept in a customs bonded warehouse and taken out in parts.
+    TYPES = [
+        (HOME, "Home Consumption"),
+        (INTO_BOND, "Into-Bond (Warehousing)"),
+        (EX_BOND, "Ex-Bond"),
+    ]
     US, CHA = "us", "cha"
     PAID_BY = [(US, "Us, by ICEGATE challan"), (CHA, "Our CHA")]
 
@@ -1400,6 +1406,14 @@ class BillOfEntry(models.Model):
     )
     challan_no = models.CharField(max_length=30, blank=True)
     challan_date = models.DateField(null=True, blank=True)
+    # Into-bond: the bonded warehouse (its customs code and name) and when the
+    # warehousing period ends. Ex-bond: the into-bond bill it takes goods from.
+    bonded_warehouse = models.CharField(max_length=120, blank=True)
+    bond_ends = models.DateField(null=True, blank=True)
+    bond_notice_sent = models.DateField(null=True, blank=True)
+    into_bond = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="ex_bonds"
+    )
     notes = models.TextField(blank=True)
     assessable_total = models.DecimalField(**MONEY, default=Decimal("0"))
     duty_total = models.DecimalField(**MONEY, default=Decimal("0"))  # BCD + SWS + other
@@ -1451,6 +1465,15 @@ class BillOfEntryLine(models.Model):
     igst = models.DecimalField(**MONEY, default=Decimal("0"))
     stock_difference = models.DecimalField(**MONEY, default=Decimal("0"))
     price_difference = models.DecimalField(**MONEY, default=Decimal("0"))
+    # Ex-bond: the into-bond line it clears, the bin the goods go to, and the
+    # value they carried out of bond (set on Submit).
+    source = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="ex_lines"
+    )
+    move_to = models.ForeignKey(
+        "core.WarehouseLocation", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    moved_value = models.DecimalField(**MONEY, default=Decimal("0"))
 
     class Meta:
         ordering = ["position"]

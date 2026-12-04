@@ -62,6 +62,8 @@ KIND_RECEIPT = "stock_transfer_receipt"  # out of In Transit into To's bins on R
 NUMBERS = "stock_transfer"  # the series on Settings › Numbering
 ZERO = Decimal("0")
 TRANSIT = "transit"  # WarehouseLocation.purpose of the In Transit place
+BOND = "bonded"  # ... and of the In Customs Bond place (buying.bills_of_entry)
+HELD = (TRANSIT, BOND)  # places whose stock a branch cannot use yet
 
 
 def may(user, action: str) -> bool:
@@ -110,6 +112,31 @@ def transit_place(branch: Branch) -> WarehouseLocation:
         purpose=TRANSIT,
         is_active=False,
         notes="Goods sent here by stock transfer and not yet received.",
+    )
+
+
+def bond_place(branch: Branch) -> WarehouseLocation:
+    """The branch's In Customs Bond place (Sidharth, 2026-12-04, preview
+    mockups/bonded-warehouse/1): imported goods kept in a customs bonded
+    warehouse are received here and leave it only by an ex-bond bill of entry.
+    Kept off every picker but an import receipt's, and out of usable stock."""
+    place = WarehouseLocation.objects.filter(
+        branch=branch, kind=WarehouseLocation.AREA, purpose=BOND
+    ).first()
+    if place is not None:
+        return place
+    name = "In Customs Bond"
+    if WarehouseLocation.objects.filter(
+        branch=branch, kind=WarehouseLocation.AREA, name__iexact=name
+    ).exists():
+        name = "In Customs Bond (Imports)"
+    return WarehouseLocation.objects.create(
+        branch=branch,
+        kind=WarehouseLocation.AREA,
+        name=name,
+        purpose=BOND,
+        is_active=False,
+        notes="Imported goods in a customs bonded warehouse, not yet cleared.",
     )
 
 
@@ -282,7 +309,7 @@ def _area(branch: Branch, value, field: str) -> WarehouseLocation | None:
         return None
     a = (
         WarehouseLocation.objects.filter(pk=value, branch=branch, kind=WarehouseLocation.AREA)
-        .exclude(purpose=TRANSIT)
+        .exclude(purpose__in=HELD)
         .first()
     )
     if a is None:
@@ -978,7 +1005,7 @@ class TransferFormView(APIView):
         branches = list(company.branches.filter(no_stock=False).order_by("name"))
         areas = (
             WarehouseLocation.objects.filter(branch__company=company, kind=WarehouseLocation.AREA)
-            .exclude(purpose=TRANSIT)
+            .exclude(purpose__in=HELD)
             .order_by("name")
         )
         branch = next(

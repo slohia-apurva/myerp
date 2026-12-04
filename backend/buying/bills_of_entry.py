@@ -16,11 +16,24 @@ Submit  gives the number (series "bill_of_entry"); posts (voucher
 Cancel  reverses it (refused once the revalued stock has been used since).
 
 A receipt line may be cleared over several bills of entry; together they
-never clear more than was received. Into-bond and ex-bond come later.
-Who may do what: the purchase rights."""
+never clear more than was received.
+
+Bonded warehouse (Sidharth, 2026-12-04, mockups/bonded-warehouse/1-3): goods
+received into the store's "In Customs Bond" place (stock.transfers.bond_place)
+go on an Into-Bond bill of entry (the bonded warehouse, the customs rate that
+fixes the assessable value, when the warehousing period ends; no duty, posts
+nothing). Each Ex-Bond bill of entry, made from it, clears part of the goods:
+its share of the assessable value (the last takes what is left), duty at the
+rates of its own date, and a bin to go to. Submit moves the goods out of bond
+(voucher "bill_of_entry_out") into the bin at their value plus the duty
+(voucher "bill_of_entry", with Dr stock for the duty, Dr Input IGST, Cr
+Customs Duty Payable or the CHA). Home consumption clears only what was not
+put into bond. A bell rings 30 days before the period ends with goods still
+in bond. Who may do what: the purchase rights."""
 
 from __future__ import annotations
 
+from datetime import timedelta
 from decimal import Decimal
 
 from django.db.models import Q, Sum
@@ -32,19 +45,30 @@ from rest_framework.views import APIView
 
 from buying.api import CANCEL, CREATE, SUBMIT, VIEW, _check, _company, _plain
 from buying.invoices import rate_split
-from buying.models import BillOfEntry, BillOfEntryLine, GoodsReceipt, GoodsReceiptLine
+from buying.models import (
+    BillOfEntry,
+    BillOfEntryLine,
+    GoodsReceipt,
+    GoodsReceiptLine,
+    GoodsReceiptPutaway,
+)
 from core import attachments, numbering, paging
 from core.api import Signed
 from core.companies import visible_companies
-from core.models import Ledger
+from core.models import Ledger, WarehouseLocation
 from posting import accounts, service
 from posting import api as posting_api
-from posting.service import GLLine, Voucher, money
+from posting.models import StockMove
+from posting.service import GLLine, StockLine, Voucher, money
+from stock.transfers import BOND, HELD, _factor, bond_place, valued
 from tenancy.context import tenant_atomic
 
 KIND = "bill_of_entry"  # the voucher type, the attachments' record type and the series
+KIND_OUT = "bill_of_entry_out"  # an ex-bond bill's goods leaving the In Customs Bond place
 ZERO = Decimal("0")
 SWS_SHARE = Decimal("0.10")  # Social Welfare Surcharge: 10% of BCD
+BOND_NOTICE_DAYS = 30  # the bell before the warehousing period ends
+HOME, INTO, EX = BillOfEntry.HOME, BillOfEntry.INTO_BOND, BillOfEntry.EX_BOND
 
 
 def _text(value):
@@ -57,10 +81,11 @@ def _text(value):
     return value
 
 
-def cleared(rl: GoodsReceiptLine, but: BillOfEntry | None = None) -> Decimal:
-    """What of a receipt line submitted bills of entry (and drafts other than
-    `but`, so two drafts never clear the same goods) already cleared."""
-    rows = BillOfEntryLine.objects.filter(receipt_line=rl).exclude(
+def cleared(rl: GoodsReceiptLine, but: BillOfEntry | None = None, kind: str = HOME) -> Decimal:
+    """What of a receipt line submitted bills of entry of this type (and
+    drafts other than `but`, so two drafts never clear the same goods)
+    already cleared."""
+    rows = BillOfEntryLine.objects.filter(receipt_line=rl, entry__boe_type=kind).exclude(
         entry__status=BillOfEntry.CANCELLED
     )
     if but is not None and but.pk:
@@ -68,8 +93,50 @@ def cleared(rl: GoodsReceiptLine, but: BillOfEntry | None = None) -> Decimal:
     return rows.aggregate(n=Sum("qty"))["n"] or ZERO
 
 
-def to_clear(rl: GoodsReceiptLine, but: BillOfEntry | None = None) -> Decimal:
-    return max(rl.accepted_qty - cleared(rl, but), ZERO)
+def year_on(day):
+    """The last day of the year from `day` (18-04-2026 gives 17-04-2027)."""
+    try:
+        then = day.replace(year=day.year + 1)
+    except ValueError:  # 29 February
+        then = day.replace(year=day.year + 1, month=3, day=1)
+    return then - timedelta(days=1)
+
+
+def bonded(rl: GoodsReceiptLine) -> Decimal:
+    """What of a receipt line was put into the In Customs Bond place."""
+    found = GoodsReceiptPutaway.objects.filter(line=rl, location__purpose=BOND)
+    return found.aggregate(n=Sum("qty"))["n"] or ZERO
+
+
+def to_clear(rl: GoodsReceiptLine, but: BillOfEntry | None = None, kind: str = HOME) -> Decimal:
+    """Home consumption clears what was not put into bond; an into-bond bill
+    what was."""
+    if kind == INTO:
+        return max(bonded(rl) - cleared(rl, but, INTO), ZERO)
+    return max(rl.accepted_qty - bonded(rl) - cleared(rl, but, HOME), ZERO)
+
+
+def taken_out(src: BillOfEntryLine, but: BillOfEntry | None = None) -> dict:
+    """What ex-bond bills (submitted, and drafts other than `but`) took of an
+    into-bond line: qty, assessable value and value in its currency."""
+    rows = src.ex_lines.exclude(entry__status=BillOfEntry.CANCELLED)
+    if but is not None and but.pk:
+        rows = rows.exclude(entry=but)
+    got = rows.aggregate(q=Sum("qty"), a=Sum("assessable"), f=Sum("fc_value"))
+    return {k: got[k] or ZERO for k in "qaf"}
+
+
+def in_bond(src: BillOfEntryLine, but: BillOfEntry | None = None) -> Decimal:
+    return max(src.qty - taken_out(src, but)["q"], ZERO)
+
+
+def share(src: BillOfEntryLine, qty: Decimal, but: BillOfEntry | None = None):
+    """(assessable ₹, value in currency) of `qty` of an into-bond line: its
+    share, or all that is left when it takes the rest, so the paise add up."""
+    took = taken_out(src, but)
+    if qty >= src.qty - took["q"]:
+        return src.assessable - took["a"], src.fc_value - took["f"]
+    return money(src.assessable * qty / src.qty), money(src.fc_value * qty / src.qty)
 
 
 def _fc_rate(rl: GoodsReceiptLine) -> Decimal:
@@ -82,13 +149,35 @@ def _fc_rate(rl: GoodsReceiptLine) -> Decimal:
 
 def _entries(company):
     return BillOfEntry.objects.filter(company=company).select_related(
-        "company", "branch", "supplier", "cha", "created_by", "submitted_by"
+        "company", "branch", "supplier", "cha", "created_by", "submitted_by", "into_bond"
     )
+
+
+def _left(e: BillOfEntry, ln: BillOfEntryLine) -> Decimal:
+    """What the line may still take: to clear (home, into-bond) or in bond (ex-bond)."""
+    if e.boe_type == EX:
+        return in_bond(ln.source, e) if ln.source_id else ZERO
+    return to_clear(ln.receipt_line, e, e.boe_type)
 
 
 def _line_out(e: BillOfEntry, ln: BillOfEntryLine) -> dict:
     rl = ln.receipt_line
-    return {
+    extra = {}
+    if e.boe_type == INTO:
+        out = in_bond(ln)
+        extra = {"in_bond": _plain(out), "cleared": _plain(ln.qty - out)}
+    elif e.boe_type == EX:
+        extra = {
+            "source": ln.source_id,
+            "in_bond": _plain(in_bond(ln.source, e)) if ln.source_id else "0",
+            "source_qty": _plain(ln.source.qty) if ln.source_id else "0",
+            "source_assessable": ln.source.assessable if ln.source_id else ZERO,
+            "move_to": ln.move_to_id,
+            "move_to_name": str(ln.move_to) if ln.move_to_id else "",
+            "moved_value": ln.moved_value,
+            "batches": ", ".join(sorted({p.batch.number for p in rl.putaways.all() if p.batch_id})),
+        }
+    return extra | {
         "id": ln.pk,
         "position": ln.position,
         "receipt_line": rl.pk,
@@ -99,7 +188,7 @@ def _line_out(e: BillOfEntry, ln: BillOfEntryLine) -> dict:
         "item_number": ln.item.item_number,
         "hsn": ln.item.hsn,
         "unit_name": ln.unit.short_name or ln.unit.name,
-        "to_clear": _plain(to_clear(rl, e) if e.status == BillOfEntry.DRAFT else ln.qty),
+        "to_clear": _plain(_left(e, ln) if e.status == BillOfEntry.DRAFT else ln.qty),
         "qty": _plain(ln.qty),
         "fc_value": ln.fc_value,
         "assessable": ln.assessable,
@@ -139,6 +228,15 @@ def entry_out(e: BillOfEntry, lines: bool = True) -> dict:
         "cha_name": e.cha.name if e.cha_id else "",
         "challan_no": e.challan_no,
         "challan_date": e.challan_date,
+        "bonded_warehouse": e.bonded_warehouse,
+        "bond_ends": e.bond_ends,
+        "into_bond": e.into_bond_id,
+        "into_bond_number": e.into_bond.number if e.into_bond_id else "",
+        "into_bond_boe": (
+            f"{e.into_bond.boe_no} · {e.into_bond.boe_date:%d-%m-%Y}"
+            if e.into_bond_id and e.into_bond.boe_date
+            else ""
+        ),
         "notes": e.notes,
         "assessable_total": e.assessable_total,
         "duty_total": e.duty_total,
@@ -152,8 +250,28 @@ def entry_out(e: BillOfEntry, lines: bool = True) -> dict:
         "submitted_by_name": e.submitted_by.display_name if e.submitted_by else "",
     }
     if lines:
-        rows = e.lines.select_related("item", "unit", "receipt_line__receipt")
+        rows = e.lines.select_related(
+            "item", "unit", "receipt_line__receipt", "source", "move_to__parent"
+        ).prefetch_related("receipt_line__putaways__batch")
         data["lines"] = [_line_out(e, ln) for ln in rows]
+        if e.boe_type == INTO:
+            data["still_in_bond"] = _plain(sum((in_bond(ln) for ln in rows), ZERO))
+            data["ex_bonds"] = [
+                {
+                    "id": x.pk,
+                    "number": x.number or f"Draft {x.pk}",
+                    "status": x.status,
+                    "boe_no": x.boe_no,
+                    "boe_date": x.boe_date,
+                    "qty": _plain(x.lines.aggregate(n=Sum("qty"))["n"] or ZERO),
+                    "duty_total": x.duty_total,
+                    "igst_total": x.igst_total,
+                    "moved_to": ", ".join(
+                        sorted({str(ln.move_to) for ln in x.lines.all() if ln.move_to_id})
+                    ),
+                }
+                for x in e.ex_bonds.exclude(status=BillOfEntry.CANCELLED).order_by("boe_date", "pk")
+            ]
     return _text(data)
 
 
@@ -161,17 +279,21 @@ def _fresh(e: BillOfEntry) -> dict:
     return entry_out(_entries(e.company).get(pk=e.pk))
 
 
-def _draft_from(company, receipt: GoodsReceipt) -> dict:
+def _draft_from(company, receipt: GoodsReceipt, kind: str | None = None) -> dict:
     """A new bill of entry for what of the receipt is not yet cleared: the
     value at the receipt's rate (the customs rate is typed), the duty rates
-    empty, IGST at the order line's rate or the item's."""
+    empty, IGST at the order line's rate or the item's. Goods put into bond
+    make an into-bond bill (no duty) until all of them are on one."""
     if receipt.currency == "INR":
         raise ValidationError(
             {"detail": "A bill of entry is for an import: this receipt is in rupees."}
         )
+    lines = list(receipt.lines.select_related("item", "unit", "order_line").order_by("position"))
+    if kind is None:
+        kind = INTO if any(to_clear(rl, kind=INTO) > 0 for rl in lines) else HOME
     rows = []
-    for rl in receipt.lines.select_related("item", "unit", "order_line").order_by("position"):
-        left = to_clear(rl)
+    for rl in lines:
+        left = to_clear(rl, kind=kind)
         if left <= 0 or rl.accepted_qty <= 0:
             continue
         rows.append(
@@ -188,22 +310,94 @@ def _draft_from(company, receipt: GoodsReceipt) -> dict:
                 "qty": _plain(left),
                 "fc_rate": _plain(_fc_rate(rl).quantize(Decimal("0.000001"))),
                 "fc_value": str(money(_fc_rate(rl) * left)),
-                "bcd_rate": "",
+                "bcd_rate": "" if kind == HOME else "0",
                 "other_duty": "0",
-                "igst_rate": _plain(_igst_rate(rl)),
+                "igst_rate": _plain(_igst_rate(rl)) if kind == HOME else "0",
             }
         )
     if not rows:
         raise ValidationError(
-            {"detail": "Everything on this receipt is already on a bill of entry."}
+            {
+                "detail": "Everything on this receipt that went into bond is already on an "
+                "into-bond bill of entry."
+                if kind == INTO
+                else "Everything on this receipt is already on a bill of entry."
+            }
         )
     return {
+        "boe_type": kind,
         "supplier": receipt.supplier_id,
         "supplier_name": receipt.supplier.name,
         "branch": receipt.branch_id,
         "branch_name": receipt.branch.name,
         "currency": receipt.currency,
         "receipt_rate": _plain(receipt.exchange_rate),
+        "lines": rows,
+    }
+
+
+def _draft_ex_bond(into: BillOfEntry) -> dict:
+    """A new ex-bond bill for what is still in bond: all of it to start, at
+    its share of the assessable value, duty rates empty, to the store's
+    default place."""
+    if into.boe_type != INTO or into.status != BillOfEntry.SUBMITTED:
+        raise ValidationError(
+            {"detail": "An ex-bond bill of entry is made from a submitted into-bond bill."}
+        )
+    default = (
+        WarehouseLocation.objects.filter(branch=into.branch, is_active=True, is_default=True)
+        .exclude(purpose__in=HELD)
+        .first()
+    )
+    rows = []
+    for src in into.lines.select_related("item", "unit", "receipt_line__receipt__supplier"):
+        left = in_bond(src)
+        if left <= 0:
+            continue
+        assessable, fc_value = share(src, left)
+        rl = src.receipt_line
+        rows.append(
+            {
+                "source": src.pk,
+                "receipt_line": rl.pk,
+                "receipt": rl.receipt_id,
+                "receipt_number": rl.receipt.number,
+                "item": src.item_id,
+                "item_name": src.item.name,
+                "item_number": src.item.item_number,
+                "hsn": src.item.hsn,
+                "unit_name": src.unit.short_name or src.unit.name,
+                "to_clear": _plain(left),
+                "in_bond": _plain(left),
+                "source_qty": _plain(src.qty),
+                "source_assessable": str(src.assessable),
+                "qty": _plain(left),
+                "fc_value": str(fc_value),
+                "assessable": str(assessable),
+                "move_to": default.pk if default else None,
+                "batches": ", ".join(
+                    sorted({p.batch.number for p in rl.putaways.all() if p.batch_id})
+                ),
+                "bcd_rate": "",
+                "other_duty": "0",
+                "igst_rate": _plain(_igst_rate(rl)),
+            }
+        )
+    if not rows:
+        raise ValidationError({"detail": "Nothing of this into-bond bill is still in bond."})
+    return {
+        "boe_type": EX,
+        "into_bond": into.pk,
+        "into_bond_number": into.number,
+        "into_bond_boe": f"{into.boe_no} · {into.boe_date:%d-%m-%Y}",
+        "supplier": into.supplier_id,
+        "supplier_name": into.supplier.name,
+        "branch": into.branch_id,
+        "branch_name": into.branch.name,
+        "currency": into.currency,
+        "customs_rate": _plain(into.customs_rate),
+        "port_code": into.port_code,
+        "bonded_warehouse": into.bonded_warehouse,
         "lines": rows,
     }
 
@@ -223,7 +417,9 @@ def _igst_rate(rl: GoodsReceiptLine) -> Decimal:
 
 
 class LineSerializer(serializers.Serializer):
-    receipt_line = serializers.IntegerField()
+    receipt_line = serializers.IntegerField(required=False, allow_null=True)  # home, into-bond
+    source = serializers.IntegerField(required=False, allow_null=True)  # ex-bond: into-bond line
+    move_to = serializers.IntegerField(required=False, allow_null=True)  # ex-bond: the bin
     qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal("0"))
     assessable = serializers.DecimalField(
         max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
@@ -264,6 +460,11 @@ class EntrySerializer(serializers.Serializer):
     cha = serializers.IntegerField(required=False, allow_null=True)
     challan_no = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
     challan_date = serializers.DateField(required=False, allow_null=True)
+    bonded_warehouse = serializers.CharField(
+        max_length=120, required=False, allow_blank=True, default=""
+    )
+    bond_ends = serializers.DateField(required=False, allow_null=True)
+    into_bond = serializers.IntegerField(required=False, allow_null=True)
     notes = serializers.CharField(required=False, allow_blank=True, default="")
     lines = LineSerializer(many=True, required=False, default=list)
     submit = serializers.BooleanField(required=False, default=False)
@@ -299,14 +500,134 @@ def _save(e: BillOfEntry, data: dict) -> None:
             cha = Ledger.objects.filter(pk=data["cha"], company=company, is_active=True).first()
             if cha is None:
                 raise ValidationError({"cha": ["Pick the CHA's ledger from the list."]})
-    rate = data.get("customs_rate")
+    kind = data["boe_type"]
+    into = None
+    if kind == EX:
+        into = (
+            BillOfEntry.objects.filter(
+                pk=data.get("into_bond") or 0,
+                company=company,
+                boe_type=INTO,
+                status=BillOfEntry.SUBMITTED,
+            )
+            .select_related("supplier", "branch")
+            .first()
+        )
+        if into is None:
+            raise ValidationError({"into_bond": ["Pick the submitted into-bond bill of entry."]})
+        if into.supplier_id != supplier.pk or into.branch_id != branch.pk:
+            raise ValidationError({"into_bond": ["That into-bond bill is of another supplier."]})
+        rows, errors = _ex_lines(e, into, data)
+        rate, currency = into.customs_rate, into.currency
+    else:
+        rate = data.get("customs_rate")
+        rows, errors, currency = _receipt_lines(e, kind, supplier, branch, rate, data)
+    if errors:
+        raise ValidationError({"lines": errors})
+
+    e.supplier, e.branch, e.cha = supplier, branch, cha
+    e.boe_no = data.get("boe_no", "").strip()
+    e.boe_date = data.get("boe_date")
+    e.port_code = data.get("port_code", "").strip().upper()
+    e.boe_type = kind
+    e.currency = currency or e.currency
+    e.customs_rate = rate
+    e.paid_by = data["paid_by"]
+    e.challan_no = data.get("challan_no", "").strip()
+    e.challan_date = data.get("challan_date")
+    e.into_bond = into
+    e.bonded_warehouse = into.bonded_warehouse if into else data.get("bonded_warehouse", "").strip()
+    e.bond_ends = data.get("bond_ends") if kind == INTO else None
+    if kind == INTO and e.bond_ends is None and e.boe_date is not None:
+        # One year from the bill of entry; customs may extend it.
+        e.bond_ends = year_on(e.boe_date)
+    e.notes = data.get("notes", "").strip()
+    _same_boe(e, drafts=True)
+    e.assessable_total = sum((r.assessable for r in rows), ZERO)
+    e.duty_total = sum((r.duty for r in rows), ZERO)
+    e.igst_total = sum((r.igst for r in rows), ZERO)
+    e.total = e.duty_total + e.igst_total
+    e.save()
+    e.lines.all().delete()
+    for r in rows:
+        r.entry = e
+    BillOfEntryLine.objects.bulk_create(rows)
+    e.receipts.set({r.receipt_line.receipt_id for r in rows})
+
+
+def _ex_lines(e: BillOfEntry, into: BillOfEntry, data: dict):
+    """An ex-bond bill's lines: part of what each into-bond line still has in bond."""
+    rows, errors, seen = [], [], set()
+    sources = {x.pk: x for x in into.lines.select_related("item", "unit", "receipt_line__receipt")}
+    places = {
+        p.pk: p
+        for p in WarehouseLocation.objects.filter(branch=into.branch, is_active=True)
+        .exclude(kind=WarehouseLocation.RACK)
+        .exclude(purpose__in=HELD)
+    }
+    for n, line in enumerate(data.get("lines") or [], start=1):
+        src = sources.get(line.get("source") or 0)
+        if src is None:
+            errors.append(f"Line {n}: pick a line of the into-bond bill.")
+            continue
+        if src.pk in seen:
+            errors.append(f"Line {n}: {src.item.name} is there twice.")
+            continue
+        seen.add(src.pk)
+        if line["qty"] <= 0:
+            errors.append(f"Line {n}: give the quantity cleared.")
+            continue
+        left = in_bond(src, e)
+        if line["qty"] > left:
+            errors.append(
+                f"Line {n}: only {_plain(left)} {src.unit.short_name} of {src.item.name} "
+                "is still in bond."
+            )
+            continue
+        place = None
+        if line.get("move_to"):
+            place = places.get(line["move_to"])
+            if place is None:
+                errors.append(f"Line {n}: pick a bin or area of {into.branch} to move it to.")
+                continue
+        assessable, fc_value = share(src, line["qty"], e)
+        if line.get("assessable") is not None:
+            assessable = line["assessable"]
+        bcd, sws, igst = duties(
+            assessable, line["bcd_rate"], line["other_duty"], line["igst_rate"], line
+        )
+        rows.append(
+            BillOfEntryLine(
+                position=n,
+                receipt_line=src.receipt_line,
+                source=src,
+                move_to=place,
+                item=src.item,
+                unit=src.unit,
+                qty=line["qty"],
+                fc_value=fc_value,
+                assessable=assessable,
+                bcd_rate=line["bcd_rate"],
+                bcd=bcd,
+                sws=sws,
+                other_duty=line["other_duty"],
+                igst_rate=line["igst_rate"],
+                igst=igst,
+            )
+        )
+    return rows, errors
+
+
+def _receipt_lines(e: BillOfEntry, kind: str, supplier, branch, rate, data: dict):
+    """Home consumption and into-bond lines: part of a receipt line. Into-bond
+    carries no duty."""
     rows, errors, seen, currency = [], [], set(), None
     for n, line in enumerate(data.get("lines") or [], start=1):
         rl = (
             GoodsReceiptLine.objects.select_related("receipt", "item", "unit", "order_line")
             .filter(
-                pk=line["receipt_line"],
-                receipt__company=company,
+                pk=line.get("receipt_line") or 0,
+                receipt__company=e.company,
                 receipt__status=GoodsReceipt.SUBMITTED,
             )
             .exclude(receipt__currency="INR")
@@ -326,13 +647,17 @@ def _save(e: BillOfEntry, data: dict) -> None:
         if line["qty"] <= 0:
             errors.append(f"Line {n}: give the quantity cleared.")
             continue
-        left = to_clear(rl, e)
+        left = to_clear(rl, e, kind)
         if line["qty"] > left:
+            where = "put into bond and not yet" if kind == INTO else "still to be"
             errors.append(
                 f"Line {n}: only {_plain(left)} {rl.unit.short_name} of {rl.item.name} on "
-                f"{rl.receipt.number} is still to be cleared."
+                f"{rl.receipt.number} is {where} cleared."
             )
             continue
+        if kind == INTO:
+            line = {**line, "bcd_rate": ZERO, "other_duty": ZERO, "igst_rate": ZERO}
+            line.update(bcd=None, sws=None, igst=None)
         fc_value = money(_fc_rate(rl) * line["qty"])
         assessable = line.get("assessable")
         if assessable is None:
@@ -357,31 +682,7 @@ def _save(e: BillOfEntry, data: dict) -> None:
                 igst=igst,
             )
         )
-    if errors:
-        raise ValidationError({"lines": errors})
-
-    e.supplier, e.branch, e.cha = supplier, branch, cha
-    e.boe_no = data.get("boe_no", "").strip()
-    e.boe_date = data.get("boe_date")
-    e.port_code = data.get("port_code", "").strip().upper()
-    e.boe_type = data["boe_type"]
-    e.currency = currency or e.currency
-    e.customs_rate = rate
-    e.paid_by = data["paid_by"]
-    e.challan_no = data.get("challan_no", "").strip()
-    e.challan_date = data.get("challan_date")
-    e.notes = data.get("notes", "").strip()
-    _same_boe(e, drafts=True)
-    e.assessable_total = sum((r.assessable for r in rows), ZERO)
-    e.duty_total = sum((r.duty for r in rows), ZERO)
-    e.igst_total = sum((r.igst for r in rows), ZERO)
-    e.total = e.duty_total + e.igst_total
-    e.save()
-    e.lines.all().delete()
-    for r in rows:
-        r.entry = e
-    BillOfEntryLine.objects.bulk_create(rows)
-    e.receipts.set({r.receipt_line.receipt_id for r in rows})
+    return rows, errors, currency
 
 
 def _same_boe(e: BillOfEntry, drafts: bool = False) -> None:
@@ -425,7 +726,11 @@ def _plan(e: BillOfEntry, preview: bool = False):
     stock_by_ledger: dict[int, list] = {}
     used = ZERO
     for ln in lines:
-        on_hand, rest, rv = rate_split(ln, ln.qty, ln.duty) if ln.duty else (ZERO, ZERO, [])
+        if e.boe_type == EX:
+            # The cleared goods carry the duty into their bin (_move_out_of_bond).
+            on_hand, rest, rv = ln.duty, ZERO, []
+        else:
+            on_hand, rest, rv = rate_split(ln, ln.qty, ln.duty) if ln.duty else (ZERO, ZERO, [])
         revalue += rv
         used += rest
         per_line[ln.pk] = (on_hand, rest)
@@ -440,8 +745,13 @@ def _plan(e: BillOfEntry, preview: bool = False):
         return accounts.system_ledger(company, code)
 
     what = f"Bill of entry {e.boe_no}".strip()
+    on_hand_text = (
+        "customs duty on goods cleared from bond"
+        if e.boe_type == EX
+        else ("customs duty on stock on hand")
+    )
     for led, value in stock_by_ledger.values():
-        gl.append(GLLine(led, debit=value, remarks=f"{what}: customs duty on stock on hand"))
+        gl.append(GLLine(led, debit=value, remarks=f"{what}: {on_hand_text}"))
     if used:
         gl.append(
             GLLine(
@@ -479,6 +789,7 @@ def refused(e: BillOfEntry, user) -> Response | None:
 def _submit(e: BillOfEntry, user) -> None:
     attachments.require_file(e, KIND)
     errors = {}
+    kind = e.boe_type
     if not e.boe_no:
         errors["boe_no"] = ["Give the bill of entry number."]
     if e.boe_date is None:
@@ -487,54 +798,145 @@ def _submit(e: BillOfEntry, user) -> None:
         errors["port_code"] = ["Give the port code (e.g. INCCU1)."]
     if not e.customs_rate:
         errors["customs_rate"] = [f"Give the customs exchange rate: rupees per {e.currency}."]
-    if e.paid_by == BillOfEntry.CHA and not e.cha_id:
+    if e.paid_by == BillOfEntry.CHA and not e.cha_id and kind != INTO:
         errors["cha"] = ["Pick the CHA who paid the duty."]
-    lines = list(e.lines.select_related("receipt_line", "item"))
+    if kind == INTO and not e.bonded_warehouse:
+        errors["bonded_warehouse"] = ["Give the bonded warehouse: its code and name."]
+    lines = list(e.lines.select_related("receipt_line", "item", "unit", "source", "move_to"))
     if not lines:
         errors["lines"] = ["Add the goods cleared."]
-    elif not e.total:
+    elif kind != INTO and not e.total:
         errors["lines"] = ["Give the duties: nothing is paid on this bill of entry."]
+    elif kind == EX and (missing := [ln.item.name for ln in lines if not ln.move_to_id]):
+        errors["lines"] = [f"Pick the bin each line goes to: {', '.join(missing)}."]
     if errors:
         raise ValidationError(errors)
     _same_boe(e)
     for ln in lines:
-        rl = GoodsReceiptLine.objects.select_for_update().get(pk=ln.receipt_line_id)
-        if ln.qty > to_clear(rl, e):
-            raise ValidationError(
-                {
-                    "lines": [
-                        f"{ln.item.name}: only {_plain(to_clear(rl, e))} is still to be cleared."
-                    ]
-                }
-            )
+        if kind == EX:
+            src = BillOfEntryLine.objects.select_for_update().get(pk=ln.source_id)
+            left = in_bond(src, e)
+        else:
+            rl = GoodsReceiptLine.objects.select_for_update().get(pk=ln.receipt_line_id)
+            left = to_clear(rl, e, kind)
+        if ln.qty > left:
+            where = "still in bond" if kind == EX else "still to be cleared"
+            raise ValidationError({"lines": [f"{ln.item.name}: only {_plain(left)} is {where}."]})
+    if kind == INTO:
+        # Into bond: no duty yet and nothing posted.
+        e.number = numbering.next_document_number(e.company, KIND, e.boe_date, e.branch)
+        _submitted(e, user)
+        return
     stock_needs = [(ln.position, ln.item) for ln in lines]
     accounts.require_accounts(e.company, user, stock_needs, needs=(accounts.STOCK,))
     e.number = numbering.next_document_number(e.company, KIND, e.boe_date, e.branch)
     e.save(update_fields=["number"])
     gl, revalue, per_line = _plan(e)
+    into_bins = _move_out_of_bond(e, lines, user) if kind == EX else []
     service.post(
         Voucher(e.company, e.branch, e.boe_date, KIND, e.pk, e.number, user),
+        stock=into_bins,
         gl=gl,
         revalue=revalue,
     )
     for ln in lines:
         ln.stock_difference, ln.price_difference = per_line[ln.pk]
-        ln.save(update_fields=["stock_difference", "price_difference"])
+        ln.save(update_fields=["stock_difference", "price_difference", "moved_value"])
+    _submitted(e, user)
+
+
+def _submitted(e: BillOfEntry, user) -> None:
     e.status = BillOfEntry.SUBMITTED
     e.submitted_at = timezone.now()
     e.submitted_by = user
     e.save()
 
 
+def _move_out_of_bond(e: BillOfEntry, lines: list[BillOfEntryLine], user) -> list[StockLine]:
+    """Take each ex-bond line's goods out of the In Customs Bond place (voucher
+    "bill_of_entry_out"), batch by batch as they were put in, and return the
+    stock lines that put them into the chosen bin at the value they left with
+    plus the line's duty."""
+    bond = bond_place(e.branch)
+    outs: list[tuple[BillOfEntryLine, StockLine]] = []
+    for ln in lines:
+        factor = _factor(ln.item_id, ln.unit_id)
+        need = ln.qty * factor
+        puts = GoodsReceiptPutaway.objects.filter(
+            line=ln.receipt_line_id, location=bond
+        ).select_related("batch")
+        for batch in list(dict.fromkeys(p.batch for p in puts.order_by("position"))):
+            if need <= 0:
+                break
+            there = (
+                StockMove.objects.filter(item=ln.item, location=bond, batch=batch).aggregate(
+                    n=Sum("qty")
+                )["n"]
+                or ZERO
+            )
+            take = min(there, need)
+            if take <= 0:
+                continue
+            outs.append((ln, StockLine(ln.item, bond, -take, batch=batch, valued=valued(ln.item))))
+            need -= take
+        if need > 0:
+            raise ValidationError(
+                {
+                    "lines": [
+                        f"{ln.item.name}: only {_plain(ln.qty * factor - need)} "
+                        f"{ln.item.stock_unit.short_name} of {ln.receipt_line.receipt.number} "
+                        "is in the In Customs Bond place."
+                    ]
+                }
+            )
+    sent = service.post(
+        Voucher(e.company, e.branch, e.boe_date, KIND_OUT, e.pk, e.number, user),
+        stock=[x for _, x in outs],
+    )
+    moved: dict[int, Decimal] = {}
+    for (ln, _), value in zip(outs, sent.stock_values, strict=True):
+        moved[ln.pk] = moved.get(ln.pk, ZERO) - value
+    ins, duty_left = [], {ln.pk: ln.duty for ln in lines}
+    count = {ln.pk: sum(1 for x, _ in outs if x.pk == ln.pk) for ln in lines}
+    for (ln, out), value in zip(outs, sent.stock_values, strict=True):
+        count[ln.pk] -= 1
+        if count[ln.pk] == 0:
+            duty = duty_left[ln.pk]
+        else:
+            duty = money(ln.duty * -value / moved[ln.pk]) if moved[ln.pk] else ZERO
+        duty_left[ln.pk] -= duty
+        ins.append(
+            StockLine(
+                ln.item, ln.move_to, -out.qty, batch=out.batch, valued=out.valued,
+                value=-value + duty,
+            )
+        )  # fmt: skip
+    for ln in lines:
+        ln.moved_value = moved.get(ln.pk, ZERO)
+    return ins
+
+
 def _cancel(e: BillOfEntry, user, reason: str) -> None:
-    if e.status == BillOfEntry.SUBMITTED:
+    if e.boe_type == INTO:
+        if found := list(
+            e.ex_bonds.exclude(status=BillOfEntry.CANCELLED).values_list("number", "pk")
+        ):
+            names = ", ".join(n or f"draft {pk}" for n, pk in found)
+            raise ValidationError({"detail": f"Cancel its ex-bond bills of entry first: {names}."})
+    elif e.status == BillOfEntry.SUBMITTED:
         service.cancel(KIND, e.pk, user)
+        if e.boe_type == EX:
+            service.cancel(KIND_OUT, e.pk, user)
     e.status = BillOfEntry.CANCELLED
     e.cancel_reason = reason[:200]
     e.save()
 
 
 def ledger_posting(e: BillOfEntry) -> dict:
+    if e.boe_type == INTO:
+        return posting_api.preview(
+            [], "An into-bond bill of entry posts nothing: duty is paid on each ex-bond bill. "
+        )
     if e.status != BillOfEntry.DRAFT:
         return posting_api.posted(KIND, e.pk)
     if not e.lines.exists():
@@ -555,7 +957,11 @@ def ledger_posting(e: BillOfEntry) -> dict:
         else posting_api.ledger_row(None, d, c, missing=f"{led.name} (made on Submit)")
         for led, d, c in by.values()
     ]
-    return posting_api.preview(rows, "The duty on stock on hand is worked out again on Submit. ")
+    if e.boe_type == EX:
+        note = "The goods move from In Customs Bond to their bins, carrying the duty. "
+    else:
+        note = "The duty on stock on hand is worked out again on Submit. "
+    return posting_api.preview(rows, note)
 
 
 # Views -----------------------------------------------------------------------
@@ -576,6 +982,7 @@ SEARCHES = {
     "boe_no": ["boe_no"],
     "date": [paging.date_search("boe_date")],
     "port": ["port_code"],
+    "type": [paging.choice_search("boe_type", BillOfEntry.TYPES)],
     "supplier": ["supplier__name"],
     "receipts": ["receipts__number"],
     "duty": [paging.amount_search("duty_total")],
@@ -588,6 +995,7 @@ SORTS = {
     "boe_no": "boe_no",
     "date": "boe_date",
     "port": "port_code",
+    "type": "boe_type",
     "supplier": "supplier__name",
     "duty": "duty_total",
     "igst": "igst_total",
@@ -609,6 +1017,13 @@ class ListView(APIView):
         view = request.query_params.get("view", "all")
         if view in dict(BillOfEntry.STATUSES):
             rows = rows.filter(status=view)
+        elif view == "in_bond":  # into-bond bills with goods not yet cleared
+            bonds = BillOfEntry.objects.filter(
+                company=company, boe_type=INTO, status=BillOfEntry.SUBMITTED
+            ).prefetch_related("lines")
+            rows = rows.filter(
+                pk__in=[b.pk for b in bonds if any(in_bond(ln) > 0 for ln in b.lines.all())]
+            )
         if receipt := request.query_params.get("receipt"):
             rows = rows.filter(receipts=receipt) if receipt.isdigit() else rows.none()
         return Response(
@@ -702,13 +1117,29 @@ class PostingView(APIView):
 
 
 class DraftFromView(APIView):
-    """GET ?receipt=ID: a new bill of entry's form filled from an import receipt."""
+    """GET ?receipt=ID(&type=home|into_bond): a new bill of entry's form filled
+    from an import receipt; ?into_bond=ID: an ex-bond bill's, from an into-bond one."""
 
     permission_classes = [Signed]
 
     def get(self, request, pk: int):
         _check(request, VIEW)
         company = _company(request, pk)
+        bid = request.query_params.get("into_bond", "")
+        if bid:
+            into = (
+                BillOfEntry.objects.filter(pk=int(bid), company=company)
+                .select_related("supplier", "branch")
+                .first()
+                if bid.isdigit()
+                else None
+            )
+            if into is None:
+                raise NotFound("No such bill of entry.")
+            return Response(_text(_draft_ex_bond(into)))
+        kind = request.query_params.get("type") or None
+        if kind not in (None, HOME, INTO):
+            raise ValidationError({"type": ["Home consumption or into-bond."]})
         rid = request.query_params.get("receipt", "")
         r = (
             GoodsReceipt.objects.filter(pk=int(rid), company=company, status=GoodsReceipt.SUBMITTED)
@@ -721,11 +1152,12 @@ class DraftFromView(APIView):
             raise ValidationError(
                 {"detail": "Open a bill of entry from a submitted goods receipt."}
             )
-        return Response(_text(_draft_from(company, r)))
+        return Response(_text(_draft_from(company, r, kind)))
 
 
 class SetupView(APIView):
-    """GET: the ledgers a CHA may be (suppliers of the company)."""
+    """GET: the ledgers a CHA may be (suppliers of the company); with
+    ?branch=ID, the bins and areas cleared goods may go to."""
 
     permission_classes = [Signed]
 
@@ -739,8 +1171,22 @@ class SetupView(APIView):
         ids = [int(x) for x in request.query_params.get("ids", "").split(",") if x.isdigit()]
         found = chas.filter(Q(name__icontains=q)) if q else chas
         rows = list(found[:50]) + list(chas.filter(pk__in=ids))
+        places = []
+        if (branch := request.query_params.get("branch", "")).isdigit():
+            places = [
+                {"id": p.pk, "name": str(p), "kind": p.kind}
+                for p in WarehouseLocation.objects.filter(
+                    branch__company=company, branch=int(branch), is_active=True
+                )
+                .exclude(kind=WarehouseLocation.RACK)
+                .exclude(purpose__in=HELD)
+                .select_related("parent")
+            ]
         return Response(
-            {"chas": [{"id": x.pk, "name": x.name} for x in {r.pk: r for r in rows}.values()]}
+            {
+                "chas": [{"id": x.pk, "name": x.name} for x in {r.pk: r for r in rows}.values()],
+                "places": places,
+            }
         )
 
 
@@ -818,3 +1264,41 @@ def receipt_cleared(r: GoodsReceipt) -> str:
         .values_list("number", flat=True)
         .distinct()
     )
+
+
+def remind_bond_ending(now) -> int:
+    """Ring the bell once, 30 days before an into-bond bill's warehousing period
+    ends, while goods are still in bond: for the company's purchasers and
+    Owners. Run every hour (run_scheduled)."""
+    from core.notifications import notify, people_with_roles
+
+    today = timezone.localdate(now)
+    sent = 0
+    due = BillOfEntry.objects.filter(
+        boe_type=INTO,
+        status=BillOfEntry.SUBMITTED,
+        bond_notice_sent__isnull=True,
+        bond_ends__isnull=False,
+        bond_ends__lte=today + timedelta(days=BOND_NOTICE_DAYS),
+    ).select_related("company", "supplier")
+    for e in due:
+        left = [(ln, in_bond(ln)) for ln in e.lines.select_related("item", "unit")]
+        left = [(ln, q) for ln, q in left if q > 0]
+        if not left:
+            continue
+        what = "; ".join(
+            f"{ln.item.name}: {_plain(q)} {ln.unit.short_name or ln.unit.name}" for ln, q in left
+        )
+        notify(
+            people_with_roles(e.company, "purchase", "owner"),
+            e.company,
+            f"Bond period of bill of entry {e.boe_no} ends on {e.bond_ends:%d-%m-%Y}",
+            f"{e.number} ({e.supplier.name}, {e.bonded_warehouse}) still has goods in bond: "
+            f"{what}. Clear them with an ex-bond bill of entry, or ask customs to extend "
+            "the period.",
+            f"#/companies/{e.company_id}/bills-of-entry?view={e.pk}",
+        )
+        e.bond_notice_sent = today
+        e.save(update_fields=["bond_notice_sent"])
+        sent += 1
+    return sent

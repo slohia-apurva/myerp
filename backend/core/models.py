@@ -313,6 +313,10 @@ class WarehouseLocation(models.Model):
         # Made by the system for each branch goods are sent to by stock
         # transfer (stock.transfers): never picked, never typed.
         ("transit", "In transit"),
+        # Made by the system for each branch whose imports go into a customs
+        # bonded warehouse (buying.bills_of_entry): goods there are ours but
+        # cannot be used until an ex-bond bill of entry clears them.
+        ("bonded", "In customs bond"),
     ]
 
     branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="locations")

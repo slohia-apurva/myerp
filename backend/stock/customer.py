@@ -60,7 +60,7 @@ from selling.pick_lists import package_out
 from shipping.models import CourierAccount
 from stock.models import CustomerStock, CustomerStockBin, CustomerStockLine
 from stock.transfers import (
-    TRANSIT,
+    HELD,
     _area,
     _branch,
     _company,
@@ -858,7 +858,7 @@ class EntryFormView(APIView):
         places = (
             WarehouseLocation.objects.filter(branch__company=company)
             .exclude(kind=WarehouseLocation.RACK)
-            .exclude(purpose=TRANSIT)
+            .exclude(purpose__in=HELD)
             .select_related("parent__parent")
             .order_by("name")
         )
