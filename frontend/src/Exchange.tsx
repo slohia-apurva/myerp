@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { api, download, upload, type SignedIn } from "./api";
 import { Section } from "./Brand";
@@ -315,6 +315,36 @@ export function ActionsMenu({
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  // The list opens under the button, lined up with its right edge; where that would run past
+  // either side of the window (a phone, where the button sits at the left of the band), it moves
+  // sideways to stay on screen, and a long list scrolls inside rather than below the screen.
+  useLayoutEffect(() => {
+    const el = panel.current;
+    if (!open || !el) return;
+    const place = () => {
+      const view = window.visualViewport;
+      const left = view ? view.offsetLeft : 0;
+      const width = view ? view.width : document.documentElement.clientWidth;
+      const height = view ? view.offsetTop + view.height : window.innerHeight;
+      const gap = 8;
+      el.style.transform = "";
+      el.style.maxWidth = `${width - 2 * gap}px`;
+      const r = el.getBoundingClientRect();
+      let shift = 0;
+      if (r.right > left + width - gap) shift = left + width - gap - r.right;
+      if (r.left + shift < left + gap) shift = left + gap - r.left;
+      if (shift) el.style.transform = `translateX(${Math.round(shift)}px)`;
+      el.style.maxHeight = `${Math.max(160, height - r.top - gap)}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("resize", place);
+    };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => {
@@ -342,7 +372,7 @@ export function ActionsMenu({
         {label} <span aria-hidden="true">▾</span>
       </button>
       {open && (
-        <div className="actions-panel" role="menu">
+        <div className="actions-panel" role="menu" ref={panel}>
           {items.map((line) => {
             const item = line.live ? { ...line, ...line.live() } : line;
             const text = item.detail ? (
