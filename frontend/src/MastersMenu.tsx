@@ -439,6 +439,11 @@ export function EntryMenu(props: { active: boolean; company: Company; orders: bo
                   Purchase Invoice
                 </a>
               )}
+              {props.orders && (
+                <a role="menuitem" href={`#/companies/${id}/bills-of-entry`} onClick={() => setOpen(false)}>
+                  Bill of Entry
+                </a>
+              )}
               <a role="menuitem" href={`#/companies/${id}/purchase-returns`} onClick={() => setOpen(false)}>
                 Purchase Return
               </a>

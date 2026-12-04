@@ -47,6 +47,18 @@ def _tds_adjustments(company):
     return rows.filter(company=company) if company else rows
 
 
+def _bills_of_entry(company):
+    from buying.models import BillOfEntry
+
+    rows = BillOfEntry.objects.all()
+    return rows.filter(company=company) if company else rows
+
+
+register_entries(
+    "Bills of entry",
+    lambda c: _bills_of_entry(c).count(),
+    lambda c: _bills_of_entry(c).delete(),
+)
 register_entries(
     "TDS adjustments",
     lambda c: _tds_adjustments(c).count(),

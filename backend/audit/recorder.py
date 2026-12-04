@@ -185,6 +185,7 @@ TRACKED: dict[type[models.Model], Tracked] = {}
 def _register() -> None:
     from accounts.models import Role, User
     from buying.models import (
+        BillOfEntry,
         DebitNote,
         GoodsReceipt,
         PurchaseInvoice,
@@ -573,6 +574,33 @@ def _register() -> None:
                         lambda n: "; ".join(
                             f"{ln.item} {_number(ln.qty)} @ {_number(ln.rate)}"
                             for ln in n.lines.select_related("item")
+                        )
+                        or None,
+                    ),
+                },
+            ),
+            BillOfEntry: Tracked(
+                "bill_of_entry",
+                "Bill of entry",
+                by_company,
+                labels={
+                    "boe_no": "Bill of entry no",
+                    "boe_date": "Bill of entry date",
+                    "port_code": "Port code",
+                    "customs_rate": "Customs exchange rate",
+                    "paid_by": "Duty paid by",
+                    "cha": "CHA",
+                    "challan_no": "Challan no",
+                    "total": "Paid to customs",
+                },
+                extras={
+                    "boe_status": ("Status", lambda e: e.get_status_display()),
+                    "duties": (
+                        "Duties",
+                        lambda e: "; ".join(
+                            f"{ln.item} BCD {_number(ln.bcd)} SWS {_number(ln.sws)} "
+                            f"IGST {_number(ln.igst)}"
+                            for ln in e.lines.select_related("item")
                         )
                         or None,
                     ),

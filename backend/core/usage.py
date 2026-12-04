@@ -20,6 +20,7 @@ from tenancy.context import require_tenant, use_tenant
 
 def _models():
     from buying.models import (
+        BillOfEntry,
         DebitNote,
         GoodsReceipt,
         PurchaseInvoice,
@@ -48,7 +49,7 @@ def _models():
             "Returns, Debit and Credit Notes, TDS Adjustments",
             [
                 (m, "submitted_at", submitted)
-                for m in (PurchaseReturn, DebitNote, CreditNote, TdsAdjustment)
+                for m in (PurchaseReturn, DebitNote, CreditNote, TdsAdjustment, BillOfEntry)
             ],
         ),
         (

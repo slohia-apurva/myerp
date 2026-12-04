@@ -28,6 +28,7 @@ SEE = {
     "supplementary_bill": ("purchase.view",),
     "purchase_return": ("purchase.view", "stock.view"),
     "debit_note": ("purchase.view",),
+    "bill_of_entry": ("purchase.view",),
     "tds_adjustment": ("accounts.view",),
     "sales_order": ("sales.view",),
     "pick_list": ("sales.view", "stock.view"),
@@ -60,6 +61,7 @@ SHORT = {
     "supplementary_bill": "Supplementary",
     "purchase_return": "Return",
     "debit_note": "Debit Note",
+    "bill_of_entry": "Bill of Entry",
     "tds_adjustment": "TDS Adjustment",
     "sales_order": "SO",
     "pick_list": "Pick List",
@@ -93,6 +95,7 @@ def _date(obj):
         "note_date",
         "invoice_date",
         "adj_date",
+        "boe_date",
         "transfer_date",
         "entry_date",
     ):
@@ -176,7 +179,7 @@ def _orders_of(receipts):
 
 
 def _po(o):
-    from buying.models import DebitNote, GoodsReceipt, PurchaseInvoice, PurchaseReturn
+    from buying.models import BillOfEntry, DebitNote, GoodsReceipt, PurchaseInvoice, PurchaseReturn
 
     receipts = list(
         GoodsReceipt.objects.filter(Q(orders=o) | Q(lines__order_line__order=o)).distinct()
@@ -184,7 +187,14 @@ def _po(o):
     invoices = PurchaseInvoice.objects.filter(receipts__in=receipts)
     return PURCHASE_CHAIN, [
         ("Came From", [("sales_order", [o.sales_order] if o.sales_order_id else [])]),
-        ("Received and Billed", [("goods_receipt", receipts), ("purchase_invoice", invoices)]),
+        (
+            "Received and Billed",
+            [
+                ("goods_receipt", receipts),
+                ("bill_of_entry", BillOfEntry.objects.filter(receipts__in=receipts).distinct()),
+                ("purchase_invoice", invoices),
+            ],
+        ),
         (
             "Returns and Notes",
             [
@@ -205,19 +215,20 @@ def _grn(r):
     )
     return PURCHASE_CHAIN, [
         ("Came From", [("purchase_order", _orders_of([r]))]),
-        ("Billed", [("purchase_invoice", invoices)]),
+        ("Billed", [("bill_of_entry", r.bills_of_entry.all()), ("purchase_invoice", invoices)]),
         ("Returns and Notes", [("purchase_return", returns), ("debit_note", notes)]),
     ]
 
 
 def _pi(inv):
-    from buying.models import GoodsReceipt, PurchaseReturn, TdsAdjustment
+    from buying.models import BillOfEntry, GoodsReceipt, PurchaseReturn, TdsAdjustment
 
     base = inv.original if inv.original_id else inv
     receipts = GoodsReceipt.objects.filter(invoices=base)
     came = [
         ("purchase_order", _orders_of(receipts)),
         ("goods_receipt", receipts),
+        ("bill_of_entry", BillOfEntry.objects.filter(receipts__in=receipts).distinct()),
     ]
     if inv.original_id:
         came.append(("original_bill", [inv.original]))
@@ -311,6 +322,23 @@ def _dn_buy(n):
             [("purchase_return", PurchaseReturn.objects.filter(lines__debit_lines__note=n))],
         ),
     ]
+
+
+def _boe(e):
+    receipts = list(e.receipts.all())
+    return PURCHASE_CHAIN, [
+        (
+            "Came From",
+            [("purchase_order", _orders_of(receipts)), ("goods_receipt", receipts)],
+        ),
+        ("Billed", [("purchase_invoice", _invoices_of(receipts))]),
+    ]
+
+
+def _invoices_of(receipts):
+    from buying.models import PurchaseInvoice
+
+    return PurchaseInvoice.objects.filter(receipts__in=receipts).distinct()
 
 
 def _tdsa(a):
@@ -455,6 +483,7 @@ def _st(t):
 
 def _models():
     from buying.models import (
+        BillOfEntry,
         DebitNote,
         GoodsReceipt,
         PurchaseInvoice,
@@ -467,6 +496,7 @@ def _models():
     from stock.models import StockTransfer
 
     return {
+        "bill_of_entry": (BillOfEntry, _boe),
         "purchase_order": (PurchaseOrder, _po),
         "goods_receipt": (GoodsReceipt, _grn),
         "purchase_invoice": (PurchaseInvoice, _pi),

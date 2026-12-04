@@ -43,6 +43,8 @@ OUTPUT_IGST = "output_igst"
 RCM_CGST = "rcm_cgst"
 RCM_SGST = "rcm_sgst"
 RCM_IGST = "rcm_igst"
+# Duty and import IGST on a bill of entry, until the ICEGATE challan is paid.
+CUSTOMS_DUTY_PAYABLE = "customs_duty_payable"
 
 # code: (name, standard group code)
 SYSTEM_LEDGERS = {
@@ -64,6 +66,7 @@ SYSTEM_LEDGERS = {
     RCM_CGST: ("Output CGST (Reverse Charge)", "duties_taxes"),
     RCM_SGST: ("Output SGST (Reverse Charge)", "duties_taxes"),
     RCM_IGST: ("Output IGST (Reverse Charge)", "duties_taxes"),
+    CUSTOMS_DUTY_PAYABLE: ("Customs Duty Payable", "duties_taxes"),
 }
 
 # Made with every company; their names cannot change, their group can.

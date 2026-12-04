@@ -3,6 +3,7 @@ from django.urls import path
 from buying import (
     api,
     bill_check,
+    bills_of_entry,
     challan_check,
     debit_notes,
     direct_bills,
@@ -447,5 +448,35 @@ urlpatterns = [
         "companies/<int:pk>/stock-check/daily/",
         planning.StockCheckDailyView.as_view(),
         name="stock-check-daily",
+    ),
+    # Bills of entry (customs) for import receipts.
+    path(
+        "companies/<int:pk>/bills-of-entry/",
+        bills_of_entry.ListView.as_view(),
+        name="bills-of-entry",
+    ),
+    path(
+        "companies/<int:pk>/bills-of-entry/draft-from/",
+        bills_of_entry.DraftFromView.as_view(),
+        name="bills-of-entry-draft-from",
+    ),
+    path(
+        "companies/<int:pk>/bills-of-entry/setup/",
+        bills_of_entry.SetupView.as_view(),
+        name="bills-of-entry-setup",
+    ),
+    path("bills-of-entry/<int:pk>/", bills_of_entry.DetailView.as_view(), name="bill-of-entry"),
+    path(
+        "bills-of-entry/<int:pk>/cancel/",
+        bills_of_entry.CancelView.as_view(),
+        name="bill-of-entry-cancel",
+    ),
+    path(
+        "bills-of-entry/<int:pk>/ledger-posting/",
+        bills_of_entry.PostingView.as_view(),
+        name="bill-of-entry-posting",
+    ),
+    path(
+        "bills-of-entry/<int:pk>/pdf/", bills_of_entry.PdfView.as_view(), name="bill-of-entry-pdf"
     ),
 ]
