@@ -177,9 +177,9 @@ const COLUMNS: Column<Entry>[] = [
   { key: "port", label: "Port", standard: true, nowrap: true, text: (r) => r.port_code, cell: (r) => r.port_code },
   { key: "supplier", label: "Supplier", standard: true, text: (r) => r.supplier_name, cell: (r) => r.supplier_name },
   { key: "receipts", label: "Goods Receipts", standard: true, text: (r) => r.receipts.map((x) => x.number).join(", "), cell: (r) => r.receipts.map((x) => x.number).join(", ") },
-  { key: "duty", label: "Duty ₹", standard: true, num: true, total: (r) => num(r.duty_total), text: (r) => `${r.duty_total} ${money(r.duty_total)}`, cell: (r) => money(r.duty_total) },
+  { key: "duty", label: "BCD + SWS ₹", standard: true, num: true, total: (r) => num(r.duty_total), text: (r) => `${r.duty_total} ${money(r.duty_total)}`, cell: (r) => money(r.duty_total) },
   { key: "igst", label: "IGST ₹", standard: true, num: true, total: (r) => num(r.igst_total), text: (r) => `${r.igst_total} ${money(r.igst_total)}`, cell: (r) => money(r.igst_total) },
-  { key: "total", label: "Paid to Customs ₹", standard: true, num: true, total: (r) => num(r.total), text: (r) => `${r.total} ${money(r.total)}`, cell: (r) => money(r.total) },
+  { key: "total", label: "Total Duty ₹", standard: true, num: true, total: (r) => num(r.total), text: (r) => `${r.total} ${money(r.total)}`, cell: (r) => money(r.total) },
   { key: "status", label: "Status", standard: true, text: (r) => r.status_label, cell: (r) => <span className={pillClass(r.status)}>{r.status_label}</span> },
 ];
 
@@ -437,6 +437,7 @@ function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string;
             <th className="num">Other Duty ₹</th>
             <th className="num">IGST %</th>
             <th className="num">IGST ₹</th>
+            <th className="num">Total Duty ₹</th>
           </tr>
         </thead>
         <tbody>
@@ -465,6 +466,7 @@ function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string;
               <td className="num">{money(l.other_duty)}</td>
               <td className="num">{Number(l.igst_rate)}</td>
               <td className="num">{money(l.igst ?? "0")}</td>
+              <td className="num">{money(String(r2(num(l.bcd) + num(l.sws) + num(l.other_duty) + num(l.igst))))}</td>
             </tr>
           ))}
         </tbody>
@@ -479,6 +481,7 @@ function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string;
             <td className="num">{money(sum("other_duty"))}</td>
             <td />
             <td className="num">{money(sum("igst"))}</td>
+            <td className="num">{money(String(r2(sum("bcd") + sum("sws") + sum("other_duty") + sum("igst"))))}</td>
           </tr>
         </tfoot>
       </table>
@@ -486,31 +489,39 @@ function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string;
   );
 }
 
-function TotalsTable({ duty, igst }: { duty: number | string; igst: number | string }) {
-  // The total paid is rounded to the rupee, as on the bill of entry (Customs Act s. 154A).
-  const exact = r2(num(duty) + num(igst));
+type Totals = { bcd: number; sws: number; other: number; igst: number };
+const totalsOf = (ls: { bcd?: string | number | null; sws?: string | number | null; other_duty?: string | number | null; igst?: string | number | null }[]): Totals => ({
+  bcd: r2(ls.reduce((n, l) => n + num(String(l.bcd ?? 0)), 0)),
+  sws: r2(ls.reduce((n, l) => n + num(String(l.sws ?? 0)), 0)),
+  other: r2(ls.reduce((n, l) => n + num(String(l.other_duty ?? 0)), 0)),
+  igst: r2(ls.reduce((n, l) => n + num(String(l.igst ?? 0)), 0)),
+});
+
+/** The duty summary as the bill of entry prints it (section "C. Duty"): each duty, then "Total Duty" with IGST. */
+function TotalsTable({ t }: { t: Totals }) {
+  // The total is rounded to the rupee, as on the bill of entry (Customs Act s. 154A).
+  const exact = r2(t.bcd + t.sws + t.other + t.igst);
   const paid = Math.round(exact);
   const off = r2(paid - exact);
+  const rows: [string, number][] = [
+    ["BCD", t.bcd],
+    ["SWS", t.sws],
+    ...(t.other ? ([["Other Duty", t.other]] as [string, number][]) : []),
+    ["IGST", t.igst],
+    ...(off !== 0 ? ([["Rounded Off", off]] as [string, number][]) : []),
+  ];
   return (
     <table className="grid totals-box">
       <tbody>
-        <tr>
-          <td>Customs Duty (BCD + SWS + Other)</td>
-          <td className="num">{money(String(duty))}</td>
-        </tr>
-        <tr>
-          <td>IGST on Import</td>
-          <td className="num">{money(String(igst))}</td>
-        </tr>
-        {off !== 0 && (
-          <tr>
-            <td>Rounded Off</td>
-            <td className="num">{money(String(off))}</td>
+        {rows.map(([label, v]) => (
+          <tr key={label}>
+            <td>{label}</td>
+            <td className="num">{money(String(v))}</td>
           </tr>
-        )}
+        ))}
         <tr>
           <td>
-            <b>Total Paid to Customs</b>
+            <b>Total Duty (paid to customs)</b>
           </td>
           <td className="num">
             <b>{money(String(paid))}</b>
@@ -902,6 +913,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                         <th className="num">Other Duty ₹</th>
                         <th className="num">IGST %</th>
                         <th className="num">IGST ₹</th>
+                        <th className="num">Total Duty ₹</th>
                       </>
                     )}
                     <th className="no-print" />
@@ -972,6 +984,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                           <input className="num-in" inputMode="decimal" value={shown("igst")} onChange={(e) => typed(i, "igst", e.target.value)} aria-label="IGST amount" />
                           {note("igst")}
                         </td>
+                        <td className="num">{money(String(r2(c.bcd + c.sws + c.other + c.igst)))}</td>
                           </>
                         )}
                         <td className="no-print nowrap">
@@ -1010,7 +1023,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
           </Fold>
           {!into && (
             <Fold title="Totals" open summary={`₹${money(String(Math.round(duty + igst)))}`}>
-              <TotalsTable duty={duty} igst={igst} />
+              <TotalsTable t={{ bcd: r2(calc.reduce((n, c) => n + c.bcd, 0)), sws: r2(calc.reduce((n, c) => n + c.sws, 0)), other: r2(calc.reduce((n, c) => n + c.other, 0)), igst }} />
             </Fold>
           )}
           {draftId && <LedgerPosting url={`v1/bills-of-entry/${draftId}/ledger-posting/`} stamp={saved} />}
@@ -1222,7 +1235,7 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
                 <DutiesTable lines={entry.lines ?? []} currency={entry.currency} ex={ex} />
               </Fold>
               <Fold title="Totals" open summary={`₹${money(entry.total)}`}>
-                <TotalsTable duty={entry.duty_total} igst={entry.igst_total} />
+                <TotalsTable t={totalsOf(entry.lines ?? [])} />
               </Fold>
             </>
           )}
