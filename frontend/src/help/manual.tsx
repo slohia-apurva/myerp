@@ -6890,7 +6890,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, the Order, Receipt and Bill Match of each goods receipt line against its order and bills, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, the Order, Receipt and Bill Match of each goods receipt line against its order and bills, Supplier Performance with a score for each supplier, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -7475,6 +7475,44 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Bills without a goods receipt are expense bills and are left out.
+            "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
+            "Choose Columns…".
+          </li>
+        </ul>
+        <h3>Supplier Performance</h3>
+        <p>
+          How each supplier did on delivery, quality, price and paperwork for the
+          orders placed in the dates picked, with a score out of 100 against an
+          earlier period.
+        </p>
+        <ul>
+          <li>
+            Pick the "Order Date From" and "To", "Compare With" ("Previous
+            period", "Same dates last year" or "No comparison"), the "Supplier",
+            "Item Group", "Branch", "Late After (Days)" (days of grace after the
+            expected delivery date) and "At Least (Orders)".
+          </li>
+          <li>
+            Each supplier shows "On Time" (order lines received in full by the
+            expected date, with the average days late under it), "Qty Filled",
+            "Lead Time" (order to first receipt), "Rejected", "Returned",
+            "Billed Above Order ₹" (the rate difference not yet recovered by a
+            debit note), "Bills Matched" (as in Order, Receipt and Bill Match)
+            and "In GSTR-2B" (its bills found in an uploaded GSTR-2B).
+          </li>
+          <li>
+            "Score" is out of 100: On Time 35, Quality 25, Qty Filled 15, Price
+            15 and Paperwork 10, as the "How the Score Is Made" box explains.
+            85 and over is grade A, 70 and over B, below that C. The change
+            against the earlier period is shown under it.
+          </li>
+          <li>
+            Click ▸ on a supplier to see its late or short deliveries, what was
+            rejected, damaged cartons, rates above the order and bills not in
+            GSTR-2B. "Watch" names suppliers whose score fell 5 or more, with
+            rejections or returns above 3%, or late on a third of their orders.
+          </li>
+          <li>
             "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
             "Choose Columns…".
           </li>

@@ -5824,6 +5824,23 @@ td.share-cell {
 .match-pills .pill {
   margin: 0 4px 3px 0;
 }
+/* Supplier Performance: the fold-out's two tables side by side, and the score. */
+.perf-detail {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 14px;
+}
+.perf-detail > * {
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .perf-detail {
+    grid-template-columns: 1fr;
+  }
+}
+.perf-score {
+  font-size: 16px;
+}
 
 /* A party On Hold till its details are verified (HoldBanner.tsx): the Bill Check alert's look. */
 .party-hold {
