@@ -31,6 +31,7 @@ from buying import (
     supplementary,
     supplier_link,
     supplier_mail,
+    supplier_performance,
     supplier_summary,
     tds,
     tds_certificates,
@@ -138,6 +139,16 @@ urlpatterns = [
         "companies/<int:pk>/order-receipt-bill-match/pdf/",
         receipt_match.ReceiptMatchPdfView.as_view(),
         name="order-receipt-bill-match-pdf",
+    ),
+    path(
+        "companies/<int:pk>/supplier-performance/",
+        supplier_performance.SupplierPerformanceView.as_view(),
+        name="supplier-performance",
+    ),
+    path(
+        "companies/<int:pk>/supplier-performance/pdf/",
+        supplier_performance.SupplierPerformancePdfView.as_view(),
+        name="supplier-performance-pdf",
     ),
     path("companies/<int:pk>/batch-cost/", batch_cost.BatchCostView.as_view(), name="batch-cost"),
     path(

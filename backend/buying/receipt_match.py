@@ -160,10 +160,12 @@ LABELS = {
 }
 
 
-def facts(company, start, end, params) -> list[dict]:
+def facts(company, start, end, params, lines=None) -> list[dict]:
+    """`lines`: these receipt lines instead of the dates' (Supplier Performance)."""
     tol = _tolerance(params)
     today = timezone.localdate()
-    lines = list(_lines(company, start, end, params))
+    if lines is None:
+        lines = list(_lines(company, start, end, params))
     ids = [rl.pk for rl in lines]
     bills = _bills(ids)
     bill_line_ids = [b.pk for v in bills.values() for b in v]
