@@ -9,6 +9,7 @@ from core import (
     central_requests,
     company_exchange,  # noqa: F401  (registers ledger groups, branches, certificates)
     credit_terms,
+    customer_stock_report,
     data_reset,
     erpnext_entries,
     erpnext_months,
@@ -391,6 +392,21 @@ urlpatterns = [
         "party-verification-settings/",
         party_verification.VerificationSettingsView.as_view(),
         name="party-verification-settings",
+    ),
+    path(
+        "parties/<int:pk>/stock-report/",
+        customer_stock_report.SettingsView.as_view(),
+        name="party-stock-report",
+    ),
+    path(
+        "parties/<int:pk>/stock-report/send/",
+        customer_stock_report.SendNowView.as_view(),
+        name="party-stock-report-send",
+    ),
+    path(
+        "parties/<int:pk>/stock-report/<str:kind>/",
+        customer_stock_report.StatementView.as_view(),
+        name="party-stock-report-file",
     ),
     path(
         "parties/<int:pk>/documents/",

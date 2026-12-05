@@ -18,6 +18,7 @@ import { ColumnSearch } from "./ColumnSearch";
 import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
+import { CustomerStockReportBox } from "./CustomerStockReport";
 
 export type Ledger = {
   id: number;
@@ -453,7 +454,7 @@ function LedgerList(props: { companyId: number; groupId?: number; session: Signe
         </div>
         <div className="side-col">
           {selected ? (
-            <LedgerPanels ledger={selected} companyId={props.companyId} />
+            <LedgerPanels ledger={selected} companyId={props.companyId} canEdit={canEdit} />
           ) : (
             <SidePanel title="Ledger Details">
               <p className="small">Click a ledger to see its details here.</p>
@@ -539,7 +540,7 @@ function LedgerFormTab(props: { companyId: number; form: string; session: Signed
 
 
 /** The selected ledger's panels at the right of the list: details, party details, opening bills, activity. */
-function LedgerPanels(props: { ledger: Ledger; companyId: number }) {
+function LedgerPanels(props: { ledger: Ledger; companyId: number; canEdit: boolean }) {
   const { ledger: l } = props;
   const states = useStates();
   const hold = useHold(props.companyId, l.party ? l.id : null);
@@ -577,6 +578,7 @@ function LedgerPanels(props: { ledger: Ledger; companyId: number }) {
       </SidePanel>
       {l.party && <PartySummary party={l.party} states={states} supplier={l.nature === "liability"} />}
       {l.party?.id && <Connections companyId={props.companyId} kind="party" id={l.party.id} />}
+      {l.party?.id && l.party.customer_number && <CustomerStockReportBox partyId={l.party.id} canEdit={props.canEdit} />}
       {l.bill_wise && l.opening_bills.length > 0 && (
         <SidePanel title="Opening Bills">
           <table>
