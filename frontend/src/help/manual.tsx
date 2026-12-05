@@ -5542,7 +5542,10 @@ export const MANUAL: Chapter[] = [
             invoice value and misc charges), and "Misc Charges (USD)" under
             "13.MISC CHARGE", which is added to the invoice value. Fill only
             one of the % and the amount. Each duty is worked out to 10
-            paise and "Total Paid to Customs" is rounded to the rupee, as on the
+            paise. As on the bill of entry, "Total Duty ₹" on each line and
+            "Total Duty (paid to customs)" under "Totals" include IGST (BE
+            4354027: 3,272.70 + 327.30 + 6,538.80 = 10,138.80 per item); the
+            total is rounded to the rupee, as on the
             bill of entry; the rounding goes with the duty into the goods' cost. Type "BCD %" and "IGST %"; "BCD ₹", "SWS ₹" (10% of
             BCD) and "IGST ₹" (on Assessable + BCD + SWS + Other Duty) work
             themselves out. "Other Duty ₹" is anti-dumping, safeguard duty or

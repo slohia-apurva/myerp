@@ -1314,7 +1314,7 @@ class PdfView(APIView):
             ]
         )
         rows.append(
-            ["", f"Paid to customs, rounded off by {data['round_off']}", "", "", "", "", "", "",
+            ["", f"Total Duty with IGST, rounded {data['round_off']}", "", "", "", "", "", "",
              data["total"]]
         )  # fmt: skip
         sheet = {
