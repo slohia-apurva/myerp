@@ -3716,6 +3716,58 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "customer-item-stock-report",
+    title: "Customer Item Stock Report: mailing customers the stock of their items",
+    summary: "The stock of every item marked with a customer, grouped by Item Group, mailed to them daily, weekly or monthly.",
+    body: (
+      <>
+        <p>
+          Some items are white-label packs we buy and own but pack for one
+          customer; others are the customer's own goods held with us
+          ("Customer Provided"). The customer can be mailed the stock of all of
+          them, by itself, as often as they want. Mark the white-label packs
+          first: "Stock Report Customer" on the item's "Sales" tab, or many at
+          once from the Items list (see "Items"). "Customer Provided" items
+          count already, from their own "Customer".
+        </p>
+        <ol>
+          <li>
+            Open "Masters", "Ledgers", and click the customer's ledger. At the
+            right, the "Customer Item Stock Report" box shows how it is set,
+            how many items are marked, and when it was last sent.
+          </li>
+          <li>
+            Click "Set Up" (or "Edit"), tick "Send Stock Report by email", and
+            pick "How Often": "Daily", "Weekly" (with the "Day") or "Monthly"
+            (with the "Date", 1st to 28th), and the "Time". Each customer has
+            their own.
+          </li>
+          <li>
+            Under "Send To" tick the customer's contacts who get it (only
+            contacts with an email are listed; add them on the party's
+            "Contacts"). In "Send From" pick the company whose mail account
+            sends it. Click "Save".
+          </li>
+        </ol>
+        <p>
+          It is one mail for the whole group: the stock in every group company
+          together. The mail carries the statement as a PDF and an Excel
+          file, grouped by Item Group, one line per item and batch: "Item
+          Code", "Item Name", "Customer Item Code" (the customer's own code for
+          the item, from the item's "Customer and supplier names"), "Batch
+          No", "Qty" and "Unit". Lines with no stock are left out.
+        </p>
+        <p>
+          The first mail goes at the next time set, never at once on saving;
+          "Send Now" sends one straight away. "Preview Report" and "Excel"
+          download the statement as it stands. If a mail cannot go (no mail
+          account, no contact), the reason shows as "Last Failed" and the next
+          one is tried at its own time.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "bill-and-hold",
     title: "Bill and Hold: goods bought for a customer and kept for them",
     summary: "Goods we buy for one customer, bill to them and keep at our factory as their own item, all from the purchase receipt.",

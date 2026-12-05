@@ -2301,3 +2301,33 @@ class ErpnextMonth(models.Model):
 
     def __str__(self) -> str:
         return f"{self.month:%B %Y}"
+
+
+class CustomerStockReport(models.Model):
+    """The "Customer Item Stock Report" of one customer (Sidharth, 2026-12-05,
+    mockups/customer-stock-report): when it is mailed to them, to whom and from
+    which company's mailbox. One mail for the whole group: the stock of every
+    group company together, of every item marked with the customer (white-label
+    packs by Item.stock_report_customer, their own goods by Item.customer)."""
+
+    DAILY, WEEKLY, MONTHLY = "daily", "weekly", "monthly"
+    FREQUENCIES = [(DAILY, "Daily"), (WEEKLY, "Weekly"), (MONTHLY, "Monthly")]
+
+    party = models.OneToOneField(Party, on_delete=models.CASCADE, related_name="stock_report")
+    enabled = models.BooleanField(default=False)
+    frequency = models.CharField(max_length=10, choices=FREQUENCIES, default=DAILY)
+    weekday = models.PositiveSmallIntegerField(default=0)  # Monday = 0, for weekly
+    month_day = models.PositiveSmallIntegerField(default=1)  # 1 to 28, for monthly
+    hour = models.PositiveSmallIntegerField(default=9)  # India time, 0 to 23
+    # Addresses of the party's own contacts; one no longer on a contact is skipped.
+    send_to = models.JSONField(default=list, blank=True)
+    send_from = models.ForeignKey(
+        Company, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+    # The time of the last scheduled mail tried (sent or not), so each is tried once.
+    last_due_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=300, blank=True)
+
+    def __str__(self) -> str:
+        return f"Stock report: {self.party}"
