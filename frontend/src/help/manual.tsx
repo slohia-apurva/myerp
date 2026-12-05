@@ -5525,8 +5525,10 @@ export const MANUAL: Chapter[] = [
             "Duty Paid By": "Us, by ICEGATE challan" credits "Customs Duty
             Payable" (made automatically under Duties &amp; Taxes) until the
             challan payment is entered; "Our CHA" asks for the CHA's ledger,
-            which is credited instead, so the CHA's bill settles it. "Challan
-            No" and "Challan Date" are for reference.
+            which is credited instead, so the CHA's bill settles it. "Duty
+            Challan No" and "Duty Paid On" are the ICEGATE challan the duty was
+            paid by, from "Payment Details" on the bill of entry (for
+            reference; leave them blank if you don't have them).
           </li>
           <li>
             "Items and Duties" lists each line of the receipt still to be

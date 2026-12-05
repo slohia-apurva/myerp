@@ -603,6 +603,7 @@ SHORT.update({"bom": "BOM", "bom_material": "BOM Material", "batch": "Batch"})
 
 def _party_groups(company, party):
     from buying.models import (
+        BillOfEntry,
         DebitNote,
         GoodsReceipt,
         PurchaseInvoice,
@@ -641,6 +642,7 @@ def _party_groups(company, party):
                 ("purchase_invoice", by(PurchaseInvoice, "supplier"), "supplier"),
                 ("purchase_return", by(PurchaseReturn, "supplier"), "supplier"),
                 ("debit_note", by(DebitNote, "supplier"), "supplier"),
+                ("bill_of_entry", by(BillOfEntry, "supplier"), "supplier"),
             ],
         ),
         (
@@ -661,7 +663,13 @@ def _party_groups(company, party):
 
 
 def _item_groups(company, item):
-    from buying.models import GoodsReceipt, PurchaseInvoice, PurchaseOrder, PurchaseReturn
+    from buying.models import (
+        BillOfEntry,
+        GoodsReceipt,
+        PurchaseInvoice,
+        PurchaseOrder,
+        PurchaseReturn,
+    )
     from core.models import Batch
     from manufacturing.models import Bom, ManufacturingOrder
     from selling.models import CreditNote, DeliveryNote, SalesInvoice, SalesOrder
@@ -686,6 +694,7 @@ def _item_groups(company, item):
             [
                 ("purchase_order", by(PurchaseOrder), None),
                 ("goods_receipt", by(GoodsReceipt), None),
+                ("bill_of_entry", by(BillOfEntry), None),
                 ("purchase_invoice", by(PurchaseInvoice), None),
                 ("purchase_return", by(PurchaseReturn), None),
             ],
