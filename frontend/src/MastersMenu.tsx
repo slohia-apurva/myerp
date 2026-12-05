@@ -207,6 +207,7 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
         ["Item-wise Purchase Analysis", `#/companies/${id}/item-purchase-analysis`, !!props.purchase],
         ["Supplier-wise Purchase Summary", `#/companies/${id}/supplier-purchase-summary`, !!props.purchase],
         ["Rate Variance", `#/companies/${id}/rate-variance`, !!props.purchase],
+        ["Purchase Price History", `#/companies/${id}/purchase-price-history`, !!props.purchase],
         ["Reverse Charge Register", `#/companies/${id}/reverse-charge-register`, !!props.purchase],
         ["Accounts Payable", `#/companies/${id}/accounts-payable`, !!props.purchase],
       ],

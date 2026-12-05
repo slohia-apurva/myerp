@@ -18,6 +18,7 @@ from buying import (
     payables_pdf,
     planning,
     po_reminder,
+    price_history,
     purchase_prints,
     rate_variance,
     rcm_register,
@@ -116,6 +117,16 @@ urlpatterns = [
         "companies/<int:pk>/rate-variance/pdf/",
         rate_variance.RateVariancePdfView.as_view(),
         name="rate-variance-pdf",
+    ),
+    path(
+        "companies/<int:pk>/purchase-price-history/",
+        price_history.PriceHistoryView.as_view(),
+        name="purchase-price-history",
+    ),
+    path(
+        "companies/<int:pk>/purchase-price-history/pdf/",
+        price_history.PriceHistoryPdfView.as_view(),
+        name="purchase-price-history-pdf",
     ),
     path("companies/<int:pk>/batch-cost/", batch_cost.BatchCostView.as_view(), name="batch-cost"),
     path(
