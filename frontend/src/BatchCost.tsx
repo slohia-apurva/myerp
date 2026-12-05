@@ -592,7 +592,7 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
             </table>
           </Section>
           <Section title="Watch">
-            <table className="report batch-cost-box">
+            <table className="report batch-cost-box watch">
               <tbody>
                 {s.watch.length === 0 && (
                   <tr>
@@ -604,7 +604,7 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
                     <td className="nowrap">
                       <span className={`pill ${WATCH_PILL[w.kind] ?? ""}`}>{w.label}</span>
                     </td>
-                    <td className="nowrap">{w.name}</td>
+                    <td>{w.name}</td>
                     <td className="small">{w.note}</td>
                   </tr>
                 ))}

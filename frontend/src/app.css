@@ -5855,3 +5855,14 @@ table.report.batch-cost-box td {
 table.report.batch-cost-box td.nowrap {
   white-space: nowrap;
 }
+/* Report "Watch" boxes: the name and the note wrap so the box fits its width (also on a phone); only the tag stays on one line. */
+table.report.watch td {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+table.report.watch td.nowrap {
+  white-space: nowrap;
+}
+.tds-boxes > * {
+  min-width: 0;
+}
