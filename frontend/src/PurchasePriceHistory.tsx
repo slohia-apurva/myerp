@@ -233,7 +233,7 @@ export function PurchasePriceHistoryPage({ companyId }: { companyId: number }) {
         key: "item",
         label: "Item",
         standard: true,
-        search: "item",
+        search: "item_text",
         cell: (r) => (
           <>
             <Link href={`#/items?view=${r.item_id}`}>{r.code}</Link> {r.item}

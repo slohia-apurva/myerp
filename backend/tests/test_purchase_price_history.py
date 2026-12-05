@@ -100,6 +100,9 @@ def test_one_item_over_time_with_its_agreed_price(buyer, history):
     found = call(buyer, "get", f"companies/{g['company']}/purchase-price-history/?search=1&q=ctc")
     assert [x["name"] for x in found.json()] == ["CTC Tea"]
     assert report(buyer, g, item=g["tea"], invoice="OLD")["count"] == 1
+    # The picked item's id is not a column search.
+    assert report(buyer, g, item=g["tea"], item_text="box")["count"] == 0
+    assert report(buyer, g, item=g["tea"], item_text="ctc")["count"] == 2
     assert (
         report(buyer, g, item=g["tea"], to=(START - datetime.timedelta(days=1)).isoformat())[
             "count"

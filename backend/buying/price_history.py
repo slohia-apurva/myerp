@@ -333,7 +333,7 @@ def _agreed_today(items: list[Item]) -> tuple[Decimal | None, Decimal | None, st
 SEARCHES = {
     "invoice": ("number", "bill_no"),
     "supplier": ("supplier",),
-    "item": ("code", "item"),
+    "item_text": ("code", "item"),
     "order": ("order", "source"),
     "batch": ("batch_text",),
 }
@@ -619,7 +619,7 @@ def item_search(company, params) -> list[dict]:
 class PriceHistoryView(APIView):
     """GET companies/<id>/purchase-price-history/?for=item&item=<id> | for=group&group=<id>
     &from=&to=&supplier=&branch=&rate=bill|landed&by=month|week|quarter&agreed=1
-    &page=&sort= and the searches (invoice, supplier, item, order, batch). ?all=1: every
+    &page=&sort= and the searches (invoice, supplier, item_text, order, batch). ?all=1: every
     line. ?search=1&q=&ids=: the item picker."""
 
     permission_classes = [Signed]
