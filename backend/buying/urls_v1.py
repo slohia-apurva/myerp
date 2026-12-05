@@ -2,6 +2,7 @@ from django.urls import path
 
 from buying import (
     api,
+    batch_cost,
     bill_check,
     bills_of_entry,
     challan_check,
@@ -115,6 +116,12 @@ urlpatterns = [
         "companies/<int:pk>/rate-variance/pdf/",
         rate_variance.RateVariancePdfView.as_view(),
         name="rate-variance-pdf",
+    ),
+    path("companies/<int:pk>/batch-cost/", batch_cost.BatchCostView.as_view(), name="batch-cost"),
+    path(
+        "companies/<int:pk>/batch-cost/pdf/",
+        batch_cost.BatchCostPdfView.as_view(),
+        name="batch-cost-pdf",
     ),
     path("companies/<int:pk>/gstr-2b/", gstr2b.Gstr2bView.as_view(), name="gstr-2b"),
     path(

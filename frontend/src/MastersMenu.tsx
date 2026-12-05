@@ -189,6 +189,7 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
       [
         ["Stock Summary", `#/companies/${id}/stock-summary`, props.stock],
         ["Stock Ledger", `#/companies/${id}/stock-ledger`, props.stock],
+        ["Batch Cost", `#/companies/${id}/batch-cost`, props.stock],
         // Opens Batches, where "Trace" on a batch opens its Batch Trace (Sidharth, 2026-11-26).
         ["Batch Traceability", "#/batches", props.stock],
       ],
