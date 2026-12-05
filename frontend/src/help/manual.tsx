@@ -6769,6 +6769,34 @@ export const MANUAL: Chapter[] = [
       "What is in stock on any day, by item, batch and bin, every move of one item in and out, and what each batch cost.",
     body: (
       <>
+        <h3>A customer's items: Customer Item Stock Report and Customer Item Summary</h3>
+        <p>
+          These two reports are for one customer's items, in all group
+          companies together: their white-label packs (marked with "Stock
+          Report Customer" on the item, see "Items") and their own goods held
+          with us ("Customer Provided" items, by their "Customer"). Pick the
+          "Customer" at the top; "Customer Item Code" is the customer's own
+          code for the item, from the item's "Customer and supplier names".
+          Both are grouped by Item Group, and "Actions" prints them, downloads
+          the PDF or exports them to Excel.
+        </p>
+        <ul>
+          <li>
+            "Customer Item Stock Report" shows the stock "As On" a day, one
+            line per item and batch: "Item Code", "Item Name", "Customer Item
+            Code", "Item Group", "Batch No", "Qty" and "Unit". Click a batch
+            for its Batch Trace.
+          </li>
+          <li>
+            "Customer Item Summary" shows, for a period ("From" and "To"),
+            "Opening Stock", "Inwards", "Outwards" and "Closing Stock" of each
+            item. Transfers between our own stores and branches, ex-bond moves
+            and Goods Stay in Place sales between group companies are left out
+            of "Inwards" and "Outwards", and an entry cancelled in the same
+            period counts nothing. Click an Inwards or Outwards figure for the
+            item's Stock Ledger.
+          </li>
+        </ul>
         <p>
           Click "Reports" in the top menu and point at "Stock". The reports
           there show the company picked at the top right and read straight from

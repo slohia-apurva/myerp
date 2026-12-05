@@ -9,6 +9,8 @@ from core import (
     central_requests,
     company_exchange,  # noqa: F401  (registers ledger groups, branches, certificates)
     credit_terms,
+    customer_item_stock,
+    customer_item_summary,
     data_reset,
     erpnext_entries,
     erpnext_months,
@@ -333,6 +335,14 @@ urlpatterns = [
     path("items/", items.ItemListView.as_view(), name="items"),
     path("items/<int:pk>/", items.ItemDetailView.as_view(), name="item"),
     path("items/counts/", items.ItemCountsView.as_view(), name="item-counts"),
+    path(
+        "customer-item-stock/", customer_item_stock.StockView.as_view(), name="customer-item-stock"
+    ),
+    path(
+        "customer-item-summary/",
+        customer_item_summary.SummaryView.as_view(),
+        name="customer-item-summary",
+    ),
     path(
         "items/stock-report-customer/",
         items.StockReportCustomerView.as_view(),
