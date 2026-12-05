@@ -5816,6 +5816,14 @@ td.share-cell {
   color: var(--green);
   font-weight: 600;
 }
+/* Still to bill (Order, Receipt and Bill Match). */
+.rate-short {
+  color: var(--amber);
+  font-weight: 600;
+}
+.match-pills .pill {
+  margin: 0 4px 3px 0;
+}
 
 /* A party On Hold till its details are verified (HoldBanner.tsx): the Bill Check alert's look. */
 .party-hold {

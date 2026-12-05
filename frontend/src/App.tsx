@@ -57,6 +57,7 @@ const PayablesPage = lazy(() => import("./Payables").then((m) => ({ default: m.P
 const PendingPurchaseOrdersPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.PendingPurchaseOrdersPage })));
 const Gstr2bPage = lazy(() => import("./Gstr2b").then((m) => ({ default: m.Gstr2bPage })));
 const PurchasePriceHistoryPage = lazy(() => import("./PurchasePriceHistory").then((m) => ({ default: m.PurchasePriceHistoryPage })));
+const ReceiptMatchPage = lazy(() => import("./ReceiptMatch").then((m) => ({ default: m.ReceiptMatchPage })));
 const RateVariancePage = lazy(() => import("./RateVariance").then((m) => ({ default: m.RateVariancePage })));
 const SupplierPurchaseSummaryPage = lazy(() => import("./SupplierPurchaseSummary").then((m) => ({ default: m.SupplierPurchaseSummaryPage })));
 const ItemPurchaseAnalysisPage = lazy(() => import("./ItemPurchaseAnalysis").then((m) => ({ default: m.ItemPurchaseAnalysisPage })));
@@ -91,7 +92,7 @@ const SupplierReplyPage = lazy(() => import("./SupplierReply").then((m) => ({ de
 
 type Page = "home" | "users" | "roles" | "companies" | "credit-terms" | "price-lists" | "terms" | "mail-templates" | "reminder-schedule" | "units" | "item-groups" | "brands" | "sales-people" | "batches" | "items" | "boms" | "hsn" | "reset" | "bill-reading" | "gst-portal" | "group-companies" | "migration" | "request-addition" | "countries" | "pin-codes" | "help" | "bins";
 /** The screens under "Reports" in the top menu. */
-const REPORTS = ["stock-summary", "stock-ledger", "batch-cost", "trial-balance", "ledger-statement", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "tds-certificates", "item-purchase-analysis", "supplier-purchase-summary", "rate-variance", "purchase-price-history", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
+const REPORTS = ["stock-summary", "stock-ledger", "batch-cost", "trial-balance", "ledger-statement", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "tds-certificates", "item-purchase-analysis", "supplier-purchase-summary", "rate-variance", "purchase-price-history", "order-receipt-bill-match", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
 type Route = { page: Page; id?: number; sub?: string; subId?: number; topic?: string };
 
 function routeFromHash(): Route {
@@ -269,6 +270,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <Gstr2bPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "supplier-purchase-summary" && canSeePurchase ? (
             <SupplierPurchaseSummaryPage key={id} companyId={id} />
+          ) : page === "companies" && id && sub === "order-receipt-bill-match" && canSeePurchase ? (
+            <ReceiptMatchPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "rate-variance" && canSeePurchase ? (
             <RateVariancePage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "purchase-price-history" && canSeePurchase ? (

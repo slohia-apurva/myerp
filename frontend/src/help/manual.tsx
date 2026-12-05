@@ -6890,7 +6890,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, the Order, Receipt and Bill Match of each goods receipt line against its order and bills, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -7426,6 +7426,55 @@ export const MANUAL: Chapter[] = [
             and the "Batch".
           </li>
           <li>
+            "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
+            "Choose Columns…".
+          </li>
+        </ul>
+        <h3>Order, Receipt and Bill Match</h3>
+        <p>
+          The 3-way match: every goods receipt line checked against its purchase
+          order line and the bills for it, for quantity, rate and GST rate, and
+          what is still to be billed or recovered.
+        </p>
+        <ul>
+          <li>
+            Pick the "GRN Date From" and "To", "Show Only" ("Not matched", "All
+            lines", "Not billed or part billed", "Billed more than kept", "Rate
+            differs", "GST % differs" or "Received more than ordered"), the
+            "Supplier", the "Branch", "Ignore Rate Differences Under %" and
+            "Group By" ("Receipt Line", "Goods Receipt", "Purchase Order" or
+            "Supplier").
+          </li>
+          <li>
+            Each line shows the "Ordered" qty, the "Accepted" qty (received less
+            rejected, with what was returned under it), the "Billed" qty with the
+            bills, the "Qty Gap", the "Order Rate ₹" with the bill rate under it
+            and the "Value Gap ₹" before GST. Red means billed for more than was
+            kept or above the order rate; amber means still to be billed.
+          </li>
+          <li>
+            "Match" says "Matched", or what differs: "Not Billed" (with the days
+            since the goods came), "Part Billed", "Billed … More" (goods sent
+            back that the bill still charges, with no debit note), "Rate Higher",
+            "Rate Lower", "GST % differs" or "Received … More Than Ordered".
+            Debit notes and supplementary bills count. "Make Bill" opens a
+            Purchase Invoice for the receipt and "Make Debit Note" a debit note
+            on the bill; both say "Open Saved Draft" when one is already saved.
+          </li>
+          <li>
+            Click ▸ on a line to see its trail: the order, the receipt, any
+            returns, every bill and debit note, and the gap.
+          </li>
+          <li>
+            The boxes at the top give the lines checked and matched, "Received,
+            Not Billed ₹", "Billed More Than Kept ₹", "Billed Above Order Rate ₹"
+            and the GST and over-ordered counts. Under the list, "By Supplier
+            (with a gap)" and "Watch" (bills for goods sent back, receipts with
+            no bill for 30 days or more, GST rate differences and receipts above
+            the order).
+          </li>
+          <li>
+            Bills without a goods receipt are expense bills and are left out.
             "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
             "Choose Columns…".
           </li>
