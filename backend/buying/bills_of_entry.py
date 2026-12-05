@@ -224,6 +224,9 @@ def entry_out(e: BillOfEntry, lines: bool = True) -> dict:
         "customs_rate": _plain(e.customs_rate) if e.customs_rate is not None else None,
         "freight_pct": _plain(e.freight_pct),
         "insurance_pct": _plain(e.insurance_pct),
+        "freight_amount": _plain(e.freight_amount),
+        "insurance_amount": _plain(e.insurance_amount),
+        "misc_amount": _plain(e.misc_amount),
         "paid_by": e.paid_by,
         "paid_by_label": e.get_paid_by_display(),
         "cha": e.cha_id,
@@ -465,6 +468,15 @@ class EntrySerializer(serializers.Serializer):
     insurance_pct = serializers.DecimalField(
         max_digits=6, decimal_places=3, min_value=Decimal("0"), required=False, default=ZERO
     )
+    freight_amount = serializers.DecimalField(
+        max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False, default=ZERO
+    )
+    insurance_amount = serializers.DecimalField(
+        max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False, default=ZERO
+    )
+    misc_amount = serializers.DecimalField(
+        max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False, default=ZERO
+    )
     paid_by = serializers.ChoiceField(choices=BillOfEntry.PAID_BY, default=BillOfEntry.US)
     cha = serializers.IntegerField(required=False, allow_null=True)
     challan_no = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
@@ -483,6 +495,16 @@ def customs(amount: Decimal) -> Decimal:
     """A duty as customs work it out: to 10 paise (Sidharth, 2026-12-04, BE 8774919:
     BCD 20% of 2,88,044.82 is 57,609.0; IGST 5% of 3,51,414.72 is 17,570.7)."""
     return money(amount.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def landed(fc_total: Decimal, data: dict) -> Decimal:
+    """The value customs assess in the invoice currency: the invoice plus misc
+    charges, freight and insurance, each a % of (invoice + misc) or an amount
+    (BE 4354027: 486 + 419.30 + 97.20 + 1.125% of 905.30 = 1,012.684625 USD)."""
+    base = fc_total + data["misc_amount"]
+    freight = data["freight_amount"] or base * data["freight_pct"] / 100
+    insurance = data["insurance_amount"] or base * data["insurance_pct"] / 100
+    return base + freight + insurance
 
 
 def to_rupee(amount: Decimal) -> Decimal:
@@ -551,10 +573,12 @@ def _save(e: BillOfEntry, data: dict) -> None:
         rate, currency = into.customs_rate, into.currency
     else:
         rate = data.get("customs_rate")
-        # The invoice value plus freight and insurance (FOB terms), at the customs rate.
-        load = 1 + (data["freight_pct"] + data["insurance_pct"]) / 100
-        loaded = rate * load if rate else rate
-        rows, errors, currency = _receipt_lines(e, kind, supplier, branch, loaded, data)
+        for what in ("freight", "insurance"):
+            if data[f"{what}_pct"] and data[f"{what}_amount"]:
+                raise ValidationError(
+                    {f"{what}_amount": [f"Give the {what} as a % or as an amount, not both."]}
+                )
+        rows, errors, currency = _receipt_lines(e, kind, supplier, branch, rate, data)
     if errors:
         raise ValidationError({"lines": errors})
 
@@ -568,6 +592,9 @@ def _save(e: BillOfEntry, data: dict) -> None:
     e.paid_by = data["paid_by"]
     if kind != EX:
         e.freight_pct, e.insurance_pct = data["freight_pct"], data["insurance_pct"]
+        e.freight_amount = data["freight_amount"]
+        e.insurance_amount = data["insurance_amount"]
+        e.misc_amount = data["misc_amount"]
     e.challan_no = data.get("challan_no", "").strip()
     e.challan_date = data.get("challan_date")
     e.into_bond = into
@@ -658,7 +685,7 @@ def _ex_lines(e: BillOfEntry, into: BillOfEntry, data: dict):
 def _receipt_lines(e: BillOfEntry, kind: str, supplier, branch, rate, data: dict):
     """Home consumption and into-bond lines: part of a receipt line. Into-bond
     carries no duty."""
-    rows, errors, seen, currency = [], [], set(), None
+    rows, errors, seen, currency, found = [], [], set(), None, []
     for n, line in enumerate(data.get("lines") or [], start=1):
         rl = (
             GoodsReceiptLine.objects.select_related("receipt", "item", "unit", "order_line")
@@ -696,9 +723,15 @@ def _receipt_lines(e: BillOfEntry, kind: str, supplier, branch, rate, data: dict
             line = {**line, "bcd_rate": ZERO, "other_duty": ZERO, "igst_rate": ZERO}
             line.update(bcd=None, sws=None, igst=None)
         fc_value = money(_fc_rate(rl) * line["qty"])
+        found.append((n, line, rl, fc_value))
+    # On FOB terms customs add freight, insurance and other charges to the value.
+    # Each line takes its share by invoice value.
+    fc_total = sum((f[3] for f in found), ZERO)
+    cif = landed(fc_total, data)
+    for n, line, rl, fc_value in found:
         assessable = line.get("assessable")
         if assessable is None:
-            assessable = money(fc_value * rate) if rate else ZERO
+            assessable = money(fc_value * rate * cif / fc_total) if rate and fc_total else ZERO
         bcd, sws, igst = duties(
             assessable, line["bcd_rate"], line["other_duty"], line["igst_rate"], line
         )

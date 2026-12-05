@@ -156,3 +156,32 @@ def test_duties_and_total_as_customs_work_them_out(buyer, imported):  # noqa: F8
         "64010.00", "17748.20", "-0.20", "81758.00",
     )  # fmt: skip
     assert (e["freight_pct"], e["insurance_pct"]) == ("20", "1.125")
+
+
+def test_charges_in_the_invoice_currency(buyer, imported):  # noqa: F811
+    """BE 4354027 (Sidharth, 2026-12-05): freight as an amount in USD, a misc
+    charge added to the value, insurance 1.125% of invoice + misc."""
+    from buying.bills_of_entry import landed
+
+    cif = landed(D("486"), {"misc_amount": D("419.30"), "freight_amount": D("97.20"),
+                            "freight_pct": D("0"), "insurance_amount": D("0"),
+                            "insurance_pct": D("1.125")})  # fmt: skip
+    assert cif == D("1012.684625")
+    assert round(cif * D("96.95"), 2) == D("98179.77")  # as printed
+    assert round(D("162") * D("96.95") * cif / D("486"), 2) == D("32726.59")  # each item
+
+    g = imported
+    base = f"companies/{g['company']}/bills-of-entry/"
+    draft = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}").json()
+    both = _body(draft, customs_rate="94.20", freight_pct="20", freight_amount="300")
+    refused = call(buyer, "post", base, both)
+    assert refused.status_code == 400
+    assert "not both" in str(refused.json())
+    body = _body(draft, customs_rate="94.20", freight_amount="300", misc_amount="100",
+                 insurance_pct="1.125")  # fmt: skip
+    made = call(buyer, "post", base, body)
+    assert made.status_code == 201, made.json()
+    e = made.json()
+    # (2,550 + 100 + 300 + 1.125% of 2,650) = 2,979.8125 USD x 94.20.
+    assert e["lines"][0]["assessable"] == "280698.34"
+    assert (e["freight_amount"], e["misc_amount"], e["insurance_pct"]) == ("300", "100", "1.125")

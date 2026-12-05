@@ -75,6 +75,9 @@ type Entry = {
   customs_rate: string | null;
   freight_pct?: string;
   insurance_pct?: string;
+  freight_amount?: string;
+  insurance_amount?: string;
+  misc_amount?: string;
   round_off?: string;
   paid_by: string;
   paid_by_label: string;
@@ -291,12 +294,38 @@ function EntryList({ companyId }: { companyId: number }) {
 
 type Draft = Line & { fixed: { bcd: boolean; sws: boolean; igst: boolean; assessable: boolean }; rest?: { assessable: number; fc: number } };
 
+const fcRateOf = (l: Line) => (l.fc_rate ? num(l.fc_rate) : num(l.qty) ? num(l.fc_value) / num(l.qty) : 0);
+const fcOf = (l: Line) => r2(fcRateOf(l) * num(l.qty));
+
+/** Freight, insurance and misc charges, each "" when not given. */
+type Charges = { freight: string; freightAmt: string; insurance: string; insuranceAmt: string; misc: string };
+/** What customs assess in the invoice currency, and the invoice value it is shared over: the invoice plus misc
+ * charges, freight and insurance, each a % of (invoice + misc) or an amount (BE 4354027: 486 + 419.30 + 97.20
+ * + 1.125% of 905.30). */
+type Load = [number, number];
+function landed(ls: Line[], c: Charges): Load {
+  const total = r2(ls.reduce((n, l) => n + fcOf(l), 0));
+  if (!total) return [1, 1];
+  const base = total + num(c.misc);
+  const freight = num(c.freightAmt) || (base * num(c.freight)) / 100;
+  const insurance = num(c.insuranceAmt) || (base * num(c.insurance)) / 100;
+  return [base + freight + insurance, total];
+}
+
+/** "Freight 97.2 USD, insurance 1.125%, misc charges 419.3 USD" as entered. */
+function chargesText(e: Entry) {
+  const part = (name: string, pct?: string, amt?: string) =>
+    num(amt) ? `${name} ${Number(amt)} ${e.currency}` : num(pct) ? `${name} ${Number(pct)}%` : "";
+  const parts = [part("Freight", e.freight_pct, e.freight_amount), part("insurance", e.insurance_pct, e.insurance_amount), part("misc charges", undefined, e.misc_amount)];
+  return parts.filter(Boolean).join(", ");
+}
+
 /** Each line's duties as the server works them out, unless an amount was typed as assessed. */
-function worked(l: Draft, rate: string, ex = false, load = 1) {
-  const fcRate = l.fc_rate ? num(l.fc_rate) : num(l.qty) ? num(l.fc_value) / num(l.qty) : 0;
-  let fc = r2(fcRate * num(l.qty));
-  // On FOB terms customs add freight and insurance as a share of the value (BE 8774919: 20% and 1.125%).
-  let share = r2(fc * load * num(rate));
+function worked(l: Draft, rate: string, ex = false, load: Load = [1, 1]) {
+  const fcRate = fcRateOf(l);
+  let fc = fcOf(l);
+  // On FOB terms customs add freight, insurance and misc charges; each line takes its share by value.
+  let share = r2((fc * num(rate) * load[0]) / load[1]);
   if (ex) {
     // An ex-bond line takes its share of the into-bond value; all that is left when it clears the rest.
     const all = num(l.qty) >= num(l.in_bond);
@@ -325,7 +354,7 @@ type Amount = (typeof AMOUNTS)[number];
 const freed = (fixed: Draft["fixed"], keys: readonly Amount[]) => ({ ...fixed, ...Object.fromEntries(keys.map((k) => [k, false])) });
 const after = (key: Amount) => AMOUNTS.slice(AMOUNTS.indexOf(key) + 1);
 /** A saved line keeps as typed only the amounts that differ from what the rates give. */
-function savedFixed(l: Draft, rate: string, ex: boolean, load: number): Draft["fixed"] {
+function savedFixed(l: Draft, rate: string, ex: boolean, load: Load): Draft["fixed"] {
   let fixed = { assessable: false, bcd: false, sws: false, igst: false };
   for (const key of AMOUNTS) {
     const c = worked({ ...l, fixed }, rate, ex, load);
@@ -555,10 +584,16 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
   const [challanNo, setChallanNo] = useState(entry?.challan_no ?? "");
   const [challanDate, setChallanDate] = useState(entry?.challan_date ?? "");
   const [notes, setNotes] = useState(entry?.notes ?? "");
-  const [freight, setFreight] = useState(entry?.freight_pct ?? "0");
-  const [insurance, setInsurance] = useState(entry?.insurance_pct ?? "0");
-  const load = ex ? 1 : 1 + (num(freight) + num(insurance)) / 100;
-  const withFixed = (l: Draft) => (entry ? { ...l, fixed: savedFixed(l, entry.customs_rate ?? "", ex, load) } : l);
+  const given = (v?: string) => (v && num(v) ? v : "");
+  const [charges, setCharges] = useState<Charges>({
+    freight: given(entry?.freight_pct),
+    freightAmt: given(entry?.freight_amount),
+    insurance: given(entry?.insurance_pct),
+    insuranceAmt: given(entry?.insurance_amount),
+    misc: given(entry?.misc_amount),
+  });
+  const firstLoad: Load = ex || !entry ? [1, 1] : landed(entry.lines ?? [], charges);
+  const withFixed = (l: Draft) => (entry ? { ...l, fixed: savedFixed(l, entry.customs_rate ?? "", ex, firstLoad) } : l);
   const [lines, setLines] = useState<Draft[]>(() =>
     (entry?.lines ?? from?.lines ?? []).map((l) => withFixed({
       ...l,
@@ -584,7 +619,13 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
   const [error, setError] = useState<unknown>("");
   const [busy, setBusy] = useState(false);
 
+  const load: Load = ex ? [1, 1] : landed(lines, charges);
   const calc = lines.map((l) => worked(l, rate, ex, load));
+  // A changed charge works every line's amounts out again.
+  const charge = (patch: Partial<Charges>) => {
+    setCharges((c) => ({ ...c, ...patch }));
+    setLines((ls) => ls.map((l) => ({ ...l, fixed: freed(l.fixed, AMOUNTS) })));
+  };
   const duty = r2(calc.reduce((n, c) => n + c.bcd + c.sws + c.other, 0));
   const igst = r2(calc.reduce((n, c) => n + c.igst, 0));
   // A new quantity or rate works the amounts after it out again.
@@ -611,8 +652,11 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
       port_code: port,
       boe_type: type,
       customs_rate: rate || null,
-      freight_pct: freight || "0",
-      insurance_pct: insurance || "0",
+      freight_pct: charges.freight || "0",
+      insurance_pct: charges.insurance || "0",
+      freight_amount: charges.freightAmt || "0",
+      insurance_amount: charges.insuranceAmt || "0",
+      misc_amount: charges.misc || "0",
       bonded_warehouse: warehouse,
       bond_ends: bondEnds || null,
       into_bond: intoBondId,
@@ -773,19 +817,28 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                 <>
                   <label>
                     Freight %
-                    <input inputMode="decimal" value={freight} onChange={(e) => {
-                      setFreight(e.target.value);
-                      setLines((ls) => ls.map((l) => ({ ...l, fixed: freed(l.fixed, AMOUNTS) })));
-                    }} />
-                    <span className="small">On FOB terms, as on the bill of entry (customs take 20% when the actual freight is not known)</span>
+                    <input inputMode="decimal" value={charges.freight} onChange={(e) => charge({ freight: e.target.value, freightAmt: "" })} />
+                    <span className="small">When the bill of entry gives freight as a % (customs take 20% when the actual freight is not known)</span>
+                  </label>
+                  <label>
+                    Freight ({currency})
+                    <input inputMode="decimal" value={charges.freightAmt} onChange={(e) => charge({ freightAmt: e.target.value, freight: "" })} />
+                    <span className="small">Or as an amount, as printed under "2.FREIGHT"</span>
                   </label>
                   <label>
                     Insurance %
-                    <input inputMode="decimal" value={insurance} onChange={(e) => {
-                      setInsurance(e.target.value);
-                      setLines((ls) => ls.map((l) => ({ ...l, fixed: freed(l.fixed, AMOUNTS) })));
-                    }} />
-                    <span className="small">Of the invoice value (customs take 1.125% when not known)</span>
+                    <input inputMode="decimal" value={charges.insurance} onChange={(e) => charge({ insurance: e.target.value, insuranceAmt: "" })} />
+                    <span className="small">Of the invoice value and misc charges (customs take 1.125% when not known)</span>
+                  </label>
+                  <label>
+                    Insurance ({currency})
+                    <input inputMode="decimal" value={charges.insuranceAmt} onChange={(e) => charge({ insuranceAmt: e.target.value, insurance: "" })} />
+                    <span className="small">Or as an amount</span>
+                  </label>
+                  <label>
+                    Misc Charges ({currency})
+                    <input inputMode="decimal" value={charges.misc} onChange={(e) => charge({ misc: e.target.value })} />
+                    <span className="small">As printed under "13.MISC CHARGE": added to the invoice value</span>
                   </label>
                 </>
               )}
@@ -949,7 +1002,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
               </p>
             ) : (
             <p className="small">
-              "Assessable ₹" is the value plus "Freight %" and "Insurance %" of it, times the customs rate; correct it to the bill of entry if it differs. Each duty is worked out to 10 paise and the total paid is rounded to the rupee, as customs do. SWS is 10% of BCD. IGST is on Assessable + BCD + SWS +
+              "Assessable ₹" is the value plus freight, insurance and misc charges, times the customs rate; correct it to the bill of entry if it differs. Each duty is worked out to 10 paise and the total paid is rounded to the rupee, as customs do. SWS is 10% of BCD. IGST is on Assessable + BCD + SWS +
               Other Duty. "Other Duty" is anti-dumping, safeguard duty or cess. Type an amount to set it as assessed; "Work Out" goes back to the rates. Lower "Qty" (or remove a line) to clear the rest on
               another bill of entry.
             </p>
@@ -1107,7 +1160,7 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
                   ["Warehousing Period Ends", into ? showDate(entry.bond_ends) : ""],
                   ["Still in Bond", into && entry.status === "submitted" ? `${Number(entry.still_in_bond ?? 0)} ${entry.lines?.[0]?.unit_name ?? ""}`.trim() : ""],
                   ["Customs Exchange Rate", entry.customs_rate ? `₹${Number(entry.customs_rate)} per ${entry.currency}` : ""],
-                  ["Freight and Insurance", num(entry.freight_pct) || num(entry.insurance_pct) ? `${Number(entry.freight_pct ?? 0)}% and ${Number(entry.insurance_pct ?? 0)}% of the value` : ""],
+                  ["Freight and Insurance", chargesText(entry)],
                   ["Duty Paid By", into ? "" : entry.paid_by_label + (entry.cha_name ? ` (${entry.cha_name})` : "")],
                   ["Duty Challan", [entry.challan_no, entry.challan_date && `paid on ${dmy(entry.challan_date)}`].filter(Boolean).join(" · ")],
                   ["Branch", entry.branch_name],

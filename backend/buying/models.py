@@ -1409,6 +1409,12 @@ class BillOfEntry(models.Model):
     # (BE 8774919: 2,524.50 x 1.21125 x 94.20 = 2,88,044.82).
     freight_pct = models.DecimalField(max_digits=6, decimal_places=3, default=Decimal("0"))
     insurance_pct = models.DecimalField(max_digits=6, decimal_places=3, default=Decimal("0"))
+    # Or as amounts in the invoice currency, with charges customs add to the
+    # value (BE 4354027: invoice 486 + misc 419.30 + freight 97.20 USD, insurance
+    # 1.125% of 905.30; 1,012.68 x 96.95 = 98,179.77).
+    freight_amount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    insurance_amount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    misc_amount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
     paid_by = models.CharField(max_length=5, choices=PAID_BY, default=US)
     cha = models.ForeignKey(
         Ledger, null=True, blank=True, on_delete=models.PROTECT, related_name="cha_bills_of_entry"
