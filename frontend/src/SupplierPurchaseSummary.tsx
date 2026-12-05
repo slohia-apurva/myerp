@@ -514,7 +514,7 @@ export function SupplierPurchaseSummaryPage({ companyId }: { companyId: number }
             </table>
           </Section>
           <Section title="Watch">
-            <table className="report">
+            <table className="report watch">
               <tbody>
                 {s.watch.length === 0 && (
                   <tr>
