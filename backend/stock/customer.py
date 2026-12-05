@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections import defaultdict
 from decimal import Decimal
 
-from django.db.models import Max, Q, Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -31,7 +31,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from buying.api import _plain
-from core import attachments, numbering, paging
+from core import attachments, numbering, package_numbers, paging
 from core.api import Signed
 from core.batches import save_batch
 from core.companies import visible_companies
@@ -611,13 +611,13 @@ def _submit(e: CustomerStock, user) -> None:
 
 
 def _make_bags(e: CustomerStock, lines: list[CustomerStockLine]) -> None:
-    """Each bag or box gets its own number, PK-000241 and on, running per company
-    as for goods receipts; the line's quantity is shared equally among its bags."""
+    """Each bag or box gets its own number, PK-000241 and on, from the one series
+    of the whole group as for goods receipts; the line's quantity is shared
+    equally among its bags."""
     with_bags = [ln for ln in lines if ln.bags]
     if not with_bags:
         return
-    Company.objects.select_for_update().get(pk=e.company_id)  # one numberer at a time
-    seq = Package.objects.filter(company=e.company).aggregate(m=Max("seq"))["m"] or 0
+    seq = package_numbers.last_used()  # one series for the group, one numberer at a time
     total = sum(ln.bags for ln in with_bags)
     made, n = [], 0
     for ln in with_bags:
@@ -631,7 +631,7 @@ def _make_bags(e: CustomerStock, lines: list[CustomerStockLine]) -> None:
                 Package(
                     company=e.company,
                     seq=seq,
-                    number=f"PK-{seq:06d}",
+                    number=package_numbers.label(seq),
                     kind=ln.package_type,
                     item=ln.item,
                     batch=ln.batch,

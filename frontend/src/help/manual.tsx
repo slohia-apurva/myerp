@@ -3827,7 +3827,8 @@ export const MANUAL: Chapter[] = [
             submits: a Purchase Order at the invoice's rates; a Goods Receipt
             into the same bins of the paired branch (a bin it does not have yet
             is added with the same area, rack and bin names), with the same
-            batches, and the same bag numbers so the labels stay right; and a
+            batches, and the same bag numbers so the labels stay right and the
+            bag can be followed by one number in both companies; and a
             Purchase Invoice whose bill number, date and total are the
             invoice's. The invoice's PDF is attached to the receipt and the
             bill. The invoice shows a green note with links to all three, and
@@ -4831,7 +4832,9 @@ export const MANUAL: Chapter[] = [
             one too.
           </li>
           <li>
-            Gives every bag or box its own number, PK-000241 and on, shown in
+            Gives every bag or box its own number, PK-000241 and on, from one
+            series for all the companies of the group, so no two bags share a
+            number and a bag keeps its number wherever it goes, shown in
             the receipt's "Packages" box with its item, batch, bin, the
             quantity received and left, and its status ("In stock"). The number
             is what the bag's sticker carries as a barcode, and the bags taken

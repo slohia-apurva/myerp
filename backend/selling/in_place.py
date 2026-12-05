@@ -341,21 +341,16 @@ def _attach(inv: SalesInvoice, company, record_type: str, record_id: int, user) 
 
 def _same_bags(r, bags) -> None:
     """The bags the note sent keep their numbers in the buying company, so their
-    labels stay right; each is now that company's, in the same bin."""
-    from django.db.models import Max
-
+    labels stay right and a bag is traced by one number wherever it goes
+    (Sidharth, 2026-12-05); each is now that company's, in the same bin."""
     from buying.receipts import KIND
 
-    if not bags:
-        return
-    seq = Package.objects.filter(company=r.company).aggregate(m=Max("seq"))["m"] or 0
     made = []
     for n, (put, k) in enumerate(bags, start=1):
-        seq += 1
         made.append(
             Package(
                 company=r.company,
-                seq=seq,
+                seq=k.seq,
                 number=k.number,
                 kind=k.kind,
                 item=k.item,
