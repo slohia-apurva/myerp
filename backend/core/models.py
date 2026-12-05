@@ -1104,6 +1104,13 @@ class Item(models.Model):
     customer_item = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="bought_as"
     )
+    # Stock Report (Sidharth, 2026-12-05, mockups/customer-stock-report): a
+    # white-label pack we buy and own, packed for one customer, whose stock that
+    # customer is mailed. Reports and mails only: nothing in buying, costing or
+    # sales reads it. A "Customer Provided" item uses `customer` instead.
+    stock_report_customer = models.ForeignKey(
+        "Party", null=True, blank=True, on_delete=models.PROTECT, related_name="report_items"
+    )
     batch_tracked = models.BooleanField(default=False)
     qc_required = models.BooleanField(default=False)
     # "Main Fulfilment": how a shortage of the item is filled (bought, made or

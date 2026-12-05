@@ -1029,6 +1029,21 @@ export const MANUAL: Chapter[] = [
           The "How to fill" sheet lists the sections.
         </p>
         <p>
+          White-label packs we buy and own but pack for one customer carry that
+          customer in "Stock Report Customer" (the "Stock Owner" box on the
+          "Sales" tab of the item's form), so the customer's "Customer Item
+          Stock Report" lists them. Nothing in buying, costing or sales reads
+          it, and a "Customer Provided" item needs none: its own "Customer"
+          already counts. To set many items at once, tick them in the box at
+          the left of each row (ticks stay as you turn pages; the box in the
+          heading ticks the whole page), then "Actions", "Set Stock Report
+          Customer…": pick the customer and click "Set for n Items", or
+          "Clear for n Items" to take it off. "Customer Provided" items among
+          the ticked ones are left as they are. The column "Stock Report
+          Customer" can also be shown with "Choose Columns…", searched, and
+          filled in an Excel export brought back with "Import from Excel…".
+        </p>
+        <p>
           To bring your items across from ERPNext, use "Admin", "Migration
           Tools" (see that chapter).
         </p>

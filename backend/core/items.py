@@ -224,6 +224,12 @@ class ItemSerializer(serializers.ModelSerializer):
     customer_item_customer = serializers.CharField(
         source="customer_item.customer.name", read_only=True, default=None
     )
+    stock_report_customer = serializers.PrimaryKeyRelatedField(
+        queryset=Party.objects.all(), allow_null=True, required=False
+    )
+    stock_report_customer_name = serializers.CharField(
+        source="stock_report_customer.name", read_only=True, default=None
+    )
     plans = ItemPlanSerializer(many=True, required=False)
     units = ItemUnitSerializer(many=True, required=False)
     gst_rates = ItemGstRateSerializer(many=True, required=False)
@@ -267,6 +273,8 @@ class ItemSerializer(serializers.ModelSerializer):
             "customer_item_name",
             "customer_item_number",
             "customer_item_customer",
+            "stock_report_customer",
+            "stock_report_customer_name",
             "batch_tracked",
             "qc_required",
             "default_request_type",
@@ -425,6 +433,8 @@ def _save_item(item: Item, data: dict) -> Item:
         )
     if "preferred_supplier" in data:
         _check_supplier(item, data["preferred_supplier"], item.preferred_supplier_id)
+    if "stock_report_customer" in data:
+        check_report_customer(data["stock_report_customer"], item.stock_report_customer_id)
     brand = data.get("brand")
     if brand is not None and not brand.is_active and brand.pk != item.brand_id:
         raise ValidationError({"brand": [f"{brand.name} is disabled."]})
@@ -458,6 +468,7 @@ def _save_item(item: Item, data: dict) -> Item:
         "preferred_supplier",
         "customer",
         "customer_item",
+        "stock_report_customer",
         "batch_tracked",
         "qc_required",
         "default_request_type",
@@ -642,6 +653,10 @@ def _save_item(item: Item, data: dict) -> Item:
         raise ValidationError(
             {"plans": ["An item without stock has no stock planning. Remove its branch lines."]}
         )
+    if item.default_request_type == Item.CUSTOMER_PROVIDED and item.stock_report_customer_id:
+        # Its own customer already gets it in their stock report.
+        item.stock_report_customer = None
+        Item.objects.filter(pk=item.pk).update(stock_report_customer=None)
     if item.default_request_type != Item.CUSTOMER_PROVIDED:
         item.customer = None
         Item.objects.filter(pk=item.pk).update(customer=None)
@@ -710,6 +725,16 @@ def _check_customer_item(item: Item) -> None:
                     f'{twin.name} must also "Track batches": the batches go across with the bags.'
                 ]
             }
+        )
+
+
+def check_report_customer(customer: Party | None, saved_id: int | None = None) -> None:
+    """The Stock Report Customer must be a customer (have a customer number)."""
+    if customer is None or customer.pk == saved_id:
+        return
+    if not customer.customer_number:
+        raise ValidationError(
+            {"stock_report_customer": [f"{customer.name} is not a customer. Pick a customer."]}
         )
 
 
@@ -863,6 +888,7 @@ def _queryset():
         "preferred_supplier",
         "customer",
         "customer_item__customer",
+        "stock_report_customer",
         "item_group",
         "brand",
         "usp_per",
@@ -913,6 +939,7 @@ exchange.register(
             "preferred_supplier": "Preferred supplier",
             "customer": "Customer (for Customer Provided)",
             "customer_item": "Customer Provided Item (Bill and Hold)",
+            "stock_report_customer": "Stock Report Customer",
             "sales_description": "Sales description",
             "sales_unit": "Default sales unit",
             "purchase_description": "Purchase description",
@@ -965,6 +992,8 @@ exchange.register(
             "plans.order_up_to": "In the default unit; empty refills to the safety stock",
             "plans.transfer_from": "Only for Transfer: the branch it comes from",
             "plans.transfer_days": "Only for Transfer: days on the way",
+            "stock_report_customer": "The customer this white-label item is packed for: "
+            "their Customer Item Stock Report lists it. Empty for our own items",
             "tds_section": "The section a purchase of this item deducts TDS under: its old "
             "number (194Q) or its new one (393(1) Sl. 8(ii)) where only one old section has "
             "it; empty for none (goods: 194Q when the company deducts it)",
@@ -1033,6 +1062,7 @@ def _search(rows, params):
         "delivery_hsn": ["delivery_hsn"],
         "supplier": ["preferred_supplier__name"],
         "customer": ["customer__name"],
+        "report_customer": ["stock_report_customer__name"],
         "sales_unit": ["sales_unit__name", "sales_unit__short_name"],
         "purchase_unit": ["purchase_unit__name", "purchase_unit__short_name"],
     }.items():
@@ -1089,6 +1119,7 @@ SORTS = {
     "mrp": "mrp",
     "supplier": "preferred_supplier__name",
     "customer": "customer__name",
+    "report_customer": "stock_report_customer__name",
     "sales_unit": "sales_unit__name",
     "purchase_unit": "purchase_unit__name",
     "maintain_stock": "maintain_stock",
@@ -1224,6 +1255,45 @@ class ItemListView(APIView):
         return Response(
             ItemSerializer(_queryset().get(pk=item.pk)).data, status=status.HTTP_201_CREATED
         )
+
+
+BULK_LIMIT = 1000
+
+
+class StockReportCustomerView(APIView):
+    """Items list > Actions > "Set Stock Report Customer…" (Sidharth, 2026-12-05,
+    mockups/customer-stock-report): sets, or clears with customer null, the
+    customer of every ticked item at once. "Customer Provided" items are left
+    alone: their own customer already gets them in the report."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request):
+        _check(request, EDIT)
+        ids = request.data.get("items")
+        if not isinstance(ids, list) or not ids or not all(isinstance(x, int) for x in ids):
+            raise ValidationError({"items": ["Tick the items to set."]})
+        if len(ids) > BULK_LIMIT:
+            raise ValidationError({"items": [f"Set at most {BULK_LIMIT:,} items at a time."]})
+        customer = None
+        if request.data.get("customer") is not None:
+            customer = Party.objects.filter(pk=request.data["customer"]).first()
+            if customer is None:
+                raise ValidationError({"stock_report_customer": ["No such customer."]})
+            check_report_customer(customer)
+        rows = Item.objects.select_for_update().filter(pk__in=ids)
+        changed = skipped = 0
+        for item in rows:
+            if item.default_request_type == Item.CUSTOMER_PROVIDED:
+                skipped += 1
+                continue
+            if item.stock_report_customer_id == (customer.pk if customer else None):
+                continue
+            item.stock_report_customer = customer
+            item.save(update_fields=["stock_report_customer"])
+            changed += 1
+        return Response({"changed": changed, "skipped": skipped})
 
 
 class PlanBranchesView(APIView):
