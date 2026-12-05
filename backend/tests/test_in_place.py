@@ -209,6 +209,7 @@ def test_bags_keep_their_numbers(owner, group):  # noqa: F811
             ("PK-000042", 120, "in_stock"),
         ]
         assert all(k.location.branch_id == g["ltd_branch"] for k in theirs)
+        assert [k.seq for k in theirs] == [41, 42]  # the same bags, one number each
         ours = Package.objects.filter(company_id=g["company"])
         assert {k.status for k in ours} == {"used_up"}
         assert Branch.objects.get(pk=g["ltd_branch"]).locations.filter(name="FG-R1-B1").exists()

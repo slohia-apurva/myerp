@@ -12,7 +12,7 @@ import datetime
 from collections import defaultdict
 from decimal import Decimal
 
-from django.db.models import F, Max, Q
+from django.db.models import F, Q
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -31,7 +31,7 @@ from buying.models import (
     PurchaseOrder,
     PurchaseOrderLine,
 )
-from core import attachments, numbering, paging
+from core import attachments, numbering, package_numbers, paging
 from core.api import Signed
 from core.batches import save_batch
 from core.companies import visible_companies
@@ -40,7 +40,6 @@ from core.models import (
     PACKAGE_TYPES,
     Batch,
     Branch,
-    Company,
     Item,
     ItemUnit,
     Ledger,
@@ -841,13 +840,12 @@ def _submit(r: GoodsReceipt, user) -> None:
 
 
 def _make_packages(r: GoodsReceipt, lines: list[GoodsReceiptLine]) -> None:
-    """Each bag or box put away gets its own number, PK-000241 and on, running
-    per company (Sidharth, 2026-11-15)."""
+    """Each bag or box put away gets its own number, PK-000241 and on, from the
+    one series of the whole group (Sidharth, 2026-11-15; one series 2026-12-05)."""
     puts = [(ln, p) for ln in lines if ln.accepted_qty > 0 for p in ln.putaways.all() if p.packages]
     if not puts:
         return
-    Company.objects.select_for_update().get(pk=r.company_id)  # one numberer at a time
-    seq = Package.objects.filter(company=r.company).aggregate(m=Max("seq"))["m"] or 0
+    seq = package_numbers.last_used()  # one series for the group, one numberer at a time
     total = sum(p.packages for _, p in puts)
     made, n = [], 0
     for ln, p in puts:
@@ -859,7 +857,7 @@ def _make_packages(r: GoodsReceipt, lines: list[GoodsReceiptLine]) -> None:
                 Package(
                     company=r.company,
                     seq=seq,
-                    number=f"PK-{seq:06d}",
+                    number=package_numbers.label(seq),
                     kind=p.package_type,
                     item=ln.item,
                     batch=p.batch,

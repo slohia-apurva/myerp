@@ -178,7 +178,9 @@ def _free(p: PickList, pk: Package) -> Decimal:
 def _package(p: PickList, user, code: str, number: str) -> Response:
     pk = (
         Package.objects.filter(company=p.company, number=number)
+        .exclude(status=Package.CANCELLED)
         .select_related("item", "batch", "location")
+        .order_by("-id")  # a bag back from a group company: its latest stay here
         .first()
     )
     if pk is None:

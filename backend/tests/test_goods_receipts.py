@@ -7,6 +7,7 @@ import pytest
 from accounts.models import User
 from audit.models import AuditEntry
 from buying.models import GoodsReceipt, PurchaseOrder, PurchaseOrderLine
+from core.companies import create_company
 from core.models import (
     Batch,
     Item,
@@ -14,6 +15,7 @@ from core.models import (
     Ledger,
     LedgerGroup,
     Notification,
+    Package,
     Party,
     SalesPerson,
     WarehouseLocation,
@@ -430,6 +432,27 @@ def test_bags_in_bins_get_their_own_numbers_on_submit(store, grn, alpha):
     boss = client_for(alpha, "boss@x.in", "owner")
     gone = call(boss, "post", f"goods-receipts/{second.json()['id']}/cancel/", {"reason": "Wrong"})
     assert {b["status_label"] for b in gone.json()["packages"]} == {"Cancelled"}
+
+
+def test_bag_numbers_are_one_series_for_the_whole_group(store, grn, alpha):
+    """Sidharth, 2026-12-05: both companies used to start at PK-000001. Bags of
+    another company of the group take numbers from the same series."""
+    with use_tenant(alpha):
+        other = create_company(name="Apurva Organics Ltd", state_code="27")
+        place = WarehouseLocation.objects.get(
+            branch=other.branches.get(is_head_office=True), is_default=True
+        )
+        tea = Item.objects.get(pk=grn["tea"])
+        Package.objects.create(
+            company=other, seq=50, number="PK-000050", kind="bag", item=tea, location=place,
+            qty=1, left_qty=1, voucher_type="goods_receipt", voucher_id=0, voucher_number="T",
+            position=1, of_count=1,
+        )  # fmt: skip
+    more = [{"location": grn["bin1"], "batch_number": "DTT-9", "qty": "0",
+             "packages": 2, "package_type": "bag", "package_qty": "20"}]  # fmt: skip
+    body = receipt(grn, [tea_line(grn, "40", puts=more)], submit=True)
+    done = call(store, "post", url(grn), body)
+    assert [b["number"] for b in done.json()["packages"]] == ["PK-000051", "PK-000052"]
 
 
 def test_packages_need_all_three_figures(store, grn):

@@ -1255,10 +1255,11 @@ class Batch(models.Model):
 
 
 class Package(models.Model):
-    """One bag, box or drum of stock with its own number (PK-000241), made when a
-    goods receipt is submitted, so it can be found in its bin, traced when it is
-    issued, and later carry a barcode sticker (Sidharth, 2026-11-15). Stock and
-    the books stay in the item's stock unit; a package only says where it is.
+    """One bag, box or drum of stock with its own number (PK-000241, one series
+    for the whole group), made when a goods receipt is submitted, so it can be
+    found in its bin, traced when it is issued, and later carry a barcode
+    sticker (Sidharth, 2026-11-15). Stock and the books stay in the item's
+    stock unit; a package only says where it is.
     Never deleted: a cancelled receipt marks its packages "Cancelled"."""
 
     IN_STOCK, PART_USED, USED_UP, CANCELLED = "in_stock", "part_used", "used_up", "cancelled"
@@ -1291,9 +1292,12 @@ class Package(models.Model):
 
     class Meta:
         ordering = ["seq"]
-        indexes = [models.Index(fields=["voucher_type", "voucher_id"])]
-        constraints = [
-            models.UniqueConstraint("company", "seq", name="package_seq_unique_per_company")
+        # One series for the whole group (core.package_numbers); a bag sold to
+        # another group company keeps its number there, and may come back, so a
+        # number can stand on more than one row, one per stay.
+        indexes = [
+            models.Index(fields=["voucher_type", "voucher_id"]),
+            models.Index(fields=["seq"], name="package_seq"),
         ]
 
     def __str__(self) -> str:
