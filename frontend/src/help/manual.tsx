@@ -5532,10 +5532,16 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             "Items and Duties" lists each line of the receipt still to be
-            cleared. "Assessable ₹" is the value plus "Freight %" and
-            "Insurance %" of it (on FOB terms customs take 20% and 1.125% when
-            the actual figures are not known), times the customs rate; correct
-            it to the bill of entry if it differs. Each duty is worked out to 10
+            cleared. "Assessable ₹" is the value plus freight, insurance and
+            misc charges, times the customs rate, shared over the lines by
+            value; correct it to the bill of entry if it differs. Copy them from
+            the "Valuation" part of the bill of entry: "Freight %" or "Freight
+            (USD)" as printed under "2.FREIGHT" (on FOB terms customs take 20%
+            when the actual freight is not known), "Insurance %" or "Insurance
+            (USD)" under "3.INSURANCE" (1.125% when not known; a % is of the
+            invoice value and misc charges), and "Misc Charges (USD)" under
+            "13.MISC CHARGE", which is added to the invoice value. Fill only
+            one of the % and the amount. Each duty is worked out to 10
             paise and "Total Paid to Customs" is rounded to the rupee, as on the
             bill of entry; the rounding goes with the duty into the goods' cost. Type "BCD %" and "IGST %"; "BCD ₹", "SWS ₹" (10% of
             BCD) and "IGST ₹" (on Assessable + BCD + SWS + Other Duty) work
