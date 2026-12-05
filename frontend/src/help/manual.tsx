@@ -6830,7 +6830,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -7269,6 +7269,57 @@ export const MANUAL: Chapter[] = [
             "Watch": a supplier over 30% of the value, bills past their due
             date, suppliers without a GSTIN, and suppliers bought from earlier
             but not in these dates.
+          </li>
+          <li>
+            "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
+            "Choose Columns…".
+          </li>
+        </ul>
+        <h3>Rate Variance</h3>
+        <p>
+          Each billed line's rate set against the rate agreed on its purchase
+          order, what the difference cost, and how much of it rate debit notes
+          have taken back. Bills without a goods receipt have no order rate and
+          are left out.
+        </p>
+        <ul>
+          <li>
+            Pick "Posting Date From" and "To". "Compare Bill Rate With" is the
+            "Order Rate (agreed)" or the "Last Rate Paid" (the item's previous
+            bill in the same unit). "Show Only" picks "All differences",
+            "Billed above", "Billed below" or "Still to recover". "Ignore
+            Differences Under %" hides small differences (0 shows every line).
+            "Group By" gives one line per "Bill Line", "Item", "Supplier" or
+            "Purchaser". "Item Group", "Purchaser", "Branch" and "Locked Prices
+            Only" narrow the lines.
+          </li>
+          <li>
+            Each line shows the "Bill Date", the "Purchase Invoice" with the
+            supplier's bill number, the "Supplier · Purchaser", the "Item", the
+            "Order · Price" with where its rate came from ("Locked" for the
+            supplier's own price or a price list, "Typed" otherwise), the "Qty",
+            the "Order Rate ₹", the "Bill Rate ₹", the "Variance ₹ · %" (red
+            costs more, green cost less), the "Debit Note" that took some back,
+            and the "Still to Recover ₹".
+          </li>
+          <li>
+            "Still to Recover" is the part above the order rate that no rate
+            debit note ("Rate charged higher") covers yet. Its "Make Debit Note"
+            button starts one for that bill, or reads "Open Saved Draft" when one
+            is already saved.
+          </li>
+          <li>
+            Click ▸ at the start of a line to see its rate trail: the order, the
+            goods receipt, the bill, any debit notes and supplementary bills, and
+            the last 3 rates paid for the item.
+          </li>
+          <li>
+            The boxes at the top: "Bill Lines Checked", "Billed Above Agreed ₹",
+            "Recovered by Debit Notes ₹", "Still to Recover ₹", "Billed Below
+            Agreed ₹" and "Typed Rates". Under the table, "By Supplier" and
+            "Watch": lines above a locked price with no debit note, suppliers
+            above their agreed rate on 3 or more bills, orders whose rate was
+            typed, and items billed above the last rate paid.
           </li>
           <li>
             "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
