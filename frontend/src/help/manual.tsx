@@ -6890,7 +6890,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -7380,6 +7380,50 @@ export const MANUAL: Chapter[] = [
             "Watch": lines above a locked price with no debit note, suppliers
             above their agreed rate on 3 or more bills, orders whose rate was
             typed, and items billed above the last rate paid.
+          </li>
+          <li>
+            "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
+            "Choose Columns…".
+          </li>
+        </ul>
+        <h3>Purchase Price History</h3>
+        <p>
+          Every rate paid for one item, or for all the items of an item group
+          together, over time, supplier by supplier, against the agreed price.
+        </p>
+        <ul>
+          <li>
+            Pick "Show For": "Item" (then pick the "Item", typing to search the
+            items bought) or "Item Group" (the group and its sub-groups). Then
+            "Posting Date From" and "To", the "Supplier", "Rate Shown" ("Bill
+            Rate", or "Landed Rate" with the freight and other charges put to
+            stock cost on the goods receipt), "Chart By" ("Month", "Week" or
+            "Quarter") and "Show the Agreed Price Line".
+          </li>
+          <li>
+            Rates are in rupees per the item's main unit, before GST, after rate
+            debit notes and supplementary bills. For an item group they are
+            averages by quantity across its items; items bought in a different
+            unit from the rest are listed but left out of the group figures.
+          </li>
+          <li>
+            The boxes at the top: "Last Rate Paid", "Average Rate (by qty)",
+            "Lowest", "Highest", "Change in the Dates" and "Agreed Price Today"
+            from the buying price lists and suppliers' own prices.
+          </li>
+          <li>
+            The chart has one line per supplier and a dashed line for the agreed
+            rate on the purchase orders. "By Supplier" gives each supplier's
+            bills, quantity, average and last rate. For one item, "Agreed Price
+            Changes" lists when its price list or a supplier's own price changed;
+            for a group, "By Item" lists each item (click one to see its own
+            history).
+          </li>
+          <li>
+            "Every Purchase" lists each bill line with its order and where the
+            rate came from, the "Order Rate ₹", the "Bill Rate ₹" (marked when
+            above the order), the "Landed Rate ₹", the change "vs Previous" bill
+            and the "Batch".
           </li>
           <li>
             "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
