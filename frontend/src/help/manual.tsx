@@ -6899,7 +6899,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, the Order, Receipt and Bill Match of each goods receipt line against its order and bills, Supplier Performance with a score for each supplier, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, the Order, Receipt and Bill Match of each goods receipt line against its order and bills, Supplier Performance with a score for each supplier, Purchase Returns and Debit Notes with the GST and TDS taken back and what is still to debit, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -7524,6 +7524,45 @@ export const MANUAL: Chapter[] = [
           <li>
             "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
             "Choose Columns…".
+          </li>
+        </ul>
+        <h3>Purchase Returns and Debit Notes</h3>
+        <p>
+          Every debit note to suppliers with the GST and TDS it takes back, and
+          every purchase return with what is still to be debited, in the dates
+          picked.
+        </p>
+        <ul>
+          <li>
+            Pick "Date From" and "To", the "Supplier" and the "Branch". On the
+            "Debit Notes" tab, "Kind" keeps "Goods returned", "Rate charged
+            higher" or "Charges claimed back", "Group By" shows one line per
+            "Note", "Supplier", "Reason" or "Month", and "Show Cancelled" adds
+            cancelled notes (marked, and left out of the totals).
+          </li>
+          <li>
+            "Debit Notes" shows the note with the supplier's credit note number
+            under it (in red when none is typed yet), the supplier and GSTIN,
+            the bill it is against and its purchase return, the kind and
+            reasons, "Taxable ₹", "GST ₹" (the input credit reversed), "Total
+            ₹", "TDS Back ₹" (the TDS taken back from the bill) and "GSTR-2B":
+            "In 2B" when the supplier's credit note is in an uploaded GSTR-2B,
+            "Amount differs" when its taxable value is more than ₹1 apart, and
+            "Not in 2B yet". Click ▸ to see a note's items and charges.
+          </li>
+          <li>
+            "Purchase Returns" shows each submitted return with its transporter,
+            LR and e-way bill, the goods receipt and items, the reason, qty and
+            value, the debit notes that settle it and "Still to Debit ₹". A
+            return with something still to debit has "Make Debit Note" ("Open
+            Saved Draft" when a draft exists).
+          </li>
+          <li>
+            Under the table, "By Kind and Reason" and "By Supplier" total the
+            notes, and "Watch" names returns not yet debited, credit notes whose
+            amount differs in GSTR-2B, and notes with no supplier credit note
+            number. "Actions ▾" holds "Print", "Download PDF", "Export to Excel"
+            and "Choose Columns…" for the tab on screen.
           </li>
         </ul>
         <h3>Accounts Payable</h3>

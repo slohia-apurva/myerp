@@ -210,6 +210,7 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
         ["Purchase Price History", `#/companies/${id}/purchase-price-history`, !!props.purchase],
         ["Order, Receipt and Bill Match", `#/companies/${id}/order-receipt-bill-match`, !!props.purchase],
         ["Supplier Performance", `#/companies/${id}/supplier-performance`, !!props.purchase],
+        ["Purchase Returns and Debit Notes", `#/companies/${id}/purchase-returns-debit-notes`, !!props.purchase],
         ["Reverse Charge Register", `#/companies/${id}/reverse-charge-register`, !!props.purchase],
         ["Accounts Payable", `#/companies/${id}/accounts-payable`, !!props.purchase],
       ],
