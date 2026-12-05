@@ -22,6 +22,7 @@ from buying import (
     purchase_prints,
     rate_variance,
     rcm_register,
+    receipt_match,
     receipts,
     register,
     reminder_schedule,
@@ -127,6 +128,16 @@ urlpatterns = [
         "companies/<int:pk>/purchase-price-history/pdf/",
         price_history.PriceHistoryPdfView.as_view(),
         name="purchase-price-history-pdf",
+    ),
+    path(
+        "companies/<int:pk>/order-receipt-bill-match/",
+        receipt_match.ReceiptMatchView.as_view(),
+        name="order-receipt-bill-match",
+    ),
+    path(
+        "companies/<int:pk>/order-receipt-bill-match/pdf/",
+        receipt_match.ReceiptMatchPdfView.as_view(),
+        name="order-receipt-bill-match-pdf",
     ),
     path("companies/<int:pk>/batch-cost/", batch_cost.BatchCostView.as_view(), name="batch-cost"),
     path(
