@@ -5928,3 +5928,9 @@ table.report.watch td.nowrap {
 .tds-boxes > * {
   min-width: 0;
 }
+/* Three summary boxes side by side on a wide screen (Purchase Returns and Debit Notes). */
+@media (min-width: 1280px) {
+  .tds-boxes.three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

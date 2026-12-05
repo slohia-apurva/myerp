@@ -14,6 +14,7 @@ from buying import (
     invoices,
     item_analysis,
     mail_text,
+    note_register,
     payables,
     payables_pdf,
     planning,
@@ -149,6 +150,16 @@ urlpatterns = [
         "companies/<int:pk>/supplier-performance/pdf/",
         supplier_performance.SupplierPerformancePdfView.as_view(),
         name="supplier-performance-pdf",
+    ),
+    path(
+        "companies/<int:pk>/purchase-returns-debit-notes/",
+        note_register.NoteRegisterView.as_view(),
+        name="purchase-returns-debit-notes",
+    ),
+    path(
+        "companies/<int:pk>/purchase-returns-debit-notes/pdf/",
+        note_register.NoteRegisterPdfView.as_view(),
+        name="purchase-returns-debit-notes-pdf",
     ),
     path("companies/<int:pk>/batch-cost/", batch_cost.BatchCostView.as_view(), name="batch-cost"),
     path(
