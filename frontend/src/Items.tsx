@@ -86,6 +86,9 @@ export type Item = {
   customer_item_name: string | null;
   customer_item_number: string | null;
   customer_item_customer: string | null;
+  /** Customer Stock Report: the one customer a white-label pack we own is packed for. */
+  stock_report_customer: number | null;
+  stock_report_customer_name: string | null;
   batch_tracked: boolean;
   qc_required: boolean;
   default_request_type: string;
@@ -289,6 +292,10 @@ function ItemList({ session, company }: { session: SignedIn; company?: Company }
   const [groupFilter, setGroupFilter] = useState(hashParam("group") ?? "");
   const { groups: allGroups } = useItemGroups();
   const [selected, setSelected] = useState<Item | null>(null);
+  // Ticked items, kept across pages, for "Set Stock Report Customer…" (Sidharth, 2026-12-05).
+  const [ticked, setTicked] = useState<Record<number, boolean>>({});
+  const [setting, setSetting] = useState(false);
+  const tickedIds = Object.keys(ticked).filter((k) => ticked[Number(k)]).map(Number);
   const [inactive, setInactive] = useShowInactive();
   const [error, setError] = useState("");
   // Wait for a pause in typing before asking the server; a new search starts at page 1.
@@ -373,6 +380,7 @@ function ItemList({ session, company }: { session: SignedIn; company?: Company }
     { key: "mrp", label: "MRP (₹)", num: true, cell: (i) => (i.mrp ? Number(i.mrp).toFixed(2) : "") },
     { key: "supplier", label: "Preferred Supplier", search: "supplier", cell: (i) => i.preferred_supplier_name ?? "" },
     { key: "customer", label: "Customer (Customer Provided)", search: "customer", cell: (i) => i.customer_name ?? "" },
+    { key: "report_customer", label: "Stock Report Customer", search: "report_customer", cell: (i) => i.stock_report_customer_name ?? "" },
     { key: "sales_unit", label: "Sales Unit", search: "sales_unit", cell: (i) => (i.sales_unit ? labelFor(units, i.sales_unit, i.sales_unit_name) : "") },
     { key: "purchase_unit", label: "Purchase Unit", search: "purchase_unit", cell: (i) => (i.purchase_unit ? labelFor(units, i.purchase_unit, i.purchase_unit_name) : "") },
     { key: "maintain_stock", label: "Maintain Stock", cell: (i) => yes(i.maintain_stock) },
@@ -418,6 +426,8 @@ function ItemList({ session, company }: { session: SignedIn; company?: Company }
     },
     [shown],
   );
+  // With tick boxes the first column has no search box.
+  const onSearchRow = useCallback((values: string[]) => onSearch(canEdit ? values.slice(1) : values), [onSearch, canEdit]);
   const items = useMemo(() => data?.results ?? [], [data]);
   // Show one item at the right, even when it is not on this page (just saved, or opened by link).
   const show = useCallback((id: number) => {
@@ -435,7 +445,7 @@ function ItemList({ session, company }: { session: SignedIn; company?: Company }
     onImported: () => void reload(),
     // Print and PDF show the page as it is on screen, in the person's own columns.
     printScreen: { title: "Items" },
-    extra: [columns.item],
+    extra: [columns.item, ...(canEdit ? [{ label: "Set Stock Report Customer…", onClick: () => setSetting(true) }] : [])],
     filter: {
       search: exportSearch(searches, { group: groupFilter, inactive }),
       count: data?.count ?? 0,
@@ -502,23 +512,44 @@ function ItemList({ session, company }: { session: SignedIn; company?: Company }
       {error && <p className="error">{error}</p>}
       {io.panel}
       {columns.panel}
+      {setting && (
+        <SetReportCustomer
+          ids={tickedIds}
+          onClose={() => setSetting(false)}
+          onDone={() => {
+            setSetting(false);
+            setTicked({});
+            reload();
+          }}
+        />
+      )}
       <div className="side-layout">
         <div className="side-main">
           <table className="pick">
             <thead>
               <tr>
+                {canEdit && (
+                  <th className="no-print tick-col" data-no-search="">
+                    <input
+                      type="checkbox"
+                      aria-label="Tick every item on this page"
+                      checked={items.length > 0 && items.every((i) => ticked[i.id])}
+                      onChange={(e) => setTicked((was) => ({ ...was, ...Object.fromEntries(items.map((i) => [i.id, e.target.checked])) }))}
+                    />
+                  </th>
+                )}
                 {shown.map((c) => (
                   <th key={c.key} className={c.num ? "num" : undefined} data-no-search={c.search ? undefined : ""}>
                     {columns.heading(c)}
                   </th>
                 ))}
               </tr>
-              <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
+              <ColumnSearch key={(canEdit ? "tick," : "") + shown.map((c) => c.key).join(",")} onSearch={onSearchRow} />
             </thead>
             <tbody onKeyDown={onListKey}>
               {data !== null && items.length === 0 && (
                 <tr>
-                  <td colSpan={shown.length} className="small">
+                  <td colSpan={shown.length + (canEdit ? 1 : 0)} className="small">
                     {filtered ? "No items match." : "No items yet."}
                   </td>
                 </tr>
@@ -536,6 +567,16 @@ function ItemList({ session, company }: { session: SignedIn; company?: Company }
                     if (e.key === "Enter") openItemView(i.id);
                   }}
                 >
+                  {canEdit && (
+                    <td className="no-print tick-col" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Tick ${i.name}`}
+                        checked={!!ticked[i.id]}
+                        onChange={(e) => setTicked((was) => ({ ...was, [i.id]: e.target.checked }))}
+                      />
+                    </td>
+                  )}
                   {shown.map((c) => (
                     <td key={c.key} className={c.num ? "num" : undefined}>
                       {c.cell(i)}
@@ -555,7 +596,17 @@ function ItemList({ session, company }: { session: SignedIn; company?: Company }
               }}
             />
           </Pager>
-          {items.length > 0 && <p className="small no-print">Click an item to see its details at the right; double-click or press Enter to open it.</p>}
+          {items.length > 0 && (
+            <p className="small no-print">
+              Click an item to see its details at the right; double-click or press Enter to open it.
+              {tickedIds.length > 0 && (
+                <>
+                  {` ${tickedIds.length.toLocaleString("en-IN")} ${tickedIds.length === 1 ? "item" : "items"} ticked · `}
+                  <a href="#" onClick={(e) => { e.preventDefault(); setTicked({}); }}>Clear ticks</a>
+                </>
+              )}
+            </p>
+          )}
         </div>
         <div className="side-col" aria-label="Item details">
           {current ? (
@@ -599,6 +650,69 @@ function ItemList({ session, company }: { session: SignedIn; company?: Company }
         </div>
       </div>
     </section>
+  );
+}
+
+/** Items list > Actions > "Set Stock Report Customer…": one customer for every ticked item. */
+function SetReportCustomer({ ids, onClose, onDone }: { ids: number[]; onClose: () => void; onDone: () => void }) {
+  const [customer, setCustomer] = useState("");
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const { items: customers, onType } = useItemSearch<PartyRow>("v1/parties/?side=customer", [customer]);
+  const save = (clear: boolean) => {
+    setBusy(true);
+    api<{ changed: number; skipped: number }>("v1/items/stock-report-customer/", { items: ids, customer: clear ? null : Number(customer) }, "POST")
+      .then((r) => {
+        setNote(`${r.changed} changed${r.skipped ? `; ${r.skipped} Customer Provided left as they are` : ""}.`);
+        setTimeout(onDone, 1200);
+      })
+      .catch(setError)
+      .finally(() => setBusy(false));
+  };
+  const n = ids.length;
+  return (
+    <Section title="Set Stock Report Customer">
+      {n === 0 ? (
+        <p className="small">Tick the items first, in the box at the left of each row (ticks stay as you turn pages).</p>
+      ) : (
+        <div className="item-fields">
+          <div className="item-cols wide">
+            <label>
+              Stock Report Customer
+              <Combobox
+                value={customer}
+                onChange={setCustomer}
+                placeholder="Type to search customers…"
+                onType={onType}
+                options={customers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
+              />
+              <span className="small">
+                Sets the {n.toLocaleString("en-IN")} ticked {n === 1 ? "item" : "items"}. "Customer Provided" items keep their own customer. Also a column
+                "Stock Report Customer" in "Export to Excel" and "Import from Excel".
+              </span>
+            </label>
+          </div>
+        </div>
+      )}
+      <ErrorNote error={error} />
+      {note && <p className="small">{note}</p>}
+      <p>
+        {n > 0 && (
+          <button type="button" disabled={busy || !customer} onClick={() => save(false)}>
+            Set for {n.toLocaleString("en-IN")} {n === 1 ? "Item" : "Items"}
+          </button>
+        )}{" "}
+        {n > 0 && (
+          <button type="button" className="link" disabled={busy} onClick={() => save(true)}>
+            Clear for {n.toLocaleString("en-IN")} {n === 1 ? "Item" : "Items"}
+          </button>
+        )}{" "}
+        <button type="button" className="secondary" onClick={onClose}>
+          Cancel
+        </button>
+      </p>
+    </Section>
   );
 }
 
@@ -753,6 +867,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                   ["USP", i.usp === null ? "" : `₹ ${plain(i.usp)}${i.usp_per ? ` per ${unit(i.usp_per, null)}` : ""}`],
                   ["Best before", i.best_before_value === null ? "" : `${i.best_before_value} ${i.best_before_unit}`],
                   ["Batch No", i.batch_no],
+                  ["Stock Report Customer", i.stock_report_customer_name ?? ""],
                 ]}
               />
               {i.sales_description && <div className="rich">{i.sales_description}</div>}
@@ -1098,6 +1213,7 @@ function ItemForm(props: {
   const [requestType, setRequestType] = useState(from?.default_request_type ?? "");
   const [owner, setOwner] = useState(from?.customer == null ? "" : String(from.customer));
   const [heldAs, setHeldAs] = useState(from?.customer_item == null ? "" : String(from.customer_item));
+  const [reportTo, setReportTo] = useState(from?.stock_report_customer == null ? "" : String(from.stock_report_customer));
   const [notes, setNotes] = useState(from?.notes ?? "");
   const changeName = (v: string) => setName(v);
   const [salesText, setSalesText] = useState(from?.sales_description ?? "");
@@ -1112,6 +1228,7 @@ function ItemForm(props: {
   // 10,000 when the form opens (8 s on staging, Sidharth 2026-11-26).
   const { items: suppliers, onType: typeSupplier } = useItemSearch<PartyRow>("v1/parties/?side=supplier", [supplier], visits);
   const { items: customers, onType: typeCustomer } = useItemSearch<PartyRow>("v1/parties/?side=customer", [owner], visits);
+  const { items: reportCustomers, onType: typeReportCustomer } = useItemSearch<PartyRow>("v1/parties/?side=customer", [reportTo], visits);
   // Bill and Hold picks among the customers' own items ("Customer Provided").
   const { items: theirItems, onType: typeTheirItem } = useItemSearch<{ id: number; name: string; item_number: string; customer_name: string | null }>(
     "v1/items/?request_type=customer_provided",
@@ -1283,6 +1400,7 @@ function ItemForm(props: {
       default_request_type: requestType,
       customer: requestType === "customer_provided" && owner ? Number(owner) : null,
       customer_item: requestType !== "customer_provided" && heldAs ? Number(heldAs) : null,
+      stock_report_customer: requestType !== "customer_provided" && reportTo ? Number(reportTo) : null,
       notes,
       sales_description: salesText,
       sales_unit: salesUnit ? Number(salesUnit) : null,
@@ -1537,6 +1655,26 @@ function ItemForm(props: {
                       { value: "months", label: "Months" },
                     ]}
                   />
+                </label>
+              </div>
+            </div>
+          </Section>
+        )}
+        {requestType !== "customer_provided" && (
+          <Section title="Stock Owner">
+            <div className="item-fields">
+              <div className="item-cols wide">
+                <label>
+                  Stock Report Customer
+                  <Combobox
+                    value={reportTo}
+                    onChange={setReportTo}
+                    empty="None: our own item"
+                    placeholder="Type to search customers…"
+                    onType={typeReportCustomer}
+                    options={reportCustomers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
+                  />
+                  <span className="small">The customer this item is packed for (white label). Their "Customer Item Stock Report" lists it. Nothing in buying, costing or sales changes.</span>
                 </label>
               </div>
             </div>

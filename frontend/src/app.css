@@ -5484,7 +5484,8 @@ table.report tr.report-group td {
   color: var(--deep-green);
   font-weight: 700;
 }
-table.report .tick-col {
+table.report .tick-col,
+table.pick .tick-col {
   width: 28px;
   text-align: center;
 }

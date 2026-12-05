@@ -726,3 +726,45 @@ def test_bill_and_hold_links_a_purchased_item_to_the_customers_own_item(accounta
     # The search behind the picker offers only customers' own items.
     found = call(accountant, "get", "items/?search=1&request_type=customer_provided&q=")
     assert {r["id"] for r in found.json()} == {twin["id"], cartons["id"]}
+
+
+def test_stock_report_customer_on_one_item_and_many(accountant, viewer, unit, alpha):
+    """Sidharth, 2026-12-05 (mockups/customer-stock-report): a white-label pack we
+    buy and own is tagged with the one customer it is packed for, on the item or
+    for many ticked items at once; only a customer may be picked."""
+    from core.models import Item, Party
+
+    with use_tenant(alpha):
+        theirs = Party.objects.create(name="Chai Bliss Foods", customer_number="CUST-0001").pk
+        seller = Party.objects.create(name="Tea Estates", vendor_number="VEND-0001").pk
+    pack = make(
+        accountant, unit, name="Assam 500g Chai Bliss", units=[], stock_report_customer=theirs
+    )
+    assert pack.status_code == 201, pack.json()
+    assert pack.json()["stock_report_customer_name"] == "Chai Bliss Foods"
+    refused = make(accountant, unit, name="Other pack", units=[], stock_report_customer=seller)
+    assert "not a customer" in str(refused.json()["stock_report_customer"])
+
+    loose = make(accountant, unit, name="Loose Tea", units=[]).json()
+    own = make(
+        accountant, unit, name="Their Masala", units=[],
+        default_request_type="customer_provided", customer=theirs,
+    ).json()  # fmt: skip
+    ids = [pack.json()["id"], loose["id"], own["id"]]
+    body = {"items": ids, "customer": theirs}
+    assert call(viewer, "post", "items/stock-report-customer/", body).status_code == 403
+    done = call(accountant, "post", "items/stock-report-customer/", body).json()
+    # The pack had it already; the Customer Provided item keeps its own customer.
+    assert done == {"changed": 1, "skipped": 1}
+    with use_tenant(alpha):
+        assert Item.objects.get(pk=loose["id"]).stock_report_customer_id == theirs
+        assert Item.objects.get(pk=own["id"]).stock_report_customer_id is None
+    bad = call(accountant, "post", "items/stock-report-customer/", {**body, "customer": seller})
+    assert bad.status_code == 400
+    cleared = call(
+        accountant, "post", "items/stock-report-customer/", {"items": ids, "customer": None}
+    )
+    assert cleared.json()["changed"] == 2
+    # The list finds items by it.
+    found = call(accountant, "get", "items/?page=1&report_customer=bliss").json()
+    assert found["count"] == 0

@@ -333,6 +333,11 @@ urlpatterns = [
     path("items/", items.ItemListView.as_view(), name="items"),
     path("items/<int:pk>/", items.ItemDetailView.as_view(), name="item"),
     path("items/counts/", items.ItemCountsView.as_view(), name="item-counts"),
+    path(
+        "items/stock-report-customer/",
+        items.StockReportCustomerView.as_view(),
+        name="item-stock-report-customer",
+    ),
     path("items/plan-branches/", items.PlanBranchesView.as_view(), name="item-plan-branches"),
     path("companies/", api.CompanyListView.as_view(), name="companies"),
     path("companies/<int:pk>/", api.CompanyDetailView.as_view(), name="company"),
