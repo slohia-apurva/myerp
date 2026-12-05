@@ -9,6 +9,7 @@ from buying import (
     debit_notes,
     direct_bills,
     expense_against,
+    goods_due,
     gstr2b,
     invoice_pdf,
     invoices,
@@ -160,6 +161,16 @@ urlpatterns = [
         "companies/<int:pk>/purchase-returns-debit-notes/pdf/",
         note_register.NoteRegisterPdfView.as_view(),
         name="purchase-returns-debit-notes-pdf",
+    ),
+    path(
+        "companies/<int:pk>/goods-due-reorder/",
+        goods_due.GoodsDueView.as_view(),
+        name="goods-due-reorder",
+    ),
+    path(
+        "companies/<int:pk>/goods-due-reorder/pdf/",
+        goods_due.GoodsDuePdfView.as_view(),
+        name="goods-due-reorder-pdf",
     ),
     path("companies/<int:pk>/batch-cost/", batch_cost.BatchCostView.as_view(), name="batch-cost"),
     path(
