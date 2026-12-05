@@ -6742,7 +6742,7 @@ export const MANUAL: Chapter[] = [
     id: "stock-reports",
     title: "Stock reports",
     summary:
-      "What is in stock on any day, by item, batch and bin, and every move of one item in and out.",
+      "What is in stock on any day, by item, batch and bin, every move of one item in and out, and what each batch cost.",
     body: (
       <>
         <p>
@@ -6817,6 +6817,64 @@ export const MANUAL: Chapter[] = [
             marked "(cancelled)", taking it back out. A supplier's bill at a
             different rate shows as a "(rate change)" line that changes only
             the value.
+          </li>
+        </ul>
+        <h3>Batch Cost</h3>
+        <ul>
+          <li>
+            Shows what each batch cost, item by item, and how that cost was
+            built up. Pick "Received From" and "To": each batch received in
+            those dates shows under its item. "Show" can also be "Batches in
+            stock on To date", for every batch still in stock that day however
+            long ago it came. "Store", "Item Group" and "Brand" narrow it, and
+            "Cost Not Final Only" keeps the batches whose cost can still
+            change.
+          </li>
+          <li>
+            The item line gives the average for the period: "Purchase Rate ₹"
+            (average) and "Cost Per Unit ₹", each weighted by the quantity
+            received, with the cheapest and dearest batch under it, "Over
+            Purchase" (how much the cost is above the purchase rate), "Qty
+            Received", what is "Left" on the To date and "Value Received ₹".
+          </li>
+          <li>
+            Each batch line splits one unit's cost: "Purchase Rate ₹" (the
+            goods on the goods receipt; an import's in rupees at the receipt's
+            exchange rate; opening stock at its own rate), "Charges ₹" (the
+            receipt's charges added to stock cost), "Duty ₹" (customs duty
+            from the Bill of Entry: BCD, SWS and other duty; IGST is input
+            credit, so it is not cost) and "Bill Diff &amp; Notes ₹" (what the
+            supplier's bill changed against the receipt, rate and bill
+            charges, less rate and charge debit notes). "Cost Per Unit ₹" adds
+            them up.
+          </li>
+          <li>
+            "Cost" says "Final", "Bill Pending" (the receipt is not fully
+            billed yet) or "Duty Pending" (an import with no Bill of Entry
+            yet).
+          </li>
+          <li>
+            Click ▸ beside an item to fold its batches away, or untick "Show
+            Batches Under Items" to see items alone. Click ▸ beside a batch to
+            see each cost step with the entry that made it (click the number
+            to open it), what was used and what is left. Click the batch
+            number for its Batch Trace.
+          </li>
+          <li>
+            A bill, debit note or bill of entry that comes after part of the
+            batch was used still counts whole in the batch's cost; the share
+            for the goods already used went to "Purchase Price Difference" in
+            the books, and the cost steps say how much. The box "Where the
+            Extra Cost Came From" adds this up for every step, and "Watch"
+            lists batches still waiting for a bill or duty, items dearer than
+            in the same length of time before, items whose batches cost 3% or
+            more apart, and cost that came late.
+          </li>
+          <li>
+            Items that are not batch-tracked are not in this report; the Stock
+            Summary shows their value. "Actions ▾" has "Print", "Download PDF",
+            "Export to Excel" and "Choose Columns…" ("Value Left ₹" is one of
+            the columns you can add).
           </li>
         </ul>
         <Note>

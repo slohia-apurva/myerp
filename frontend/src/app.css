@@ -5835,3 +5835,23 @@ td.share-cell {
   padding-left: 22px;
   line-height: 1.6;
 }
+
+/* Batch Cost (Sidharth, 2026-12-05, preview mockups/batch-cost/2): item lines tinted, batches under them. */
+table.report.batch-cost tr.batch-cost-item > td {
+  background: #f4faf6;
+}
+table.report.batch-cost .batch-cost-batch {
+  padding-left: 18px;
+}
+table.report.batch-cost .fold.batch-cost-fold {
+  margin-left: 14px;
+}
+table.report.batch-cost td:nth-child(2) {
+  min-width: 220px;
+}
+table.report.batch-cost-box td {
+  white-space: normal;
+}
+table.report.batch-cost-box td.nowrap {
+  white-space: nowrap;
+}
