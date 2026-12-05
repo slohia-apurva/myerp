@@ -92,6 +92,13 @@ def test_a_bill_of_entry_adds_duty_to_stock_and_takes_igst_credit(buyer, owner, 
     )
     assert links.status_code == 200, links.json()
     assert e["number"] in str(links.json())
+    # The item's and the supplier's Connections name it too (Sidharth, 2026-12-05).
+    with use_tenant(alpha):
+        party_id = Ledger.objects.get(pk=g["ceylon"]).party_id
+    item = call(owner, "get", f"companies/{g['company']}/connections/item/{g['tea']}/").json()
+    assert e["number"] in str(item) and "Bill of Entry 1" in item["summary"]
+    party = call(owner, "get", f"companies/{g['company']}/connections/party/{party_id}/").json()
+    assert "Bill of Entry 1" in party["summary"]
 
     gone = call(owner, "post", f"bills-of-entry/{e['id']}/cancel/", {"reason": "Wrong rate"})
     assert gone.status_code == 200, gone.json()
