@@ -813,11 +813,12 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
               {!into && (
                 <>
                   <label>
-                    Challan No
+                    Duty Challan No
                     <input value={challanNo} maxLength={30} onChange={(e) => setChallanNo(e.target.value)} />
+                    <span className="small">The ICEGATE challan the duty was paid by: "Payment Details" on the bill of entry</span>
                   </label>
                   <label>
-                    Challan Date
+                    Duty Paid On
                     <input type="date" value={challanDate} onChange={(e) => setChallanDate(e.target.value)} />
                   </label>
                 </>
@@ -1108,7 +1109,7 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
                   ["Customs Exchange Rate", entry.customs_rate ? `₹${Number(entry.customs_rate)} per ${entry.currency}` : ""],
                   ["Freight and Insurance", num(entry.freight_pct) || num(entry.insurance_pct) ? `${Number(entry.freight_pct ?? 0)}% and ${Number(entry.insurance_pct ?? 0)}% of the value` : ""],
                   ["Duty Paid By", into ? "" : entry.paid_by_label + (entry.cha_name ? ` (${entry.cha_name})` : "")],
-                  ["Challan", [entry.challan_no, dmy(entry.challan_date)].filter(Boolean).join(" · ")],
+                  ["Duty Challan", [entry.challan_no, entry.challan_date && `paid on ${dmy(entry.challan_date)}`].filter(Boolean).join(" · ")],
                   ["Branch", entry.branch_name],
                 ] as [string, string][]
               )
