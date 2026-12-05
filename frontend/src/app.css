@@ -5892,3 +5892,14 @@ h3.report-sub {
   color: var(--deep-green);
   margin: 18px 0 8px;
 }
+/* Report "Watch" boxes: the name and the note wrap so the box fits its width (also on a phone); only the tag stays on one line. */
+table.report.watch td {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+table.report.watch td.nowrap {
+  white-space: nowrap;
+}
+.tds-boxes > * {
+  min-width: 0;
+}
