@@ -22,6 +22,7 @@ from buying import (
     planning,
     po_reminder,
     price_history,
+    purchase_mis,
     purchase_prints,
     rate_variance,
     rcm_register,
@@ -182,6 +183,16 @@ urlpatterns = [
         "companies/<int:pk>/payment-due-cash-outflow/pdf/",
         cash_outflow.CashOutflowPdfView.as_view(),
         name="payment-due-cash-outflow-pdf",
+    ),
+    path(
+        "companies/<int:pk>/purchase-mis/",
+        purchase_mis.PurchaseMisView.as_view(),
+        name="purchase-mis",
+    ),
+    path(
+        "companies/<int:pk>/purchase-mis/pdf/",
+        purchase_mis.PurchaseMisPdfView.as_view(),
+        name="purchase-mis-pdf",
     ),
     path("companies/<int:pk>/batch-cost/", batch_cost.BatchCostView.as_view(), name="batch-cost"),
     path(

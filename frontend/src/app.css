@@ -6112,3 +6112,72 @@ button.link.plain {
 .menu-flyout .soon {
   white-space: nowrap;
 }
+
+/* Purchase MIS (Sidharth, 2026-12-06, mockups/purchase-mis/1): boxes in rows, each with a link to its report. */
+.mis-grid {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+  align-items: stretch;
+}
+.mis-grid > * {
+  min-width: 0;
+}
+@media (min-width: 1100px) {
+  .mis-grid.wide {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .mis-grid.two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mis-grid.three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.mis-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.mis-head a {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.mis-donut {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.mis-donut svg {
+  width: 150px;
+  flex: none;
+}
+.mis-donut table {
+  flex: 1;
+  min-width: 180px;
+}
+table.report.mis-legend i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  margin-right: 7px;
+  vertical-align: -1px;
+}
+table.report.mis-ranked td.mis-name {
+  white-space: normal;
+  width: 38%;
+}
+table.report.mis-ranked td.mis-bar {
+  white-space: nowrap;
+}
+table.report.mis-ranked td.mis-bar > span:first-child {
+  display: inline-block;
+  height: 14px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  min-width: 2px;
+}
