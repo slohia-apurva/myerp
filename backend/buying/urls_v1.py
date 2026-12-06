@@ -23,6 +23,7 @@ from buying import (
     planning,
     po_reminder,
     price_history,
+    purchase_dashboard,
     purchase_mis,
     purchase_prints,
     rate_variance,
@@ -184,6 +185,11 @@ urlpatterns = [
         "companies/<int:pk>/payment-due-cash-outflow/pdf/",
         cash_outflow.CashOutflowPdfView.as_view(),
         name="payment-due-cash-outflow-pdf",
+    ),
+    path(
+        "companies/<int:pk>/purchase-dashboard/",
+        purchase_dashboard.PurchaseDashboardView.as_view(),
+        name="purchase-dashboard",
     ),
     path(
         "companies/<int:pk>/purchase-mis/",
