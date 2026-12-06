@@ -59,6 +59,7 @@ const Gstr2bPage = lazy(() => import("./Gstr2b").then((m) => ({ default: m.Gstr2
 const PurchasePriceHistoryPage = lazy(() => import("./PurchasePriceHistory").then((m) => ({ default: m.PurchasePriceHistoryPage })));
 const ReceiptMatchPage = lazy(() => import("./ReceiptMatch").then((m) => ({ default: m.ReceiptMatchPage })));
 const SupplierPerformancePage = lazy(() => import("./SupplierPerformance").then((m) => ({ default: m.SupplierPerformancePage })));
+const GoodsDueReorderPage = lazy(() => import("./GoodsDueReorder").then((m) => ({ default: m.GoodsDueReorderPage })));
 const PurchaseReturnsDebitNotesPage = lazy(() => import("./PurchaseReturnsDebitNotes").then((m) => ({ default: m.PurchaseReturnsDebitNotesPage })));
 const RateVariancePage = lazy(() => import("./RateVariance").then((m) => ({ default: m.RateVariancePage })));
 const SupplierPurchaseSummaryPage = lazy(() => import("./SupplierPurchaseSummary").then((m) => ({ default: m.SupplierPurchaseSummaryPage })));
@@ -96,7 +97,7 @@ const SupplierReplyPage = lazy(() => import("./SupplierReply").then((m) => ({ de
 
 type Page = "home" | "users" | "roles" | "companies" | "credit-terms" | "price-lists" | "terms" | "mail-templates" | "reminder-schedule" | "units" | "item-groups" | "brands" | "sales-people" | "batches" | "items" | "boms" | "hsn" | "reset" | "bill-reading" | "gst-portal" | "group-companies" | "migration" | "request-addition" | "countries" | "pin-codes" | "help" | "bins";
 /** The screens under "Reports" in the top menu. */
-const REPORTS = ["stock-summary", "stock-ledger", "batch-cost", "customer-item-stock", "customer-item-summary", "trial-balance", "ledger-statement", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "tds-certificates", "item-purchase-analysis", "supplier-purchase-summary", "rate-variance", "purchase-price-history", "order-receipt-bill-match", "supplier-performance", "purchase-returns-debit-notes", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
+const REPORTS = ["stock-summary", "stock-ledger", "batch-cost", "customer-item-stock", "customer-item-summary", "trial-balance", "ledger-statement", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "tds-certificates", "item-purchase-analysis", "supplier-purchase-summary", "rate-variance", "purchase-price-history", "order-receipt-bill-match", "supplier-performance", "purchase-returns-debit-notes", "goods-due-reorder", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
 type Route = { page: Page; id?: number; sub?: string; subId?: number; topic?: string };
 
 function routeFromHash(): Route {
@@ -280,6 +281,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <SupplierPerformancePage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "purchase-returns-debit-notes" && canSeePurchase ? (
             <PurchaseReturnsDebitNotesPage key={id} companyId={id} />
+          ) : page === "companies" && id && sub === "goods-due-reorder" && canSeePurchase ? (
+            <GoodsDueReorderPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "rate-variance" && canSeePurchase ? (
             <RateVariancePage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "purchase-price-history" && canSeePurchase ? (

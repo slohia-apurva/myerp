@@ -6942,7 +6942,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, the Order, Receipt and Bill Match of each goods receipt line against its order and bills, Supplier Performance with a score for each supplier, Purchase Returns and Debit Notes with the GST and TDS taken back and what is still to debit, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, the Order, Receipt and Bill Match of each goods receipt line against its order and bills, Supplier Performance with a score for each supplier, Purchase Returns and Debit Notes with the GST and TDS taken back and what is still to debit, Goods Due and Reorder with the goods still to come, whether stock lasts until they arrive and what to order now, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -7606,6 +7606,52 @@ export const MANUAL: Chapter[] = [
             amount differs in GSTR-2B, and notes with no supplier credit note
             number. "Actions ▾" holds "Print", "Download PDF", "Export to Excel"
             and "Choose Columns…" for the tab on screen.
+          </li>
+        </ul>
+        <h3>Goods Due and Reorder</h3>
+        <p>
+          For one branch: the goods still to come on purchase orders, by expected
+          date, whether the stock lasts until they arrive, and what to order now.
+        </p>
+        <ul>
+          <li>
+            Pick "As On" (today when you start), the "Branch", "Supplier", "Item
+            Group" and "Daily Use From Last" (30, 60, 90 or 180 days). On the
+            "Goods Due" tab, "Show Only" keeps "Overdue only", "Stock runs out
+            first" or "Overdue and this week".
+          </li>
+          <li>
+            "Goods Due" lists every submitted order line with goods still to
+            come (closed lines are left out) under "Overdue", "This week", "Next
+            week" and "Later". Each line shows "Still to Come", "Value ₹", "In
+            Stock" and "Stock Lasts": the stock less what is reserved, divided by
+            the average daily use (goods sold, used, issued to production or sent
+            to other branches; goods sent back to suppliers do not count).
+          </li>
+          <li>
+            "Status" is "On track", "Late", or "Runs out first" (in red) when the
+            stock runs out before the expected date, or a late order's stock lasts
+            less than a week. Under it is the last reminder sent. A late line has
+            "Email Supplier", which opens the order's pending-supply reminder.
+            Click ▸ to see the order, its receipts, reminders and the stock.
+          </li>
+          <li>
+            "Reorder" lists the items set to "Purchase" in the item's Stock
+            Planning for the branch that are short even after everything due (as
+            on Stock Check), and those whose "Order By" date (the day the stock
+            runs out less the item's lead time) falls within 14 days. It shows
+            the suggested qty, the preferred supplier and rate, and "Open Saved
+            Draft" when a draft order for the item exists. Tick lines ("Tick All
+            Short" ticks the short ones) and click "Make Draft Orders" to make one
+            draft purchase order per supplier; check and submit each one.
+          </li>
+          <li>
+            Under the table, "Due by Week ₹" shows the value due week by week,
+            "By Supplier" the lines due, late lines and each supplier's on-time
+            share over the last 90 days, and "Watch" items that run out first,
+            late orders with no reminder, suppliers often late, and items with no
+            preferred supplier. "Actions ▾" holds "Print", "Download PDF",
+            "Export to Excel" and "Choose Columns…" for the tab on screen.
           </li>
         </ul>
         <h3>Accounts Payable</h3>
