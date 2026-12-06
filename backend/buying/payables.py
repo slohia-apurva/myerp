@@ -102,6 +102,8 @@ class Bill:
     late: int = 0
     buckets: list[Decimal] = field(default_factory=lambda: [ZERO] * 5)
     age: int = 0
+    # (due date, amount) still open after notes and payments, earliest first.
+    open_parts: list[list] = field(default_factory=list)
 
     def settle(self, as_on: datetime.date, by_bill: bool) -> None:
         self.balance = self.amount - self.tds - self.dn - self.paid
@@ -119,6 +121,7 @@ class Bill:
             open_parts = [p for p in parts if p[1] > 0]
         else:  # we have paid or debited more than the bill: an advance
             open_parts = [[parts[-1][0], less]]
+        self.open_parts = open_parts
         self.due_date = open_parts[0][0] if open_parts else parts[-1][0]
         self.late = max(0, (as_on - self.due_date).days)
         self.age = max(0, (as_on - self.bill_date).days)

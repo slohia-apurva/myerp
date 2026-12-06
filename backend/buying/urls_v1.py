@@ -5,6 +5,7 @@ from buying import (
     batch_cost,
     bill_check,
     bills_of_entry,
+    cash_outflow,
     challan_check,
     debit_notes,
     direct_bills,
@@ -171,6 +172,16 @@ urlpatterns = [
         "companies/<int:pk>/goods-due-reorder/pdf/",
         goods_due.GoodsDuePdfView.as_view(),
         name="goods-due-reorder-pdf",
+    ),
+    path(
+        "companies/<int:pk>/payment-due-cash-outflow/",
+        cash_outflow.CashOutflowView.as_view(),
+        name="payment-due-cash-outflow",
+    ),
+    path(
+        "companies/<int:pk>/payment-due-cash-outflow/pdf/",
+        cash_outflow.CashOutflowPdfView.as_view(),
+        name="payment-due-cash-outflow-pdf",
     ),
     path("companies/<int:pk>/batch-cost/", batch_cost.BatchCostView.as_view(), name="batch-cost"),
     path(
