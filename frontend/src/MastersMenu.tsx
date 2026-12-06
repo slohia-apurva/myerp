@@ -295,20 +295,22 @@ function SubMenus(props: { label: string; active: boolean; groups: [string, [str
 }
 
 /** "Admin" in the top menu, for Owners only: companies, users and roles. */
-export function AdminMenu(props: { active: boolean; canSeeMasters: boolean; canManageUsers: boolean; canMigrate: boolean; isOwner: boolean }) {
+export function AdminMenu(props: { active: boolean; canSeeMasters: boolean; canManageUsers: boolean; canMigrate: boolean; isOwner: boolean; ownerMenu?: boolean }) {
   return (
     <DropMenu
       label="Admin"
       active={props.active}
       items={[
-        ["Company", "#/companies", props.canSeeMasters],
-        ["Users", "#/users", props.canManageUsers],
-        ["User roles", "#/roles", props.canManageUsers],
+        ["Company", "#/companies", props.canSeeMasters && !!props.ownerMenu],
+        ["Users", "#/users", props.canManageUsers && !!props.ownerMenu],
+        ["User roles", "#/roles", props.canManageUsers && !!props.ownerMenu],
         ["Bill Reading", "#/bill-reading", props.isOwner],
         ["GST Portal Access", "#/gst-portal", props.isOwner],
         ["Group Companies", "#/group-companies", props.isOwner],
         ["Migration Tools", "#/migration", props.canMigrate],
         ["Reset data", "#/reset", props.isOwner],
+        // Everyone may mail reports on a schedule; Owners see every schedule (Sidharth, 2026-12-06).
+        ["Report Schedules", "#/report-schedules", true],
       ]}
     />
   );

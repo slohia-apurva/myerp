@@ -8,6 +8,7 @@ import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu, type MenuItem, type PrintSheet } from "./Exchange";
 import { openTab } from "./Master";
 import { useKept } from "./Keep";
+import { useScheduleEmail } from "./ReportSchedules";
 import { Pager, type Paged } from "./Pager";
 import { EntryLink, dmy, qty, rupees } from "./Reports";
 
@@ -631,6 +632,24 @@ export function PurchaseRegisterPage({ companyId }: { companyId: number }) {
     excelItem(title, scope, load, setError),
     columns.item,
   ];
+  // "Schedule Email…": these filters, for a period that moves with each mail (Sidharth, 2026-12-06).
+  const scheduleParams = useMemo(() => {
+    const q: Record<string, string> = {};
+    for (const k of ["branch", "kind", "debit_notes", "split", "rcm", "sort"]) {
+      const v = new URLSearchParams(filters).get(k);
+      if (v) q[k] = v;
+    }
+    return q;
+  }, [filters]);
+  const schedule = useScheduleEmail({
+    report: "purchase-register",
+    title,
+    company: companyId,
+    params: scheduleParams,
+    settings: [branchName ?? "All branches", kind ? `Type: ${kind}` : "All bill types", notes ? "Debit notes included" : "", rcm ? "Reverse charge only" : "", split ? "One line per GST rate" : ""]
+      .filter(Boolean)
+      .join(" · "),
+  });
 
   const t = data?.totals;
   const change =
@@ -651,7 +670,12 @@ export function PurchaseRegisterPage({ companyId }: { companyId: number }) {
       <PageHeader
         title={title}
         sub={`${data?.company_name ?? ""}: every submitted purchase bill in the period, with its GST and TDS. Cancelled bills are left out.`}
-        actions={<ActionsMenu items={menu} />}
+        actions={
+          <>
+            <ActionsMenu items={[...menu, schedule.item]} />
+            {schedule.panel}
+          </>
+        }
       />
       {columns.panel}
       <Section title="Show">

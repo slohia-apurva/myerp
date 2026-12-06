@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
@@ -6,6 +6,7 @@ import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu, type PrintSheet } from "./Exchange";
 import { useItemSearch } from "./ItemSearch";
 import { useKept } from "./Keep";
+import { useScheduleEmail } from "./ReportSchedules";
 import { BatchLink } from "./BatchLink";
 import { openTab } from "./Master";
 import { excelItem } from "./PurchaseReports";
@@ -53,13 +54,22 @@ export function CustomerItemStockPage(_props: { companyId: number }) {
     }));
   const print = usePrintMenu({ title: "Customer Item Stock Report", scope, read });
   const menu = [...print.items, excelItem("Customer Item Stock Report", scope, () => Promise.resolve(read()), setError)];
+  // "Schedule Email…": this customer's report mailed on a schedule, to their contacts (Sidharth, 2026-12-06).
+  const customerName = customers.find((c) => String(c.id) === customer)?.name ?? data?.customer ?? "";
+  const scheduleParams = useMemo(() => ({ customer }), [customer]);
+  const schedule = useScheduleEmail({ report: "customer-item-stock", title: "Customer Item Stock Report", company: null, params: scheduleParams, settings: `Customer: ${customerName}` }, !!customer);
   const count = data?.groups.reduce((n, g) => n + g.lines.length, 0) ?? 0;
   return (
     <section className="page">
       <PageHeader
         title="Customer Item Stock Report"
         sub="The stock on a day of every item marked with a customer (their white-label packs and their own goods held with us), in all group companies together, item and batch."
-        actions={<ActionsMenu items={menu} />}
+        actions={
+          <>
+            <ActionsMenu items={[...menu, schedule.item]} />
+            {schedule.panel}
+          </>
+        }
       />
       {print.panel}
       <Section title="Show">

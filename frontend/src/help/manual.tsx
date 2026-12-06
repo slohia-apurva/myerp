@@ -1832,6 +1832,90 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "report-schedules",
+    title: "Report Schedules",
+    summary:
+      "Mail any report automatically: daily, weekly, monthly, quarterly or yearly, to people, roles, a customer's contacts or any address, as PDF, Excel or both.",
+    body: (
+      <>
+        <h3>Making a schedule</h3>
+        <p>
+          Open the report and set it up as you want it mailed: the customer,
+          branch, view and other filters. Then click "Actions" and "Schedule
+          Email…". Reports that can be mailed now: "Customer Item Stock
+          Report", "Customer Item Summary", "Stock Summary", "Purchase
+          Register", "Accounts Payable" and "Accounts Receivable". More
+          reports will follow.
+        </p>
+        <ul>
+          <li>
+            <b>Schedule Name.</b> Any name, such as "Chai Bliss weekly stock".
+          </li>
+          <li>
+            <b>Report Settings.</b> The report's filters, taken from the screen
+            as it is now. Column searches on the screen are not kept. To change
+            the filters, open the report, change them and schedule it again.
+          </li>
+          <li>
+            <b>Period.</b> The dates move with each mail, counted from the day
+            it is sent. A report "as on" a day can be "As on the day it is
+            sent", "As on the day before", "As on the last day of last month" or
+            a fixed date. A report for a period can be "Yesterday", "Last Week
+            (Monday to Sunday)", "Month to Date", "Last Month", "Last Quarter",
+            "Year to Date (from 1 April)" or fixed From and To dates.
+          </li>
+          <li>
+            <b>How Often.</b> "Daily", "Weekly" (pick the day), "Monthly" (pick
+            the date, or "Last day"), "Quarterly" (in January, April, July and
+            October) or "Yearly" (pick the month and date), and the time
+            (Indian time). Mails go out within the hour.
+          </li>
+          <li>
+            <b>Send To.</b> Pick users, roles (everyone with that role at the
+            time it is sent) or, on a customer's report, the customer's own
+            contacts (their contacts with an email are filled in for you). You
+            can also type any email address and click "Add".
+          </li>
+          <li>
+            <b>Send From.</b> The company whose mail account sends it (set on
+            the company screen, under "Mail Account").
+          </li>
+          <li>
+            <b>Attach As.</b> "PDF", "Excel" or "Both": the same PDF as "Print"
+            or "Download PDF" and the same Excel as "Export to Excel".
+          </li>
+          <li>
+            <b>Switches.</b> "Skip the mail when the report is empty", and
+            "Paused" to stop it for a while.
+          </li>
+        </ul>
+        <p>
+          "Send Now to Me" mails the report to you alone at once, to try it.
+          Click "Save" to keep the schedule. A report can have as many
+          schedules as you like: for example one customer daily and another
+          weekly, each with its own schedule.
+        </p>
+        <h3>Admin › Report Schedules</h3>
+        <p>
+          Click "Admin" in the top menu, then "Report Schedules". An Owner sees
+          every schedule; everyone else sees their own. The list shows each
+          schedule's "Report", "Company", "Period", "How Often", "Send To",
+          "Next Mail" and "Last Mail" (✓ sent, or ✕ with the reason). Tick
+          "Show Paused" to see paused ones too. Click a name to open it: it
+          lists the "Mails Sent", and has "Open Report", "Send Now to Me",
+          "Pause" or "Resume", "Edit" and "Remove".
+        </p>
+        <p>
+          Each mail is made with the rights of the person who made the
+          schedule, checked again every time, so it never shows more than that
+          person can see. If a mail cannot be made or sent (the person's role
+          changed, the mail account refuses the password, nobody is left in
+          "Send To"), the person who made it gets a bell notice saying why.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "bill-reading",
     title: "Bill Reading",
     summary:

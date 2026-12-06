@@ -20,7 +20,8 @@ class Command(BaseCommand):
         "Self Invoice is getting late (buying/reverse_charge.py), the party "
         "verification mails, reminders and holds (core/party_verification.py), and "
         "the bell for lower TDS certificates nearly used up or about to end "
-        "(buying/tds_certificates.py)."
+        "(buying/tds_certificates.py), and the reports mailed on a schedule "
+        "(core/report_schedules.py)."
     )
 
     def handle(self, *args, **options):
@@ -32,7 +33,7 @@ class Command(BaseCommand):
             tds_certificates,
         )
         from buying.models import ReminderSchedule
-        from core import party_verification
+        from core import party_verification, report_schedules
         from core.models import Company
         from shipping import tracking
 
@@ -103,6 +104,16 @@ class Command(BaseCommand):
                 else:
                     if certs:
                         self.stdout.write(f"{tenant.slug}: {certs} TDS certificate reminder(s)")
+                try:
+                    mailed, missed = report_schedules.run_due(now)
+                except Exception:
+                    failed += 1
+                    log.exception("Scheduled report mails failed: %s", tenant.slug)
+                else:
+                    if mailed or missed:
+                        self.stdout.write(
+                            f"{tenant.slug}: {mailed} scheduled report(s), {missed} not sent"
+                        )
                 if auto_reminders.due(ReminderSchedule.current(), now):
                     try:
                         sent, missed = auto_reminders.run(now)

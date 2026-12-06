@@ -5970,3 +5970,101 @@ table.report tr.report-band.late td {
 .week-bars i.late {
   background: #b42318;
 }
+
+/* "Schedule Email…" and Admin › Report Schedules (Sidharth, 2026-12-06, mockups/report-schedules). */
+.popup.schedule-email {
+  width: min(940px, 100%);
+}
+.schedule-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 28px;
+  margin-top: 10px;
+}
+.schedule-cols label,
+.schedule-cols .field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  font-weight: 700;
+  color: var(--green);
+}
+.schedule-cols label.tick,
+.schedule-cols fieldset label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+.schedule-cols .small {
+  font-weight: 400;
+}
+.schedule-cols .fixed-value {
+  background: #f6f8f7;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-weight: 400;
+  color: var(--ink);
+}
+.schedule-cols fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 12px;
+}
+.schedule-cols fieldset legend {
+  font-weight: 700;
+  color: var(--green);
+  padding: 0;
+  margin-bottom: 4px;
+}
+.schedule-cols fieldset.radio-row {
+  display: flex;
+  gap: 18px;
+}
+.schedule-when > * {
+  flex: 1;
+}
+.schedule-email-add input {
+  flex: 1;
+}
+.sched-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0 4px;
+}
+.sched-chip {
+  background: var(--mint);
+  color: var(--deep-green);
+  border-radius: 999px;
+  padding: 2px 4px 2px 10px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.sched-chip button {
+  border: 0;
+  background: none;
+  color: var(--slate);
+  padding: 0 6px;
+  cursor: pointer;
+}
+.sched-ok {
+  color: #15803d;
+  font-weight: 700;
+}
+.sched-bad {
+  color: #b3261e;
+}
+@media (max-width: 768px) {
+  .schedule-cols {
+    grid-template-columns: 1fr;
+  }
+}
+.schedule-cols input,
+.schedule-cols .fixed-value {
+  font-weight: 400;
+}

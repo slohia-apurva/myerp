@@ -7,6 +7,7 @@ import { Combobox } from "./Combobox";
 import { ErrorNote } from "./ErrorNote";
 import { usePrintMenu, type MenuItem, type PrintSheet } from "./Exchange";
 import { useKept } from "./Keep";
+import { useScheduleEmail } from "./ReportSchedules";
 import { Fold, openTab, SidePanel, SideRows } from "./Master";
 import { Pager, type Paged } from "./Pager";
 import { excelItem, useServerSearch, type ReportColumn } from "./PurchaseReports";
@@ -276,6 +277,19 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
     return [{ title, columns: shown.map((c) => c.label), rows, text, right: shown.map((c) => !!c.num) }];
   }, [query, shown, bills]);
   const printing = usePrintMenu({ title, scope, load });
+  // "Schedule Email…": these filters and view, mailed with a moving "as on" date (Sidharth, 2026-12-06).
+  const scheduleParams = useMemo(() => {
+    const q: Record<string, string> = { view };
+    filters.forEach((v, k) => k !== "as_on" && (q[k] = v));
+    return q;
+  }, [filters, view]);
+  const schedule = useScheduleEmail({
+    report: "accounts-payable",
+    title,
+    company: companyId,
+    params: scheduleParams,
+    settings: [bills ? "Bills view" : "Suppliers view", ...scope.split(" · ").slice(1).filter((x) => !x.startsWith("As on"))].join(" · "),
+  });
   const excel = excelItem(title, scope, load, setError);
   const pdfUrl = (layout: string) => `/api/v1/companies/${companyId}/accounts-payable/pdf/?${filters}&layout=${layout}`;
   const managementItems: MenuItem[] = [
@@ -344,7 +358,12 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
       <PageHeader
         title={title}
         sub={`${data?.company_name ?? ""}: ${bills ? "every open supplier bill on the As On date, grouped by supplier." : "what we owe each supplier on the As On date, aged by days past the due date."}`}
-        actions={printing.menu([columns.item, ...printing.items, excel, ...managementItems])}
+        actions={
+          <>
+            {printing.menu([columns.item, ...printing.items, excel, ...managementItems, schedule.item])}
+            {schedule.panel}
+          </>
+        }
       />
       {printing.panel}
       {columns.panel}
