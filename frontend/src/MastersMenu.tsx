@@ -183,7 +183,7 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
   const id = props.company.id;
   // Related reports sit in their own list to the right (Sidharth, 2026-11-27, preview
   // mockups/purchase-reports/4), as "Entry" does.
-  const groups: [string, [string, string, boolean][]][] = [
+  const groups: MenuGroup[] = [
     [
       "Stock",
       [
@@ -198,25 +198,59 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
     ],
     [
       "Purchase",
+      // Grouped, each group opening its own list (Sidharth, 2026-12-06, preview
+      // mockups/purchase-reports-menu/1-2).
       [
-        ["Pending Purchase Orders", `#/companies/${id}/pending-purchase-orders`, !!props.purchase],
-        ["Procurement Tracker", `#/companies/${id}/procurement-tracker`, !!props.purchase],
-        ["Purchase Register", `#/companies/${id}/purchase-register`, !!props.purchase],
-        ["Expenses Against Bills", `#/companies/${id}/expenses-against-bills`, !!props.purchase],
-        ["GSTR-2B Reconciliation", `#/companies/${id}/gstr-2b`, !!props.purchase],
-        ["TDS Register", `#/companies/${id}/tds-register`, !!props.purchase],
-        ["Lower TDS Certificates", `#/companies/${id}/tds-certificates`, !!props.purchase],
-        ["Item-wise Purchase Analysis", `#/companies/${id}/item-purchase-analysis`, !!props.purchase],
-        ["Supplier-wise Purchase Summary", `#/companies/${id}/supplier-purchase-summary`, !!props.purchase],
-        ["Rate Variance", `#/companies/${id}/rate-variance`, !!props.purchase],
-        ["Purchase Price History", `#/companies/${id}/purchase-price-history`, !!props.purchase],
-        ["Order, Receipt and Bill Match", `#/companies/${id}/order-receipt-bill-match`, !!props.purchase],
-        ["Supplier Performance", `#/companies/${id}/supplier-performance`, !!props.purchase],
-        ["Purchase Returns and Debit Notes", `#/companies/${id}/purchase-returns-debit-notes`, !!props.purchase],
-        ["Goods Due and Reorder", `#/companies/${id}/goods-due-reorder`, !!props.purchase],
-        ["Payment Due and Cash Outflow", `#/companies/${id}/payment-due-cash-outflow`, !!props.purchase],
-        ["Reverse Charge Register", `#/companies/${id}/reverse-charge-register`, !!props.purchase],
-        ["Accounts Payable", `#/companies/${id}/accounts-payable`, !!props.purchase],
+        [
+          "Orders and Receipts",
+          [
+            ["Pending Purchase Orders", `#/companies/${id}/pending-purchase-orders`, !!props.purchase],
+            ["Procurement Tracker", `#/companies/${id}/procurement-tracker`, !!props.purchase],
+            ["Goods Due and Reorder", `#/companies/${id}/goods-due-reorder`, !!props.purchase],
+            ["Order, Receipt and Bill Match", `#/companies/${id}/order-receipt-bill-match`, !!props.purchase],
+          ],
+        ],
+        [
+          "Registers",
+          [
+            ["Purchase Register", `#/companies/${id}/purchase-register`, !!props.purchase],
+            ["Purchase Returns and Debit Notes", `#/companies/${id}/purchase-returns-debit-notes`, !!props.purchase],
+            ["Expenses Against Bills", `#/companies/${id}/expenses-against-bills`, !!props.purchase],
+          ],
+        ],
+        [
+          "Item-wise",
+          [
+            ["Item-wise Purchase Analysis", `#/companies/${id}/item-purchase-analysis`, !!props.purchase],
+            ["Purchase Price History", `#/companies/${id}/purchase-price-history`, !!props.purchase],
+            ["Rate Variance", `#/companies/${id}/rate-variance`, !!props.purchase],
+          ],
+        ],
+        [
+          "Supplier-wise",
+          [
+            ["Supplier-wise Purchase Summary", `#/companies/${id}/supplier-purchase-summary`, !!props.purchase],
+            ["Supplier Performance", `#/companies/${id}/supplier-performance`, !!props.purchase],
+          ],
+        ],
+        [
+          "Payables",
+          [
+            ["Accounts Payable", `#/companies/${id}/accounts-payable`, !!props.purchase],
+            ["Payment Due and Cash Outflow", `#/companies/${id}/payment-due-cash-outflow`, !!props.purchase],
+          ],
+        ],
+        [
+          "GST and TDS",
+          [
+            ["GSTR-2B Reconciliation", `#/companies/${id}/gstr-2b`, !!props.purchase],
+            ["Reverse Charge Register", `#/companies/${id}/reverse-charge-register`, !!props.purchase],
+            ["TDS Register", `#/companies/${id}/tds-register`, !!props.purchase],
+            ["Lower TDS Certificates", `#/companies/${id}/tds-certificates`, !!props.purchase],
+          ],
+        ],
+        // A blank link is shown greyed, as coming next.
+        ["MIS", [["Purchase MIS Dashboard", "", !!props.purchase]]],
       ],
     ],
     [
@@ -238,9 +272,19 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
   return <SubMenus label="Reports" active={props.active} groups={groups} />;
 }
 
+type MenuLink = [string, string, boolean];
+type MenuGroup = [string, (MenuLink | MenuGroup)[]];
+const isGroup = (x: MenuLink | MenuGroup): x is MenuGroup => Array.isArray(x[1]);
+
+/** The links and groups the person may open; a group with none is left out. */
+function allowed(items: (MenuLink | MenuGroup)[]): (MenuLink | MenuGroup)[] {
+  return items.map((x) => (isGroup(x) ? ([x[0], allowed(x[1])] as MenuGroup) : x)).filter((x) => (isGroup(x) ? x[1].length > 0 : x[2]));
+}
+
 /** A top-menu button whose list holds groups ("Stock ▸"); each opens its own list to the right
- * on hover, or on a click for touch screens. Groups with nothing the person may open are left out. */
-function SubMenus(props: { label: string; active: boolean; groups: [string, [string, string, boolean][]][] }) {
+ * on hover, or on a click for touch screens, and a group may hold groups of its own
+ * ("Purchase ▸ Item-wise ▸"). Groups with nothing the person may open are left out. */
+function SubMenus(props: { label: string; active: boolean; groups: MenuGroup[] }) {
   const [open, setOpen] = useState(false);
   const [sub, setSub] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -259,7 +303,8 @@ function SubMenus(props: { label: string; active: boolean; groups: [string, [str
       window.removeEventListener("hashchange", shut);
     };
   }, [open]);
-  const groups = props.groups.map(([name, links]) => [name, links.filter((l) => l[2])] as const).filter(([, links]) => links.length > 0);
+  const [inner, setInner] = useState("");
+  const groups = allowed(props.groups) as MenuGroup[];
   return (
     <div className={`menu${props.active ? " active" : ""}`} ref={box}>
       <button
@@ -277,15 +322,44 @@ function SubMenus(props: { label: string; active: boolean; groups: [string, [str
         <div className="menu-panel" role="menu">
           {groups.map(([name, links]) => (
             <div key={name} className={`menu-sub${sub === name ? " open" : ""}`}>
-              <button type="button" aria-haspopup="true" aria-expanded={sub === name} onClick={() => setSub(sub === name ? "" : name)}>
+              <button
+                type="button"
+                aria-haspopup="true"
+                aria-expanded={sub === name}
+                onClick={() => {
+                  setSub(sub === name ? "" : name);
+                  setInner("");
+                }}
+              >
                 {name} <span aria-hidden="true">▸</span>
               </button>
               <div className="menu-flyout" role="menu" aria-label={name}>
-                {links.map(([label, href]) => (
-                  <a key={label} role="menuitem" href={href} onClick={() => setOpen(false)}>
-                    {label}
-                  </a>
-                ))}
+                {links.map((x) =>
+                  isGroup(x) ? (
+                    <div key={x[0]} className={`menu-sub${inner === x[0] ? " open" : ""}`}>
+                      <button type="button" aria-haspopup="true" aria-expanded={inner === x[0]} onClick={() => setInner(inner === x[0] ? "" : x[0])}>
+                        {x[0]} <span aria-hidden="true">▸</span>
+                      </button>
+                      <div className="menu-flyout" role="menu" aria-label={x[0]}>
+                        {(x[1] as MenuLink[]).map(([label, href]) =>
+                          href ? (
+                            <a key={label} role="menuitem" href={href} onClick={() => setOpen(false)}>
+                              {label}
+                            </a>
+                          ) : (
+                            <span key={label} className="soon">
+                              {label} (coming next)
+                            </span>
+                          ),
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <a key={x[0]} role="menuitem" href={x[1]} onClick={() => setOpen(false)}>
+                      {x[0]}
+                    </a>
+                  ),
+                )}
               </div>
             </div>
           ))}

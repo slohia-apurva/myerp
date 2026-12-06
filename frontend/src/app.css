@@ -6102,3 +6102,13 @@ button.link.plain {
   text-decoration: underline dotted;
   font: inherit;
 }
+
+/* Reports › Purchase groups open their own lists (Sidharth, 2026-12-06,
+   mockups/purchase-reports-menu): keep the group pointed at lit, and "coming next" on one line. */
+.topbar .menu-panel .menu-sub:hover > button {
+  background: var(--mint);
+  color: var(--deep-green);
+}
+.menu-flyout .soon {
+  white-space: nowrap;
+}
