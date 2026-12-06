@@ -6181,3 +6181,61 @@ table.report.mis-ranked td.mis-bar > span:first-child {
   vertical-align: -2px;
   min-width: 2px;
 }
+
+/* The purchase home page (Sidharth, 2026-12-06, mockups/purchase-mis/2). */
+.home-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.home-tabs {
+  display: flex;
+  gap: 8px;
+}
+.home-tabs button {
+  border-radius: 999px;
+}
+.home-quick {
+  margin-bottom: 14px;
+}
+table.report.home-todo td {
+  white-space: normal;
+  vertical-align: middle;
+}
+table.report.home-todo td.todo-count {
+  width: 44px;
+}
+table.report.home-todo td.todo-count span {
+  display: inline-block;
+  min-width: 30px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  text-align: center;
+  font-weight: 700;
+  background: #fdf3dc;
+  color: #7a4b00;
+}
+table.report.home-todo td.todo-count span.bad {
+  background: #fde7e7;
+  color: #b42318;
+}
+table.report.home-todo td.todo-count span.ok {
+  background: #e3f1e8;
+  color: #17532f;
+}
+table.report.home-todo td.num {
+  white-space: nowrap;
+}
+.home-bar label.report-tick {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+  color: var(--ink);
+}
+.home-bar > .combo {
+  width: 220px;
+}
