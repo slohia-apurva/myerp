@@ -214,6 +214,7 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
         ["Supplier Performance", `#/companies/${id}/supplier-performance`, !!props.purchase],
         ["Purchase Returns and Debit Notes", `#/companies/${id}/purchase-returns-debit-notes`, !!props.purchase],
         ["Goods Due and Reorder", `#/companies/${id}/goods-due-reorder`, !!props.purchase],
+        ["Payment Due and Cash Outflow", `#/companies/${id}/payment-due-cash-outflow`, !!props.purchase],
         ["Reverse Charge Register", `#/companies/${id}/reverse-charge-register`, !!props.purchase],
         ["Accounts Payable", `#/companies/${id}/accounts-payable`, !!props.purchase],
       ],

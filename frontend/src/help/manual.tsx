@@ -7026,7 +7026,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, the Order, Receipt and Bill Match of each goods receipt line against its order and bills, Supplier Performance with a score for each supplier, Purchase Returns and Debit Notes with the GST and TDS taken back and what is still to debit, Goods Due and Reorder with the goods still to come, whether stock lasts until they arrive and what to order now, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, the Order, Receipt and Bill Match of each goods receipt line against its order and bills, Supplier Performance with a score for each supplier, Purchase Returns and Debit Notes with the GST and TDS taken back and what is still to debit, Goods Due and Reorder with the goods still to come, whether stock lasts until they arrive and what to order now, Payment Due and Cash Outflow with what must be paid to suppliers and the government week by week against the cash and bank balance, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -7736,6 +7736,63 @@ export const MANUAL: Chapter[] = [
             late orders with no reminder, suppliers often late, and items with no
             preferred supplier. "Actions ▾" holds "Print", "Download PDF",
             "Export to Excel" and "Choose Columns…" for the tab on screen.
+          </li>
+        </ul>
+        <h3>Payment Due and Cash Outflow</h3>
+        <p>
+          What the company must pay suppliers and the government, week by week,
+          and how long the cash and bank balance lasts.
+        </p>
+        <ul>
+          <li>
+            Pick "From" (today when you start), "Weeks Ahead" (4, 8, 13 or 26),
+            the "Branch", "Supplier Group" and "Supplier", and tick the kinds to
+            count: "Bills", "Received, Not Billed", "On Order" and "TDS".
+          </li>
+          <li>
+            "Bills" are submitted purchase bills and bills from the old books,
+            still owed after TDS, debit notes and payments, due on the dates of
+            the bill's credit term (the same figures as Accounts Payable).
+            "Received, not billed" is goods received with no bill yet, valued at
+            the order rate with GST and due by the order's credit term counted
+            from the receipt. "On order" is goods still to come, due by the
+            order's credit term: an advance from the order date, the rest from the
+            expected delivery date. These two are estimates (order charges such
+            as freight are not counted, nor orders in a foreign currency). "TDS"
+            is TDS deducted and not yet deposited, due by the 7th of the next
+            month (30 April for March).
+          </li>
+          <li>
+            An MSME supplier (one with an "MSME / Udyam registration" in its
+            documents) must be paid within 45 days of the goods, so its dates
+            never fall later than that; "MSME Past 45 Days" shows its bills
+            already past it, whose expense is not allowed in income tax until
+            paid.
+          </li>
+          <li>
+            The boxes at the top show "Overdue", "Due This Week", "Next 30 Days"
+            and "Next … Weeks" (both with what is overdue), "MSME Past 45 Days"
+            and "Cash and Bank": the balance of the cash and bank ledgers on the
+            From date and the week it is used up (money coming in is not counted).
+            "Outflow by Week" shows each week's payments by kind, with the running
+            total Σ under each bar in red once it passes the cash and bank.
+          </li>
+          <li>
+            The "Payments" tab lists every payment under "Overdue", "This week",
+            "Next week" and the weeks after, with its kind, who to pay, the bill,
+            receipt or order it is for, and "How the Date Is Worked Out". Bills
+            and TDS past their date are overdue; an estimate whose date has passed
+            falls in the first week. Tick bills (or "Tick All Overdue") to see
+            what they come to; "Make Payment" will make the payment once the
+            Payment entry is built.
+          </li>
+          <li>
+            The "By Supplier" tab shows each supplier (and TDS) against the
+            weeks; click a supplier to see its lines. Under the table, "By Kind",
+            "Biggest Payees, Next 30 Days" and "Watch" (MSME bills past 45 days,
+            cash running short, advances due, goods not billed for long, TDS to
+            deposit). "Actions ▾" holds "Print", "Download PDF", "Export to
+            Excel" and "Choose Columns…" for the tab on screen.
           </li>
         </ul>
         <h3>Accounts Payable</h3>
