@@ -54,6 +54,18 @@ def _bills_of_entry(company):
     return rows.filter(company=company) if company else rows
 
 
+def _complaints(company):
+    from buying.models import SupplierComplaint
+
+    rows = SupplierComplaint.objects.all()
+    return rows.filter(company=company) if company else rows
+
+
+register_entries(
+    "Supplier complaints",
+    lambda c: _complaints(c).count(),
+    lambda c: _complaints(c).delete(),
+)
 register_entries(
     "Bills of entry",
     lambda c: _bills_of_entry(c).count(),

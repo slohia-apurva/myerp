@@ -5763,6 +5763,85 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "supplier-complaints",
+    title: "Supplier complaints",
+    summary:
+      "A complaint about a supplier's goods against their bill: mailed to them, followed up and kept for analysis.",
+    body: (
+      <>
+        <p>
+          A supplier complaint records a problem with goods we bought (damp tea,
+          torn bags, short supply, a wrong item) against the supplier's bill,
+          mails it to the supplier, and keeps their replies and how it was
+          settled. It is listed under "Entry", then "Purchase", then "Supplier
+          Complaints". Start one with "New" there, or from a submitted
+          Purchase Invoice or a billed Goods Receipt: "Create ▾", then
+          "Supplier Complaint". Nothing is posted to the books.
+        </p>
+        <ul>
+          <li>
+            "Complaint": pick the "Purchase Invoice" (type our bill number,
+            the supplier's bill number or the supplier); the "Supplier" and
+            the linked goods receipt and order come from it. "Complaint Type"
+            is typed in your own words, such as "Moisture / Musty Smell";
+            types used before are offered as you type, and the same words in
+            other capitals count as the same type. Pick the "Priority", the
+            "Action Wanted" (Replacement, Debit Note, Take Back Goods, Rate
+            Reduction or Explanation Only) and, if you want a reply by a
+            date, "Reply Wanted By".
+          </li>
+          <li>
+            "Items Complained About" lists the bill's lines: tick each one
+            with a problem, type the "Affected Qty" (up to the billed qty),
+            pick the "Batch" when the goods went into more than one, and say
+            what was wrong under "Problem Found". "Value Affected" is the
+            affected qty at the bill rate, before GST. A complaint about the
+            bill as a whole (late delivery, papers not sent) needs no lines.
+          </li>
+          <li>
+            "Description" says what was found and what you want done. Add
+            photos of the damage, the lab report and the like in the
+            "Attachments" box.
+          </li>
+          <li>
+            "Save" keeps a draft that can be changed; "Delete Draft" on the
+            view removes it.
+          </li>
+          <li>
+            "Send to Supplier" opens the mail: "To" starts with the supplier's
+            first contact with an email, "CC" with you. The complaint goes as a
+            PDF, with the files ticked under "Attach", and the lines are listed
+            in the mail. It is sent from the company's mail account and the
+            complaint gets its number and shows "Sent". If it was raised
+            another way (a call, WhatsApp), use "Mark as Sent" and say how.
+            Once sent, the complaint itself cannot be changed.
+          </li>
+          <li>
+            "Follow-up" lists every step: when it was sent, reminders, the
+            supplier's replies (in purple) and notes. "Send Reminder" mails it
+            again; "Add Supplier Reply" records what they said (by mail or
+            phone) and shows "Supplier Replied"; "Add Note" records anything
+            else agreed.
+          </li>
+          <li>
+            "Resolve…" ends it. "Replaced", "Debit Note Made", "Goods
+            Returned" and "Rate Reduced" mark it "Resolved", with the "Amount
+            Recovered" (picking the debit note fills its amount before GST)
+            and the debit note or return that settled it. "Explanation
+            Accepted", "Rejected by Supplier" and "Written Off" mark it
+            "Closed", with nothing recovered. "Reopen" takes it back.
+          </li>
+          <li>
+            The list shows open complaints first ("Open (Sent or Replied)");
+            "Days Open" turns red once the reply date has passed. The bill,
+            its goods receipt and the complaint link to each other under
+            "Connections".
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
     id: "debit-notes",
     title: "Debit notes",
     summary:
