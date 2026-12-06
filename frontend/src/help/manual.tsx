@@ -342,6 +342,47 @@ export const MANUAL: Chapter[] = [
           list of all companies. Change the company at the top right to see
           another one.
         </p>
+        <h3>Purchase home page</h3>
+        <p>
+          Anyone whose role works in purchase starts on the "Purchase" page of
+          the Dashboard; an Owner starts on "Overview" and clicks "Purchase"
+          beside it. Goods receipts are not made here: they belong to the stock
+          keeper at the warehouse.
+        </p>
+        <ul>
+          <li>
+            The buttons "New Purchase Order", "New Purchase Invoice", "Stock
+            Check" and "Purchase MIS" open those screens. Tick "My Orders Only
+            (I am the purchaser)" to count only the orders whose Purchaser is
+            linked to you in Masters › Salesmen and Purchasers, or that you
+            made. "All branches" can be changed to one branch.
+          </li>
+          <li>
+            Six figures for today: "Goods Due Today" (with the lines already
+            late), "Late Orders" (and how many items run out before the goods
+            come), "Receipts to Bill", "To Recover" (billed above the order rate
+            this financial year, no debit note yet), "To Pay This Week" (with
+            what is overdue and how many MSME suppliers) and "Bought This
+            Month" (with last month).
+          </li>
+          <li>
+            "To Do" lists only what needs doing: draft orders to check and
+            submit, drafts Stock Check made in the last day, items to reorder
+            now, late orders with no reminder in 7 days, goods received over 7
+            days ago with no bill, bill lines above the order rate, goods sent
+            back with no debit note, bills not in GSTR-2B, suppliers on hold or
+            to call, and supplier documents lapsing within 30 days. Each line's
+            button opens the list or report that holds the work.
+          </li>
+          <li>
+            Below: "Goods Due: Late, Today and Next 7 Days" (click an order to
+            open it), "Payments Due This Week" (the biggest payees), "Price
+            Watch" (average rates that moved over 5% in the last 30 days),
+            "Purchases by Month" for the last four months, your "Latest
+            Notices" and "My Suppliers This Month" with their on-time share and
+            grade. Each box's link opens its report.
+          </li>
+        </ul>
       </>
     ),
   },
