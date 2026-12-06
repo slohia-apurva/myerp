@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
@@ -6,6 +6,7 @@ import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu, type PrintSheet } from "./Exchange";
 import { useItemSearch } from "./ItemSearch";
 import { useKept } from "./Keep";
+import { useScheduleEmail } from "./ReportSchedules";
 import { openTab } from "./Master";
 import { excelItem } from "./PurchaseReports";
 import { dmy } from "./Reports";
@@ -59,13 +60,22 @@ export function CustomerItemSummaryPage({ companyId }: { companyId: number }) {
     }));
   const print = usePrintMenu({ title: "Customer Item Summary", scope, read });
   const menu = [...print.items, excelItem("Customer Item Summary", scope, () => Promise.resolve(read()), setError)];
+  // "Schedule Email…": this customer's report mailed on a schedule, to their contacts (Sidharth, 2026-12-06).
+  const customerName = customers.find((c) => String(c.id) === customer)?.name ?? data?.customer ?? "";
+  const scheduleParams = useMemo(() => ({ customer }), [customer]);
+  const schedule = useScheduleEmail({ report: "customer-item-summary", title: "Customer Item Summary", company: null, params: scheduleParams, settings: `Customer: ${customerName}` }, !!customer);
   const count = data?.groups.reduce((n, g) => n + g.lines.length, 0) ?? 0;
   return (
     <section className="page">
       <PageHeader
         title="Customer Item Summary"
         sub="Opening stock, inwards, outwards and closing stock of the items marked with a customer, in all group companies together. Transfers inside the group are left out of inwards and outwards."
-        actions={<ActionsMenu items={menu} />}
+        actions={
+          <>
+            <ActionsMenu items={[...menu, schedule.item]} />
+            {schedule.panel}
+          </>
+        }
       />
       {print.panel}
       <Section title="Show">

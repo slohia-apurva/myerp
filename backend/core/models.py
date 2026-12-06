@@ -2301,3 +2301,79 @@ class ErpnextMonth(models.Model):
 
     def __str__(self) -> str:
         return f"{self.month:%B %Y}"
+
+
+class ReportSchedule(models.Model):
+    """A report mailed on a schedule (Sidharth, 2026-12-05/06, previews
+    mockups/report-schedules): "Schedule Email…" in a report's Actions menu
+    keeps the report's filters, a period that moves with each mail, how often
+    it goes, who gets it and from which company's mailbox. Any number of
+    schedules per report and per customer. The hourly scheduler sends the due
+    ones (core/report_schedules.py); each mail is made with the rights of the
+    person who made the schedule, checked again every time."""
+
+    DAILY, WEEKLY, MONTHLY, QUARTERLY, YEARLY = "daily", "weekly", "monthly", "quarterly", "yearly"
+    FREQUENCIES = [
+        (DAILY, "Daily"),
+        (WEEKLY, "Weekly"),
+        (MONTHLY, "Monthly"),
+        (QUARTERLY, "Quarterly"),
+        (YEARLY, "Yearly"),
+    ]
+    PDF, EXCEL, BOTH = "pdf", "excel", "both"
+    ATTACH = [(PDF, "PDF"), (EXCEL, "Excel"), (BOTH, "Both")]
+
+    name = models.CharField(max_length=120)
+    report = models.CharField(max_length=60)  # a key in core/report_kinds.py
+    # The company the report is for; blank for a report of the whole group.
+    company = models.ForeignKey(
+        Company, null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    params = models.JSONField(default=dict, blank=True)  # the screen's filters, no dates
+    period = models.CharField(max_length=20)
+    fixed_from = models.DateField(null=True, blank=True)
+    fixed_to = models.DateField(null=True, blank=True)
+    frequency = models.CharField(max_length=10, choices=FREQUENCIES, default=DAILY)
+    weekday = models.PositiveSmallIntegerField(default=0)  # Monday 0 … Sunday 6
+    month_day = models.PositiveSmallIntegerField(default=1)  # 0: the last day
+    month = models.PositiveSmallIntegerField(default=4)  # for Yearly
+    hour = models.PositiveSmallIntegerField(default=9, validators=[MaxValueValidator(23)])
+    # [{"kind": "user"|"role"|"contact"|"email", "id": …, "email": …, "label": …}]
+    send_to = models.JSONField(default=list, blank=True)
+    send_from = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    attach = models.CharField(max_length=5, choices=ATTACH, default=PDF)
+    skip_empty = models.BooleanField(default=True)
+    paused = models.BooleanField(default=False)
+    made_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="+")
+    made_at = models.DateTimeField(auto_now_add=True)
+    next_due_at = models.DateTimeField(null=True, blank=True)
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+    last_status = models.CharField(max_length=10, blank=True)  # sent, skipped, failed
+    last_note = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+        indexes = [models.Index(fields=["paused", "next_due_at"])]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class ReportMail(models.Model):
+    """One run of a schedule: sent, skipped (empty report) or failed, with why."""
+
+    SENT, SKIPPED, FAILED, TEST = "sent", "skipped", "failed", "test"
+
+    schedule = models.ForeignKey(ReportSchedule, on_delete=models.CASCADE, related_name="mails")
+    at = models.DateTimeField()
+    period = models.CharField(max_length=60)
+    to = models.JSONField(default=list, blank=True)  # the addresses it went to
+    rows = models.PositiveIntegerField(default=0)
+    status = models.CharField(max_length=10)
+    note = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+
+    def __str__(self) -> str:
+        return f"{self.schedule} {self.at:%d-%m-%Y %H:%M} {self.status}"

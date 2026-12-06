@@ -39,6 +39,7 @@ from core import (
     print_mark,
     printout,
     qr,
+    report_schedules,
     sales_people,
     terms,
     trial_data,
@@ -303,6 +304,25 @@ urlpatterns = [
     ),
     path("fiscal-years/<int:pk>/", fiscal.FiscalYearDetailView.as_view(), name="fiscal-year"),
     path("fiscal-periods/<int:pk>/", fiscal.PeriodDetailView.as_view(), name="fiscal-period"),
+    path("report-schedules/", report_schedules.ScheduleListView.as_view(), name="report-schedules"),
+    path(
+        "report-schedules/setup/",
+        report_schedules.SetupView.as_view(),
+        name="report-schedules-setup",
+    ),
+    path(
+        "report-schedules/test/", report_schedules.TestView.as_view(), name="report-schedules-test"
+    ),
+    path(
+        "report-schedules/<int:pk>/",
+        report_schedules.ScheduleView.as_view(),
+        name="report-schedule",
+    ),
+    path(
+        "report-schedules/<int:pk>/test/",
+        report_schedules.TestView.as_view(),
+        name="report-schedule-test",
+    ),
     path("notifications/", notifications.NotificationListView.as_view(), name="notifications"),
     path(
         "notifications/read/",

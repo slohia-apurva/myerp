@@ -9,6 +9,7 @@ import { ErrorNote } from "./ErrorNote";
 import { usePrintMenu, type MenuItem, type PrintSheet } from "./Exchange";
 import { openTab } from "./Master";
 import { useKept } from "./Keep";
+import { useScheduleEmail } from "./ReportSchedules";
 
 /** Reports, read straight from the two ledgers (Sidharth, 2026-11-18, preview
  * mockups/reports/1-reports-preview.png). Stock: the Stock Summary (item ›
@@ -182,6 +183,15 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
       : shown.length === 0
         ? { ...item, disabled: true, detail: count(0), title: "Nothing matches the column searches" }
         : { ...item, detail: count(shown.length) };
+  // "Schedule Email…": every line (column searches are not kept), with a moving "as on" date (Sidharth, 2026-12-06).
+  const scheduleParams = useMemo((): Record<string, string> => (item ? { item } : {}), [item]);
+  const schedule = useScheduleEmail({
+    report: "stock-summary",
+    title: "Stock Summary",
+    company: companyId,
+    params: scheduleParams,
+    settings: item ? "One item only" : "All items, every line",
+  });
   const menuItems: MenuItem[] = [
     { label: "Print All", onClick: printAll.items[0].onClick, detail: count(all.length) },
     filtered({ label: "Print Filtered", onClick: printFiltered.items[0].onClick }),
@@ -198,7 +208,12 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
         sub={`${data?.company_name ?? ""}: what is in stock on a day, one line per item, batch and bin.${
           data ? ` ${count(all.length)}${typed ? ` · ${shown.length.toLocaleString("en-IN")} match your searches` : ""}` : ""
         }`}
-        actions={printAll.menu(menuItems)}
+        actions={
+          <>
+            {printAll.menu([...menuItems, schedule.item])}
+            {schedule.panel}
+          </>
+        }
       />
       {printAll.panel}
       {printFiltered.panel}
