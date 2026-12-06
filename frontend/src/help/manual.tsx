@@ -5298,7 +5298,7 @@ export const MANUAL: Chapter[] = [
             submitted bill, click "Change" (or "+ Add") in the same box to add,
             change or remove these lines later; each change shows in Activity.
             The purchase or sales bill lists them in its "Connections" box
-            under "Expenses Against It", and Reports › Purchase › "Expenses
+            under "Expenses Against It", and Reports › Purchase › Registers › "Expenses
             Against Bills" adds them up. The printed expense bill has an
             "Expense Against" table after "Ledger Posting", and a printed
             purchase bill an "Expenses Against This Bill" table with the total
@@ -7030,8 +7030,17 @@ export const MANUAL: Chapter[] = [
     body: (
       <>
         <p>
-          Click "Reports" in the top menu and point at "Purchase". These reports
-          show the company picked at the top right. Anyone whose role may see
+          Click "Reports" in the top menu, point at "Purchase", then at a group:
+          "Orders and Receipts" (Pending Purchase Orders, Procurement Tracker,
+          Goods Due and Reorder, Order, Receipt and Bill Match), "Registers"
+          (Purchase Register, Purchase Returns and Debit Notes, Expenses Against
+          Bills), "Item-wise" (Item-wise Purchase Analysis, Purchase Price
+          History, Rate Variance), "Supplier-wise" (Supplier-wise Purchase
+          Summary, Supplier Performance), "Payables" (Accounts Payable, Payment
+          Due and Cash Outflow), "GST and TDS" (GSTR-2B Reconciliation, Reverse
+          Charge Register, TDS Register, Lower TDS Certificates) and "MIS" (the
+          Purchase MIS Dashboard, coming next). These reports show the company
+          picked at the top right. Anyone whose role may see
           purchase entries can open them. Each one has the "Actions ▾" button
           with "Choose Columns…", "Print", "Download PDF" and "Export to Excel".
           Print, PDF and Excel take every row that matches, not only the page on
@@ -7193,7 +7202,7 @@ export const MANUAL: Chapter[] = [
         <p>
           Every submitted reverse charge bill (see "Reverse charge" in the
           chapter "Purchase invoices"), with the figures for GSTR-3B. Open it
-          from "Reports › Purchase › Reverse Charge Register".
+          from "Reports › Purchase › GST and TDS › Reverse Charge Register".
         </p>
         <ul>
           <li>
