@@ -250,7 +250,7 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
           ],
         ],
         // A blank link is shown greyed, as coming next.
-        ["MIS", [["Purchase MIS Dashboard", "", !!props.purchase]]],
+        ["MIS", [["Purchase MIS", `#/companies/${id}/purchase-mis`, !!props.purchase]]],
       ],
     ],
     [

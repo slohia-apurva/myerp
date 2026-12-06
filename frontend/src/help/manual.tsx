@@ -7026,7 +7026,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, the Order, Receipt and Bill Match of each goods receipt line against its order and bills, Supplier Performance with a score for each supplier, Purchase Returns and Debit Notes with the GST and TDS taken back and what is still to debit, Goods Due and Reorder with the goods still to come, whether stock lasts until they arrive and what to order now, Payment Due and Cash Outflow with what must be paid to suppliers and the government week by week against the cash and bank balance, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, the Order, Receipt and Bill Match of each goods receipt line against its order and bills, Supplier Performance with a score for each supplier, Purchase Returns and Debit Notes with the GST and TDS taken back and what is still to debit, Goods Due and Reorder with the goods still to come, whether stock lasts until they arrive and what to order now, Payment Due and Cash Outflow with what must be paid to suppliers and the government week by week against the cash and bank balance, the Purchase MIS with purchases, suppliers, items, GST input and payables on one page, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -7038,8 +7038,8 @@ export const MANUAL: Chapter[] = [
           History, Rate Variance), "Supplier-wise" (Supplier-wise Purchase
           Summary, Supplier Performance), "Payables" (Accounts Payable, Payment
           Due and Cash Outflow), "GST and TDS" (GSTR-2B Reconciliation, Reverse
-          Charge Register, TDS Register, Lower TDS Certificates) and "MIS" (the
-          Purchase MIS Dashboard, coming next). These reports show the company
+          Charge Register, TDS Register, Lower TDS Certificates) and "MIS" (Purchase
+          MIS). These reports show the company
           picked at the top right. Anyone whose role may see
           purchase entries can open them. Each one has the "Actions ▾" button
           with "Choose Columns…", "Print", "Download PDF" and "Export to Excel".
@@ -7802,6 +7802,48 @@ export const MANUAL: Chapter[] = [
             cash running short, advances due, goods not billed for long, TDS to
             deposit). "Actions ▾" holds "Print", "Download PDF", "Export to
             Excel" and "Choose Columns…" for the tab on screen.
+          </li>
+        </ul>
+        <h3>Purchase MIS</h3>
+        <p>
+          Reports › Purchase › MIS › "Purchase MIS" shows the whole of buying on
+          one page, for a period, against the same days last year.
+        </p>
+        <ul>
+          <li>
+            "Show": pick a "Period" ("This Financial Year", "This Quarter",
+            "This Month", "Last Month", "Last Financial Year") or type "From"
+            and "To" ("Custom"). "Compare With" is "Same period last year", "The
+            period before" (the same number of days just before) or "Nothing".
+            "Branch" shows one branch. Tick "All Group Companies" to add up
+            every company of the group that you may see.
+          </li>
+          <li>
+            Six figures at the top: "Net Purchases" (submitted bills less debit
+            notes, before GST, with the change against the comparison), "Bills"
+            with the suppliers and items, "GST Input" with how much of it
+            GSTR-2B shows (a month's GSTR-2B counts once it is out on the 14th of
+            the next month; before that its GST is "awaited"), "Payables" with
+            what is overdue and what is owed to MSME suppliers past 45 days,
+            "Open Orders" with the late ones, and "Billed Above Order Rate" with
+            what is still to recover by debit note.
+          </li>
+          <li>
+            The boxes: "Purchases by Month" (a line, the comparison dotted),
+            "By Item Group" (a ring), "Top 10 Suppliers" and "Top 10 Items"
+            (bars with their share), "Payables by Age" (days past due on the To
+            date), "GST Input by Month" (in GSTR-2B, not in it, not out yet),
+            "Supplier Scores" (grades A, B, C from Supplier Performance for the
+            last 90 days), "Watch" (MSME bills past 45 days, rates up, bills
+            missing from GSTR-2B, late orders, grade C suppliers, goods not
+            billed for over 15 days, money to recover) and "Month by Month".
+            Each box's link at its top right, and each Watch line's link, opens
+            the report behind it.
+          </li>
+          <li>
+            "Actions ▾" holds "Print" and "Download PDF" (the figures, the
+            month table, the top suppliers and items and the Watch list on a
+            landscape page) and "Export to Excel" (each box on its own sheet).
           </li>
         </ul>
         <h3>Accounts Payable</h3>
