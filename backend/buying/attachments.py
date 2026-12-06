@@ -62,3 +62,15 @@ def _bill_of_entry(request, pk: int) -> attachments.Found:
 
 # The bill of entry from ICEGATE, the duty challan, the CHA's checklist.
 attachments.register("bill_of_entry", _bill_of_entry, "Bill of Entry")
+
+
+def _supplier_complaint(request, pk: int) -> attachments.Found:
+    from buying.complaints import _complaint
+
+    if not request.user.can("purchase.view"):
+        raise attachments.NotFound("No such supplier complaint.")
+    return attachments.Found(_complaint(request, pk), request.user.can("purchase.create"))
+
+
+# Photos of the damage, the lab report, the supplier's own reply.
+attachments.register("supplier_complaint", _supplier_complaint, "Supplier Complaint")

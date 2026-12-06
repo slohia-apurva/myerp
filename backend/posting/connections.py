@@ -29,6 +29,7 @@ SEE = {
     "purchase_return": ("purchase.view", "stock.view"),
     "debit_note": ("purchase.view",),
     "bill_of_entry": ("purchase.view",),
+    "supplier_complaint": ("purchase.view",),
     "tds_adjustment": ("accounts.view",),
     "sales_order": ("sales.view",),
     "pick_list": ("sales.view", "stock.view"),
@@ -62,6 +63,7 @@ SHORT = {
     "purchase_return": "Return",
     "debit_note": "Debit Note",
     "bill_of_entry": "Bill of Entry",
+    "supplier_complaint": "Complaint",
     "tds_adjustment": "TDS Adjustment",
     "sales_order": "SO",
     "pick_list": "Pick List",
@@ -96,6 +98,7 @@ def _date(obj):
         "invoice_date",
         "adj_date",
         "boe_date",
+        "complaint_date",
         "transfer_date",
         "entry_date",
     ):
@@ -111,6 +114,8 @@ def _note(kind: str, obj) -> str:
         from buying.expense_against import _what
 
         return " · ".join(b for b in (obj.supplier.name, _what(obj)) if b)
+    if kind == "supplier_complaint":
+        return " · ".join(b for b in (obj.complaint_type, rupees(obj.value_affected)) if b)
     bits = []
     if kind == "credit_note":
         bits.append(obj.get_kind_display())
@@ -217,6 +222,35 @@ def _grn(r):
         ("Came From", [("purchase_order", _orders_of([r]))]),
         ("Billed", [("bill_of_entry", r.bills_of_entry.all()), ("purchase_invoice", invoices)]),
         ("Returns and Notes", [("purchase_return", returns), ("debit_note", notes)]),
+        ("Complaints", [("supplier_complaint", _complaints_of(invoices))]),
+    ]
+
+
+def _complaints_of(invoices):
+    from buying.models import SupplierComplaint
+
+    return SupplierComplaint.objects.filter(invoice__in=invoices)
+
+
+def _sc(c):
+    inv = c.invoice
+    receipts = list(inv.receipts.all())
+    return PURCHASE_CHAIN, [
+        (
+            "Came From",
+            [
+                ("purchase_order", _orders_of(receipts)),
+                ("goods_receipt", receipts),
+                ("purchase_invoice", [inv]),
+            ],
+        ),
+        (
+            "Settled By",
+            [
+                ("debit_note", [c.debit_note] if c.debit_note_id else []),
+                ("purchase_return", [c.purchase_return] if c.purchase_return_id else []),
+            ],
+        ),
     ]
 
 
@@ -249,6 +283,7 @@ def _pi(inv):
                 ("tds_adjustment", TdsAdjustment.objects.filter(lines__invoice=inv)),
             ],
         ),
+        ("Complaints", [("supplier_complaint", _complaints_of([inv]))]),
     ] + _expense_links(inv)
 
 
@@ -489,6 +524,7 @@ def _models():
         PurchaseInvoice,
         PurchaseOrder,
         PurchaseReturn,
+        SupplierComplaint,
         TdsAdjustment,
     )
     from manufacturing.models import ManufacturingOrder
@@ -496,6 +532,7 @@ def _models():
     from stock.models import StockTransfer
 
     return {
+        "supplier_complaint": (SupplierComplaint, _sc),
         "bill_of_entry": (BillOfEntry, _boe),
         "purchase_order": (PurchaseOrder, _po),
         "goods_receipt": (GoodsReceipt, _grn),

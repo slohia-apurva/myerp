@@ -7,6 +7,7 @@ from buying import (
     bills_of_entry,
     cash_outflow,
     challan_check,
+    complaints,
     debit_notes,
     direct_bills,
     expense_against,
@@ -573,5 +574,64 @@ urlpatterns = [
     ),
     path(
         "bills-of-entry/<int:pk>/pdf/", bills_of_entry.PdfView.as_view(), name="bill-of-entry-pdf"
+    ),
+    # Supplier complaints against purchase bills.
+    path(
+        "companies/<int:pk>/supplier-complaints/",
+        complaints.ListView.as_view(),
+        name="supplier-complaints",
+    ),
+    path(
+        "companies/<int:pk>/supplier-complaints/draft-from/",
+        complaints.DraftFromView.as_view(),
+        name="supplier-complaints-draft-from",
+    ),
+    path(
+        "companies/<int:pk>/supplier-complaints/bills/",
+        complaints.BillsView.as_view(),
+        name="supplier-complaints-bills",
+    ),
+    path(
+        "companies/<int:pk>/supplier-complaints/types/",
+        complaints.TypesView.as_view(),
+        name="supplier-complaints-types",
+    ),
+    path(
+        "supplier-complaints/<int:pk>/", complaints.DetailView.as_view(), name="supplier-complaint"
+    ),
+    path(
+        "supplier-complaints/<int:pk>/mail/",
+        complaints.MailView.as_view(),
+        name="supplier-complaint-mail",
+    ),
+    path(
+        "supplier-complaints/<int:pk>/mark-sent/",
+        complaints.MarkSentView.as_view(),
+        name="supplier-complaint-mark-sent",
+    ),
+    path(
+        "supplier-complaints/<int:pk>/reply/",
+        complaints.ReplyView.as_view(),
+        name="supplier-complaint-reply",
+    ),
+    path(
+        "supplier-complaints/<int:pk>/note/",
+        complaints.NoteView.as_view(),
+        name="supplier-complaint-note",
+    ),
+    path(
+        "supplier-complaints/<int:pk>/resolve/",
+        complaints.ResolveView.as_view(),
+        name="supplier-complaint-resolve",
+    ),
+    path(
+        "supplier-complaints/<int:pk>/reopen/",
+        complaints.ReopenView.as_view(),
+        name="supplier-complaint-reopen",
+    ),
+    path(
+        "supplier-complaints/<int:pk>/pdf/",
+        complaints.PdfView.as_view(),
+        name="supplier-complaint-pdf",
     ),
 ]

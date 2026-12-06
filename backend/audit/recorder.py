@@ -194,6 +194,7 @@ def _register() -> None:
         PurchaseOrder,
         PurchaseReturn,
         ReminderSchedule,
+        SupplierComplaint,
         TdsAdjustment,
         TdsCertificate,
     )
@@ -603,6 +604,33 @@ def _register() -> None:
                             f"{ln.item} BCD {_number(ln.bcd)} SWS {_number(ln.sws)} "
                             f"IGST {_number(ln.igst)}"
                             for ln in e.lines.select_related("item")
+                        )
+                        or None,
+                    ),
+                },
+            ),
+            SupplierComplaint: Tracked(
+                "supplier_complaint",
+                "Supplier complaint",
+                by_company,
+                labels={
+                    "complaint_date": "Complaint date",
+                    "complaint_type": "Complaint type",
+                    "action_wanted": "Action wanted",
+                    "reply_by": "Reply wanted by",
+                    "value_affected": "Value affected",
+                    "amount_recovered": "Amount recovered",
+                    "debit_note": "Settled by debit note",
+                    "purchase_return": "Settled by return",
+                    "settled_note": "How it was settled",
+                },
+                extras={
+                    "complaint_status": ("Status", lambda c: c.get_status_display()),
+                    "complaint_lines": (
+                        "Items",
+                        lambda c: "; ".join(
+                            f"{ln.item} {_number(ln.qty)}: {ln.problem}"
+                            for ln in c.lines.select_related("item")
                         )
                         or None,
                     ),

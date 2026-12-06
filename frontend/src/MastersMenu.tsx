@@ -539,6 +539,11 @@ export function EntryMenu(props: { active: boolean; company: Company; orders: bo
                   Debit Note
                 </a>
               )}
+              {props.orders && (
+                <a role="menuitem" href={`#/companies/${id}/supplier-complaints`} onClick={() => setOpen(false)}>
+                  Supplier Complaints
+                </a>
+              )}
             </div>
           </div>
           )}
