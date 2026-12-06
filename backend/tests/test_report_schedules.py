@@ -17,7 +17,7 @@ from tests.test_customer_item_reports import tagged  # noqa: F401
 from tests.test_goods_receipts import grn, store  # noqa: F401
 from tests.test_purchase_invoices import received  # noqa: F401
 from tests.test_purchase_orders import TODAY, buyer, call, client_for, owner, world  # noqa: F401
-from tests.test_supplier_mail import _mailbox
+from tests.test_supplier_mail import _mailbox, _secrets_key  # noqa: F401  (autouse: a secrets key)
 
 pytestmark = [pytest.mark.django_db(databases="__all__"), pytest.mark.usefixtures("hsn_list")]
 
