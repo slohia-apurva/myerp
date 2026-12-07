@@ -19,7 +19,9 @@ not cancelled; stock items only), with their receipts and bills up to today:
   uploaded, that were found in one.
 
 Score out of 100: On Time 35, Quality 25 (100 less 10 for each 1% rejected or
-returned), Qty Filled 15, Price 15 (100 less 5 for each 1% of bill lines above
+returned, and less 10 more for each 1% of the supplier's billed value under
+complaint in the period: supplier complaints not closed as "Explanation
+Accepted"), Qty Filled 15, Price 15 (100 less 5 for each 1% of bill lines above
 the order rate), Paperwork 10 (bills matched and in GSTR-2B). A part with
 nothing to measure is left out and the others weigh in its place. 85 and over
 is grade A, 70 and over B, below that C.
@@ -38,8 +40,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from buying import complaint_analysis, receipt_match
 from buying import item_analysis as ia
-from buying import receipt_match
 from buying.api import VIEW, _check, _company, _letterhead
 from buying.models import (
     GoodsReceipt,
@@ -310,9 +312,17 @@ def facts(company, start, end, params) -> dict[int, dict]:
             else:
                 s["on_time"] += 1
     gst = _in_2b(company, list(out))
+    against = complaint_analysis.per_supplier(company, start, end)
     for s in out.values():
+        _complaints(s, against.get(s["id"]))
         _measure(s, gst.get(s["id"]))
     return out
+
+
+def _complaints(s: dict, c: dict | None) -> None:
+    s["complaints"] = c["count"] if c else 0
+    s["complaint_value"] = c["value"] if c else ZERO
+    s["complaint_pct"] = c["pct"] if c else None
 
 
 def _measure(s: dict, gst: dict | None) -> None:
@@ -342,10 +352,16 @@ def _measure(s: dict, gst: dict | None) -> None:
     bad = None
     if s["rejected_pct"] is not None or s["returned_pct"] is not None:
         bad = (s["rejected_pct"] or ZERO) + (s["returned_pct"] or ZERO)
-        parts["quality"] = max(ZERO, HUNDRED - bad * 10)
+    # Complaints lower it too (Sidharth, 2026-12-06): 10 for each 1% of the
+    # supplier's billed value under complaint (complaint_analysis.per_supplier).
+    under = s.get("complaint_pct")
+    if bad is not None or under is not None:
+        parts["quality"] = max(ZERO, HUNDRED - (bad or ZERO) * 10 - (under or ZERO) * 10)
     else:
         parts["quality"] = None
     s["bad_pct"] = bad
+    s["quality"] = parts["quality"]
+    s["quality_without"] = None if bad is None else max(ZERO, HUNDRED - bad * 10)
     parts["price"] = max(ZERO, HUNDRED - s["above_pct"] * 5) if s["above_pct"] is not None else None
     paper = [x for x in (s["matched_pct"], s["gst_pct"]) if x is not None]
     parts["paper"] = sum(paper, ZERO) / len(paper) if paper else None
@@ -386,6 +402,8 @@ SORTS = {
     "lead": "lead",
     "rejected": "rejected_pct",
     "returned": "returned_pct",
+    "complaints": "complaints",
+    "quality": "quality",
     "above": "above",
     "matched": "matched_pct",
     "gst": "gst_pct",
@@ -520,6 +538,10 @@ def _num(v) -> str | None:
     return None if v is None else f"{v:f}"
 
 
+def _whole(v: Decimal | None) -> Decimal | None:
+    return None if v is None else v.quantize(Decimal("1"))
+
+
 def out(s: dict) -> dict:
     return {
         "key": f"supplier:{s['id']}",
@@ -540,6 +562,10 @@ def out(s: dict) -> dict:
         "above_pct": _num(s["above_pct"]),
         "matched": _num(s["matched_pct"]),
         "gst": _num(s["gst_pct"]),
+        "complaints": s["complaints"],
+        "complaint_pct": _num(s["complaint_pct"]),
+        "quality": _num(_whole(s["parts"]["quality"])),
+        "quality_without": _num(_whole(s["quality_without"])) if s["complaint_pct"] else None,
         "score": s["score"],
         "grade": s["grade"],
         "was": s["was"],
@@ -735,7 +761,7 @@ def performance_pdf(company, params) -> bytes:
         pairs_table(
             [
                 ("On time", "35"),
-                ("Quality (rejected, returned)", "25"),
+                ("Quality (rejected, returned, complaints)", "25"),
                 ("Qty filled", "15"),
                 ("Price (lines above order)", "15"),
                 ("Paperwork (matched, GSTR-2B)", "10"),
@@ -777,7 +803,8 @@ def performance_pdf(company, params) -> bytes:
         return "" if v is None else f"{_plain(v)}%"
 
     heads = [("Supplier", False), ("On Time", True), ("Qty Filled", True), ("Lead Time", True)]
-    heads += [("Rejected", True), ("Returned", True), ("Billed Above Order ₹", True)]
+    heads += [("Rejected", True), ("Returned", True), ("Complaints", True)]
+    heads += [("Billed Above Order ₹", True)]
     heads += [("Bills Matched", True), ("In GSTR-2B", True), ("Score", True)]
     body = []
     for x in rows:
@@ -806,6 +833,14 @@ def performance_pdf(company, params) -> bytes:
                 cell(pc(x["rejected_pct"]), right=True),
                 cell(pc(x["returned_pct"]) if x["returned_pct"] else "", right=True),
                 cell(
+                    str(x["complaints"]) if x["complaints"] else "",
+                    f"{_plain(x['complaint_pct'])}% of billed"
+                    if x["complaints"] and x["complaint_pct"] is not None
+                    else "",
+                    right=True,
+                    ink=RED if x["complaint_pct"] else INK,
+                ),
+                cell(
                     printout.indian(_money(x["above"])) if x["above"] else "",
                     f"{_plain(x['above_pct'])}% of lines" if x["above"] else "",
                     right=True,
@@ -823,8 +858,8 @@ def performance_pdf(company, params) -> bytes:
             ]
         )
     if not body:
-        body.append([cell("No orders in these dates.")] + [cell("") for _ in range(9)])
-    shares = [0.24, 0.09, 0.07, 0.07, 0.07, 0.07, 0.11, 0.08, 0.08]
+        body.append([cell("No orders in these dates.")] + [cell("") for _ in range(10)])
+    shares = [0.22, 0.09, 0.07, 0.07, 0.07, 0.07, 0.08, 0.10, 0.07, 0.07]
     shares.append(1 - sum(shares))
     story.append(_grid(kit, heads, body, [width * x for x in shares]))
     footer = f"Supplier Performance · {company.name} · {period}"

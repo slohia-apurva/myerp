@@ -174,13 +174,18 @@ const COLUMNS: Column<Complaint>[] = [
   { key: "raised_by", label: "Raised By", standard: true, text: (r) => r.created_by_name, cell: (r) => r.created_by_name },
 ];
 
+const DRILL = ["of_from", "of_to", "of_supplier", "of_type", "of_item", "of_group"];
+
 function ComplaintList({ companyId, canCreate }: { companyId: number; canCreate: boolean }) {
   const [view, setView] = useKept("SupplierComplaints.view", () => listStart("open").view);
+  // The complaints behind a number in Supplier Complaints Analysis or Supplier Performance.
+  const drill = DRILL.map((k) => [k, hashParam(k)] as const).filter(([, v]) => v);
+  const drillQuery = drill.map(([k, v]) => `&${k}=${encodeURIComponent(v ?? "")}`).join("");
   // 25 a page, searched and sorted on the server.
   const list = useEntryList<Complaint>({
     name: "SupplierComplaints",
     list: "supplier-complaints",
-    url: `v1/companies/${companyId}/supplier-complaints/?view=${view}`,
+    url: `v1/companies/${companyId}/supplier-complaints/?view=${drill.length ? "all" : view}${drillQuery}`,
     all: COLUMNS,
     start: listStart("").search,
   });
@@ -215,7 +220,16 @@ function ComplaintList({ companyId, canCreate }: { companyId: number; canCreate:
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
         <div className="side-main">
+          {drill.length > 0 && (
+            <p className="use-note no-print">
+              Showing only the complaints behind the number you clicked in a report.{" "}
+              <a href={base(companyId)} onClick={(e) => { e.preventDefault(); openTab(base(companyId)); }}>
+                Show All
+              </a>
+            </p>
+          )}
           <div className="row filters no-print">
+            {!drill.length && (
             <span className="po-view">
               <Combobox
                 value={view}
@@ -227,6 +241,7 @@ function ComplaintList({ companyId, canCreate }: { companyId: number; canCreate:
                 options={VIEWS}
               />
             </span>
+            )}
             {list.filtered && (
               <button type="button" className="link" onClick={() => list.setSearch({})}>
                 Clear searches

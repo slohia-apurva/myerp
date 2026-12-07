@@ -231,6 +231,7 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
           [
             ["Supplier-wise Purchase Summary", `#/companies/${id}/supplier-purchase-summary`, !!props.purchase],
             ["Supplier Performance", `#/companies/${id}/supplier-performance`, !!props.purchase],
+            ["Supplier Complaints", `#/companies/${id}/supplier-complaints-analysis`, !!props.purchase],
           ],
         ],
         [
