@@ -151,6 +151,15 @@ class PurchaseOrder(models.Model):
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # Changed after Submit, before any goods came (Sidharth, 2026-12-07, previews
+    # mockups/po-edit-after-submit): how many times, the last time, by whom and
+    # why. The print shows "Revised n · date" under the number.
+    revision = models.PositiveSmallIntegerField(default=0)
+    revised_at = models.DateTimeField(null=True, blank=True)
+    revised_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    revise_reason = models.CharField("reason for change", max_length=300, blank=True)
     # Where the supplier's reply stands (buying/supplier_link.py): blank until
     # the order is mailed with its link. Kept here for the orders list.
     SUPPLIER_STATUSES = [

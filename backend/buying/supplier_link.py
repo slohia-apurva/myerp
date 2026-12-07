@@ -80,6 +80,16 @@ def response_box(o: PurchaseOrder) -> dict:
             }
             for r in link.responses.all()
         ]
+    if o.revised_at:
+        # Changed after Submit: replies before this were to the order as it was.
+        rows.append(
+            {
+                "kind": "changed",
+                "at": o.revised_at,
+                "by": o.revised_by.display_name if o.revised_by else "",
+                "comment": o.revise_reason,
+            }
+        )
     rows.sort(key=lambda r: r["at"])
     accepted = [r for r in rows if r["kind"] == SupplierResponse.ACCEPTED]
     return {

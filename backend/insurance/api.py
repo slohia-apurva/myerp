@@ -127,6 +127,26 @@ def on_submit(order) -> None:
         )
 
 
+def on_change(order, old_value: Decimal) -> None:
+    """A submitted order changed (buying.api._revise), already saved: refuse it
+    when its larger insured value takes a "Stop until topped up" policy past its
+    cover. `old_value` is what the order used of this policy before."""
+    policy = order.insurance_policy
+    if policy is None or order.insured_value <= old_value:
+        return
+    left = cover(policy) - used(policy)
+    if left < 0 and policy.when_out == InsurancePolicy.STOP:
+        raise ValidationError(
+            {
+                "insurance_policy": [
+                    f"Policy {policy.number} has ₹{left + order.insured_value - old_value:,.2f} "
+                    f"of cover left, less than the ₹{order.insured_value - old_value:,.2f} "
+                    "this change adds. Add the insurer's top-up on the policy first."
+                ]
+            }
+        )
+
+
 def picker_rows(company, side: str) -> list[dict]:
     """The company's transit policies covering `side`, for an order's picker."""
     rows = []

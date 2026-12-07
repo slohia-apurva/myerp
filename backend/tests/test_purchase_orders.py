@@ -168,8 +168,9 @@ def test_submit_numbers_the_order_and_fixes_it(buyer, world):
     assert body["status"] == "ordered"
     assert "/PO/" in body["number"] and body["number"].endswith("00001")
     assert body["submitted_by_name"]  # printed as "Approved by … on …"
+    # Changing it afterwards needs a reason (test_po_edit_after_submit.py).
     change = call(buyer, "patch", f"purchase-orders/{po['id']}/", order(world, supplier_ref="X"))
-    assert "cannot be changed" in str(change.json())
+    assert "Say why" in str(change.json())
     # "Submit" on a new form saves and submits at once; numbers follow on.
     second = call(buyer, "post", url, order(world, submit=True)).json()
     assert second["number"].endswith("00002")

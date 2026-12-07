@@ -127,6 +127,15 @@ export type PurchaseOrder = OrderInsurance & {
   total: string;
   cancel_reason: string;
   created_by_name: string;
+  /** Changed after Submit, before any goods came (Sidharth, 2026-12-07): how often, last when, by whom, why. */
+  revision?: number;
+  revised_at?: string | null;
+  revised_by_name?: string;
+  revise_reason?: string;
+  /** Why a submitted order cannot be changed now ("" while it can: no goods receipt yet). */
+  edit_block?: string;
+  /** Mailed to the supplier at least once. */
+  mailed?: boolean;
   line_count: number;
   supplier_status: string;
   supplier_status_label: string;
@@ -373,8 +382,14 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
               <button
                 type="button"
                 className="secondary"
-                disabled={selected?.status !== "draft"}
-                title={selected ? (selected.status === "draft" ? "" : "Only a draft can be changed") : "Click a draft order first"}
+                disabled={!(selected?.status === "draft" || (selected?.status === "ordered" && session.permissions.includes("purchase.submit")))}
+                title={
+                  selected
+                    ? selected.status === "draft" || selected.status === "ordered"
+                      ? ""
+                      : "Only a draft, or an order with no goods received yet, can be changed"
+                    : "Click an order first"
+                }
                 onClick={() => selected && openTab(`${base(companyId)}?form=${selected.id}`)}
               >
                 Edit
@@ -481,6 +496,8 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
 
 type Draft = {
   key: number;
+  /** The line's id on the saved order: kept when a submitted order is changed. */
+  id?: number;
   item: string;
   description: string;
   /** The supplier's batch or lot wanted (optional); the Goods Receipt starts with it. */
@@ -543,11 +560,12 @@ function OrderFormTab({ companyId, form, session }: { companyId: number; form: s
       .then(setOrder)
       .catch((err: Error) => setError(err.message));
   }, [form, id]);
-  const title = form === "new" ? "New Purchase Order" : copy ? "Duplicate Purchase Order" : "Edit Purchase Order";
+  const title =
+    form === "new" ? "New Purchase Order" : copy ? "Duplicate Purchase Order" : order?.number ? `Edit Purchase Order ${order.number}` : "Edit Purchase Order";
   if (error) return <Shell title={title} companyId={companyId} error={error} />;
   if (form !== "new" && !order) return <Shell title={title} companyId={companyId} />;
-  if (order && !copy && order.status !== "draft")
-    return <Shell title={title} companyId={companyId} error="A submitted order cannot be changed. Cancel it and make a new one (Duplicate)." />;
+  // A submitted order changes until a goods receipt is made against it (Sidharth, 2026-12-07).
+  if (order && !copy && order.status !== "draft" && order.edit_block) return <Shell title={title} companyId={companyId} error={order.edit_block} />;
   return <OrderForm companyId={companyId} title={title} order={copy ? null : order} copyOf={copy ? order : null} session={session} />;
 }
 
@@ -564,6 +582,10 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
   const { companyId, order } = props;
   const from = order ?? props.copyOf;
   const canSubmit = props.session.permissions.includes("purchase.submit");
+  // Changing a submitted order (no goods receipt yet): same number, "Save Changes" with a
+  // reason; supplier, order date and Deliver To stay as they are.
+  const revising = !!order && order.status !== "draft";
+  const [reason, setReason] = useState("");
   const { setup, refresh: refreshSetup } = useSetup(companyId);
   const { terms, refresh: refreshTerms } = useCreditTerms();
   const mayAddMasters = props.session.permissions.includes("masters.edit");
@@ -608,6 +630,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
   const [lines, setLines] = useState<Draft[]>(() => [
     ...(from?.lines ?? []).map((l) => ({
       key: nextKey++,
+      id: order ? l.id : undefined,
       item: String(l.item),
       description: l.description ?? "",
       batch: l.batch_number ?? "",
@@ -884,7 +907,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
       terms: termsText,
       ...(sup?.overseas ? { import_details: { ...imp, latest_shipment: imp.latest_shipment || null } } : {}),
       notes,
-      lines: filled.map((l) => ({ item: Number(l.item), description: l.description, batch_number: l.batch.trim(), unit: Number(l.unit), qty: l.qty || "0", rate: l.rate || "0", discount_pct: l.discount || "0" })),
+      lines: filled.map((l) => ({ ...(l.id ? { id: l.id } : {}), item: Number(l.item), description: l.description, batch_number: l.batch.trim(), unit: Number(l.unit), qty: l.qty || "0", rate: l.rate || "0", discount_pct: l.discount || "0" })),
       charges: chargesOn.map((c) => ({
         item: Number(c.item),
         basis: c.basis,
@@ -893,12 +916,17 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
         add_to_stock: c.stock,
       })),
       submit,
+      ...(revising ? { reason } : {}),
     };
     try {
       const saved = draftId
         ? await api<PurchaseOrder>(`v1/purchase-orders/${draftId}/`, body, "PATCH")
         : await api<PurchaseOrder>(`v1/companies/${companyId}/purchase-orders/`, body);
       announceSaved("purchase_order_saved", { id: saved.id, name: saved.number || "Draft" });
+      if (revising) {
+        window.location.hash = `${base(companyId)}?view=${saved.id}&changed=1`;
+        return;
+      }
       if (submit) {
         window.location.hash = `${base(companyId)}?view=${saved.id}`;
         return;
@@ -944,10 +972,16 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
               disabled={!draftId}
               title={draftId ? undefined : "Save the order first; a draft prints with the DRAFT mark"}
             />
-            <button type="submit" form="po-form" className={canSubmit ? "secondary" : undefined} disabled={busy}>
-              Save
-            </button>
-            {canSubmit && (
+            {revising ? (
+              <button type="submit" form="po-form" disabled={busy}>
+                Save Changes
+              </button>
+            ) : (
+              <button type="submit" form="po-form" className={canSubmit ? "secondary" : undefined} disabled={busy}>
+                Save
+              </button>
+            )}
+            {canSubmit && !revising && (
               <button type="button" disabled={busy || !!hold.hold} onClick={() => save(true)}>
                 Submit
               </button>
@@ -961,12 +995,32 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
             <p className="doc-title">{sup?.name ?? "Pick a supplier"}</p>
             <p className="item-sub">
               <b>{order?.number || "Number given on Submit"}</b>
-              <span className="tag">Draft</span>
+              <span className="tag">{revising ? `${order.status_label} · changing` : "Draft"}</span>
               {br && <span className="tag">{br.name}</span>}
             </p>
           </div>
           <HoldBanner companyId={companyId} {...hold} entry="purchase order" />
           <ErrorNote error={error} />
+          {revising && (
+            <Fold title="Reason for Change" open summary="">
+              <p className="small">
+                This order was submitted as {order.number}. It keeps its number; "Save Changes" records what changed, and why, in Activity. Supplier, Order
+                Date and Deliver To stay as they are.
+              </p>
+              <div className="item-fields">
+                <label className="wide">
+                  <span className="req">Why Is This Order Changed?</span>
+                  <input
+                    required
+                    maxLength={300}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="e.g. Supplier can send 500 Kg more in the same lot"
+                  />
+                </label>
+              </div>
+            </Fold>
+          )}
           <Fold title="Supplier and Dates" open summary={sup ? `${sup.name} · ${showDate(orderDate)}` : ""}>
             <p className="small">
               <span className="req-star">*</span> Required
@@ -974,33 +1028,41 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
             <div className="item-fields">
               <label>
                 <span className="req">Supplier</span>
-                <Combobox
-                  required
-                  value={supplier}
-                  onChange={pickSupplier}
-                  create={addSupplier}
-                  placeholder="Type to search suppliers…"
-                  options={suppliers
-                    .filter((s) => s.is_active || String(s.id) === supplier)
-                    .map((s) => ({ value: String(s.id), label: s.name, hint: s.vendor_number, mark: s.on_hold ? "On Hold" : undefined }))}
-                  onType={findSuppliers}
-                />
+                {revising ? (
+                  <input value={order.supplier_name} disabled title="Fixed after Submit: for another supplier, cancel this order and make a new one" />
+                ) : (
+                  <Combobox
+                    required
+                    value={supplier}
+                    onChange={pickSupplier}
+                    create={addSupplier}
+                    placeholder="Type to search suppliers…"
+                    options={suppliers
+                      .filter((s) => s.is_active || String(s.id) === supplier)
+                      .map((s) => ({ value: String(s.id), label: s.name, hint: s.vendor_number, mark: s.on_hold ? "On Hold" : undefined }))}
+                    onType={findSuppliers}
+                  />
+                )}
                 {sup && <span className="small">{[sup.gstin ? `GSTIN ${sup.gstin}` : sup.gst_type_label, !sup.charges_gst && "no GST on its bills"].filter(Boolean).join(" · ")}</span>}
               </label>
               <label>
                 <span className="req">Order Date</span>
-                <input type="date" required value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
+                <input type="date" required value={orderDate} disabled={revising} onChange={(e) => setOrderDate(e.target.value)} />
               </label>
               <label>
                 <span className="req">Deliver To</span>
-                <Combobox
-                  required
-                  value={branch}
-                  onChange={setBranch}
-                  options={(setup?.branches ?? [])
-                    .filter((b) => b.is_active || String(b.id) === branch)
-                    .map((b) => ({ value: String(b.id), label: b.name }))}
-                />
+                {revising ? (
+                  <input value={order.branch_name} disabled />
+                ) : (
+                  <Combobox
+                    required
+                    value={branch}
+                    onChange={setBranch}
+                    options={(setup?.branches ?? [])
+                      .filter((b) => b.is_active || String(b.id) === branch)
+                      .map((b) => ({ value: String(b.id), label: b.name }))}
+                  />
+                )}
                 {br && (
                   <span className="small">
                     {br.no_stock ? "This branch keeps no stock" : `Goods go to ${br.receiving || br.store || "its store"}`}
@@ -1669,6 +1731,8 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const [files, setFiles] = useState(0); // bumps the Activity after a file is added or removed
   const [mailing, setMailing] = useState(!!hashParam("mail"));
   const [mailed, setMailed] = useState("");
+  // Just changed after Submit: offer to mail the changed order if the old one went out.
+  const [offerMail, setOfferMail] = useState(hashParam("changed") === "1");
   const { terms } = useCreditTerms();
   const reload = useCallback(() => {
     api<PurchaseOrder>(`v1/purchase-orders/${id}/`)
@@ -1703,14 +1767,26 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
     );
   const draft = order.status === "draft";
   const canCancel = can("cancel") && (draft || order.status === "ordered");
+  // A submitted order changes until a goods receipt is made against it (Sidharth, 2026-12-07).
+  const canEdit = draft ? can("create") : can("submit") && !order.edit_block;
+  const at = (iso: string) => `${showDate(iso.slice(0, 10))} at ${new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
+  const changedLine = order.revised_at ? `Changed on ${at(order.revised_at)} by ${order.revised_by_name} (Revised ${order.revision})` : "";
   return (
     <section className="page">
       <PageHeader
         title={order.number ? `Purchase Order ${order.number}` : "Purchase Order (draft)"}
         sub={
-          order.number && order.submitted_at
-            ? `Submitted as ${order.number} on ${showDate(order.submitted_at.slice(0, 10))} at ${new Date(order.submitted_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`
-            : undefined
+          order.number && order.submitted_at ? (
+            <>
+              Submitted as {order.number} on {at(order.submitted_at)}
+              {changedLine && (
+                <>
+                  <br />
+                  {changedLine}
+                </>
+              )}
+            </>
+          ) : undefined
         }
         crumbs={[{ label: "Entry › Purchase › Purchase Order", href: base(companyId) }]}
         actions={
@@ -1718,7 +1794,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
             <button type="button" className="link" onClick={close}>
               Close
             </button>
-            {draft && can("create") && (
+            {canEdit && (
               <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=${order.id}`)}>
                 Edit
               </button>
@@ -1782,6 +1858,25 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
           <MadeByNote made={order.made_by} />
           <ErrorNote error={error} />
           {mailed && <p className="use-note">{mailed}</p>}
+          {offerMail && order.mailed && !mailing && can("submit") && (
+            <div className="use-note no-print">
+              <b>This order was mailed to the supplier before the change.</b>
+              <div className="buttons">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOfferMail(false);
+                    setMailing(true);
+                  }}
+                >
+                  Email Supplier
+                </button>
+                <button type="button" className="link" onClick={() => setOfferMail(false)}>
+                  Not Now
+                </button>
+              </div>
+            </div>
+          )}
           {mailing && (
             <EmailSupplier
               orderId={order.id}
@@ -2407,6 +2502,12 @@ function SupplierReplies({ box }: { box: SupplierResponse }) {
               <>
                 <b>Mailed</b> to {r.to} by {r.by} · {when(r.at)}
                 <span className="small"> · {r.opened_at ? `link opened ${when(r.opened_at)}` : "link not opened yet"}</span>
+              </>
+            ) : r.kind === "changed" ? (
+              <>
+                <b>Order changed</b> by {r.by} · {when(r.at)}
+                <span className="small"> · replies above were to the order before this change</span>
+                {r.comment && <div className="pre">"{r.comment}"</div>}
               </>
             ) : (
               <>
