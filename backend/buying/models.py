@@ -1687,3 +1687,118 @@ class SupplierComplaintLink(models.Model):
 
     def __str__(self) -> str:
         return f"Link for {self.complaint}"
+
+
+class AdvanceLicence(models.Model):
+    """An Advance Licence (Advance Authorisation) of one company (Sidharth,
+    2026-12-07, previews mockups/advance-licence/1-3). The licence lets the
+    company import set quantities and CIF values free of customs duty (BCD, SWS
+    and IGST) until "Import Valid Till", against a promise to export set
+    quantities and FOB values by "Export Obligation Till". Bills of entry under
+    it use up the imports allowed; export invoices (when Sales has them) will
+    count towards the export obligation. Only an Owner adds or changes one."""
+
+    OPEN, CLOSING_APPLIED, CLOSED, LAPSED = "open", "closing_applied", "closed", "lapsed"
+    STATUSES = [
+        (OPEN, "Open"),
+        (CLOSING_APPLIED, "Closing Applied"),
+        (CLOSED, "Closed"),
+        (LAPSED, "Lapsed"),
+    ]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="advance_licences")
+    number = models.CharField(max_length=10)  # the 10-digit DGFT authorisation number
+    licence_date = models.DateField()
+    issued_by = models.CharField(max_length=80, blank=True)  # the DGFT office
+    file_no = models.CharField(max_length=60, blank=True)
+    port_code = models.CharField(max_length=6)  # the port of registration
+    norms = models.CharField(max_length=80, blank=True)  # SION number or own ratio
+    actual_user = models.BooleanField(default=True)
+    currency = models.CharField(max_length=3, default="USD")
+    # As issued; extensions move them (`AdvanceLicenceExtension`).
+    import_till = models.DateField()
+    export_till = models.DateField()
+    bond = models.CharField(max_length=120, blank=True)  # bond or bank guarantee given
+    duty_saved_limit = models.DecimalField(**MONEY, null=True, blank=True)
+    status = models.CharField(max_length=16, choices=STATUSES, default=OPEN)
+    closing_applied_on = models.DateField(null=True, blank=True)  # the EODC application
+    closing_file_no = models.CharField(max_length=60, blank=True)
+    closed_on = models.DateField(null=True, blank=True)  # the EODC (closing letter)
+    closing_letter_no = models.CharField(max_length=60, blank=True)
+    notes = models.TextField(blank=True)
+    # The smallest number of days before each end date the Owners were last told
+    # (90, 30 or 7), so each reminder rings once.
+    import_reminded = models.PositiveSmallIntegerField(null=True, blank=True)
+    export_reminded = models.PositiveSmallIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-licence_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                "company", Lower("number"), name="advance_licence_number_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number
+
+
+class AdvanceLicenceImport(models.Model):
+    """One import item of a licence: what may come in duty free, and which of
+    our items it covers."""
+
+    licence = models.ForeignKey(AdvanceLicence, on_delete=models.CASCADE, related_name="imports")
+    serial = models.PositiveSmallIntegerField()  # the S.No on the licence
+    description = models.CharField(max_length=200)
+    hsn = models.CharField(max_length=8, blank=True)
+    qty = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.000001"))])
+    unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+")
+    value_fc = models.DecimalField(**MONEY)  # CIF allowed in the licence currency
+    value_inr = models.DecimalField(**MONEY)
+    items = models.ManyToManyField(Item, related_name="+", blank=True)
+
+    class Meta:
+        ordering = ["serial", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.serial} {self.description}"
+
+
+class AdvanceLicenceExport(models.Model):
+    """One export item of a licence: what must go out, by quantity and FOB value."""
+
+    licence = models.ForeignKey(AdvanceLicence, on_delete=models.CASCADE, related_name="exports")
+    serial = models.PositiveSmallIntegerField()
+    description = models.CharField(max_length=200)
+    hsn = models.CharField(max_length=8, blank=True)
+    qty = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.000001"))])
+    unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+")
+    value_fc = models.DecimalField(**MONEY)  # FOB to earn in the licence currency
+    value_inr = models.DecimalField(**MONEY)
+    items = models.ManyToManyField(Item, related_name="+", blank=True)
+
+    class Meta:
+        ordering = ["serial", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.serial} {self.description}"
+
+
+class AdvanceLicenceExtension(models.Model):
+    """A DGFT letter moving "Import Valid Till" or "Export Obligation Till"."""
+
+    IMPORT, EXPORT = "import", "export"
+    WHAT = [(IMPORT, "Import Valid Till"), (EXPORT, "Export Obligation Till")]
+
+    licence = models.ForeignKey(AdvanceLicence, on_delete=models.CASCADE, related_name="extensions")
+    date = models.DateField()
+    what = models.CharField(max_length=6, choices=WHAT)
+    letter_no = models.CharField(max_length=60, blank=True)
+    new_date = models.DateField()
+    notes = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["date", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.get_what_display()} to {self.new_date}"

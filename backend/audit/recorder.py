@@ -163,6 +163,8 @@ SKIP = {
     "received_at",
     "mail_to",  # shown by name as "Mail to"
     "whatsapp_to",  # shown by name as "WhatsApp to"
+    "import_reminded",  # an advance licence's reminders sent: the bell has them
+    "export_reminded",
 }
 
 Snapshot = dict[str, tuple[str, Any]]  # field -> (label, value as shown)
@@ -189,6 +191,7 @@ TRACKED: dict[type[models.Model], Tracked] = {}
 def _register() -> None:
     from accounts.models import Role, User
     from buying.models import (
+        AdvanceLicence,
         BillOfEntry,
         DebitNote,
         GoodsReceipt,
@@ -303,6 +306,44 @@ def _register() -> None:
             Branch: Tracked("branch", "Branch", by_company, formats={"state_code": state}),
             Certificate: Tracked("certificate", "Licence or certificate", by_company),
             TdsCertificate: Tracked("tds_certificate", "Lower TDS certificate", by_company),
+            AdvanceLicence: Tracked(
+                "advance_licence",
+                "Advance licence",
+                by_company,
+                labels={
+                    "number": "Licence number",
+                    "import_till": "Import valid till (as issued)",
+                    "export_till": "Export obligation till (as issued)",
+                    "closing_applied_on": "Closing applied on",
+                    "closed_on": "Closed on",
+                },
+                extras={
+                    "licence_status": ("Status", lambda a: a.get_status_display()),
+                    "imports": (
+                        "Imports allowed",
+                        lambda a: "; ".join(
+                            f"{x.serial} {x.description} {x.qty.normalize():f} "
+                            f"{a.currency} {x.value_fc:,.2f}"
+                            for x in a.imports.all()
+                        ),
+                    ),
+                    "exports": (
+                        "Export obligation",
+                        lambda a: "; ".join(
+                            f"{x.serial} {x.description} {x.qty.normalize():f} "
+                            f"{a.currency} {x.value_fc:,.2f}"
+                            for x in a.exports.all()
+                        ),
+                    ),
+                    "extensions": (
+                        "Extensions",
+                        lambda a: "; ".join(
+                            f"{x.get_what_display()} to {x.new_date:%d-%m-%Y}"
+                            for x in a.extensions.all()
+                        ),
+                    ),
+                },
+            ),
             LedgerGroup: Tracked("ledger_group", "Ledger group", by_company),
             NumberFormat: Tracked(
                 "number_format",
