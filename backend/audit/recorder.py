@@ -227,6 +227,7 @@ def _register() -> None:
         WarehouseLocation,
     )
     from core.parties import party_extras
+    from fixed_assets.models import FixedAsset
     from insurance.models import InsurancePolicy
     from manufacturing.models import Bom, ManufacturingOrder
     from selling.models import (
@@ -524,6 +525,20 @@ def _register() -> None:
                 "Transporter",
                 by_company,
                 formats={"carrier_id": carrier_name},
+            ),
+            FixedAsset: Tracked(
+                "fixed_asset",
+                "Fixed asset",
+                by_company,
+                labels={
+                    "number": "Asset No",
+                    "name": "Asset Name",
+                    "group": "Asset Group",
+                    "make_model": "Make · Model",
+                    "serial_no": "Serial No",
+                    "bought_on": "Bought On",
+                    "put_to_use_on": "Put To Use On",
+                },
             ),
             InsurancePolicy: Tracked(
                 "insurance_policy",
