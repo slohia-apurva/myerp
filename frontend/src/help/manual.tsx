@@ -5869,7 +5869,9 @@ export const MANUAL: Chapter[] = [
             "Duty Saved ₹" and "Duty At Risk ₹", and its status. An open
             licence shows "Imports Done" once its import date has passed or
             nothing is left to import, and "Export Done" once the exports are
-            met. "Show Closed" adds closed and lapsed licences. "Duty At Risk"
+            met. The picker above the list shows "Open" licences (with those
+            whose imports or exports are done), or only "Imports Done", "Export
+            Done", "Closing Applied", "Closed", "Lapsed", or "All". "Duty At Risk"
             is the duty saved for the share of exports still not made: what
             customs would ask back, with interest, if the exports were never
             made. It is shown only, never posted to the books.

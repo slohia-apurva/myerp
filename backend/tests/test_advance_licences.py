@@ -138,8 +138,10 @@ def test_extensions_move_the_dates_and_closed_licences_leave_the_list(owner, buy
     closed = body | {"status": "closed", "closed_on": TODAY.isoformat()}
     assert call(owner, "patch", f"advance-licences/{lic['id']}/", closed).status_code == 200
     assert call(buyer, "get", _url(world)).json()["rows"] == []
-    shown = call(buyer, "get", _url(world) + "?closed=1").json()["rows"]
-    assert [(r["number"], r["stage_label"]) for r in shown] == [("0211004567", "Closed")]
+    for view in ("closed", "all"):
+        shown = call(buyer, "get", _url(world) + f"?view={view}").json()["rows"]
+        assert [(r["number"], r["stage_label"]) for r in shown] == [("0211004567", "Closed")]
+    assert call(buyer, "get", _url(world) + "?view=lapsed").json()["rows"] == []
 
 
 def test_a_licence_past_its_import_date_shows_imports_done(owner, world):
@@ -152,6 +154,8 @@ def test_a_licence_past_its_import_date_shows_imports_done(owner, world):
     )
     lic = call(owner, "post", _url(world), body).json()
     assert lic["stage_label"] == "Imports Done" and lic["export_days_left"] == 148
+    for view, n in (("open", 1), ("imports_done", 1), ("export_done", 0)):
+        assert len(call(owner, "get", _url(world) + f"?view={view}").json()["rows"]) == n
 
 
 def test_owners_are_reminded_once_at_90_30_and_7_days(owner, world, alpha):

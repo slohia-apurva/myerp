@@ -660,29 +660,37 @@ def _one(request, pk: int, lock: bool = False) -> AdvanceLicence:
 
 
 class ListView(APIView):
-    """GET ?closed=1 (closed and lapsed ones too): the company's licences with
-    the tiles' totals. POST (Owners): a new licence."""
+    """GET ?view=open (the default: open, imports done or export done),
+    imports_done, export_done, closing_applied, closed, lapsed or all: the
+    company's licences, with the tiles' totals over every open licence. POST
+    (Owners): a new licence."""
 
     permission_classes = [Signed]
 
     def get(self, request, pk: int):
         _check(request, VIEW)
         company = _company(request, pk)
-        rows = _licences().filter(company=company)
-        if request.query_params.get("closed") != "1":
-            rows = rows.exclude(status__in=(AdvanceLicence.CLOSED, AdvanceLicence.LAPSED))
-        out = [licence_out(lic) for lic in rows]
-        live = [r for r in out if r["status"] in (AdvanceLicence.OPEN,)]
+        every = [licence_out(lic) for lic in _licences().filter(company=company)]
+        view = request.query_params.get("view", "open")
+        if view in ("imports_done", "export_done"):
+            out = [r for r in every if r["stage"] == view]
+        elif view in dict(AdvanceLicence.STATUSES):
+            out = [r for r in every if r["status"] == view]
+        else:
+            out = every
+        live = [r for r in every if r["status"] == AdvanceLicence.OPEN]
         add = lambda key, of: str(sum((Decimal(r[key]) for r in of), ZERO))  # noqa: E731
         return Response(
             {
                 "rows": out,
                 "totals": {
                     "open": len(live),
-                    "closing": sum(1 for r in out if r["status"] == AdvanceLicence.CLOSING_APPLIED),
+                    "closing": sum(
+                        1 for r in every if r["status"] == AdvanceLicence.CLOSING_APPLIED
+                    ),
                     "left_fc": add("left_fc", live),
                     "still_due_fc": add("still_due_fc", live),
-                    "at_risk": add("at_risk", out),
+                    "at_risk": add("at_risk", every),
                     "currencies": sorted({r["currency"] for r in live}),
                 },
             }
