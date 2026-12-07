@@ -138,8 +138,10 @@ def test_extensions_move_the_dates_and_closed_licences_leave_the_list(owner, buy
     closed = body | {"status": "closed", "closed_on": TODAY.isoformat()}
     assert call(owner, "patch", f"advance-licences/{lic['id']}/", closed).status_code == 200
     assert call(buyer, "get", _url(world)).json()["rows"] == []
-    shown = call(buyer, "get", _url(world) + "?closed=1").json()["rows"]
-    assert [(r["number"], r["stage_label"]) for r in shown] == [("0211004567", "Closed")]
+    for view in ("closed", "all"):
+        shown = call(buyer, "get", _url(world) + f"?view={view}").json()["rows"]
+        assert [(r["number"], r["stage_label"]) for r in shown] == [("0211004567", "Closed")]
+    assert call(buyer, "get", _url(world) + "?view=lapsed").json()["rows"] == []
 
 
 def test_a_licence_past_its_import_date_shows_imports_done(owner, world):
@@ -152,6 +154,8 @@ def test_a_licence_past_its_import_date_shows_imports_done(owner, world):
     )
     lic = call(owner, "post", _url(world), body).json()
     assert lic["stage_label"] == "Imports Done" and lic["export_days_left"] == 148
+    for view, n in (("open", 1), ("imports_done", 1), ("export_done", 0)):
+        assert len(call(owner, "get", _url(world) + f"?view={view}").json()["rows"]) == n
 
 
 def test_owners_are_reminded_once_at_90_30_and_7_days(owner, world, alpha):
@@ -177,3 +181,113 @@ def test_owners_are_reminded_once_at_90_30_and_7_days(owner, world, alpha):
         later = now + datetime.timedelta(days=55)
         assert advance_licences.remind(later) == 1
         assert AdvanceLicence.objects.get(pk=lic["id"]).import_reminded == 30
+
+
+# Purchase orders under a licence (preview 6, approved 2026-12-07) ---------------
+
+
+@pytest.fixture
+def ceylon(world, owner, alpha):
+    """An overseas supplier billing in USD, and the licence with tea linked."""
+    from core.models import Currency, Ledger
+
+    detail = call(owner, "get", f"companies/{world['company']}/").json()
+    group = next(x["id"] for x in detail["ledger_groups"] if x["name"] == "Sundry Creditors")
+    party = {"gst_type": "overseas", "country": "Sri Lanka", "state_code": ""}
+    made = call(owner, "post", f"companies/{world['company']}/ledgers/",
+                {"name": "Ceylon Spice Exports", "group": group, "party": party})  # fmt: skip
+    assert made.status_code == 201, made.json()
+    with use_tenant(alpha):
+        usd = Currency.objects.get_or_create(code="USD", defaults={"name": "US Dollar"})[0]
+        Ledger.objects.filter(pk=made.json()["id"]).update(currency=usd)
+    lic = call(owner, "post", _url(world), licence(world)).json()
+    return {**world, "ceylon": made.json()["id"], "licence": lic}
+
+
+def _po(w, buyer, lines, **more):
+    from tests.test_purchase_orders import order
+
+    return call(buyer, "post", f"companies/{w['company']}/purchase-orders/",
+                order(w, supplier="ceylon", lines=lines, **more))  # fmt: skip
+
+
+def test_each_import_order_line_picks_its_own_licence_item(buyer, owner, ceylon):
+    w = ceylon
+    tea_sno = w["licence"]["imports"][0]["id"]
+    box_sno = w["licence"]["imports"][1]["id"]
+    picks = call(buyer, "get", f"{_url(w)}lines/").json()
+    assert [(p["number"], p["serial"], p["items"]) for p in picks] == [
+        ("0211004567", 1, [w["tea"]]),
+        ("0211004567", 2, [w["box"]]),
+    ]
+    # An item not linked to that S.No is refused; a rupee order cannot use a licence.
+    bad = _po(w, buyer, [{"item": w["tea"], "unit": w["kg"], "qty": "100", "rate": "2.5",
+                          "licence_line": box_sno}])  # fmt: skip
+    assert bad.status_code == 400 and "not linked to S.No 2" in str(bad.json())
+    from tests.test_purchase_orders import order
+
+    rupee = call(buyer, "post", f"companies/{w['company']}/purchase-orders/",
+                 order(w, lines=[{"item": w["tea"], "unit": w["kg"], "qty": "1", "rate": "180",
+                                  "licence_line": tea_sno}]))  # fmt: skip
+    assert rupee.status_code == 400 and "Only an import order" in str(rupee.json())
+
+    lines = [
+        {"item": w["tea"], "unit": w["kg"], "qty": "10000", "rate": "2.51",
+         "licence_line": tea_sno},
+        {"item": w["box"], "unit": w["pack"], "qty": "50", "rate": "0.8", "licence_line": None},
+    ]  # fmt: skip
+    po = _po(w, buyer, lines, submit=True)
+    assert po.status_code == 201, po.json()
+    po = po.json()
+    assert [x["licence_label"] for x in po["lines"]] == [
+        "0211004567 · S.No 1 Black Tea CTC",
+        "",
+    ]
+    assert [
+        (r["number"], r["serial"], r["left_qty"], r["this_qty"], r["after_qty"], r["this_fc"])
+        for r in po["licences"]
+    ] == [("0211004567", 1, "50000.000000", "10000.000000", "40000.000000", "25100.00")]
+
+    # A second order sees the first as "on other orders"; the licence page shows it.
+    second = _po(w, buyer, [lines[0] | {"qty": "45000"}]).json()
+    row = second["licences"][0]
+    assert (row["other_qty"], row["after_qty"], row["over"]) == (
+        "10000.000000",
+        "-5000.000000",
+        True,
+    )
+    page = call(buyer, "get", f"advance-licences/{w['licence']['id']}/").json()
+    assert page["imports"][0]["on_order_qty"] == "10000.000000"
+    assert [(o["number"], o["pending_qty"]) for o in page["orders"]] == [
+        (po["number"], "10000.000000")
+    ]
+    # An S.No on an order cannot be taken off the licence.
+    body = licence(w)
+    body["imports"] = body["imports"][1:]
+    gone = call(owner, "patch", f"advance-licences/{w['licence']['id']}/", body)
+    assert gone.status_code == 400 and "S.No 1 is on purchase orders" in str(gone.json())
+
+
+def test_the_licence_item_list_prints_landscape(buyer, ceylon, alpha):
+    w = ceylon
+    tea_sno = w["licence"]["imports"][0]["id"]
+    lines = [
+        {"item": w["tea"], "unit": w["kg"], "qty": "10000", "rate": "2.51",
+         "licence_line": tea_sno},
+        {"item": w["box"], "unit": w["pack"], "qty": "50", "rate": "0.8"},
+    ]  # fmt: skip
+    po = _po(w, buyer, lines, submit=True).json()
+    got = call(buyer, "get", f"purchase-orders/{po['id']}/licence-list/pdf/?to=Speedway&bl=MSCU77")
+    assert got.status_code == 200 and got["Content-Type"] == "application/pdf"
+    assert b"/MediaBox [ 0 0 841.8898 595.2756 ]" in got.content  # A4 landscape
+    from buying.api import _orders
+    from buying.licence_list_pdf import rows_for
+    from buying.models import PurchaseOrder
+
+    with use_tenant(alpha):
+        o = PurchaseOrder.objects.get(pk=po["id"])
+        rows = rows_for(_orders(o.company).get(pk=o.pk))
+    tea, box = rows
+    assert (tea["licence"]["number"], tea["licence"]["serial"]) == ("0211004567", 1)
+    assert tea["licence"]["before"][0] == "50,000 kg" and tea["licence"]["after"][0] == "40,000 kg"
+    assert box["licence"] is None

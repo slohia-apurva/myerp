@@ -106,24 +106,24 @@ const STATUSES = [
   { value: "closed", label: "Closed" },
   { value: "lapsed", label: "Lapsed" },
 ];
+const VIEWS = [
+  { value: "open", label: "Open" },
+  { value: "imports_done", label: "Imports Done" },
+  { value: "export_done", label: "Export Done" },
+  { value: "closing_applied", label: "Closing Applied" },
+  { value: "closed", label: "Closed" },
+  { value: "lapsed", label: "Lapsed" },
+  { value: "all", label: "All" },
+];
 const WHAT = [
   { value: "import", label: "Import Valid Till" },
   { value: "export", label: "Export Obligation Till" },
 ];
-const dmy = (iso: string | null | undefined) =>
-  iso ? iso.split("-").reverse().join("-") : "";
-const pct = (share: string | undefined) =>
-  `${Math.round(Number(share ?? 0) * 100)}%`;
-const qty = (v: string | undefined) =>
-  v === undefined
-    ? ""
-    : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 });
-const days = (n: number) =>
-  n < 0
-    ? `ended ${-n} day${n === -1 ? "" : "s"} ago`
-    : `${n} day${n === 1 ? "" : "s"} left`;
-const pageHash = (company: number, query = "") =>
-  `#/companies/${company}/advance-licences${query}`;
+const dmy = (iso: string | null | undefined) => (iso ? iso.split("-").reverse().join("-") : "");
+const pct = (share: string | undefined) => `${Math.round(Number(share ?? 0) * 100)}%`;
+const qty = (v: string | undefined) => (v === undefined ? "" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 }));
+const days = (n: number) => (n < 0 ? `ended ${-n} day${n === -1 ? "" : "s"} ago` : `${n} day${n === 1 ? "" : "s"} left`);
+const pageHash = (company: number, query = "") => `#/companies/${company}/advance-licences${query}`;
 /** The day before the same date `months` later: 15-07-2026 + 12 months is 14-07-2027. */
 function monthsOn(iso: string, months: number): string {
   if (!iso) return "";
@@ -133,55 +133,25 @@ function monthsOn(iso: string, months: number): string {
 }
 
 /** `?form=new` or `?form=<id>`: this tab shows, adds or changes one licence. */
-export function AdvanceLicencesPage({
-  companyId,
-  session,
-  companyName,
-}: {
-  companyId: number;
-  session: SignedIn;
-  companyName: string;
-}) {
+export function AdvanceLicencesPage({ companyId, session, companyName }: { companyId: number; session: SignedIn; companyName: string }) {
   const form = hashParam("form");
-  if (form)
-    return (
-      <LicenceTab
-        companyId={companyId}
-        form={form}
-        owner={session.user.is_owner}
-      />
-    );
-  return (
-    <LicenceList
-      companyId={companyId}
-      owner={session.user.is_owner}
-      companyName={companyName}
-    />
-  );
+  if (form) return <LicenceTab companyId={companyId} form={form} owner={session.user.is_owner} />;
+  return <LicenceList companyId={companyId} owner={session.user.is_owner} companyName={companyName} />;
 }
 
-function LicenceList(props: {
-  companyId: number;
-  owner: boolean;
-  companyName: string;
-}) {
+function LicenceList(props: { companyId: number; owner: boolean; companyName: string }) {
   const { companyId } = props;
-  const [closed, setClosed] = useKept("AdvanceLicences.closed", false);
-  const [selectedId, setSelected] = useKept<number | null>(
-    "AdvanceLicences.selectedId",
-    null,
-  );
+  const [view, setView] = useKept("AdvanceLicences.view", "open");
+  const [selectedId, setSelected] = useKept<number | null>("AdvanceLicences.selectedId", null);
   const [data, setData] = useState<Listing | null>(null);
   const [error, setError] = useState<unknown>("");
   const reload = useCallback(
     () =>
-      api<Listing>(
-        `v1/companies/${companyId}/advance-licences/${closed ? "?closed=1" : ""}`,
-      ).then((d) => {
+      api<Listing>(`v1/companies/${companyId}/advance-licences/?view=${view}`).then((d) => {
         setData(d);
         setError("");
       }, setError),
-    [companyId, closed],
+    [companyId, view],
   );
   useEffect(() => {
     reload();
@@ -195,16 +165,15 @@ function LicenceList(props: {
     }
   }, [openId, opened, companyId]);
   const title = "Advance Licences";
-  const printing = usePrintMenu({ title, scope: props.companyName });
+  const printing = usePrintMenu({
+    title: `${title}: ${VIEWS.find((v) => v.value === view)?.label ?? ""}`,
+    scope: props.companyName,
+  });
   const rows = data?.rows ?? [];
   const selected = rows.find((r) => r.id === selectedId) ?? null;
   const t = data?.totals;
-  const cur =
-    t?.currencies.length === 1
-      ? t.currencies[0]
-      : (t?.currencies.join("/") ?? "");
-  const open = (id: number | string) =>
-    openTab(pageHash(companyId, `?form=${id}`));
+  const cur = t?.currencies.length === 1 ? t.currencies[0] : (t?.currencies.join("/") ?? "");
+  const open = (id: number | string) => openTab(pageHash(companyId, `?form=${id}`));
   return (
     <section className="page">
       <PageHeader
@@ -213,9 +182,7 @@ function LicenceList(props: {
         actions={
           <>
             {printing.menu(printing.items)}
-            {props.owner && (
-              <button onClick={() => open("new")}>+ New Licence</button>
-            )}
+            {props.owner && <button onClick={() => open("new")}>+ New Licence</button>}
           </>
         }
       />
@@ -226,9 +193,7 @@ function LicenceList(props: {
           <div className="stat">
             <span className="stat-label">Open Licences</span>
             <span className="stat-value">{t.open}</span>
-            <span className="stat-note">
-              {t.closing ? `${t.closing} waiting for the closing letter` : " "}
-            </span>
+            <span className="stat-note">{t.closing ? `${t.closing} waiting for the closing letter` : " "}</span>
           </div>
           <div className="stat">
             <span className="stat-label">Import Balance</span>
@@ -246,37 +211,22 @@ function LicenceList(props: {
           </div>
           <div className="stat">
             <span className="stat-label">Duty At Risk</span>
-            <span
-              className={`stat-value${Number(t.at_risk) > 0 ? " warn" : ""}`}
-            >
-              ₹{money(t.at_risk)}
-            </span>
-            <span className="stat-note">
-              saved duty not yet covered by exports
-            </span>
+            <span className={`stat-value${Number(t.at_risk) > 0 ? " warn" : ""}`}>₹{money(t.at_risk)}</span>
+            <span className="stat-note">saved duty not yet covered by exports</span>
           </div>
         </div>
       )}
-      <Section title="Show">
-        <div className="row report-filters narrow no-print">
-          <label className="report-tick">
-            <input
-              type="checkbox"
-              checked={closed}
-              onChange={(e) => setClosed(e.target.checked)}
-            />{" "}
-            Show Closed
-          </label>
-        </div>
-      </Section>
       <div className="side-layout">
         <div className="side-main">
+          <div className="row filters no-print">
+            <span className="po-view">
+              <Combobox value={view} onChange={(v) => setView(v || "open")} ariaLabel="Show" options={VIEWS} />
+            </span>
+          </div>
           {data && rows.length === 0 ? (
             <p className="small">
-              No {closed ? "" : "open "}advance licences yet.
-              {props.owner
-                ? ' Click "+ New Licence" and type one in from the DGFT copy.'
-                : ""}
+              No advance licences {view === "all" ? "yet" : `in "${VIEWS.find((v) => v.value === view)?.label}"`}.
+              {props.owner ? ' Click "+ New Licence" and type one in from the DGFT copy.' : ""}
             </p>
           ) : (
             <table className="pick">
@@ -297,12 +247,7 @@ function LicenceList(props: {
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr
-                    key={r.id}
-                    className={selectedId === r.id ? "selected" : undefined}
-                    onClick={() => setSelected(r.id)}
-                    onDoubleClick={() => open(r.id)}
-                  >
+                  <tr key={r.id} className={selectedId === r.id ? "selected" : undefined} onClick={() => setSelected(r.id)} onDoubleClick={() => open(r.id)}>
                     <td>{r.number}</td>
                     <td>{dmy(r.licence_date)}</td>
                     <td>{r.port_code}</td>
@@ -310,23 +255,11 @@ function LicenceList(props: {
                     <td className="num">{pct(r.done_share)}</td>
                     <td>
                       {dmy(r.import_valid_till)}
-                      {r.stage === "open" && (
-                        <div className="small">{days(r.import_days_left)}</div>
-                      )}
+                      {r.stage === "open" && <div className="small">{days(r.import_days_left)}</div>}
                     </td>
                     <td>
-                      <span
-                        className={
-                          r.export_days_left <= 90 && r.status === "open"
-                            ? "error"
-                            : undefined
-                        }
-                      >
-                        {dmy(r.export_valid_till)}
-                      </span>
-                      {r.status === "open" && r.stage !== "export_done" && (
-                        <div className="small">{days(r.export_days_left)}</div>
-                      )}
+                      <span className={r.export_days_left <= 90 && r.status === "open" ? "error" : undefined}>{dmy(r.export_valid_till)}</span>
+                      {r.status === "open" && r.stage !== "export_done" && <div className="small">{days(r.export_days_left)}</div>}
                     </td>
                     <td className="num">{money(r.duty_saved)}</td>
                     <td className="num">{money(r.at_risk)}</td>
@@ -334,11 +267,7 @@ function LicenceList(props: {
                       <span className="pill">{r.stage_label}</span>
                     </td>
                     <td className="no-print">
-                      <button
-                        type="button"
-                        className="link"
-                        onClick={() => open(r.id)}
-                      >
+                      <button type="button" className="link" onClick={() => open(r.id)}>
                         Open
                       </button>
                     </td>
@@ -349,27 +278,12 @@ function LicenceList(props: {
           )}
         </div>
         <div className="side-col">
-          <SidePanel title="Licence Summary">
-            {selected ? (
-              <Facts l={selected} />
-            ) : (
-              <p className="small">Click a row to see its details here.</p>
-            )}
-          </SidePanel>
+          <SidePanel title="Licence Summary">{selected ? <Facts l={selected} /> : <p className="small">Click a row to see its details here.</p>}</SidePanel>
           <SidePanel title="Reminders">
-            <p className="small">
-              A bell notice and a mail go to the Owners 90, 30 and 7 days before
-              "Import Valid Till" and "Export Obligation Till" of an open
-              licence.
-            </p>
+            <p className="small">A bell notice and a mail go to the Owners 90, 30 and 7 days before "Import Valid Till" and "Export Obligation Till" of an open licence.</p>
           </SidePanel>
           <SidePanel title="Activity">
-            <ChangeLog
-              company={companyId}
-              type="advance_licence"
-              id={selected?.id}
-              stamp={JSON.stringify(selected ?? rows.length)}
-            />
+            <ChangeLog company={companyId} type="advance_licence" id={selected?.id} stamp={JSON.stringify(selected ?? rows.length)} />
           </SidePanel>
         </div>
       </div>
@@ -382,40 +296,23 @@ function Facts({ l }: { l: Licence }) {
     <SideRows
       rows={[
         ["Status", l.stage_label],
-        [
-          "Imports Used",
-          `${l.currency} ${money(l.used_fc)} of ${money(l.allowed_fc)} (${pct(l.used_share)})`,
-        ],
-        [
-          "Export Done",
-          `${l.currency} ${money(l.done_fc)} of ${money(l.due_fc)} (${pct(l.done_share)})`,
-        ],
+        ["Imports Used", `${l.currency} ${money(l.used_fc)} of ${money(l.allowed_fc)} (${pct(l.used_share)})`],
+        ["Export Done", `${l.currency} ${money(l.done_fc)} of ${money(l.due_fc)} (${pct(l.done_share)})`],
         ["Duty Saved So Far", `₹${money(l.duty_saved)}`],
-        [
-          "Import Window",
-          `${dmy(l.import_valid_till)}, ${days(l.import_days_left)}`,
-        ],
-        [
-          "Export Time",
-          `${dmy(l.export_valid_till)}, ${days(l.export_days_left)}`,
-        ],
+        ["Import Window", `${dmy(l.import_valid_till)}, ${days(l.import_days_left)}`],
+        ["Export Time", `${dmy(l.export_valid_till)}, ${days(l.export_days_left)}`],
         ["Duty At Risk", `₹${money(l.at_risk)} + interest`],
       ]}
     />
   );
 }
 
-function LicenceTab(props: {
-  companyId: number;
-  form: string;
-  owner: boolean;
-}) {
+function LicenceTab(props: { companyId: number; form: string; owner: boolean }) {
   const [lic, setLic] = useState<Licence | null>(null);
   const [error, setError] = useState<unknown>("");
   const isNew = props.form === "new";
   useEffect(() => {
-    if (!isNew)
-      api<Licence>(`v1/advance-licences/${props.form}/`).then(setLic, setError);
+    if (!isNew) api<Licence>(`v1/advance-licences/${props.form}/`).then(setLic, setError);
   }, [props.form, isNew]);
   const finish = () =>
     closeThisTab(() => {
@@ -435,15 +332,7 @@ function LicenceTab(props: {
         <ErrorNote error={error} />
       </section>
     );
-  return (
-    <LicenceForm
-      companyId={props.companyId}
-      lic={lic}
-      readOnly={!props.owner}
-      onSaved={setLic}
-      onDone={finish}
-    />
-  );
+  return <LicenceForm companyId={props.companyId} lic={lic} readOnly={!props.owner} onSaved={setLic} onDone={finish} />;
 }
 
 /** A saved line as typed: 50000, not 50000.000000. */
@@ -459,13 +348,7 @@ const blankLine = (serial: number): Line => ({
   items: [],
 });
 
-function LicenceForm(props: {
-  companyId: number;
-  lic: Licence | null;
-  readOnly: boolean;
-  onSaved: (l: Licence) => void;
-  onDone: () => void;
-}) {
+function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: boolean; onSaved: (l: Licence) => void; onDone: () => void }) {
   const l = props.lic;
   const { units } = useUnits();
   const [number, setNumber] = useState(l?.number ?? "");
@@ -488,23 +371,17 @@ function LicenceForm(props: {
   const [notes, setNotes] = useState(l?.notes ?? "");
   const [imports, setImports] = useState<Line[]>(l ? l.imports.map(typed) : [blankLine(1)]);
   const [exports, setExports] = useState<Line[]>(l ? l.exports.map(typed) : [blankLine(1)]);
-  const [extensions, setExtensions] = useState<Extension[]>(
-    l?.extensions ?? [],
-  );
+  const [extensions, setExtensions] = useState<Extension[]>(l?.extensions ?? []);
   const [error, setError] = useState<unknown>("");
   const [busy, setBusy] = useState(false);
   const [files, setFiles] = useState(0);
-  const lineItems = [...imports, ...exports].flatMap((ln) =>
-    ln.items.map((i) => i.id),
-  );
+  const lineItems = [...imports, ...exports].flatMap((ln) => ln.items.map((i) => i.id));
   const { items, onType } = useItemSearch<LineItem>("v1/items/", lineItems);
 
   const changeDate = (v: string) => {
     // The usual periods (12 months to import, 18 to export) fill in until typed over.
-    if (!importTill || importTill === monthsOn(licenceDate, 12))
-      setImportTill(monthsOn(v, 12));
-    if (!exportTill || exportTill === monthsOn(licenceDate, 18))
-      setExportTill(monthsOn(v, 18));
+    if (!importTill || importTill === monthsOn(licenceDate, 12)) setImportTill(monthsOn(v, 12));
+    if (!exportTill || exportTill === monthsOn(licenceDate, 18)) setExportTill(monthsOn(v, 18));
     setLicenceDate(v);
   };
 
@@ -546,12 +423,7 @@ function LicenceForm(props: {
       extensions,
     };
     try {
-      const saved = l
-        ? await api<Licence>(`v1/advance-licences/${l.id}/`, body, "PATCH")
-        : await api<Licence>(
-            `v1/companies/${props.companyId}/advance-licences/`,
-            body,
-          );
+      const saved = l ? await api<Licence>(`v1/advance-licences/${l.id}/`, body, "PATCH") : await api<Licence>(`v1/companies/${props.companyId}/advance-licences/`, body);
       props.onSaved(saved);
       props.onDone();
     } catch (err) {
@@ -572,8 +444,7 @@ function LicenceForm(props: {
   const lineTable = (kind: "imports" | "exports") => {
     const rows = kind === "imports" ? imports : exports;
     const set = kind === "imports" ? setImports : setExports;
-    const change = (i: number, patch: Partial<Line>) =>
-      set((all) => all.map((r, n) => (n === i ? { ...r, ...patch } : r)));
+    const change = (i: number, patch: Partial<Line>) => set((all) => all.map((r, n) => (n === i ? { ...r, ...patch } : r)));
     const word = kind === "imports" ? "CIF" : "FOB";
     return (
       <>
@@ -581,9 +452,7 @@ function LicenceForm(props: {
           <thead>
             <tr>
               <th>S.No</th>
-              <th>
-                {kind === "imports" ? "Item On Licence" : "Item To Export"}
-              </th>
+              <th>{kind === "imports" ? "Item On Licence" : "Item To Export"}</th>
               <th>HSN</th>
               <th className="num">Qty</th>
               <th>Unit</th>
@@ -591,16 +460,8 @@ function LicenceForm(props: {
                 {word} {currency}
               </th>
               <th className="num">{word} ₹</th>
-              {l && (
-                <th className="num">
-                  {kind === "imports" ? "Used So Far" : "Exported So Far"}
-                </th>
-              )}
-              {l && (
-                <th className="num">
-                  {kind === "imports" ? "Balance" : "Still To Export"}
-                </th>
-              )}
+              {l && <th className="num">{kind === "imports" ? "Used So Far" : "Exported So Far"}</th>}
+              {l && <th className="num">{kind === "imports" ? "Balance" : "Still To Export"}</th>}
               {!props.readOnly && <th />}
             </tr>
           </thead>
@@ -608,14 +469,7 @@ function LicenceForm(props: {
             {rows.map((ln, i) => [
               <tr key={`${ln.id ?? `new-${i}`}-line`}>
                 <td>
-                  <input
-                    required
-                    inputMode="numeric"
-                    style={{ width: "4em" }}
-                    value={ln.serial}
-                    onChange={(e) => change(i, { serial: e.target.value })}
-                    aria-label="S.No"
-                  />
+                  <input required inputMode="numeric" style={{ width: "4em" }} value={ln.serial} onChange={(e) => change(i, { serial: e.target.value })} aria-label="S.No" />
                 </td>
                 <td>
                   <input
@@ -628,62 +482,26 @@ function LicenceForm(props: {
                   />
                 </td>
                 <td>
-                  <input
-                    value={ln.hsn}
-                    maxLength={8}
-                    inputMode="numeric"
-                    style={{ width: "7em" }}
-                    onChange={(e) => change(i, { hsn: e.target.value })}
-                    aria-label="HSN"
-                  />
+                  <input value={ln.hsn} maxLength={8} inputMode="numeric" style={{ width: "7em" }} onChange={(e) => change(i, { hsn: e.target.value })} aria-label="HSN" />
                 </td>
                 <td className="num">
-                  <input
-                    required
-                    inputMode="decimal"
-                    value={ln.qty}
-                    onChange={(e) => change(i, { qty: e.target.value })}
-                    aria-label="Qty"
-                  />
+                  <input required inputMode="decimal" value={ln.qty} onChange={(e) => change(i, { qty: e.target.value })} aria-label="Qty" />
                 </td>
                 <td>
-                  <Combobox
-                    ariaLabel="Unit"
-                    required
-                    value={String(ln.unit)}
-                    onChange={(v) => change(i, { unit: v })}
-                    options={unitOptions}
-                  />
+                  <Combobox ariaLabel="Unit" required value={String(ln.unit)} onChange={(v) => change(i, { unit: v })} options={unitOptions} />
                 </td>
                 <td className="num">
-                  <input
-                    required
-                    inputMode="decimal"
-                    value={ln.value_fc}
-                    onChange={(e) => change(i, { value_fc: e.target.value })}
-                    aria-label={`${word} ${currency}`}
-                  />
+                  <input required inputMode="decimal" value={ln.value_fc} onChange={(e) => change(i, { value_fc: e.target.value })} aria-label={`${word} ${currency}`} />
                 </td>
                 <td className="num">
-                  <input
-                    required
-                    inputMode="decimal"
-                    value={ln.value_inr}
-                    onChange={(e) => change(i, { value_inr: e.target.value })}
-                    aria-label={`${word} rupees`}
-                  />
+                  <input required inputMode="decimal" value={ln.value_inr} onChange={(e) => change(i, { value_inr: e.target.value })} aria-label={`${word} rupees`} />
                 </td>
                 {l && (
                   <td className="num">
-                    {ln.id
-                      ? `${qty(kind === "imports" ? ln.used_qty : ln.done_qty)} ${ln.unit_name ?? ""}`
-                      : ""}
+                    {ln.id ? `${qty(kind === "imports" ? ln.used_qty : ln.done_qty)} ${ln.unit_name ?? ""}` : ""}
                     {ln.id && (
                       <div className="small">
-                        {currency}{" "}
-                        {money(
-                          (kind === "imports" ? ln.used_fc : ln.done_fc) ?? "0",
-                        )}
+                        {currency} {money((kind === "imports" ? ln.used_fc : ln.done_fc) ?? "0")}
                       </div>
                     )}
                   </td>
@@ -700,13 +518,7 @@ function LicenceForm(props: {
                 )}
                 {!props.readOnly && (
                   <td>
-                    <button
-                      type="button"
-                      className="link danger"
-                      onClick={() =>
-                        set((all) => all.filter((_, n) => n !== i))
-                      }
-                    >
+                    <button type="button" className="link danger" onClick={() => set((all) => all.filter((_, n) => n !== i))}>
                       Remove
                     </button>
                   </td>
@@ -748,10 +560,7 @@ function LicenceForm(props: {
                         placeholder="Add an item…"
                         value=""
                         onType={onType}
-                        options={itemOptions.filter(
-                          (o) =>
-                            !ln.items.some((x) => String(x.id) === o.value),
-                        )}
+                        options={itemOptions.filter((o) => !ln.items.some((x) => String(x.id) === o.value))}
                         onChange={(v) => {
                           const it = items.find((x) => String(x.id) === v);
                           if (it)
@@ -769,9 +578,7 @@ function LicenceForm(props: {
                       />
                     </span>
                   )}
-                  {props.readOnly && ln.items.length === 0 && (
-                    <span className="small">none linked</span>
-                  )}
+                  {props.readOnly && ln.items.length === 0 && <span className="small">none linked</span>}
                 </td>
               </tr>,
             ])}
@@ -779,18 +586,7 @@ function LicenceForm(props: {
         </table>
         {!props.readOnly && (
           <p>
-            <button
-              type="button"
-              className="link"
-              onClick={() =>
-                set((all) => [
-                  ...all,
-                  blankLine(
-                    Math.max(0, ...all.map((r) => Number(r.serial) || 0)) + 1,
-                  ),
-                ])
-              }
-            >
+            <button type="button" className="link" onClick={() => set((all) => [...all, blankLine(Math.max(0, ...all.map((r) => Number(r.serial) || 0)) + 1)])}>
               + Add Line
             </button>
           </p>
@@ -799,19 +595,12 @@ function LicenceForm(props: {
     );
   };
 
-  const changeExt = (i: number, patch: Partial<Extension>) =>
-    setExtensions((all) =>
-      all.map((x, n) => (n === i ? { ...x, ...patch } : x)),
-    );
+  const changeExt = (i: number, patch: Partial<Extension>) => setExtensions((all) => all.map((x, n) => (n === i ? { ...x, ...patch } : x)));
 
   return (
     <FormPage
       title={l ? `Advance Licence ${l.number}` : "New Advance Licence"}
-      sub={
-        l
-          ? `Entry › Purchase › Advance Licences · ${l.stage_label}`
-          : "Type it in from the DGFT copy"
-      }
+      sub={l ? `Entry › Purchase › Advance Licences · ${l.stage_label}` : "Type it in from the DGFT copy"}
       formId="licence-form"
       onSubmit={save}
       onCancel={props.onDone}
@@ -820,11 +609,7 @@ function LicenceForm(props: {
       readOnly={props.readOnly}
       switches={
         <label className="check">
-          <input
-            type="checkbox"
-            checked={actualUser}
-            onChange={(e) => setActualUser(e.target.checked)}
-          />
+          <input type="checkbox" checked={actualUser} onChange={(e) => setActualUser(e.target.checked)} />
           Actual User (goods for our own use)
         </label>
       }
@@ -835,29 +620,18 @@ function LicenceForm(props: {
               <h4>Summary</h4>
               <Facts l={l} />
               <p className="small">
-                Duty At Risk: the duty saved for the share of exports still not
-                made. It is what customs would ask back, with interest, if the
-                exports were never made. Shown, never posted.
+                Duty At Risk: the duty saved for the share of exports still not made. It is what customs would ask back, with interest, if the exports were never made. Shown, never
+                posted.
               </p>
             </>
           )}
           <p className="small">
-            Bills of entry under this licence use up "Imports Allowed". Exports
-            will count towards the "Export Obligation" once export invoices are
-            in Sales. Only an Owner can change a licence.
+            Bills of entry under this licence use up "Imports Allowed". Exports will count towards the "Export Obligation" once export invoices are in Sales. Only an Owner can
+            change a licence.
           </p>
         </>
       }
-      activity={
-        l ? (
-          <ChangeLog
-            company={props.companyId}
-            type="advance_licence"
-            id={l.id}
-            stamp={JSON.stringify(l) + files}
-          />
-        ) : undefined
-      }
+      activity={l ? <ChangeLog company={props.companyId} type="advance_licence" id={l.id} stamp={JSON.stringify(l) + files} /> : undefined}
     >
       <Section title="Licence">
         <p className="small">
@@ -866,120 +640,57 @@ function LicenceForm(props: {
         <div className="item-fields">
           <label>
             <span className="req">Licence No</span>
-            <input
-              required
-              autoFocus
-              maxLength={12}
-              inputMode="numeric"
-              value={number}
-              onChange={(e) => setNumber(e.target.value)}
-            />
+            <input required autoFocus maxLength={12} inputMode="numeric" value={number} onChange={(e) => setNumber(e.target.value)} />
             <span className="small">The 10 digits on the licence</span>
           </label>
           <label>
             <span className="req">Licence Date</span>
-            <input
-              type="date"
-              required
-              value={licenceDate}
-              onChange={(e) => changeDate(e.target.value)}
-            />
+            <input type="date" required value={licenceDate} onChange={(e) => changeDate(e.target.value)} />
           </label>
           <label>
             Issued By
-            <input
-              value={issuedBy}
-              maxLength={80}
-              placeholder="DGFT Kolkata"
-              onChange={(e) => setIssuedBy(e.target.value)}
-            />
+            <input value={issuedBy} maxLength={80} placeholder="DGFT Kolkata" onChange={(e) => setIssuedBy(e.target.value)} />
           </label>
           <label>
             File No
-            <input
-              value={fileNo}
-              maxLength={60}
-              onChange={(e) => setFileNo(e.target.value)}
-            />
+            <input value={fileNo} maxLength={60} onChange={(e) => setFileNo(e.target.value)} />
           </label>
           <label>
             <span className="req">Port of Registration</span>
-            <input
-              required
-              value={port}
-              maxLength={6}
-              placeholder="INCCU1"
-              onChange={(e) => setPort(e.target.value.toUpperCase())}
-            />
-            <span className="small">
-              Bills of entry under the licence are filed at this port
-            </span>
+            <input required value={port} maxLength={6} placeholder="INCCU1" onChange={(e) => setPort(e.target.value.toUpperCase())} />
+            <span className="small">Bills of entry under the licence are filed at this port</span>
           </label>
           <label>
             Norms
-            <input
-              value={norms}
-              maxLength={80}
-              placeholder='SION number, or "Own ratio"'
-              onChange={(e) => setNorms(e.target.value)}
-            />
+            <input value={norms} maxLength={80} placeholder='SION number, or "Own ratio"' onChange={(e) => setNorms(e.target.value)} />
           </label>
           <label>
             <span className="req">Currency</span>
-            <input
-              required
-              value={currency}
-              maxLength={3}
-              onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-            />
+            <input required value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
           </label>
           <label>
             <span className="req">Import Valid Till</span>
-            <input
-              type="date"
-              required
-              value={importTill}
-              min={licenceDate}
-              onChange={(e) => setImportTill(e.target.value)}
-            />
+            <input type="date" required value={importTill} min={licenceDate} onChange={(e) => setImportTill(e.target.value)} />
             <span className="small">
               12 months from the licence date
-              {l && l.import_valid_till !== l.import_till
-                ? `; extended to ${dmy(l.import_valid_till)}`
-                : ""}
+              {l && l.import_valid_till !== l.import_till ? `; extended to ${dmy(l.import_valid_till)}` : ""}
             </span>
           </label>
           <label>
             <span className="req">Export Obligation Till</span>
-            <input
-              type="date"
-              required
-              value={exportTill}
-              min={importTill}
-              onChange={(e) => setExportTill(e.target.value)}
-            />
+            <input type="date" required value={exportTill} min={importTill} onChange={(e) => setExportTill(e.target.value)} />
             <span className="small">
               18 months from the licence date
-              {l && l.export_valid_till !== l.export_till
-                ? `; extended to ${dmy(l.export_valid_till)}`
-                : ""}
+              {l && l.export_valid_till !== l.export_till ? `; extended to ${dmy(l.export_valid_till)}` : ""}
             </span>
           </label>
           <label>
             Bond / Bank Guarantee
-            <input
-              value={bond}
-              maxLength={120}
-              onChange={(e) => setBond(e.target.value)}
-            />
+            <input value={bond} maxLength={120} onChange={(e) => setBond(e.target.value)} />
           </label>
           <label>
             Duty Saved Limit ₹
-            <input
-              inputMode="decimal"
-              value={limit}
-              onChange={(e) => setLimit(e.target.value)}
-            />
+            <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} />
             <span className="small">As on the licence, if given</span>
           </label>
           <label>
@@ -989,17 +700,11 @@ function LicenceForm(props: {
         </div>
       </Section>
       <Section title="Imports Allowed">
-        <p className="small">
-          Each import item on the licence, by its S.No, and the items of ours it
-          covers. Bills of entry under the licence use these up.
-        </p>
+        <p className="small">Each import item on the licence, by its S.No, and the items of ours it covers. Bills of entry under the licence use these up.</p>
         {lineTable("imports")}
       </Section>
       <Section title="Export Obligation">
-        <p className="small">
-          Each export item on the licence, by its S.No. Export invoices will
-          count towards it once they are in Sales.
-        </p>
+        <p className="small">Each export item on the licence, by its S.No. Export invoices will count towards it once they are in Sales.</p>
         {lineTable("exports")}
       </Section>
       <Section title="Extensions and Closing">
@@ -1019,60 +724,23 @@ function LicenceForm(props: {
               {extensions.map((x, i) => (
                 <tr key={i}>
                   <td>
-                    <input
-                      type="date"
-                      required
-                      value={x.date}
-                      onChange={(e) => changeExt(i, { date: e.target.value })}
-                      aria-label="Date"
-                    />
+                    <input type="date" required value={x.date} onChange={(e) => changeExt(i, { date: e.target.value })} aria-label="Date" />
                   </td>
                   <td>
-                    <Combobox
-                      ariaLabel="What"
-                      value={x.what}
-                      onChange={(v) => changeExt(i, { what: v || "export" })}
-                      options={WHAT}
-                    />
+                    <Combobox ariaLabel="What" value={x.what} onChange={(v) => changeExt(i, { what: v || "export" })} options={WHAT} />
                   </td>
                   <td>
-                    <input
-                      value={x.letter_no}
-                      maxLength={60}
-                      onChange={(e) =>
-                        changeExt(i, { letter_no: e.target.value })
-                      }
-                      aria-label="DGFT letter"
-                    />
+                    <input value={x.letter_no} maxLength={60} onChange={(e) => changeExt(i, { letter_no: e.target.value })} aria-label="DGFT letter" />
                   </td>
                   <td>
-                    <input
-                      type="date"
-                      required
-                      value={x.new_date}
-                      onChange={(e) =>
-                        changeExt(i, { new_date: e.target.value })
-                      }
-                      aria-label="New date"
-                    />
+                    <input type="date" required value={x.new_date} onChange={(e) => changeExt(i, { new_date: e.target.value })} aria-label="New date" />
                   </td>
                   <td>
-                    <input
-                      value={x.notes}
-                      maxLength={200}
-                      onChange={(e) => changeExt(i, { notes: e.target.value })}
-                      aria-label="Notes"
-                    />
+                    <input value={x.notes} maxLength={200} onChange={(e) => changeExt(i, { notes: e.target.value })} aria-label="Notes" />
                   </td>
                   {!props.readOnly && (
                     <td>
-                      <button
-                        type="button"
-                        className="link danger"
-                        onClick={() =>
-                          setExtensions((all) => all.filter((_, n) => n !== i))
-                        }
-                      >
+                      <button type="button" className="link danger" onClick={() => setExtensions((all) => all.filter((_, n) => n !== i))}>
                         Remove
                       </button>
                     </td>
@@ -1107,36 +775,19 @@ function LicenceForm(props: {
         <div className="item-fields">
           <label>
             Status
-            <Combobox
-              ariaLabel="Status"
-              value={status}
-              onChange={(v) => setStatus(v || "open")}
-              options={STATUSES}
-            />
-            <span className="small">
-              "Imports Done" and "Export Done" show by themselves while it is
-              open
-            </span>
+            <Combobox ariaLabel="Status" value={status} onChange={(v) => setStatus(v || "open")} options={STATUSES} />
+            <span className="small">"Imports Done" and "Export Done" show by themselves while it is open</span>
           </label>
           {(status === "closing_applied" || status === "closed") && (
             <>
               <label>
                 <span className="req">Closing Applied On</span>
-                <input
-                  type="date"
-                  required={status === "closing_applied"}
-                  value={appliedOn}
-                  onChange={(e) => setAppliedOn(e.target.value)}
-                />
+                <input type="date" required={status === "closing_applied"} value={appliedOn} onChange={(e) => setAppliedOn(e.target.value)} />
                 <span className="small">The EODC application</span>
               </label>
               <label>
                 Closing File No
-                <input
-                  value={closingFile}
-                  maxLength={60}
-                  onChange={(e) => setClosingFile(e.target.value)}
-                />
+                <input value={closingFile} maxLength={60} onChange={(e) => setClosingFile(e.target.value)} />
               </label>
             </>
           )}
@@ -1144,40 +795,22 @@ function LicenceForm(props: {
             <>
               <label>
                 <span className="req">Closed On</span>
-                <input
-                  type="date"
-                  required
-                  value={closedOn}
-                  onChange={(e) => setClosedOn(e.target.value)}
-                />
-                <span className="small">
-                  The date of the closing letter (EODC)
-                </span>
+                <input type="date" required value={closedOn} onChange={(e) => setClosedOn(e.target.value)} />
+                <span className="small">The date of the closing letter (EODC)</span>
               </label>
               <label>
                 Closing Letter No
-                <input
-                  value={letterNo}
-                  maxLength={60}
-                  onChange={(e) => setLetterNo(e.target.value)}
-                />
+                <input value={letterNo} maxLength={60} onChange={(e) => setLetterNo(e.target.value)} />
               </label>
             </>
           )}
         </div>
       </Section>
       {l ? (
-        <Attachments
-          type="advance_licence"
-          id={l.id}
-          onChange={() => setFiles((n) => n + 1)}
-        />
+        <Attachments type="advance_licence" id={l.id} onChange={() => setFiles((n) => n + 1)} />
       ) : (
         <Section title="Attachments">
-          <p className="small">
-            Save the licence first, then add its copy, the bond and DGFT letters
-            here.
-          </p>
+          <p className="small">Save the licence first, then add its copy, the bond and DGFT letters here.</p>
         </Section>
       )}
     </FormPage>

@@ -19,6 +19,7 @@ from buying import (
     invoice_pdf,
     invoices,
     item_analysis,
+    licence_list_pdf,
     mail_text,
     note_register,
     payables,
@@ -268,6 +269,11 @@ urlpatterns = [
         "purchase-orders/<int:pk>/pdf/",
         supplier_mail.OrderPdfView.as_view(),
         name="purchase-order-pdf",
+    ),
+    path(
+        "purchase-orders/<int:pk>/licence-list/pdf/",
+        licence_list_pdf.LicenceListView.as_view(),
+        name="purchase-order-licence-list",
     ),
     path(
         "purchase-orders/<int:pk>/mail/",
@@ -590,6 +596,11 @@ urlpatterns = [
         "companies/<int:pk>/advance-licences/",
         advance_licences.ListView.as_view(),
         name="advance-licences",
+    ),
+    path(
+        "companies/<int:pk>/advance-licences/lines/",
+        advance_licences.LinesView.as_view(),
+        name="advance-licence-lines",
     ),
     path(
         "advance-licences/<int:pk>/",

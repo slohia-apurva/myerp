@@ -263,6 +263,13 @@ def _line_out(ln: PurchaseOrderLine) -> dict:
         "hsn": ln.item.hsn,
         "description": ln.description,
         "batch_number": ln.batch_number,
+        "licence_line": ln.licence_line_id,
+        "licence_label": (
+            f"{ln.licence_line.licence.number} · S.No {ln.licence_line.serial} "
+            f"{ln.licence_line.description}"
+            if ln.licence_line_id
+            else ""
+        ),
         "unit": ln.unit_id,
         "unit_name": ln.unit.short_name or ln.unit.name,
         "qty": _plain(ln.qty),
@@ -456,6 +463,9 @@ def _order_out(o: PurchaseOrder, lines: bool = True) -> dict:
         for row in data["lines"]:
             row["supplier_code"] = codes.get(row["item"], "")
         data["charges"] = [_charge_out(c) for c in o.charges.all()]
+        from buying.advance_licences import summary
+
+        data["licences"] = summary(o)
         data["addresses"] = _addresses_out(o)
         data["letterhead"] = _letterhead(o.company)
         name = Currency.objects.filter(code=o.currency).values_list("name", flat=True).first()
@@ -488,7 +498,14 @@ def _orders(company):
             "terms_set",
             "created_by",
         )
-        .prefetch_related("lines__item", "lines__unit", "lines__closed_by", "charges__item")
+        .prefetch_related(
+            "lines__item",
+            "lines__unit",
+            "lines__closed_by",
+            "lines__licence_line__licence",
+            "lines__licence_line__unit",
+            "charges__item",
+        )
     )
 
 
@@ -512,6 +529,9 @@ class LineSerializer(serializers.Serializer):
     discount_pct = serializers.DecimalField(
         max_digits=5, decimal_places=2, required=False, default=Decimal("0")
     )
+    # The advance licence item (licence and S.No) of an import line; null: duty
+    # is paid. Left out: a line already on the order keeps its own.
+    licence_line = serializers.IntegerField(required=False, allow_null=True)
 
 
 class ChargeSerializer(serializers.Serializer):
@@ -694,6 +714,8 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
     interstate = with_gst and party.state_code != branch.state_code
     allowed = set(items_for_party(party, "supplier").values_list("pk", flat=True))
     old_lines = {ln.pk: ln for ln in o.lines.all()} if o.pk else {}
+    importing = party is not None and party.gst_type == Party.OVERSEAS
+    currency_now = supplier.currency.code if importing and supplier.currency_id else "INR"
     rows, line_errors, kept_ids = [], [], set()
     for n, line in enumerate(data["lines"], start=1):
         item = line["item"]
@@ -750,6 +772,34 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
                 f"This line was on a cancelled goods receipt; keep {old.item.name} on it "
                 "and add the new item as a line of its own."
             )
+        licence_line = None
+        wanted = line["licence_line"] if "licence_line" in line else None
+        if "licence_line" not in line and old is not None:
+            wanted = old.licence_line_id
+        if wanted:
+            from buying.advance_licences import check_line
+            from buying.models import AdvanceLicenceImport
+
+            licence_line = (
+                AdvanceLicenceImport.objects.select_related("licence")
+                .prefetch_related("items")
+                .filter(pk=wanted)
+                .first()
+            )
+            why = (
+                "Pick the advance licence item again."
+                if licence_line is None
+                else check_line(
+                    o.company,
+                    data["order_date"],
+                    currency_now,
+                    item,
+                    licence_line,
+                    old.licence_line_id if old is not None else None,
+                )
+            )
+            if why:
+                problems.append(why)
         if problems:
             line_errors.append(f"Line {n}: " + " ".join(problems))
             continue
@@ -773,6 +823,7 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
                 item=item,
                 description=_description(line.get("description"), item),
                 batch_number=" ".join((line.get("batch_number") or "").split()),
+                licence_line=licence_line,
                 unit_id=line["unit"],
                 qty=line["qty"],
                 rate=line["rate"],
