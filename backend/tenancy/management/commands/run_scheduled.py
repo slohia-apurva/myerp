@@ -21,13 +21,15 @@ class Command(BaseCommand):
         "verification mails, reminders and holds (core/party_verification.py), and "
         "the bell for lower TDS certificates nearly used up or about to end "
         "(buying/tds_certificates.py), and the reports mailed on a schedule "
-        "(core/report_schedules.py)."
+        "(core/report_schedules.py), and the reminders on supplier complaints not "
+        "answered by their reply date (buying/complaints.py)."
     )
 
     def handle(self, *args, **options):
         from buying import (
             auto_reminders,
             bills_of_entry,
+            complaints,
             planning,
             reverse_charge,
             tds_certificates,
@@ -104,6 +106,16 @@ class Command(BaseCommand):
                 else:
                     if certs:
                         self.stdout.write(f"{tenant.slug}: {certs} TDS certificate reminder(s)")
+                try:
+                    reminded, unsent = complaints.remind_due(now)
+                except Exception:
+                    failed += 1
+                    log.exception("Supplier complaint reminders failed: %s", tenant.slug)
+                else:
+                    if reminded or unsent:
+                        self.stdout.write(
+                            f"{tenant.slug}: {reminded} complaint reminder(s), {unsent} not sent"
+                        )
                 try:
                     mailed, missed = report_schedules.run_due(now)
                 except Exception:

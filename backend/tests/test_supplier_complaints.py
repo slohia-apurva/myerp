@@ -3,6 +3,8 @@
 mockups/supplier-complaints/1-3): the lines with a problem, mailed to the
 supplier, replies, and how it was settled. Nothing is posted."""
 
+from datetime import timedelta
+
 import pytest
 from django.core import mail as outbox
 
@@ -170,3 +172,122 @@ def test_the_list_pages_and_the_bill_shows_its_complaints(buyer, billed):
 def test_a_draft_can_be_deleted(buyer, billed):
     c, _ = _draft(buyer, billed)
     assert call(buyer, "delete", f"supplier-complaints/{c['id']}/").status_code == 204
+
+
+def _mailed(client, g, alpha, **send):
+    import re
+
+    with use_tenant(alpha):
+        MailAccount.objects.get_or_create(
+            company_id=g["company"],
+            defaults={"address": "purchase@x.in", "from_name": "Purchase",
+                      "password": secrets.lock("app-password")},
+        )  # fmt: skip
+    c, _ = _draft(client, g, reply_by=(TODAY + timedelta(days=3)).isoformat())
+    link = f"supplier-complaints/{c['id']}/mail/"
+    draft = call(client, "get", link).json()
+    assert draft["first"] and draft["reply_by"]
+    body = {"to": ["sales@dtt.in"], "cc": [], "subject": draft["subject"],
+            "message": draft["message"], **send}  # fmt: skip
+    done = call(client, "post", link, body)
+    assert done.status_code == 200, done.json()
+    m = outbox.outbox[-1]
+    found = re.search(r"#/complaint-reply/([\w-]+)", m.body)
+    assert found and "Reply to this Complaint" in m.alternatives[0][0]
+    return done.json(), found.group(1)
+
+
+def _public(method, token, data=None, path="", multipart=False):
+    from django.test import Client
+
+    from tests.test_purchase_orders import HOST
+
+    client = Client(enforce_csrf_checks=True)  # a stranger's browser
+    kwargs = {"HTTP_HOST": HOST}
+    if data is not None:
+        kwargs["data"] = data
+        if not multipart:
+            kwargs["content_type"] = "application/json"
+    return getattr(client, method)(f"/api/v1/public/complaint/{token}/{path}", **kwargs)
+
+
+def test_the_supplier_replies_through_the_link_and_we_are_told(buyer, owner, billed, alpha):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from core.models import Attachment, Notification
+
+    c, token = _mailed(buyer, billed, alpha)
+    page = _public("get", token).json()
+    assert page["state"] == "open" and page["number"] == c["number"]
+    assert page["bill_no"] == "DTT/1201" and page["lines"][0]["affected"].startswith("100")
+    assert "events" not in page and "amount_recovered" not in page  # nothing internal
+    assert _public("get", token, path="pdf/").content.startswith(b"%PDF")
+    assert _public("get", "not-a-real-code").status_code == 404
+    assert _public("post", token, {"answer": "maybe", "name": "A", "text": "x"}).status_code == 400
+    assert _public("post", token, {"answer": "accept", "name": " ", "text": "x"}).status_code == 400
+    note = SimpleUploadedFile("cn.pdf", b"%PDF-1.4 credit note", content_type="application/pdf")
+    res = _public("post", token, {"answer": "accept", "name": "Anil Gurung",
+                                  "text": "We will replace the 10 bags.", "file": note},
+                  multipart=True)  # fmt: skip
+    assert res.status_code == 200, res.json()
+    assert res.json()["replies"][0]["answer_label"] == "We accept, will act"
+    seen = call(buyer, "get", f"supplier-complaints/{c['id']}/").json()
+    assert seen["status"] == "replied"
+    reply = next(e for e in seen["events"] if e["kind"] == "reply")
+    assert reply["who"] == "Anil Gurung" and reply["answer_label"] == "We accept, will act"
+    with use_tenant(alpha):
+        got = Attachment.objects.get(record_type="supplier_complaint", record_id=c["id"])
+        assert got.source == "Supplier" and got.filename == "cn.pdf"
+        assert Notification.objects.filter(title__contains=c["number"]).exists()
+    # Settled: the page only shows it.
+    call(buyer, "post", f"supplier-complaints/{c['id']}/resolve/",
+         {"outcome": "explanation", "amount_recovered": "0", "settled_note": "ok"})  # fmt: skip
+    assert _public("get", token).json()["state"] == "done"
+    assert (
+        _public("post", token, {"answer": "disagree", "name": "A", "text": "x"}).status_code == 400
+    )
+
+
+def test_the_reminder_goes_once_on_the_reply_date_when_ticked(buyer, billed, alpha):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from buying import complaints
+    from buying.models import SupplierComplaint
+
+    c, _ = _mailed(buyer, billed, alpha, auto_remind=True)
+    assert c["auto_remind"] is True
+    day = TODAY + timedelta(days=3)
+    ist = ZoneInfo("Asia/Kolkata")
+    sent_before = len(outbox.outbox)
+    with use_tenant(alpha):
+        early = datetime(day.year, day.month, day.day, 8, tzinfo=ist)
+        assert complaints.remind_due(early) == (0, 0)  # before 9 am
+        eve = day - timedelta(days=1)
+        before = datetime(eve.year, eve.month, eve.day, 10, tzinfo=ist)
+        assert complaints.remind_due(before) == (0, 0)  # not yet due
+        at = datetime(day.year, day.month, day.day, 10, tzinfo=ist)
+        assert complaints.remind_due(at) == (1, 0)
+        assert complaints.remind_due(at) == (0, 0)  # only once
+        assert SupplierComplaint.objects.get(pk=c["id"]).reminded_on == day
+    m = outbox.outbox[-1]
+    assert len(outbox.outbox) == sent_before + 1
+    assert m.subject.startswith("Reminder: ") and m.to == ["sales@dtt.in"]
+    assert "#/complaint-reply/" in m.body
+    seen = call(buyer, "get", f"supplier-complaints/{c['id']}/").json()
+    assert seen["events"][-1]["kind"] == "reminder" and "automatic" in seen["events"][-1]["text"]
+
+
+def test_no_reminder_when_not_ticked_or_answered(buyer, billed, alpha):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from buying import complaints
+
+    _mailed(buyer, billed, alpha)  # not ticked
+    c, token = _mailed(buyer, billed, alpha, auto_remind=True)
+    _public("post", token, {"answer": "details", "name": "Anil", "text": "Which bags?"})
+    day = TODAY + timedelta(days=5)
+    with use_tenant(alpha):
+        at = datetime(day.year, day.month, day.day, 10, tzinfo=ZoneInfo("Asia/Kolkata"))
+        assert complaints.remind_due(at) == (0, 0)

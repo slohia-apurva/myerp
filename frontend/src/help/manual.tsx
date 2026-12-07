@@ -5817,6 +5817,25 @@ export const MANUAL: Chapter[] = [
             Once sent, the complaint itself cannot be changed.
           </li>
           <li>
+            Every mail carries a "Reply to this Complaint" button: a private
+            link for the supplier that works without signing in, for 90 days.
+            They see the complaint, pick "We accept, will act", "We disagree"
+            or "Need more details", write a message and may attach one file
+            (their credit note or lab report). The reply lands in "Follow-up",
+            the file in "Attachments", the complaint shows "Supplier Replied"
+            and a bell notice goes to whoever sent it, the Purchase team and
+            the Owner. Once the complaint is resolved or closed the link only
+            shows it.
+          </li>
+          <li>
+            When the complaint has a "Reply Wanted By" date, the first
+            "Send to Supplier" has the tick "Send a reminder if no reply by
+            …" (on by default). If there is still no reply on that date, a
+            reminder goes once from 9 am to the same addresses, with a fresh
+            reply link, and shows in "Follow-up" as automatic. The complaint
+            shows "Automatic Reminder".
+          </li>
+          <li>
             "Follow-up" lists every step: when it was sent, reminders, the
             supplier's replies (in purple) and notes. "Send Reminder" mails it
             again; "Add Supplier Reply" records what they said (by mail or

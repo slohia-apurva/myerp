@@ -97,6 +97,7 @@ const SupplierComplaintsPage = lazy(() => import("./SupplierComplaints").then((m
 const BillsOfEntryPage = lazy(() => import("./BillsOfEntry").then((m) => ({ default: m.BillsOfEntryPage })));
 const TdsAdjustmentsPage = lazy(() => import("./TdsAdjustments").then((m) => ({ default: m.TdsAdjustmentsPage })));
 const TdsCheckPage = lazy(() => import("./TdsCheck").then((m) => ({ default: m.TdsCheckPage })));
+const ComplaintReplyPage = lazy(() => import("./ComplaintReply").then((m) => ({ default: m.ComplaintReplyPage })));
 const SupplierReplyPage = lazy(() => import("./SupplierReply").then((m) => ({ default: m.SupplierReplyPage })));
 
 type Page = "home" | "users" | "roles" | "companies" | "credit-terms" | "price-lists" | "terms" | "mail-templates" | "reminder-schedule" | "units" | "item-groups" | "brands" | "sales-people" | "batches" | "items" | "boms" | "hsn" | "reset" | "bill-reading" | "gst-portal" | "group-companies" | "migration" | "request-addition" | "countries" | "pin-codes" | "help" | "bins" | "report-schedules";
@@ -142,6 +143,14 @@ export function App() {
     return (
       <Opening>
         <SupplierReplyPage token={reply[1]} />
+      </Opening>
+    );
+  // The supplier's page from a mailed complaint: no sign-in (ComplaintReply.tsx).
+  const complaint = window.location.hash.match(/^#\/complaint-reply\/([\w-]+)/);
+  if (complaint)
+    return (
+      <Opening>
+        <ComplaintReplyPage token={complaint[1]} />
       </Opening>
     );
   return <Signed />;

@@ -6275,3 +6275,21 @@ table.report.home-todo td.num {
 .home-bar > .combo {
   width: 220px;
 }
+/* The supplier's complaint reply page (ComplaintReply.tsx): the three answers on one row. */
+.reply-form .radio-row {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.reply-form .radio-row label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.reply-form .radio-row input {
+  width: auto;
+  margin: 0;
+}
