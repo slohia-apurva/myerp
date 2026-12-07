@@ -161,3 +161,68 @@ def test_the_print_and_who_may_see_it(buyer, received, alpha):
     assert (
         call(sales, "get", f"companies/{g['company']}/item-purchase-analysis/").status_code == 403
     )
+
+
+def _copy_back(g, factor):
+    """A copy of the bill a year back, its rates and values times `factor`."""
+    import copy
+
+    from buying.purchase_mis import _back
+
+    src = PurchaseInvoice.objects.get(company_id=g["company"], posting_date=TODAY)
+    c = copy.copy(src)
+    c.pk = None
+    c.number = f"{src.number}-OLD"
+    c.posting_date = _back(TODAY)
+    c.taxable_total = (src.taxable_total * factor).quantize(D("0.01"))
+    c.save()
+    for ln in PurchaseInvoiceLine.objects.filter(invoice=src):
+        ln.pk = None
+        ln.invoice = c
+        ln.rate = ln.rate * factor
+        ln.taxable = (ln.taxable * factor).quantize(D("0.01"))
+        ln.save()
+    return c
+
+
+def test_years_side_by_side(buyer, received, alpha):
+    """ "Compare With" "Last 3 years": a column per year (Sidharth, 2026-12-07)."""
+    g = received
+    billed(buyer, g)
+    with use_tenant(alpha):
+        _copy_back(g, D("0.8"))
+    data = report(
+        buyer, g, compare="years_3", **{"from": TODAY.isoformat(), "to": TODAY.isoformat()}
+    )
+    assert data["summary"] is None
+    y = data["years"]
+    assert len(y["labels"]) == 3 and y["first"] == 1
+    assert y["values"] == [None, "120480.00", "150600.00"]
+    assert y["counts"] == [0, 2, 2] and y["same_items"] == 0  # none in all 3 years
+    tea = by_code(data)["CTC Tea"]
+    before, last, now = tea["years"]
+    assert before is None
+    assert (last["value"], last["qty"], last["avg"]) == ("120000.00", "600", "200.00")
+    assert (now["value"], now["avg"], now["bills"], now["suppliers"]) == (
+        "150000.00",
+        "250.00",
+        1,
+        1,
+    )
+    assert now["main"] and now["main_share"] == "100"
+    assert (tea["growth"], tea["rate_growth"], tea["qty_growth"]) == ("25.0", "25.0", "0.0")
+    assert data["totals"]["values"] == ["0.00", "120480.00", "150600.00"]
+    # Sorted by a year's quantity; search still works.
+    rows = report(
+        buyer, g, compare="years_3", show="qty", sort="-y1", **{"from": TODAY.isoformat()}
+    )
+    assert [r["name"] for r in rows["results"]] == ["CTC Tea", "Tea Box"]
+    assert [r["name"] for r in report(buyer, g, compare="years_2", item="box")["results"]] == [
+        "Tea Box"
+    ]
+    pdf = call(
+        buyer,
+        "get",
+        f"companies/{g['company']}/item-purchase-analysis/pdf/?compare=years_5&show=rate",
+    )
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")

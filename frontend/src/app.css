@@ -6322,3 +6322,62 @@ table.report.home-todo td.num {
   border-left: 3px solid var(--green);
   background: var(--mist);
 }
+
+/* Year columns in Item-wise and Supplier-wise reports (Sidharth, 2026-12-07, previews
+   mockups/purchase-mis/2 and 3, v2): an opened line's figures sit in rows under the same year
+   columns, not in a table of their own. */
+table.report.year-table td {
+  white-space: normal;
+}
+table.report.year-table td.num {
+  white-space: nowrap;
+}
+table.report.year-table tr.open > td {
+  background: #f3faf6;
+}
+table.report.year-table tr.year-fold > td {
+  background: #f4faf6;
+  font-size: 13px;
+  border-bottom: 1px solid var(--mint-line);
+}
+table.report.year-table tr.year-fold > td.year-fold-label {
+  padding-left: 26px;
+  font-weight: 700;
+  color: var(--green);
+}
+table.report.year-table tr.year-fold.last > td {
+  border-bottom: 2px solid var(--mint-line);
+}
+.year-show {
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 4px;
+}
+.year-show-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--green);
+}
+.year-switch {
+  display: inline-flex;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.year-switch button {
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.year-switch button + button {
+  border-left: 1px solid var(--field);
+}
+.year-switch button.on {
+  background: var(--green);
+  color: #fff;
+}

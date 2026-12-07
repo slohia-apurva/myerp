@@ -11,6 +11,9 @@ import { useKept } from "./Keep";
 import { Pager, type Paged } from "./Pager";
 import { excelItem, useServerSearch, type ReportColumn } from "./PurchaseReports";
 import { dmy, rupees } from "./Reports";
+import { useYearsSearch } from "./ItemPurchaseYears";
+import { SupplierYearsBody, supplierYearSheets, type SupplierYearsData } from "./SupplierPurchaseYears";
+import { YEAR_COMPARES, isYears } from "./YearColumns";
 
 /** Reports › Purchase › Supplier-wise Purchase Summary (Sidharth, 2026-12-02, preview
  * mockups/supplier-purchase-summary/1). */
@@ -73,6 +76,7 @@ type Report = Paged<Row> & {
 const COMPARES = [
   { value: "previous", label: "Previous period" },
   { value: "last_year", label: "Same period last year" },
+  ...YEAR_COMPARES,
   { value: "none", label: "No comparison" },
 ];
 const WATCH_PILL: Record<string, string> = { big: "warn", overdue: "bad", unregistered: "warn", dropped: "on" };
@@ -167,7 +171,12 @@ export function SupplierPurchaseSummaryPage({ companyId }: { companyId: number }
   const [page, setPage] = useKept("SupplierSummary.page", 1);
   const [open, setOpen] = useState("");
   const [data, setData] = useState<Report | null>(null);
+  const [yData, setYData] = useState<SupplierYearsData | null>(null);
   const [error, setError] = useState<unknown>("");
+  const years = isYears(compare);
+  const [ySort, setYSort] = useKept("SupplierSummary.ysort", "");
+  const ySearch = useYearsSearch(setPage);
+  const pick = (years ? yData : data) as { company_name: string; branches: Pick[]; groups: Pick[]; states: Pick[] } | null;
   const s = data?.summary;
   const hasEarlier = !!s?.compare_label;
   const tdsShown = data?.tds_shown ?? true;
@@ -276,28 +285,45 @@ export function SupplierPurchaseSummaryPage({ companyId }: { companyId: number }
     Object.entries(searches).forEach(([k, v]) => v && q.set(k, v));
     return q.toString();
   }, [from, to, compare, group, state, branch, notes, direct, samePan, columns.sort, searches]);
+  const yFilters = useMemo(() => {
+    const q = new URLSearchParams();
+    if (from) q.set("from", from);
+    if (to) q.set("to", to);
+    q.set("compare", compare);
+    if (group) q.set("group", group);
+    if (state) q.set("state", state);
+    if (branch) q.set("branch", branch);
+    q.set("notes", notes ? "1" : "0");
+    q.set("direct", direct ? "1" : "0");
+    if (samePan) q.set("same_pan", "1");
+    if (ySort) q.set("sort", ySort);
+    Object.entries(ySearch.searches).forEach(([k, v]) => v && q.set(k, v));
+    return q.toString();
+  }, [from, to, compare, group, state, branch, notes, direct, samePan, ySort, ySearch.searches]);
   const base = `v1/companies/${companyId}/supplier-purchase-summary/`;
   useEffect(() => {
     setError("");
-    api<Report>(`${base}?${filters}&page=${page}`).then(setData, setError);
-  }, [base, filters, page]);
+    if (years) api<SupplierYearsData>(`${base}?${yFilters}&page=${page}`).then(setYData, setError);
+    else api<Report>(`${base}?${filters}&page=${page}`).then(setData, setError);
+  }, [base, filters, yFilters, years, page]);
 
   const title = "Supplier-wise Purchase Summary";
-  const scope = [data?.company_name, `${dmy(from) || "start"} to ${dmy(to) || "today"}`].filter(Boolean).join(" · ");
+  const scope = [pick?.company_name, `${dmy(from) || "start"} to ${dmy(to) || "today"}`].filter(Boolean).join(" · ");
   const load = useCallback(async (): Promise<PrintSheet["sheets"]> => {
+    if (years) return supplierYearSheets(`${base}?${yFilters}&all=1`, title);
     const d = await api<Report>(`${base}?${filters}&all=1`);
     const rows = d.results.map((r) => shown.map((c) => c.text(r)));
     const t = d.totals;
     const totalOf: Record<string, string> = { bills: String(t.bills), taxable: rupees(t.taxable), gst: rupees(t.gst), notes: rupees(t.notes), net: rupees(t.net), earlier: rupees(t.prev_net), tds: rupees(t.tds), owed: rupees(t.owed) };
     rows.push(shown.map((c, i) => (i === 0 ? "Total" : (totalOf[c.key] ?? ""))));
     return [{ title, columns: shown.map((c) => c.label), rows, text: shown.map((c, i) => (c.num ? -1 : i)).filter((i) => i >= 0), right: shown.map((c) => !!c.num) }];
-  }, [base, filters, shown]);
-  const pdfUrl = (download = false) => `/api/${base}pdf/?${filters}${download ? "&download=1" : ""}`;
+  }, [base, filters, shown, years, yFilters]);
+  const pdfUrl = (download = false) => `/api/${base}pdf/?${years ? yFilters : filters}${download ? "&download=1" : ""}`;
   const menu: MenuItem[] = [
-    { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !data },
-    { label: "Download PDF", href: pdfUrl(true), disabled: !data },
+    { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !pick },
+    { label: "Download PDF", href: pdfUrl(true), disabled: !pick },
     excelItem(title, scope, load, setError),
-    columns.item,
+    ...(years ? [] : [columns.item]),
   ];
   const change =
     <T,>(set: (v: T) => void) =>
@@ -351,10 +377,10 @@ export function SupplierPurchaseSummaryPage({ companyId }: { companyId: number }
     <section className="page">
       <PageHeader
         title={title}
-        sub={`${data?.company_name ?? ""}: what was bought from each supplier: bills, value, GST, returns, TDS and what is still owed, against an earlier period.`}
+        sub={`${pick?.company_name ?? ""}: what was bought from each supplier: bills, value, GST, returns, TDS and what is still owed, against an earlier period.`}
         actions={<ActionsMenu items={menu} />}
       />
-      {columns.panel}
+      {!years && columns.panel}
       <Section title="Show">
         <div className="row report-filters narrow">
           <label>
@@ -371,15 +397,15 @@ export function SupplierPurchaseSummaryPage({ companyId }: { companyId: number }
           </label>
           <label>
             Item Group
-            <Combobox ariaLabel="Item Group" options={options(data?.groups)} value={group} empty="All groups" onChange={change(setGroup)} />
+            <Combobox ariaLabel="Item Group" options={options(pick?.groups)} value={group} empty="All groups" onChange={change(setGroup)} />
           </label>
           <label>
             State
-            <Combobox ariaLabel="State" options={options(data?.states)} value={state} empty="All states" onChange={change(setState)} />
+            <Combobox ariaLabel="State" options={options(pick?.states)} value={state} empty="All states" onChange={change(setState)} />
           </label>
           <label>
             Branch
-            <Combobox ariaLabel="Branch" options={options(data?.branches)} value={branch} empty="All branches" onChange={change(setBranch)} />
+            <Combobox ariaLabel="Branch" options={options(pick?.branches)} value={branch} empty="All branches" onChange={change(setBranch)} />
           </label>
           <label className="report-tick">
             <input type="checkbox" checked={notes} onChange={(e) => change(setNotes)(e.target.checked)} /> Less Debit Notes (Returns)
@@ -393,6 +419,19 @@ export function SupplierPurchaseSummaryPage({ companyId }: { companyId: number }
         </div>
       </Section>
       <ErrorNote error={error} />
+      {years ? (
+        <SupplierYearsBody
+          data={yData}
+          url={`${base}?${yFilters}`}
+          statement={statement}
+          sort={ySort}
+          setSort={setYSort}
+          onSearch={ySearch.onSearch}
+          searched={Object.values(ySearch.searches).some(Boolean)}
+          setPage={setPage}
+        />
+      ) : (
+        <>
       {s && (
         <div className="stats">
           <div className="stat">
@@ -536,8 +575,10 @@ export function SupplierPurchaseSummaryPage({ companyId }: { companyId: number }
           </Section>
         </div>
       )}
+        </>
+      )}
       <p className="small no-print">
-        One line per supplier ledger ("Same PAN as One Supplier" joins the ledgers of one PAN). "Taxable" and "Net Purchases" are before GST; "Net Purchases" is after debit notes. "Earlier" is the same figure for the period picked in "Compare With".
+        One line per supplier ledger ("Same PAN as One Supplier" joins the ledgers of one PAN). "Taxable" and "Net Purchases" are before GST; "Net Purchases" is after debit notes. "Earlier" is the same figure for the period picked in "Compare With"; "Last 2 years" to "Last 5 years" shows a column per year instead (the same dates each year), with "With Us Since" (the supplier's first bill in our books).
         "Still Owed" is the supplier's unpaid bills today, from Accounts Payable, whatever their date. With an "Item Group" picked, the figures come from that group's bill lines and TDS is not shown. Click ▸ to see the items bought from a supplier;
         click the supplier to open its Ledger Statement.
       </p>
