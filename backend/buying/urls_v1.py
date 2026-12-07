@@ -7,6 +7,7 @@ from buying import (
     bills_of_entry,
     cash_outflow,
     challan_check,
+    complaint_analysis,
     complaint_link,
     complaints,
     debit_notes,
@@ -156,6 +157,11 @@ urlpatterns = [
         "companies/<int:pk>/order-receipt-bill-match/pdf/",
         receipt_match.ReceiptMatchPdfView.as_view(),
         name="order-receipt-bill-match-pdf",
+    ),
+    path(
+        "companies/<int:pk>/supplier-complaints-analysis/",
+        complaint_analysis.ComplaintAnalysisView.as_view(),
+        name="supplier-complaints-analysis",
     ),
     path(
         "companies/<int:pk>/supplier-performance/",

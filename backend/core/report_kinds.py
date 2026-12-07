@@ -441,3 +441,54 @@ register(
         dates=("from", "to"),
     )
 )
+
+
+def _complaint_analysis(run: Run) -> Built:
+    from buying.complaint_analysis import ComplaintAnalysisView
+
+    params = {k: run.params.get(k) for k in ("from", "to", "by", "type", "supplier")}
+    data = fetch(run.user, ComplaintAnalysisView, params, pk=run.company.pk).data
+    bills = data["has_bills"]
+    columns = [data["by_label"]] + (
+        ["Bills", "Complaints", "% of Bills"] if bills else ["Complaints"]
+    )
+    columns += [data["main_label"], "Open", "Value Affected ₹", "Recovered ₹"]
+    columns += ["Avg Days to Settle", "Last Complaint"]
+    rows = []
+    for r in data["rows"]:
+        counts = [str(r["bills"]), str(r["complaints"]), f"{r['pct']}%" if r["pct"] else ""]
+        rows.append(
+            [r["label"]]
+            + (counts if bills else [str(r["complaints"])])
+            + [r["main"], str(r["open"]), rupees(r["value"]), rupees(r["recovered"])]
+            + [r["avg_days"] or "", dmy(r["last"])]
+        )
+    t = data["summary"]
+    total = [str(t["bills"]), str(t["complaints"]), f"{t['pct']}%" if t["pct"] else ""]
+    rows.append(
+        ["Total"]
+        + (total if bills else [str(t["complaints"])])
+        + ["", str(t["open"]), rupees(t["value"]), rupees(t["recovered"]), t["avg_days"] or "", ""]
+    )
+    text = [0, 4 if bills else 2]
+    return Built(
+        scope=f"{data['company_name']} · {dmy(run.start)} to {dmy(run.end)} "
+        f"· By {data['by_label']}",
+        sheets=[_sheet("Supplier Complaints Analysis", columns, rows, text)],
+        rows=len(data["rows"]),
+        summary=f"{count(t['complaints'], 'complaint', 'complaints')} · {t['open']} open · "
+        f"Affected ₹{rupees(t['value'])}",
+    )
+
+
+register(
+    Report(
+        "supplier-complaints-analysis",
+        "Supplier Complaints Analysis",
+        "supplier-complaints-analysis",
+        _complaint_analysis,
+        SEE_PURCHASE,
+        module="purchase",
+        dates=("from", "to"),
+    )
+)

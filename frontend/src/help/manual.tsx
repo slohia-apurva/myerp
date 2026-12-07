@@ -5882,6 +5882,12 @@ export const MANUAL: Chapter[] = [
             its goods receipt and the complaint link to each other under
             "Connections".
           </li>
+          <li>
+            Reports › Purchase › Supplier-wise › "Supplier Complaints" shows
+            them by supplier, complaint type, item, item group or month. Sent
+            complaints also lower the supplier's "Quality" in Supplier
+            Performance, unless closed as "Explanation Accepted".
+          </li>
         </ul>
       </>
     ),
@@ -7191,7 +7197,7 @@ export const MANUAL: Chapter[] = [
     id: "purchase-reports",
     title: "Purchase reports",
     summary:
-      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, the Order, Receipt and Bill Match of each goods receipt line against its order and bills, Supplier Performance with a score for each supplier, Purchase Returns and Debit Notes with the GST and TDS taken back and what is still to debit, Goods Due and Reorder with the goods still to come, whether stock lasts until they arrive and what to order now, Payment Due and Cash Outflow with what must be paid to suppliers and the government week by week against the cash and bank balance, the Purchase MIS with purchases, suppliers, items, GST input and payables on one page, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
+      "Purchase orders that still have goods to come, every order line with what was ordered, received, billed and is still to come, the Purchase Register of every bill with its GST and TDS, the Reverse Charge Register with its GSTR-3B figures, the GSTR-2B Reconciliation of our bills against what the suppliers filed, the TDS Register of TDS to deposit and file, the Lower TDS Certificates with what each has used and has left, the Item-wise Purchase Analysis of what was bought and at what rates, the Supplier-wise Purchase Summary of what was bought from each supplier, the Rate Variance of bill rates against the agreed order rates and what is still to recover, the Purchase Price History of every rate paid for an item or item group over time, the Order, Receipt and Bill Match of each goods receipt line against its order and bills, Supplier Performance with a score for each supplier, Supplier Complaints Analysis of the complaints raised by supplier, type, item or month, Purchase Returns and Debit Notes with the GST and TDS taken back and what is still to debit, Goods Due and Reorder with the goods still to come, whether stock lasts until they arrive and what to order now, Payment Due and Cash Outflow with what must be paid to suppliers and the government week by week against the cash and bank balance, the Purchase MIS with purchases, suppliers, items, GST input and payables on one page, Accounts Payable: what is owed to each supplier, bill by bill, aged, and Expenses Against Bills: the freight and other expense bills tracked against each purchase or sales bill.",
     body: (
       <>
         <p>
@@ -7201,7 +7207,7 @@ export const MANUAL: Chapter[] = [
           (Purchase Register, Purchase Returns and Debit Notes, Expenses Against
           Bills), "Item-wise" (Item-wise Purchase Analysis, Purchase Price
           History, Rate Variance), "Supplier-wise" (Supplier-wise Purchase
-          Summary, Supplier Performance), "Payables" (Accounts Payable, Payment
+          Summary, Supplier Performance, Supplier Complaints), "Payables" (Accounts Payable, Payment
           Due and Cash Outflow), "GST and TDS" (GSTR-2B Reconciliation, Reverse
           Charge Register, TDS Register, Lower TDS Certificates) and "MIS" (Purchase
           MIS). These reports show the company
@@ -7806,13 +7812,21 @@ export const MANUAL: Chapter[] = [
             Each supplier shows "On Time" (order lines received in full by the
             expected date, with the average days late under it), "Qty Filled",
             "Lead Time" (order to first receipt), "Rejected", "Returned",
-            "Billed Above Order ₹" (the rate difference not yet recovered by a
+            "Complaints" (the supplier complaints raised in the dates, with
+            their value as a share of the supplier's bills before GST; a
+            complaint closed as "Explanation Accepted" does not count, one
+            "Rejected by Supplier" still does), "Quality" (out of 100, with
+            what it was before complaints in brackets; can be added with
+            "Choose Columns…"), "Billed Above Order ₹" (the rate difference not yet recovered by a
             debit note), "Bills Matched" (as in Order, Receipt and Bill Match)
             and "In GSTR-2B" (its bills found in an uploaded GSTR-2B).
           </li>
           <li>
             "Score" is out of 100: On Time 35, Quality 25, Qty Filled 15, Price
             15 and Paperwork 10, as the "How the Score Is Made" box explains.
+            Quality is 100 less 10 for each 1% of qty rejected or returned,
+            and less 10 more for each 1% of the supplier's billed value under
+            complaint.
             85 and over is grade A, 70 and over B, below that C. The change
             against the earlier period is shown under it.
           </li>
@@ -7825,6 +7839,44 @@ export const MANUAL: Chapter[] = [
           <li>
             "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
             "Choose Columns…".
+          </li>
+        </ul>
+        <h3>Supplier Complaints Analysis</h3>
+        <p>
+          The complaints sent to suppliers in the dates picked (Entry ›
+          Purchase › Supplier Complaints; drafts are left out), to see which
+          suppliers, problems and items keep coming back and whether things get
+          better.
+        </p>
+        <ul>
+          <li>
+            Pick "From", "To", "Show By" ("Supplier", "Complaint Type", "Item",
+            "Item Group" or "Month"), a "Complaint Type" and a "Supplier".
+            Complaint types are put together ignoring capitals and extra
+            spaces.
+          </li>
+          <li>
+            The boxes at the top give the "Complaints" (and their share of the
+            bills of the period), how many are still "Open" (and past their
+            reply date), the "Value Affected" before GST, what was "Recovered"
+            and the "Avg Days to Settle" of resolved or closed ones.
+          </li>
+          <li>
+            Each line shows "Complaints", the "Main Type" (or "Main Supplier"
+            by complaint type), "Open", "Value Affected ₹", "Recovered ₹",
+            "Avg Days to Settle" and "Last Complaint". By supplier and by month
+            it also shows the "Bills" of the period and complaints as "% of
+            Bills". By item and item group a complaint counts once for each of
+            its items, with the value of those lines.
+          </li>
+          <li>
+            Click a count (or the "Complaints" box) to open those complaints in
+            the Supplier Complaints list; "Show All" there brings back the whole
+            list.
+          </li>
+          <li>
+            "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
+            "Schedule Email…" to have it mailed on a schedule.
           </li>
         </ul>
         <h3>Purchase Returns and Debit Notes</h3>

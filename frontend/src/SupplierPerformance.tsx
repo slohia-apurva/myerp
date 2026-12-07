@@ -30,6 +30,10 @@ type Row = {
   lead: string | null;
   rejected: string | null;
   returned: string | null;
+  complaints: number;
+  complaint_pct: string | null;
+  quality: string | null;
+  quality_without: string | null;
   above: string;
   above_pct: string | null;
   matched: string | null;
@@ -282,6 +286,37 @@ export function SupplierPerformancePage({ companyId }: { companyId: number }) {
       { key: "rejected", label: "Rejected", standard: true, num: true, cell: (r) => <span className={tone(r.rejected, 1, 3, true)}>{pc(r.rejected)}</span>, text: (r) => pc(r.rejected) },
       { key: "returned", label: "Returned", standard: true, num: true, cell: (r) => (Number(r.returned) > 0 ? <span className={tone(r.returned, 1, 3, true)}>{pc(r.returned)}</span> : ""), text: (r) => (Number(r.returned) > 0 ? pc(r.returned) : "") },
       {
+        key: "complaints",
+        label: "Complaints",
+        standard: true,
+        num: true,
+        cell: (r) =>
+          r.complaints > 0 ? (
+            <>
+              <a href={`#/companies/${companyId}/supplier-complaints?of_supplier=${r.id}&of_from=${from}&of_to=${to}`}>{r.complaints}</a>
+              {r.complaint_pct !== null && <div className="small rate-up">{pc(r.complaint_pct)} of billed</div>}
+            </>
+          ) : (
+            ""
+          ),
+        text: (r) => (r.complaints > 0 ? `${r.complaints}${r.complaint_pct !== null ? ` (${pc(r.complaint_pct)} of billed)` : ""}` : ""),
+      },
+      {
+        key: "quality",
+        label: "Quality",
+        num: true,
+        cell: (r) =>
+          r.quality === null ? (
+            ""
+          ) : (
+            <>
+              {Number(r.quality)}
+              {r.quality_without !== null && <span className="small"> (was {Number(r.quality_without)})</span>}
+            </>
+          ),
+        text: (r) => (r.quality === null ? "" : `${Number(r.quality)}${r.quality_without !== null ? ` (was ${Number(r.quality_without)} before complaints)` : ""}`),
+      },
+      {
         key: "above",
         label: "Billed Above Order ₹",
         standard: true,
@@ -324,7 +359,7 @@ export function SupplierPerformancePage({ companyId }: { companyId: number }) {
         text: (r) => (r.score === null ? "" : `${r.grade} ${r.score}${r.change !== null ? ` (${r.change > 0 ? "+" : ""}${r.change} vs ${r.was})` : ""}`),
       },
     ],
-    [],
+    [companyId, from, to],
   );
   const columns = useColumns<Row>("supplier-performance", all);
   const shown = columns.shown as ReportColumn<Row>[];
@@ -516,7 +551,7 @@ export function SupplierPerformancePage({ companyId }: { companyId: number }) {
                 <tr>
                   <td>Quality</td>
                   <td className="num">{w.quality}</td>
-                  <td className="small">100 less 10 for each 1% of qty rejected or returned</td>
+                  <td className="small">100 less 10 for each 1% of qty rejected or returned, and 10 more for each 1% of the supplier's billed value under complaint (not counting "Explanation Accepted")</td>
                 </tr>
                 <tr>
                   <td>Qty Filled</td>
@@ -563,7 +598,7 @@ export function SupplierPerformancePage({ companyId }: { companyId: number }) {
       <p className="small no-print">
         Orders by order date in the dates picked (submitted, not cancelled; stock items only), with their receipts and bills up to today
         {data?.earlier ? `, compared with orders from ${dmy(data.earlier[0])} to ${dmy(data.earlier[1])}` : ""}. "On Time" is the share of order lines received in full by the order's expected delivery date plus the "Late After" days; lines not yet due are left out, and the note under it is the average days late of the
-        late ones. "Qty Filled" is received against ordered. "Lead Time" is the average days from order to first receipt. "Rejected" is rejected qty against received qty on the goods receipts; "Returned" is purchase returns against accepted qty. "Billed Above Order" is the rate difference not yet recovered by a debit
+        late ones. "Qty Filled" is received against ordered. "Lead Time" is the average days from order to first receipt. "Rejected" is rejected qty against received qty on the goods receipts; "Returned" is purchase returns against accepted qty. "Complaints" are the supplier complaints raised in the dates (not counting those closed as "Explanation Accepted"), with their value as a share of the supplier's bills before GST; they lower "Quality" and the score. "Billed Above Order" is the rate difference not yet recovered by a debit
         note. "Bills Matched" is the share of receipt lines with no gap (as in Order, Receipt and Bill Match); "In GSTR-2B" is the share of the supplier's bills with GST, up to the latest GSTR-2B uploaded, that were found in one. Click ▸ for a supplier's late or short deliveries and the quality and price notes.
       </p>
     </section>

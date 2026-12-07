@@ -405,6 +405,41 @@ SORTS = {
 }
 
 
+def _drill(rows, params):
+    """The complaints behind a number in Supplier Complaints Analysis
+    (complaint_analysis.py), asked as ?of_from=&of_to=&of_supplier=&of_type=
+    &of_item=&of_group=: sent ones in the dates, of a supplier, type
+    (capitals and spaces ignored), item, item group or month."""
+    from buying.complaint_analysis import _day as day
+    from buying.complaint_analysis import type_key
+
+    keys = ("from", "to", "supplier", "type", "item", "group")
+    if not any(params.get(f"of_{k}") for k in keys):
+        return rows
+    rows = rows.exclude(status=C.DRAFT)
+    if start := day(params, "of_from"):
+        rows = rows.filter(complaint_date__gte=start)
+    if end := day(params, "of_to"):
+        rows = rows.filter(complaint_date__lte=end)
+    if (x := params.get("of_supplier", "")).isdigit():
+        rows = rows.filter(supplier_id=int(x))
+    if (x := params.get("of_item", "")).isdigit():
+        rows = rows.filter(lines__item_id=int(x)).distinct()
+    if (x := params.get("of_group", "")).isdigit():
+        rows = rows.filter(lines__item__item_group_id=int(x)).distinct()
+    if wanted := type_key(params.get("of_type", "")):
+        first = wanted.split(" ")[0]
+        ids = [
+            pk
+            for pk, t in rows.filter(complaint_type__icontains=first).values_list(
+                "pk", "complaint_type"
+            )
+            if type_key(t) == wanted
+        ]
+        rows = rows.filter(pk__in=ids)
+    return rows
+
+
 class ListView(APIView):
     """GET ?view=open|draft|sent|replied|resolved|closed|all&page=N (and
     ?invoice=ID). POST: a new draft."""
@@ -422,6 +457,7 @@ class ListView(APIView):
             rows = rows.filter(status=view)
         if (inv := request.query_params.get("invoice", "")).isdigit():
             rows = rows.filter(invoice=inv)
+        rows = _drill(rows, request.query_params)
         return Response(
             paging.entry_page(
                 rows,
