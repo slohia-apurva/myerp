@@ -5,7 +5,7 @@ import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { PageHeader, Section } from "./Brand";
 import { TermsText } from "./Terms";
 import { CountryPicker } from "./Pin";
 import { useItemSearch } from "./ItemSearch";
@@ -41,6 +41,9 @@ type Line = {
   hsn: string;
   description?: string;
   batch_number?: string;
+  /** The advance licence item (licence and S.No) of an import line; null: duty is paid. */
+  licence_line?: number | null;
+  licence_label?: string;
   unit: number;
   unit_name: string;
   qty: string;
@@ -78,7 +81,46 @@ export type Charge = {
   igst: string;
   add_to_stock: string;
 };
+/** What an import order takes from each advance licence item it uses (preview 6, 2026-12-07). */
+type LicenceUse = {
+  licence: number;
+  number: string;
+  serial: number;
+  description: string;
+  currency: string;
+  import_valid_till: string;
+  unit_name: string;
+  left_qty: string;
+  left_fc: string;
+  other_qty: string;
+  other_fc: string;
+  this_qty: string;
+  this_fc: string;
+  after_qty: string;
+  after_fc: string;
+  over: boolean;
+};
+/** One import line of an open advance licence, for an order line's "Advance Licence · S.No". */
+type LicencePick = {
+  id: number;
+  licence: number;
+  number: string;
+  serial: number;
+  description: string;
+  label: string;
+  items: number[];
+  currency: string;
+  import_valid_till: string;
+  unit: number;
+  unit_name: string;
+  left_qty: string;
+  left_fc: string;
+  on_order_qty: string;
+  on_order_fc: string;
+};
+
 export type PurchaseOrder = OrderInsurance & {
+  licences?: LicenceUse[];
   /** Goods Stay in Place: the group company's Sales Invoice that made it. */
   made_by?: MadeBy | null;
   id: number;
@@ -502,6 +544,10 @@ type Draft = {
   description: string;
   /** The supplier's batch or lot wanted (optional); the Goods Receipt starts with it. */
   batch: string;
+  /** The advance licence item of an import line ("" for none, pay duty). */
+  licence: string;
+  /** Picked by the person: a new item no longer fills in the licence. */
+  licenceTyped: boolean;
   unit: string;
   qty: string;
   rate: string;
@@ -514,7 +560,7 @@ type Draft = {
   locked: boolean;
 };
 let nextKey = 1;
-const blankLine = (): Draft => ({ key: nextKey++, item: "", description: "", batch: "", unit: "", qty: "", rate: "", discount: "", rateTyped: false, source: "", locked: false });
+const blankLine = (): Draft => ({ key: nextKey++, item: "", description: "", batch: "", licence: "", licenceTyped: false, unit: "", qty: "", rate: "", discount: "", rateTyped: false, source: "", locked: false });
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 function work(line: Draft, gst: number) {
@@ -634,6 +680,8 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
       item: String(l.item),
       description: l.description ?? "",
       batch: l.batch_number ?? "",
+      licence: l.licence_line ? String(l.licence_line) : "",
+      licenceTyped: true,
       unit: String(l.unit),
       qty: l.qty,
       rate: l.rate,
@@ -705,6 +753,35 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
   };
   const sup = suppliers.find((s) => String(s.id) === supplier);
   const br = setup?.branches.find((b) => String(b.id) === branch);
+  // Advance licences (Sidharth, 2026-12-07): each import line picks its own licence and S.No.
+  const [licencePicks, setLicencePicks] = useState<LicencePick[]>([]);
+  const importing = !!sup?.overseas;
+  const loadLicences = useCallback(() => {
+    if (!importing) return setLicencePicks([]);
+    api<LicencePick[]>(`v1/companies/${companyId}/advance-licences/lines/${order ? `?order=${order.id}` : ""}`).then(setLicencePicks, () => setLicencePicks([]));
+  }, [importing, companyId, order]);
+  useEffect(loadLicences, [loadLicences]);
+  useOnReturn(loadLicences);
+  /** The licence items an item may go under on the order date; the one whose imports end first leads. */
+  const licencesFor = useCallback(
+    (itemId: string) =>
+      licencePicks.filter((p) => p.items.includes(Number(itemId)) && p.import_valid_till >= orderDate).sort((a, b) => a.import_valid_till.localeCompare(b.import_valid_till)),
+    [licencePicks, orderDate],
+  );
+  // A line's licence fills in from its item until the person picks one.
+  useEffect(() => {
+    setLines((ls) => {
+      let changed = false;
+      const next = ls.map((l) => {
+        if (!l.item || l.licenceTyped) return l;
+        const want = importing ? String(licencesFor(l.item)[0]?.id ?? "") : "";
+        if (want === l.licence) return l;
+        changed = true;
+        return { ...l, licence: want };
+      });
+      return changed ? next : ls;
+    });
+  }, [licencesFor, importing, lines]);
   // Items come from the server as the person types (ItemSearch.ts), never all at once.
   const { items, onType: findItems } = useItemSearch<BuyItem>(
     supplier ? `v1/companies/${companyId}/purchase-orders/items/?supplier=${supplier}&date=${orderDate}` : null,
@@ -806,7 +883,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
         const it = items.find((i) => String(i.id) === patch.item);
         const unit = it ? String(it.units.some((u) => u.unit === it.purchase_unit) ? it.purchase_unit : (it.units[0]?.unit ?? "")) : "";
         // The item's purchase description comes with it; it can be changed for this order.
-        next = next.map((l) => (l.key === key ? { ...l, unit, description: it?.description ?? "", rateTyped: false, source: "" } : l));
+        next = next.map((l) => (l.key === key ? { ...l, unit, description: it?.description ?? "", rateTyped: false, source: "", licence: "", licenceTyped: false } : l));
       }
       if (next[next.length - 1].item) next = [...next, blankLine()];
       const now = next.find((l) => l.key === key)!;
@@ -907,7 +984,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
       terms: termsText,
       ...(sup?.overseas ? { import_details: { ...imp, latest_shipment: imp.latest_shipment || null } } : {}),
       notes,
-      lines: filled.map((l) => ({ ...(l.id ? { id: l.id } : {}), item: Number(l.item), description: l.description, batch_number: l.batch.trim(), unit: Number(l.unit), qty: l.qty || "0", rate: l.rate || "0", discount_pct: l.discount || "0" })),
+      lines: filled.map((l) => ({ ...(l.id ? { id: l.id } : {}), item: Number(l.item), description: l.description, batch_number: l.batch.trim(), licence_line: sup?.overseas && l.licence ? Number(l.licence) : null, unit: Number(l.unit), qty: l.qty || "0", rate: l.rate || "0", discount_pct: l.discount || "0" })),
       charges: chargesOn.map((c) => ({
         item: Number(c.item),
         basis: c.basis,
@@ -1234,6 +1311,15 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                               onChange={(e) => change(l.key, { description: e.target.value })}
                             />
                           )}
+                          {l.item && importing && (
+                            <LicencePicker
+                              n={i + 1}
+                              value={l.licence}
+                              picks={licencesFor(l.item)}
+                              all={licencePicks}
+                              onChange={(v) => change(l.key, { licence: v, licenceTyped: true })}
+                            />
+                          )}
                           {l.item && (
                             <label className="po-batch">
                               <span>Batch No</span>
@@ -1315,6 +1401,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
               </table>
             </div>
           </Fold>
+          {importing && <LicenceFormSummary lines={worked.map((w) => ({ licence: w.line.licence, qty: Number(w.line.qty) || 0, unit: w.line.unit, taxable: w.taxable }))} picks={licencePicks} />}
           <ChargesFold
             charges={charges}
             setCharges={setCharges}
@@ -1705,6 +1792,187 @@ export function PaymentPanel({ term, on = "purchase invoice" }: { term: CreditTe
 
 /** "Print ▾" on an order: its layouts, each opening in its own tab. More
  * layouts join this list as they are made. */
+// Advance licences on an import order (Sidharth, 2026-12-07, previews 6 and 7) ----------
+
+const qtyText = (v: string | number) => Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 });
+
+/** "Advance Licence · S.No" under an import line's item: the licence items its item is linked to. */
+function LicencePicker(props: { n: number; value: string; picks: LicencePick[]; all: LicencePick[]; onChange: (v: string) => void }) {
+  const current = props.all.find((p) => String(p.id) === props.value);
+  const options = [...props.picks, ...(current && !props.picks.includes(current) ? [current] : [])].map((p) => ({
+    value: String(p.id),
+    label: p.label,
+    hint: `imports till ${p.import_valid_till.split("-").reverse().join("-")} · ${qtyText(p.left_qty)} ${p.unit_name} left`,
+  }));
+  return (
+    <label className="po-batch">
+      <span>Advance Licence · S.No</span>
+      <Combobox value={props.value} onChange={props.onChange} empty="None, pay duty" ariaLabel={`Advance Licence ${props.n}`} options={options} />
+      {props.picks.length > 1 && <span className="small">On {props.picks.length} open licences; the one ending first fills in</span>}
+      {props.picks.length === 0 && !props.value && <span className="small">Not linked on any open licence</span>}
+    </label>
+  );
+}
+
+/** The form's "Advance Licences On This Order": what the lines take from each licence item.
+ * Quantities show where the line is in the licence's unit; Save works them all out exactly. */
+function LicenceFormSummary(props: { lines: { licence: string; qty: number; unit: string; taxable: number }[]; picks: LicencePick[] }) {
+  const used = props.picks
+    .map((p) => {
+      const mine = props.lines.filter((l) => l.licence === String(p.id));
+      return { p, mine, value: mine.reduce((t, l) => t + l.taxable, 0), qty: mine.every((l) => l.unit === String(p.unit)) ? mine.reduce((t, l) => t + l.qty, 0) : null };
+    })
+    .filter((r) => r.mine.length > 0);
+  if (!used.length) return null;
+  return (
+    <Fold title="Advance Licences On This Order" open summary={[...new Set(used.map((r) => r.p.number))].join(", ")}>
+      <table className="grid">
+        <thead>
+          <tr>
+            <th>Licence · S.No</th>
+            <th>Imports Till</th>
+            <th className="num">Left</th>
+            <th className="num">On Other Orders</th>
+            <th className="num">This Order</th>
+            <th className="num">After</th>
+          </tr>
+        </thead>
+        <tbody>
+          {used.map(({ p, value, qty }) => {
+            const afterFc = Number(p.left_fc) - Number(p.on_order_fc) - value;
+            const afterQty = qty === null ? null : Number(p.left_qty) - Number(p.on_order_qty) - qty;
+            return (
+              <tr key={p.id}>
+                <td>{p.label}</td>
+                <td>{p.import_valid_till.split("-").reverse().join("-")}</td>
+                <td className="num">
+                  {qtyText(p.left_qty)} {p.unit_name}
+                  <div className="small">
+                    {p.currency} {money(p.left_fc)}
+                  </div>
+                </td>
+                <td className="num">
+                  {qtyText(p.on_order_qty)} {p.unit_name}
+                  <div className="small">
+                    {p.currency} {money(p.on_order_fc)}
+                  </div>
+                </td>
+                <td className="num">
+                  {qty === null ? "worked out on Save" : `${qtyText(qty)} ${p.unit_name}`}
+                  <div className="small">
+                    {p.currency} {money(value)}
+                  </div>
+                </td>
+                <td className="num">
+                  <span className={afterFc < 0 || (afterQty ?? 0) < 0 ? "error" : undefined}>{afterQty === null ? "" : `${qtyText(afterQty)} ${p.unit_name}`}</span>
+                  <div className={afterFc < 0 ? "error" : "small"}>
+                    {p.currency} {money(afterFc)}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {used.some(({ p, value }) => Number(p.left_fc) - Number(p.on_order_fc) - value < 0) && (
+        <p className="error">This order takes more than the licence has left. It can still be saved; the bill of entry is where the licence is debited.</p>
+      )}
+      <p className="small">"On Other Orders": open orders under the same licence item, not yet received.</p>
+    </Fold>
+  );
+}
+
+/** The saved order's "Advance Licences On This Order", worked out by the server. */
+function LicenceView({ rows }: { rows: LicenceUse[] }) {
+  return (
+    <Fold title="Advance Licences On This Order" open summary={[...new Set(rows.map((r) => r.number))].join(", ")}>
+      <table className="grid">
+        <thead>
+          <tr>
+            <th>Licence</th>
+            <th>S.No · Item</th>
+            <th>Imports Till</th>
+            <th className="num">Left</th>
+            <th className="num">On Other Orders</th>
+            <th className="num">This Order</th>
+            <th className="num">After</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={`${r.licence}-${r.serial}`}>
+              <td>
+                <a href={`#/companies/${window.location.hash.split("/")[2]}/advance-licences?form=${r.licence}`}>{r.number}</a>
+              </td>
+              <td>
+                {r.serial} · {r.description}
+              </td>
+              <td>{r.import_valid_till.split("-").reverse().join("-")}</td>
+              {(
+                [
+                  [r.left_qty, r.left_fc],
+                  [r.other_qty, r.other_fc],
+                  [r.this_qty, r.this_fc],
+                  [r.after_qty, r.after_fc],
+                ] as [string, string][]
+              ).map(([q, v], n) => (
+                <td key={n} className="num">
+                  <span className={n === 3 && r.over ? "error" : undefined}>
+                    {qtyText(q)} {r.unit_name}
+                  </span>
+                  <div className="small">
+                    {r.currency} {money(v)}
+                  </div>
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Fold>
+  );
+}
+
+/** "Print ▾ › Licence Item List": asks for the agent, the supplier's invoice and the bill of
+ * lading (printed, not kept), then opens the landscape PDF. */
+function LicenceListPanel({ orderId, onClose }: { orderId: number; onClose: () => void }) {
+  const [to, setTo] = useState("");
+  const [invoice, setInvoice] = useState("");
+  const [bl, setBl] = useState("");
+  const url = (download: boolean) =>
+    `/api/v1/purchase-orders/${orderId}/licence-list/pdf/?${new URLSearchParams({ to, invoice, bl, ...(download ? { download: "1" } : {}) }).toString()}`;
+  return (
+    <Section title="Licence Item List For The Customs Agent">
+      <div className="item-fields">
+        <label>
+          To
+          <input value={to} maxLength={120} placeholder="The customs agent (CHA)" onChange={(e) => setTo(e.target.value)} />
+        </label>
+        <label>
+          Supplier Invoice No · Date
+          <input value={invoice} maxLength={120} onChange={(e) => setInvoice(e.target.value)} />
+        </label>
+        <label>
+          Bill Of Lading
+          <input value={bl} maxLength={120} onChange={(e) => setBl(e.target.value)} />
+        </label>
+      </div>
+      <p className="small">Printed on the list only; nothing is kept. Each line shows its advance licence, S.No and the licence balance before and after this shipment.</p>
+      <div className="row">
+        <button type="button" onClick={() => openTab(url(false))}>
+          Print
+        </button>
+        <button type="button" className="link" onClick={() => openTab(url(true))}>
+          Download PDF
+        </button>
+        <button type="button" className="link" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </Section>
+  );
+}
+
 function printMenu(companyId: number, id: number | null) {
   return [
     { label: "Purchase order", onClick: () => id && openTab(`${base(companyId)}?print=${id}`) },
@@ -1730,6 +1998,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const [reason, setReason] = useState("");
   const [files, setFiles] = useState(0); // bumps the Activity after a file is added or removed
   const [mailing, setMailing] = useState(!!hashParam("mail"));
+  const [listing, setListing] = useState(false);
   const [mailed, setMailed] = useState("");
   // Just changed after Submit: offer to mail the changed order if the old one went out.
   const [offerMail, setOfferMail] = useState(hashParam("changed") === "1");
@@ -1815,7 +2084,13 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               </button>
             )}
             {/* The order prints in its own tab, laid out for the supplier. */}
-            <ActionsMenu label="Print" items={printMenu(companyId, order.id)} />
+            <ActionsMenu
+              label="Print"
+              items={[
+                ...printMenu(companyId, order.id),
+                ...((order.licences ?? []).length > 0 ? [{ label: "Licence Item List (for the customs agent)", onClick: () => setListing(true) }] : []),
+              ]}
+            />
             {draft && can("submit") && (
               <button type="button" disabled={!!hold.hold} onClick={() => act("submit")}>
                 Submit
@@ -1877,6 +2152,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               </div>
             </div>
           )}
+          {listing && <LicenceListPanel orderId={order.id} onClose={() => setListing(false)} />}
           {mailing && (
             <EmailSupplier
               orderId={order.id}
@@ -1993,6 +2269,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                         <b>{l.item_name}</b>
                         <div className="small">{l.item_number}</div>
                         {l.batch_number && <div className="small">Batch No {l.batch_number}</div>}
+                        {l.licence_label && <div className="small">Advance Licence {l.licence_label}</div>}
                         {l.description && <div className="line-desc">{l.description}</div>}
                       </td>
                       <td>{l.hsn}</td>
@@ -2035,6 +2312,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
             </Fold>
           )}
           {!!order.charges?.length && <ChargesView order={order} />}
+          {(order.licences ?? []).length > 0 && <LicenceView rows={order.licences ?? []} />}
           {order.insured_by !== "none" && <TransitInsuranceView rows={[order]} />}
           {(order.terms || order.notes) && (
             <Fold title="Terms and Notes" open>

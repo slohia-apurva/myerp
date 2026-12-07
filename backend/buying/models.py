@@ -232,6 +232,16 @@ class PurchaseOrderLine(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     close_reason = models.CharField(max_length=200, blank=True)
+    # The advance licence item (licence and S.No) this line is imported under
+    # (Sidharth, 2026-12-07): each line its own, so one order can use several
+    # licences. Empty: duty is paid. Only on orders in a foreign currency.
+    licence_line = models.ForeignKey(
+        "AdvanceLicenceImport",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="order_lines",
+    )
 
     class Meta:
         ordering = ["position"]

@@ -88,6 +88,52 @@ def exported(lic: AdvanceLicence) -> dict[int, dict]:
     return {}
 
 
+def in_unit(item_id: int, qty: Decimal, unit_id: int, to_unit_id: int) -> Decimal:
+    """`qty` of an item in one of its units, in another of its units (the
+    licence's), through the item's stock-unit factors."""
+    if unit_id == to_unit_id:
+        return qty
+    from stock.transfers import _factor
+
+    return qty * _factor(item_id, unit_id) / _factor(item_id, to_unit_id)
+
+
+def _open_order_lines(exclude_order: int | None = None):
+    from buying.models import PurchaseOrder, PurchaseOrderLine
+
+    rows = PurchaseOrderLine.objects.filter(
+        licence_line__isnull=False, closed_at__isnull=True
+    ).exclude(order__status__in=(PurchaseOrder.DRAFT, PurchaseOrder.CANCELLED))
+    if exclude_order:
+        rows = rows.exclude(order_id=exclude_order)
+    return rows.select_related("order", "licence_line")
+
+
+def pending(ln) -> tuple[Decimal, Decimal]:
+    """What an order line tagged to a licence item still brings, in the
+    licence's unit and the order's currency: (qty, value)."""
+    left = max(ln.qty - ln.received_qty, ZERO) if ln.closed_at is None else ZERO
+    if not left or not ln.qty:
+        return ZERO, ZERO
+    value = ln.taxable * left / ln.qty
+    return in_unit(ln.item_id, left, ln.unit_id, ln.licence_line.unit_id), value
+
+
+def on_order(licence_ids, exclude_order: int | None = None) -> dict[int, dict]:
+    """What open orders still bring under each licence import line, by line
+    id: {"qty", "value_fc", "orders": [order ids]}."""
+    out: dict[int, dict] = {}
+    for ln in _open_order_lines(exclude_order).filter(licence_line__licence_id__in=licence_ids):
+        q, v = pending(ln)
+        if not q and not v:
+            continue
+        row = out.setdefault(ln.licence_line_id, {"qty": ZERO, "value_fc": ZERO, "orders": set()})
+        row["qty"] += q
+        row["value_fc"] += v
+        row["orders"].add(ln.order_id)
+    return out
+
+
 def _share(done: Decimal, of: Decimal) -> Decimal:
     if of <= 0:
         return ZERO
@@ -98,7 +144,9 @@ def figures(lic: AdvanceLicence, today: datetime.date | None = None) -> dict:
     """The licence with what is used, left and at risk, line by line."""
     today = today or timezone.localdate()
     used, done = usage(lic), exported(lic)
+    ordered = on_order([lic.pk])
     none = {"qty": ZERO, "value_fc": ZERO, "value_inr": ZERO, "duty_saved": ZERO}
+    nothing = {"qty": ZERO, "value_fc": ZERO}
     imports, exports = [], []
     for ln in lic.imports.all():
         u = used.get(ln.pk, none)
@@ -111,6 +159,8 @@ def figures(lic: AdvanceLicence, today: datetime.date | None = None) -> dict:
                 "duty_saved": u["duty_saved"],
                 "left_qty": max(ln.qty - u["qty"], ZERO),
                 "left_fc": max(ln.value_fc - u["value_fc"], ZERO),
+                "on_order_qty": ordered.get(ln.pk, nothing)["qty"],
+                "on_order_fc": ordered.get(ln.pk, nothing)["value_fc"],
                 "used_share": max(_share(u["qty"], ln.qty), _share(u["value_fc"], ln.value_fc)),
             }
         )
@@ -351,7 +401,19 @@ def _put_lines(lic, model, related, rows: list[dict]) -> None:
         ln.save()
         ln.items.set(r["items"])
         keep.add(ln.pk)
-    related.exclude(pk__in=keep).delete()
+    gone = related.exclude(pk__in=keep)
+    if model is AdvanceLicenceImport:
+        used = [ln.serial for ln in gone if ln.order_lines.exists()]
+        if used:
+            raise ValidationError(
+                {
+                    "imports": [
+                        f"S.No {', '.join(map(str, used))} is on purchase orders; "
+                        "it cannot be taken off the licence."
+                    ]
+                }
+            )
+    gone.delete()
 
 
 # Reading ----------------------------------------------------------------------------
@@ -426,6 +488,7 @@ def licence_out(lic: AdvanceLicence, today: datetime.date | None = None) -> dict
         "notes": lic.notes,
         "imports": [_line_out(ln, imp[ln.pk]) for ln in lic.imports.all()],
         "exports": [_line_out(ln, exp[ln.pk]) for ln in lic.exports.all()],
+        "orders": _orders_under(lic),
         "extensions": [
             {
                 "date": x.date,
@@ -443,6 +506,144 @@ def licence_out(lic: AdvanceLicence, today: datetime.date | None = None) -> dict
             if k not in ("imports", "exports")
         },
     }
+
+
+def _orders_under(lic: AdvanceLicence) -> list[dict]:
+    """The submitted orders with lines under this licence, with what each line
+    still brings."""
+    from buying.models import PurchaseOrder, PurchaseOrderLine
+
+    rows = (
+        PurchaseOrderLine.objects.filter(licence_line__licence=lic)
+        .exclude(order__status__in=(PurchaseOrder.DRAFT, PurchaseOrder.CANCELLED))
+        .select_related("order__supplier", "item", "unit", "licence_line__unit")
+        .order_by("-order__order_date", "order_id", "position")
+    )
+    out = []
+    for ln in rows:
+        q, v = pending(ln)
+        out.append(
+            {
+                "order": ln.order_id,
+                "number": ln.order.number,
+                "order_date": ln.order.order_date,
+                "supplier_name": ln.order.supplier.name,
+                "currency": ln.order.currency,
+                "serial": ln.licence_line.serial,
+                "item_name": ln.item.name,
+                "qty": str(ln.qty),
+                "unit_name": ln.unit.short_name or ln.unit.name,
+                "pending_qty": str(q),
+                "pending_unit": ln.licence_line.unit.short_name or ln.licence_line.unit.name,
+                "pending_fc": str(v.quantize(Decimal("0.01"))),
+            }
+        )
+    return out
+
+
+def picker_lines(company, exclude_order: int | None = None) -> list[dict]:
+    """The import lines of the company's open licences, for the "Advance Licence
+    · S.No" picker on an order line, with what is left after bills of entry and
+    other open orders."""
+    licences = list(_licences().filter(company=company, status=AdvanceLicence.OPEN))
+    ordered = on_order([lic.pk for lic in licences], exclude_order)
+    out = []
+    for lic in licences:
+        f = figures(lic)
+        left = {r["id"]: r for r in f["imports"]}
+        for ln in lic.imports.all():
+            o = ordered.get(ln.pk, {"qty": ZERO, "value_fc": ZERO})
+            out.append(
+                {
+                    "id": ln.pk,
+                    "licence": lic.pk,
+                    "number": lic.number,
+                    "serial": ln.serial,
+                    "description": ln.description,
+                    "label": f"{lic.number} · {ln.serial} {ln.description}",
+                    "items": [i.pk for i in ln.items.all()],
+                    "currency": lic.currency,
+                    "import_valid_till": f["import_valid_till"],
+                    "unit": ln.unit_id,
+                    "unit_name": ln.unit.short_name or ln.unit.name,
+                    "left_qty": str(left[ln.pk]["left_qty"]),
+                    "left_fc": str(left[ln.pk]["left_fc"]),
+                    "on_order_qty": str(o["qty"]),
+                    "on_order_fc": str(o["value_fc"].quantize(Decimal("0.01"))),
+                }
+            )
+    return out
+
+
+def check_line(company, order_date, currency: str, item, licence_line, old_id=None) -> str:
+    """Why an order line cannot go under this licence item, or ""."""
+    lic = licence_line.licence
+    if lic.company_id != company.pk:
+        return "Pick an advance licence of this company."
+    if currency == "INR":
+        return "Only an import order (in a foreign currency) goes under an advance licence."
+    if licence_line.pk == old_id:
+        return ""
+    if lic.status != AdvanceLicence.OPEN:
+        return f"Advance licence {lic.number} is {lic.get_status_display().lower()}."
+    till = import_valid_till(lic)
+    if order_date > till:
+        return f"Advance licence {lic.number} allows imports only till {till:%d-%m-%Y}."
+    if not any(i.pk == item.pk for i in licence_line.items.all()):
+        return (
+            f"{item.name} is not linked to S.No {licence_line.serial} of advance licence "
+            f'{lic.number}; add it under "Our Items" on the licence first.'
+        )
+    return ""
+
+
+def summary(o) -> list[dict]:
+    """What an order takes from each licence item it uses (preview 6): left
+    after bills of entry, on other open orders, this order, and after."""
+    lines = [ln for ln in o.lines.all() if ln.licence_line_id]
+    if not lines:
+        return []
+    ids = {ln.licence_line.licence_id for ln in lines}
+    others = on_order(ids, exclude_order=o.pk)
+    out: dict[int, dict] = {}
+    for ln in lines:
+        imp = ln.licence_line
+        row = out.get(imp.pk)
+        if row is None:
+            lic = imp.licence
+            left = {r["id"]: r for r in figures(lic)["imports"]}[imp.pk]
+            other = others.get(imp.pk, {"qty": ZERO, "value_fc": ZERO})
+            row = out[imp.pk] = {
+                "licence": lic.pk,
+                "number": lic.number,
+                "serial": imp.serial,
+                "description": imp.description,
+                "currency": lic.currency,
+                "import_valid_till": import_valid_till(lic),
+                "unit_name": imp.unit.short_name or imp.unit.name,
+                "left_qty": left["left_qty"],
+                "left_fc": left["left_fc"],
+                "other_qty": other["qty"],
+                "other_fc": other["value_fc"],
+                "this_qty": ZERO,
+                "this_fc": ZERO,
+            }
+        row["this_qty"] += in_unit(ln.item_id, ln.qty, ln.unit_id, imp.unit_id)
+        row["this_fc"] += ln.taxable
+    rows = []
+    for r in out.values():
+        r["after_qty"] = r["left_qty"] - r["other_qty"] - r["this_qty"]
+        r["after_fc"] = r["left_fc"] - r["other_fc"] - r["this_fc"]
+        r["over"] = r["after_qty"] < 0 or r["after_fc"] < 0
+        rows.append(
+            {
+                k: (str(v.quantize(Decimal("0.01"))) if k.endswith("_fc") else str(v))
+                if isinstance(v, Decimal)
+                else v
+                for k, v in r.items()
+            }
+        )
+    return sorted(rows, key=lambda r: (r["number"], r["serial"]))
 
 
 def _owner(request) -> None:
@@ -496,6 +697,20 @@ class ListView(APIView):
         serializer.is_valid(raise_exception=True)
         lic = _save(AdvanceLicence(company=company), dict(serializer.validated_data))
         return Response(licence_out(lic), status=status.HTTP_201_CREATED)
+
+
+class LinesView(APIView):
+    """GET ?order=<id>: the open licences' import lines for an order line's
+    "Advance Licence · S.No" picker (that order's own lines left out of "on
+    other orders")."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, VIEW)
+        company = _company(request, pk)
+        order = request.query_params.get("order", "")
+        return Response(picker_lines(company, int(order) if order.isdigit() else None))
 
 
 class DetailView(APIView):

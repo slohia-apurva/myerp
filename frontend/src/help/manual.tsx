@@ -4822,6 +4822,20 @@ export const MANUAL: Chapter[] = [
           invoices of the order show the same box, which cannot be changed
           there.
         </p>
+        <h3>Advance licence on an import order</h3>
+        <p>
+          On an order to an overseas supplier, each item line has an "Advance Licence · S.No" picker under the item ("None, pay duty" when not under a licence). It fills in by itself with the licence line
+          (licence number and S.No) that lists the item under "Our Items"; when the item is on two open licences, the one whose import window ends first is
+          taken. Pick another line, or clear it to import that item paying duty. Different lines of one order may use different licences. The box "Advance
+          Licences On This Order" shows, for each licence line used, the quantity and CIF value still left on the licence after this order and the other open
+          orders; "Save" refuses a line that is past the licence's "Import Valid Till", in another currency, for an item not linked to that S.No, or above
+          the balance.
+        </p>
+        <p>
+          When the goods are shipped, "Print ▾" › "Licence Item List (for the customs agent)" asks for "To", "Supplier Invoice No · Date" and "Bill Of
+          Lading", then prints a landscape page listing each item of the order against its licence number and S.No, so the agent files the bill of entry
+          under the right licence lines.
+        </p>
         <Note>
           Who may do what follows the role: "Purchase" may make, change and
           submit orders; cancelling needs an Owner or a role with "cancel" for
