@@ -58,7 +58,29 @@ type Line = {
   igst?: string;
   stock_difference?: string;
   price_difference?: string;
+  item?: number;
+  /** The advance licence import line it is debited to: no duty paid (preview 9). */
+  licence_line?: number | null;
+  licence_label?: string;
 };
+/** What the bill takes from each advance licence item it uses (preview 9). */
+type LicenceUse = {
+  licence: number;
+  number: string;
+  import_valid_till: string;
+  serial: number;
+  description: string;
+  currency: string;
+  unit_name: string;
+  before_qty: string;
+  before_fc: string;
+  this_qty: string;
+  this_fc: string;
+  after_qty: string;
+  after_fc: string;
+  duty_saved: string;
+};
+type LicencePick = { id: number; number: string; serial: number; description: string; label: string; items: number[]; currency: string; import_valid_till: string };
 type Entry = {
   id: number;
   number: string;
@@ -101,6 +123,8 @@ type Entry = {
   duty_total: string;
   igst_total: string;
   total: string;
+  duty_saved?: string;
+  licences?: LicenceUse[];
   receipts: { id: number; number: string }[];
   cancel_reason: string;
   created_by_name: string;
@@ -461,6 +485,11 @@ function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string;
                   {!ex && (num(l.stock_difference) || num(l.price_difference)) > 0 &&
                     ` · duty ₹${money(l.stock_difference ?? "0")} to stock on hand${num(l.price_difference) ? `, ₹${money(l.price_difference ?? "0")} to Purchase Price Difference` : ""}`}
                 </span>
+                {l.licence_label && (
+                  <span className="small">
+                    <b className="fact-label">Advance Licence · S.No</b> {l.licence_label}
+                  </span>
+                )}
               </td>
               <td className="num nowrap">
                 {Number(l.qty)} {l.unit_name}
@@ -475,7 +504,10 @@ function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string;
               <td className="num">{money(l.other_duty)}</td>
               <td className="num">{Number(l.igst_rate)}</td>
               <td className="num">{money(l.igst ?? "0")}</td>
-              <td className="num">{money(String(r2(num(l.bcd) + num(l.sws) + num(l.other_duty) + num(l.igst))))}</td>
+              <td className="num">
+                {money(String(r2(num(l.bcd) + num(l.sws) + num(l.other_duty) + num(l.igst))))}
+                {l.licence_line && <span className="small ok-note">saved</span>}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -507,7 +539,7 @@ const totalsOf = (ls: { bcd?: string | number | null; sws?: string | number | nu
 });
 
 /** The duty summary as the bill of entry prints it (section "C. Duty"): each duty, then "Total Duty" with IGST. */
-function TotalsTable({ t, reference }: { t: Totals; reference?: boolean }) {
+function TotalsTable({ t, reference, saved }: { t: Totals; reference?: boolean; saved?: number }) {
   // The total is rounded to the rupee, as on the bill of entry (Customs Act s. 154A); into bond, as assessed.
   const exact = r2(t.bcd + t.sws + t.other + t.igst);
   const paid = reference ? exact : Math.round(exact);
@@ -536,8 +568,64 @@ function TotalsTable({ t, reference }: { t: Totals; reference?: boolean }) {
             <b>{money(String(paid))}</b>
           </td>
         </tr>
+        {!reference && saved ? (
+          <tr>
+            <td>Duty Saved (advance licence lines, not paid)</td>
+            <td className="num ok-note">{money(String(saved))}</td>
+          </tr>
+        ) : null}
       </tbody>
     </table>
+  );
+}
+
+/** "Advance Licences On This Bill" (preview 9): each licence item the bill uses, before, this bill, after. */
+function LicenceBox({ companyId, rows, submitted }: { companyId: number; rows: LicenceUse[]; submitted?: boolean }) {
+  if (rows.length === 0) return null;
+  const q = (v: string) => Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 });
+  const total = rows.reduce((n, r) => n + num(r.duty_saved), 0);
+  return (
+    <Fold title="Advance Licences On This Bill" open summary={`₹${money(String(r2(total)))} saved`}>
+      <table className="grid">
+        <thead>
+          <tr>
+            <th>Licence</th>
+            <th>S.No</th>
+            <th className="num">Before</th>
+            <th className="num">This Bill</th>
+            <th className="num">After</th>
+            <th className="num">Duty Saved ₹</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={`${r.licence}-${r.serial}`}>
+              <td>
+                <a href={`#/companies/${companyId}/advance-licences?form=${r.licence}`}>{r.number}</a>
+                <div className="small">imports till {dmy(r.import_valid_till)}</div>
+              </td>
+              <td>
+                {r.serial} {r.description}
+              </td>
+              {(["before", "this", "after"] as const).map((k) => (
+                <td key={k} className={`num${k === "after" && num(r.after_qty) < 0 ? " error" : ""}`}>
+                  {q(r[`${k}_qty`])} {r.unit_name}
+                  <div className="small">
+                    {r.currency} {money(r[`${k}_fc`])}
+                  </div>
+                </td>
+              ))}
+              <td className="num">{money(r.duty_saved)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="small">
+        {submitted
+          ? "Taken off the licences when the bill was submitted; cancelling the bill puts it back."
+          : "Taken off the licences on Submit. The CIF value taken is the line's assessable value in the licence currency (invoice, freight and insurance)."}
+      </p>
+    </Fold>
   );
 }
 
@@ -633,6 +721,12 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
     if (!ex || !branchId) return;
     api<{ places: { id: number; name: string; kind: string }[] }>(`v1/companies/${companyId}/bills-of-entry/setup/?branch=${branchId}`).then((d) => setPlaces(d.places), setError);
   }, [ex, branchId, companyId]);
+  // The open advance licences' import lines, for each line's "Advance Licence · S.No" (preview 9).
+  const [picks, setPicks] = useState<LicencePick[]>([]);
+  useEffect(() => {
+    api<LicencePick[]>(`v1/companies/${companyId}/advance-licences/lines/`).then(setPicks, () => setPicks([]));
+  }, [companyId]);
+  const [licenceUse, setLicenceUse] = useState<LicenceUse[]>(entry?.licences ?? []);
   const [draftId, setDraftId] = useState<number | null>(entry?.id ?? null);
   const [saved, setSaved] = useState(0);
   const [savedAt, setSavedAt] = useState("");
@@ -646,8 +740,11 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
     setCharges((c) => ({ ...c, ...patch }));
     setLines((ls) => ls.map((l) => ({ ...l, fixed: freed(l.fixed, AMOUNTS) })));
   };
-  const duty = r2(calc.reduce((n, c) => n + c.bcd + c.sws + c.other, 0));
-  const igst = r2(calc.reduce((n, c) => n + c.igst, 0));
+  // Lines under an advance licence pay nothing: their duty is saved (preview 9).
+  const paying = calc.filter((_, i) => into || !lines[i].licence_line);
+  const savedDuty = into ? 0 : r2(calc.reduce((n, c, i) => n + (lines[i].licence_line ? c.bcd + c.sws + c.other + c.igst : 0), 0));
+  const duty = r2(paying.reduce((n, c) => n + c.bcd + c.sws + c.other, 0));
+  const igst = r2(paying.reduce((n, c) => n + c.igst, 0));
   // A new quantity or rate works the amounts after it out again.
   const frees = (patch: Partial<Draft>): readonly Amount[] =>
     "qty" in patch || "fc_rate" in patch ? AMOUNTS : "bcd_rate" in patch ? after("assessable") : "other_duty" in patch || "igst_rate" in patch ? ["igst"] : [];
@@ -688,6 +785,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
       lines: lines.map((l, i) => ({
         receipt_line: l.receipt_line,
         source: l.source ?? null,
+        licence_line: l.licence_line || null,
         move_to: l.move_to ?? null,
         qty: l.qty || "0",
         assessable: l.fixed.assessable ? l.assessable || "0" : null,
@@ -714,6 +812,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
         window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${base(companyId)}?form=${done.id}`);
       }
       setSaved((n) => n + 1);
+      setLicenceUse(done.licences ?? []);
       setSavedAt(new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }));
     } catch (err) {
       const kept = keptDraft(err);
@@ -938,7 +1037,34 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                           Rates give {money(c.auto[key].toFixed(2))}
                         </span>
                       ) : null;
-                    return (
+                    const options = into
+                      ? []
+                      : picks
+                          .filter((p) => p.currency === currency && (p.items.includes(l.item ?? 0) || p.id === l.licence_line))
+                          .map((p) => ({ value: String(p.id), label: p.label, hint: `till ${dmy(p.import_valid_till)}` }));
+                    if (l.licence_line && !options.some((o) => o.value === String(l.licence_line))) options.push({ value: String(l.licence_line), label: l.licence_label ?? "", hint: "" });
+                    const picker =
+                      options.length > 0 ? (
+                        <tr key={`${l.source ?? l.receipt_line}-licence`} className="sub-row">
+                          <td />
+                          <td colSpan={15}>
+                            <span className="licence-line-extra">
+                              <span className="fact-label">Advance Licence · S.No</span>
+                              <span style={{ display: "inline-block", width: "28em", verticalAlign: "middle" }}>
+                                <Combobox
+                                  value={l.licence_line ? String(l.licence_line) : ""}
+                                  onChange={(v) => change(i, { licence_line: v ? Number(v) : null, licence_label: picks.find((p) => String(p.id) === v)?.label ?? "" })}
+                                  empty="None, pay duty"
+                                  options={options}
+                                  ariaLabel={`Advance Licence ${i + 1}`}
+                                />
+                              </span>
+                              <span className="small">{l.licence_line ? "No duty paid: worked out and shown as saved; taken off the licence on Submit" : "Duty is paid on this line"}</span>
+                            </span>
+                          </td>
+                        </tr>
+                      ) : null;
+                    return [
                       <tr key={l.source ?? l.receipt_line}>
                         <td>{i + 1}</td>
                         <td className="po-item">
@@ -996,7 +1122,10 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                           <input className="num-in" inputMode="decimal" value={shown("igst")} onChange={(e) => typed(i, "igst", e.target.value)} aria-label="IGST amount" />
                           {note("igst")}
                         </td>
-                        <td className="num">{money(String(r2(c.bcd + c.sws + c.other + c.igst)))}</td>
+                        <td className="num">
+                          {money(String(r2(c.bcd + c.sws + c.other + c.igst)))}
+                          {l.licence_line && !into && <span className="small ok-note">saved, not paid</span>}
+                        </td>
                         <td className="no-print nowrap">
                           {(l.fixed.bcd || l.fixed.sws || l.fixed.igst) && (
                             <button type="button" className="link" onClick={() => reset(i)} title="Work the amounts out again from the rates">
@@ -1007,8 +1136,9 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                             Remove
                           </button>
                         </td>
-                      </tr>
-                    );
+                      </tr>,
+                      picker,
+                    ];
                   })}
                 </tbody>
               </table>
@@ -1032,9 +1162,14 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
             )}
           </Fold>
           <Fold title={into ? "Duty Assessed in Advance" : "Totals"} open summary={into ? "For reference, not posted" : `₹${money(String(Math.round(duty + igst)))}`}>
-            <TotalsTable reference={into} t={{ bcd: r2(calc.reduce((n, c) => n + c.bcd, 0)), sws: r2(calc.reduce((n, c) => n + c.sws, 0)), other: r2(calc.reduce((n, c) => n + c.other, 0)), igst }} />
+            <TotalsTable
+              reference={into}
+              saved={savedDuty}
+              t={{ bcd: r2(paying.reduce((n, c) => n + c.bcd, 0)), sws: r2(paying.reduce((n, c) => n + c.sws, 0)), other: r2(paying.reduce((n, c) => n + c.other, 0)), igst }}
+            />
             {into && <p className="small">As customs assessed it in advance ("Inv. Gross Total"), for reference only: nothing is posted or paid on an into-bond bill.</p>}
           </Fold>
+          {!into && lines.some((l) => l.licence_line) && (licenceUse.length > 0 ? <LicenceBox companyId={companyId} rows={licenceUse} /> : <p className="small">Save to see what this bill takes from each advance licence.</p>)}
           {draftId && <LedgerPosting url={`v1/bills-of-entry/${draftId}/ledger-posting/`} stamp={saved} />}
           <Fold title="Notes" open={!!notes}>
             <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Notes" />
@@ -1248,8 +1383,9 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
                 <DutiesTable lines={entry.lines ?? []} currency={entry.currency} ex={ex} />
               </Fold>
               <Fold title="Totals" open summary={`₹${money(entry.total)}`}>
-                <TotalsTable t={totalsOf(entry.lines ?? [])} />
+                <TotalsTable t={totalsOf((entry.lines ?? []).filter((l) => !l.licence_line))} saved={num(entry.duty_saved)} />
               </Fold>
+              <LicenceBox companyId={companyId} rows={entry.licences ?? []} submitted={entry.status === "submitted"} />
             </>
           )}
           <LedgerPosting url={`v1/bills-of-entry/${entry.id}/ledger-posting/`} stamp={entry.status} />

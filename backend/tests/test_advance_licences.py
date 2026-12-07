@@ -5,6 +5,7 @@ list shows what is left and the dates; extensions move the dates; the Owners
 are reminded 90, 30 and 7 days before each date ends."""
 
 import datetime
+from decimal import Decimal as D
 
 import pytest
 from django.utils import timezone
@@ -13,6 +14,8 @@ from buying import advance_licences
 from buying.models import AdvanceLicence
 from core.models import Notification
 from tenancy.context import use_tenant
+from tests.test_goods_receipts import grn, store  # noqa: F401
+from tests.test_import_bills import imported  # noqa: F401
 from tests.test_purchase_orders import TODAY, buyer, call, owner, world  # noqa: F401
 
 pytestmark = [pytest.mark.django_db(databases="__all__"), pytest.mark.usefixtures("hsn_list")]
@@ -328,3 +331,74 @@ def test_the_licence_item_list_prints_landscape(buyer, ceylon, alpha):
     assert (tea["licence"]["number"], tea["licence"]["serial"]) == ("0211004567", 1)
     assert tea["licence"]["before"][0] == "50,000 kg" and tea["licence"]["after"][0] == "40,000 kg"
     assert box["licence"] is None
+
+
+def test_bills_of_entry_take_goods_off_their_licence_lines(buyer, owner, imported, alpha):  # noqa: F811
+    """Preview 9: a bill of entry line under an advance licence pays no duty (it is
+    shown as saved), posts nothing, and takes its quantity and CIF off the licence
+    line on Submit; the port, the date and the balance are checked; cancelling
+    puts it back."""
+    from posting import accounts
+    from posting.service import gl_balance
+    from tests.test_bills_of_entry import _body, _company
+
+    g = imported
+    body = licence(g)
+    body["imports"][0] |= {"qty": "500", "value_fc": "2000", "value_inr": "188000"}
+    lic = call(owner, "post", _url(g), body)
+    assert lic.status_code == 201, lic.json()
+    lic = lic.json()
+    tea_line = lic["imports"][0]["id"]
+    base = f"companies/{g['company']}/bills-of-entry/"
+    draft = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}").json()
+    assert draft["lines"][0]["licence_line"] is None  # the order line was not tagged
+
+    def bill(qty, **more):
+        b = _body(draft, customs_rate="94.00", **more)
+        b["lines"][0] |= {"qty": qty, "licence_line": tea_line}
+        return b
+
+    made = call(buyer, "post", base, bill("1000"))
+    assert made.status_code == 201, made.json()
+    e = made.json()
+    ln = e["lines"][0]
+    assert ln["licence_label"] == "0211004567 · S.No 1 Black Tea CTC"
+    saved = sum(D(ln[k]) for k in ("bcd", "sws", "other_duty", "igst"))
+    assert (e["total"], e["duty_total"], e["duty_saved"]) == ("0.00", "0.00", str(saved))
+    row = e["licences"][0]
+    assert (row["before_qty"], row["this_qty"], row["after_qty"]) == (
+        "500.000000",
+        "1000.000000",
+        "-500.000000",
+    )
+    refused = call(buyer, "patch", f"bills-of-entry/{e['id']}/", bill("1000", submit=True))
+    assert refused.status_code == 400 and "only 500 kg is left" in str(refused.json())
+    wrong_port = bill("400", port_code="INMAA1", submit=True)
+    refused = call(buyer, "patch", f"bills-of-entry/{e['id']}/", wrong_port)
+    assert refused.status_code == 400 and "registered at INCCU1" in str(refused.json())
+
+    done = call(buyer, "patch", f"bills-of-entry/{e['id']}/", bill("400", submit=True))
+    assert done.status_code == 200, done.json()
+    with use_tenant(alpha):
+        payable = accounts.system_ledger(_company(g), accounts.CUSTOMS_DUTY_PAYABLE)
+        assert gl_balance(payable) == 0  # nothing paid, nothing posted
+    after = call(owner, "get", f"advance-licences/{lic['id']}/").json()
+    tea = after["imports"][0]
+    # 400 Kg at 2.55 USD; CIF = assessable / customs rate.
+    assert (tea["used_qty"], tea["left_qty"], tea["used_fc"]) == (
+        "400.000000",
+        "100.000000",
+        "1020.00",
+    )
+    assert after["bills"][0]["boe_no"] == "4821937" and D(after["duty_saved"]) > 0
+    # A second bill finds only 100 Kg left on the licence.
+    more = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}").json()
+    second = _body(more, boe_no="4821938", customs_rate="94.00", submit=True)
+    second["lines"][0] |= {"licence_line": tea_line}
+    refused = call(buyer, "post", base, second)
+    assert refused.status_code == 400 and "only 100 kg is left" in str(refused.json())
+
+    gone = call(owner, "post", f"bills-of-entry/{e['id']}/cancel/", {"reason": "Wrong licence"})
+    assert gone.status_code == 200, gone.json()
+    back = call(owner, "get", f"advance-licences/{lic['id']}/").json()
+    assert back["imports"][0]["used_qty"] == "0" and back["bills"] == []

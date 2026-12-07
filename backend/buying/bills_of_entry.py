@@ -43,9 +43,11 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from buying import advance_licences
 from buying.api import CANCEL, CREATE, SUBMIT, VIEW, _check, _company, _plain
 from buying.invoices import rate_split
 from buying.models import (
+    AdvanceLicenceImport,
     BillOfEntry,
     BillOfEntryLine,
     GoodsReceipt,
@@ -79,6 +81,12 @@ def _text(value):
     if isinstance(value, list):
         return [_text(v) for v in value]
     return value
+
+
+def licence_label(licence_line) -> str:
+    if licence_line is None:
+        return ""
+    return f"{licence_line.licence.number} · S.No {licence_line.serial} {licence_line.description}"
 
 
 def cleared(rl: GoodsReceiptLine, but: BillOfEntry | None = None, kind: str = HOME) -> Decimal:
@@ -201,6 +209,8 @@ def _line_out(e: BillOfEntry, ln: BillOfEntryLine) -> dict:
         "igst": ln.igst,
         "stock_difference": ln.stock_difference,
         "price_difference": ln.price_difference,
+        "licence_line": ln.licence_line_id,
+        "licence_label": licence_label(ln.licence_line),
     }
 
 
@@ -249,6 +259,7 @@ def entry_out(e: BillOfEntry, lines: bool = True) -> dict:
         "igst_total": e.igst_total,
         "round_off": e.round_off,
         "total": e.total,
+        "duty_saved": e.duty_saved,
         "receipts": [{"id": r.pk, "number": r.number} for r in receipts],
         "cancel_reason": e.cancel_reason,
         "created_by_name": e.created_by.display_name if e.created_by else "",
@@ -261,9 +272,16 @@ def entry_out(e: BillOfEntry, lines: bool = True) -> dict:
         data["reference_duty"] = sum((v or ZERO for v in got.values()), ZERO)
     if lines:
         rows = e.lines.select_related(
-            "item", "unit", "receipt_line__receipt", "source", "move_to__parent"
+            "item",
+            "unit",
+            "receipt_line__receipt",
+            "source",
+            "move_to__parent",
+            "licence_line__licence",
+            "licence_line__unit",
         ).prefetch_related("receipt_line__putaways__batch")
         data["lines"] = [_line_out(e, ln) for ln in rows]
+        data["licences"] = advance_licences.boe_summary(e)
         if e.boe_type == INTO:
             data["reference_duty"] = sum((ln.duty + ln.igst for ln in rows), ZERO)
             data["still_in_bond"] = _plain(sum((in_bond(ln) for ln in rows), ZERO))
@@ -299,7 +317,11 @@ def _draft_from(company, receipt: GoodsReceipt, kind: str | None = None) -> dict
         raise ValidationError(
             {"detail": "A bill of entry is for an import: this receipt is in rupees."}
         )
-    lines = list(receipt.lines.select_related("item", "unit", "order_line").order_by("position"))
+    lines = list(
+        receipt.lines.select_related("item", "unit", "order_line__licence_line__licence").order_by(
+            "position"
+        )
+    )
     if kind is None:
         kind = INTO if any(to_clear(rl, kind=INTO) > 0 for rl in lines) else HOME
     rows = []
@@ -321,6 +343,9 @@ def _draft_from(company, receipt: GoodsReceipt, kind: str | None = None) -> dict
                 "qty": _plain(left),
                 "fc_rate": _plain(_fc_rate(rl).quantize(Decimal("0.000001"))),
                 "fc_value": str(money(_fc_rate(rl) * left)),
+                # The order line's advance licence item (preview 9).
+                "licence_line": rl.order_line.licence_line_id,
+                "licence_label": licence_label(rl.order_line.licence_line),
                 # Duty rates are typed from the bill of entry (Sidharth, 2026-12-07).
                 "bcd_rate": "",
                 "other_duty": "0",
@@ -362,7 +387,9 @@ def _draft_ex_bond(into: BillOfEntry) -> dict:
         .first()
     )
     rows = []
-    for src in into.lines.select_related("item", "unit", "receipt_line__receipt__supplier"):
+    for src in into.lines.select_related(
+        "item", "unit", "receipt_line__receipt__supplier", "licence_line__licence"
+    ):
         left = in_bond(src)
         if left <= 0:
             continue
@@ -391,6 +418,8 @@ def _draft_ex_bond(into: BillOfEntry) -> dict:
                     sorted({p.batch.number for p in rl.putaways.all() if p.batch_id})
                 ),
                 "fc_rate": _plain(src.fc_rate),
+                "licence_line": src.licence_line_id,
+                "licence_label": licence_label(src.licence_line),
                 "bcd_rate": "",
                 "other_duty": "0",
                 "igst_rate": "",
@@ -433,6 +462,8 @@ class LineSerializer(serializers.Serializer):
     receipt_line = serializers.IntegerField(required=False, allow_null=True)  # home, into-bond
     source = serializers.IntegerField(required=False, allow_null=True)  # ex-bond: into-bond line
     move_to = serializers.IntegerField(required=False, allow_null=True)  # ex-bond: the bin
+    # The advance licence import line it is debited to; none pays duty (preview 9).
+    licence_line = serializers.IntegerField(required=False, allow_null=True)
     qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal("0"))
     # The unit price as on the bill of entry; the order's when not given.
     fc_rate = serializers.DecimalField(
@@ -542,9 +573,10 @@ def duties(assessable: Decimal, bcd_rate: Decimal, other: Decimal, igst_rate: De
 def duty_of(e: BillOfEntry, lines: list[BillOfEntryLine]) -> dict[int, Decimal]:
     """Each line's customs duty; the total's rounding to the rupee goes with the
     line of the most duty (it is duty paid, so it is part of the goods' cost)."""
-    out = {ln.pk: ln.duty for ln in lines}
-    if lines and e.round_off:
-        top = max(lines, key=lambda ln: (ln.duty, -ln.position))
+    out = {ln.pk: ZERO if ln.licence_line_id else ln.duty for ln in lines}
+    paying = [ln for ln in lines if not ln.licence_line_id]
+    if paying and e.round_off:
+        top = max(paying, key=lambda ln: (ln.duty, -ln.position))
         out[top.pk] += e.round_off
     return out
 
@@ -619,8 +651,12 @@ def _save(e: BillOfEntry, data: dict) -> None:
     e.notes = data.get("notes", "").strip()
     _same_boe(e, drafts=True)
     e.assessable_total = sum((r.assessable for r in rows), ZERO)
-    # Into bond nothing is paid: its lines' duties are for reference only.
-    paying = rows if kind != INTO else []
+    # Into bond nothing is paid: its lines' duties are for reference only. Lines
+    # under an advance licence pay nothing either: their duty is saved (preview 9).
+    paying = [r for r in rows if not r.licence_line_id] if kind != INTO else []
+    e.duty_saved = (
+        sum((r.duty + r.igst for r in rows if r.licence_line_id), ZERO) if kind != INTO else ZERO
+    )
     e.duty_total = sum((r.duty for r in paying), ZERO)
     e.igst_total = sum((r.igst for r in paying), ZERO)
     paid = e.duty_total + e.igst_total
@@ -632,6 +668,26 @@ def _save(e: BillOfEntry, data: dict) -> None:
         r.entry = e
     BillOfEntryLine.objects.bulk_create(rows)
     e.receipts.set({r.receipt_line.receipt_id for r in rows})
+
+
+def _licence_line(e: BillOfEntry, currency: str, item, line: dict, n: int, errors: list):
+    """The line's advance licence item, checked; None when it pays duty."""
+    if not line.get("licence_line"):
+        return None
+    found = (
+        AdvanceLicenceImport.objects.select_related("licence", "unit")
+        .prefetch_related("items")
+        .filter(pk=line["licence_line"], licence__company=e.company)
+        .first()
+    )
+    if found is None:
+        errors.append(f"Line {n}: pick an advance licence item of this company.")
+        return False
+    why = advance_licences.check_boe_line(e.company, currency, item, found)
+    if why:
+        errors.append(f"Line {n}: {why}")
+        return False
+    return found
 
 
 def _ex_lines(e: BillOfEntry, into: BillOfEntry, data: dict):
@@ -672,6 +728,9 @@ def _ex_lines(e: BillOfEntry, into: BillOfEntry, data: dict):
         if line["bcd_rate"] is None or line["igst_rate"] is None:
             errors.append(f"Line {n}: type the BCD % and IGST % of {src.item.name} (0 if none).")
             continue
+        licence = _licence_line(e, into.currency, src.item, line, n, errors)
+        if licence is False:
+            continue
         assessable, fc_value = share(src, line["qty"], e)
         if line.get("assessable") is not None:
             assessable = line["assessable"]
@@ -684,6 +743,7 @@ def _ex_lines(e: BillOfEntry, into: BillOfEntry, data: dict):
                 receipt_line=src.receipt_line,
                 source=src,
                 move_to=place,
+                licence_line=licence,
                 item=src.item,
                 unit=src.unit,
                 qty=line["qty"],
@@ -745,6 +805,10 @@ def _receipt_lines(e: BillOfEntry, kind: str, supplier, branch, rate, data: dict
             # Into bond the duties are for reference only: blank is none.
             line = {**line, "bcd_rate": line["bcd_rate"] or ZERO}
             line["igst_rate"] = line["igst_rate"] or ZERO
+        licence = _licence_line(e, rl.receipt.currency, rl.item, line, n, errors)
+        if licence is False:
+            continue
+        line = {**line, "licence": licence}
         price = line.get("fc_rate")
         if price is None:
             price = _fc_rate(rl).quantize(Decimal("0.000001"))
@@ -767,6 +831,7 @@ def _receipt_lines(e: BillOfEntry, kind: str, supplier, branch, rate, data: dict
             BillOfEntryLine(
                 position=n,
                 receipt_line=rl,
+                licence_line=line["licence"],
                 item=rl.item,
                 unit=rl.unit,
                 qty=line["qty"],
@@ -878,6 +943,8 @@ def _plan(e: BillOfEntry, preview: bool = False):
             remarks=f"{what} of {e.boe_date:%d-%m-%Y}" if e.boe_date else what,
         )
     )
+    # Lines under an advance licence pay nothing; a bill all under licences posts no duty.
+    gl = [g for g in gl if g.debit or g.credit]
     return gl, revalue, per_line
 
 
@@ -903,10 +970,14 @@ def _submit(e: BillOfEntry, user) -> None:
         errors["cha"] = ["Pick the CHA who paid the duty."]
     if kind == INTO and not e.bonded_warehouse:
         errors["bonded_warehouse"] = ["Give the bonded warehouse: its code and name."]
-    lines = list(e.lines.select_related("receipt_line", "item", "unit", "source", "move_to"))
+    lines = list(
+        e.lines.select_related(
+            "receipt_line", "item", "unit", "source", "move_to", "licence_line__unit"
+        )
+    )
     if not lines:
         errors["lines"] = ["Add the goods cleared."]
-    elif kind != INTO and not e.total:
+    elif kind != INTO and not e.total and not any(ln.licence_line_id for ln in lines):
         errors["lines"] = ["Give the duties: nothing is paid on this bill of entry."]
     elif kind == EX and (missing := [ln.item.name for ln in lines if not ln.move_to_id]):
         errors["lines"] = [f"Pick the bin each line goes to: {', '.join(missing)}."]
@@ -923,6 +994,8 @@ def _submit(e: BillOfEntry, user) -> None:
         if ln.qty > left:
             where = "still in bond" if kind == EX else "still to be cleared"
             raise ValidationError({"lines": [f"{ln.item.name}: only {_plain(left)} is {where}."]})
+    if found := advance_licences.check_boe(e, lines):
+        raise ValidationError({"lines": found})
     if kind == INTO:
         # Into bond: no duty yet and nothing posted.
         e.number = numbering.next_document_number(e.company, KIND, e.boe_date, e.branch)
@@ -934,12 +1007,13 @@ def _submit(e: BillOfEntry, user) -> None:
     e.save(update_fields=["number"])
     gl, revalue, per_line = _plan(e)
     into_bins = _move_out_of_bond(e, lines, user) if kind == EX else []
-    service.post(
-        Voucher(e.company, e.branch, e.boe_date, KIND, e.pk, e.number, user),
-        stock=into_bins,
-        gl=gl,
-        revalue=revalue,
-    )
+    if gl or into_bins or revalue:
+        service.post(
+            Voucher(e.company, e.branch, e.boe_date, KIND, e.pk, e.number, user),
+            stock=into_bins,
+            gl=gl,
+            revalue=revalue,
+        )
     for ln in lines:
         ln.stock_difference, ln.price_difference = per_line[ln.pk]
         ln.save(update_fields=["stock_difference", "price_difference", "moved_value"])
@@ -1026,7 +1100,8 @@ def _cancel(e: BillOfEntry, user, reason: str) -> None:
             names = ", ".join(n or f"draft {pk}" for n, pk in found)
             raise ValidationError({"detail": f"Cancel its ex-bond bills of entry first: {names}."})
     elif e.status == BillOfEntry.SUBMITTED:
-        service.cancel(KIND, e.pk, user)
+        if service.is_posted(KIND, e.pk):  # a bill all under advance licences posts nothing
+            service.cancel(KIND, e.pk, user)
         if e.boe_type == EX:
             service.cancel(KIND_OUT, e.pk, user)
     e.status = BillOfEntry.CANCELLED
@@ -1040,11 +1115,18 @@ def ledger_posting(e: BillOfEntry) -> dict:
             [], "An into-bond bill of entry posts nothing: duty is paid on each ex-bond bill. "
         )
     if e.status != BillOfEntry.DRAFT:
+        if not service.is_posted(KIND, e.pk):
+            note = "Every line is under an advance licence: no duty was paid, nothing was posted. "
+            return {**posting_api.posted(KIND, e.pk), "note": note}
         return posting_api.posted(KIND, e.pk)
     if not e.lines.exists():
         return posting_api.preview([])
     try:
         gl, _, _ = _plan(e, preview=True)
+        if not gl and e.boe_type != EX:
+            return posting_api.preview(
+                [], "Every line is under an advance licence: no duty is paid, nothing is posted. "
+            )
     except ValidationError:
         return posting_api.preview([], "Set the item's stock ledger to see the entries. ")
     by: dict = {}
@@ -1318,7 +1400,8 @@ class PdfView(APIView):
         rows = [
             [
                 str(ln["position"]),
-                f"{ln['item_name']} · CTH {ln['hsn']}",
+                f"{ln['item_name']} · CTH {ln['hsn']}"
+                + (f" · licence {ln['licence_label']} (not paid)" if ln["licence_label"] else ""),
                 f"{ln['qty']} {ln['unit_name']}",
                 ln["fc_value"],
                 ln["assessable"],
@@ -1346,6 +1429,11 @@ class PdfView(APIView):
             ["", f"Total Duty with IGST, rounded {data['round_off']}", "", "", "", "", "", "",
              data["total"]]
         )  # fmt: skip
+        if Decimal(data["duty_saved"]):
+            rows.append(
+                ["", "Duty saved under advance licences (not paid)", "", "", "", "", "", "",
+                 data["duty_saved"]]
+            )  # fmt: skip
         sheet = {
             "title": "",
             "columns": [
