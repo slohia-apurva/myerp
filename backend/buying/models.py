@@ -1715,6 +1715,13 @@ class AdvanceLicence(models.Model):
         (CLOSED, "Closed"),
         (LAPSED, "Lapsed"),
     ]
+    # "Type of Norm" on the licence (preview 8): the SION, norms fixed for this
+    # case by the Norms Committee, or the exporter's own declaration.
+    NORM_TYPES = [
+        ("self", "No Norms / Self Declaration"),
+        ("sion", "SION"),
+        ("adhoc", "Ad-hoc Norms"),
+    ]
 
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="advance_licences")
     number = models.CharField(max_length=10)  # the 10-digit DGFT authorisation number
@@ -1722,7 +1729,11 @@ class AdvanceLicence(models.Model):
     issued_by = models.CharField(max_length=80, blank=True)  # the DGFT office
     file_no = models.CharField(max_length=60, blank=True)
     port_code = models.CharField(max_length=6)  # the port of registration
-    norms = models.CharField(max_length=80, blank=True)  # SION number or own ratio
+    norms = models.CharField(max_length=80, blank=True)  # the SION number, for a SION licence
+    norm_type = models.CharField(max_length=5, choices=NORM_TYPES, default="self")
+    amendment_no = models.CharField(max_length=10, blank=True)  # the last amendment sheet applied
+    export_rate = models.DecimalField(**QTY, null=True, blank=True)  # rupees per unit of currency
+    import_rate = models.DecimalField(**QTY, null=True, blank=True)
     actual_user = models.BooleanField(default=True)
     currency = models.CharField(max_length=3, default="USD")
     # As issued; extensions move them (`AdvanceLicenceExtension`).
@@ -1766,6 +1777,14 @@ class AdvanceLicenceImport(models.Model):
     value_fc = models.DecimalField(**MONEY)  # CIF allowed in the licence currency
     value_inr = models.DecimalField(**MONEY)
     items = models.ManyToManyField(Item, related_name="+", blank=True)
+    # The licence's "Duty Saved" for this line, and its norm (preview 8): the
+    # export S.No it goes into, how much of it one unit of that export takes
+    # (net), and the wastage % allowed on top.
+    duty_saved_inr = models.DecimalField(**MONEY, null=True, blank=True)
+    duty_saved_pct = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    export_serial = models.PositiveSmallIntegerField(null=True, blank=True)
+    net_per_unit = models.DecimalField(**QTY, null=True, blank=True)
+    wastage_pct = models.DecimalField(max_digits=7, decimal_places=3, null=True, blank=True)
 
     class Meta:
         ordering = ["serial", "id"]

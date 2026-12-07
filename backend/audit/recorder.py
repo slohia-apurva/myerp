@@ -316,6 +316,11 @@ def _register() -> None:
                     "export_till": "Export obligation till (as issued)",
                     "closing_applied_on": "Closing applied on",
                     "closed_on": "Closed on",
+                    "norms": "SION No",
+                    "norm_type": "Type of norm",
+                    "amendment_no": "Amendment No",
+                    "export_rate": "Export rate",
+                    "import_rate": "Import rate",
                 },
                 extras={
                     "licence_status": ("Status", lambda a: a.get_status_display()),
@@ -333,6 +338,15 @@ def _register() -> None:
                             f"{x.serial} {x.description} {x.qty.normalize():f} "
                             f"{a.currency} {x.value_fc:,.2f}"
                             for x in a.exports.all()
+                        ),
+                    ),
+                    "licence_norms": (
+                        "Norms",
+                        lambda a: "; ".join(
+                            f"S.No {x.serial} into export {x.export_serial}: "
+                            f"{x.net_per_unit.normalize():f} + {(x.wastage_pct or 0):f}%"
+                            for x in a.imports.all()
+                            if x.export_serial and x.net_per_unit is not None
                         ),
                     ),
                     "extensions": (

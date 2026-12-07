@@ -236,6 +236,46 @@ class LineSerializer(serializers.Serializer):
     )
 
 
+class ImportLineSerializer(LineSerializer):
+    duty_saved_inr = serializers.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        min_value=ZERO,
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+    duty_saved_pct = serializers.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        min_value=ZERO,
+        max_value=Decimal("1000"),
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+    export_serial = serializers.IntegerField(
+        min_value=1, max_value=999, required=False, allow_null=True, default=None
+    )
+    net_per_unit = serializers.DecimalField(
+        max_digits=18,
+        decimal_places=6,
+        min_value=Decimal("0.000001"),
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+    wastage_pct = serializers.DecimalField(
+        max_digits=7,
+        decimal_places=3,
+        min_value=ZERO,
+        max_value=Decimal("1000"),
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+
+
 class ExtensionSerializer(serializers.Serializer):
     date = serializers.DateField()
     what = serializers.ChoiceField(choices=AdvanceLicenceExtension.WHAT)
@@ -251,6 +291,28 @@ class LicenceSerializer(serializers.Serializer):
     file_no = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
     port_code = serializers.CharField(max_length=10)
     norms = serializers.CharField(max_length=80, required=False, allow_blank=True, default="")
+    norm_type = serializers.ChoiceField(
+        choices=AdvanceLicence.NORM_TYPES, required=False, default="self"
+    )
+    amendment_no = serializers.CharField(
+        max_length=10, required=False, allow_blank=True, default=""
+    )
+    export_rate = serializers.DecimalField(
+        max_digits=18,
+        decimal_places=6,
+        min_value=Decimal("0.000001"),
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+    import_rate = serializers.DecimalField(
+        max_digits=18,
+        decimal_places=6,
+        min_value=Decimal("0.000001"),
+        required=False,
+        allow_null=True,
+        default=None,
+    )
     actual_user = serializers.BooleanField(required=False, default=True)
     currency = serializers.CharField(max_length=3, required=False, default="USD")
     import_till = serializers.DateField()
@@ -271,7 +333,7 @@ class LicenceSerializer(serializers.Serializer):
         max_length=60, required=False, allow_blank=True, default=""
     )
     notes = serializers.CharField(required=False, allow_blank=True, default="")
-    imports = LineSerializer(many=True, required=False, default=list)
+    imports = ImportLineSerializer(many=True, required=False, default=list)
     exports = LineSerializer(many=True, required=False, default=list)
     extensions = ExtensionSerializer(many=True, required=False, default=list)
 
@@ -302,6 +364,50 @@ def _lines(rows: list[dict], field: str, noun: str) -> None:
             items[item.pk] = n
 
 
+def _norms(imports: list[dict], exports: dict[int, dict]) -> None:
+    """Each import line's norm: the export S.No it goes into, the net quantity
+    one unit of that export takes and the wastage % on top. Either of the two
+    may be typed; the other is worked out from the licence quantities."""
+    for n, r in enumerate(imports, start=1):
+        x = exports.get(r["export_serial"]) if r["export_serial"] else None
+        if r["export_serial"] and x is None:
+            raise ValidationError(
+                {
+                    "imports": [
+                        f"Line {n}: there is no Export S.No {r['export_serial']} on the licence."
+                    ]
+                }
+            )
+        if x is None:
+            if r["net_per_unit"] is not None or r["wastage_pct"] is not None:
+                raise ValidationError(
+                    {"imports": [f"Line {n}: pick the Export S.No this input goes into first."]}
+                )
+            continue
+        gross = r["qty"] / x["qty"]  # what one export unit may take, wastage included
+        if r["net_per_unit"] is not None and r["wastage_pct"] is None:
+            r["wastage_pct"] = ((gross / r["net_per_unit"] - 1) * 100).quantize(Decimal("0.001"))
+        elif r["wastage_pct"] is not None and r["net_per_unit"] is None:
+            r["net_per_unit"] = (gross / (1 + r["wastage_pct"] / 100)).quantize(Decimal("0.000001"))
+
+
+def norm(ln, exports: dict[int, AdvanceLicenceExport]) -> dict | None:
+    """The norm check shown on the licence: net per unit with wastage, times
+    the export quantity, against the licence quantity."""
+    x = exports.get(ln.export_serial) if ln.export_serial else None
+    if x is None or ln.net_per_unit is None:
+        return None
+    each = ln.net_per_unit * (1 + (ln.wastage_pct or ZERO) / 100)
+    needed = each * x.qty
+    return {
+        "with_wastage": str(each.quantize(Decimal("0.000001"))),
+        "for_export": str(needed.quantize(Decimal("0.001"))),
+        "difference": str((ln.qty - needed).quantize(Decimal("0.001"))),
+        # Rounding on the licence (a carton more, a gram less) still matches.
+        "matches": abs(ln.qty - needed) <= max(ln.qty * Decimal("0.0005"), Decimal("0.001")),
+    }
+
+
 def _save(lic: AdvanceLicence, data: dict) -> AdvanceLicence:
     imports, exports = data.pop("imports"), data.pop("exports")
     extensions = data.pop("extensions")
@@ -324,7 +430,17 @@ def _save(lic: AdvanceLicence, data: dict) -> AdvanceLicence:
     data["currency"] = data["currency"].strip().upper()
     if not re.match(r"^[A-Z]{3}$", data["currency"]):
         raise ValidationError({"currency": ["Type the 3-letter currency code, as USD."]})
-    for key in ("issued_by", "file_no", "norms", "bond", "closing_file_no", "closing_letter_no"):
+    if data["norm_type"] != "sion":
+        data["norms"] = ""  # the SION No is only for a SION licence
+    for key in (
+        "issued_by",
+        "file_no",
+        "norms",
+        "amendment_no",
+        "bond",
+        "closing_file_no",
+        "closing_letter_no",
+    ):
         data[key] = duplicates.tidy(data[key])
     day = data["licence_date"]
     if data["import_till"] < day:
@@ -345,6 +461,10 @@ def _save(lic: AdvanceLicence, data: dict) -> AdvanceLicence:
         raise ValidationError({"exports": ["Add the export items on the licence."]})
     _lines(imports, "imports", "import")
     _lines(exports, "exports", "export")
+    _norms(imports, {r["serial"]: r for r in exports})
+    if any(r["duty_saved_inr"] is not None for r in imports):
+        # The licence prints the duty saved line by line; the limit is their total.
+        data["duty_saved_limit"] = sum((r["duty_saved_inr"] or ZERO for r in imports), ZERO)
     for n, x in enumerate(extensions, start=1):
         if x["date"] < day:
             raise ValidationError({"extensions": [f"Extension {n}: dated before the licence."]})
@@ -398,6 +518,15 @@ def _put_lines(lic, model, related, rows: list[dict]) -> None:
         ln = old.get(r["serial"]) or model(licence=lic, serial=r["serial"])
         for key in ("description", "hsn", "qty", "unit", "value_fc", "value_inr"):
             setattr(ln, key, r[key])
+        if model is AdvanceLicenceImport:
+            for key in (
+                "duty_saved_inr",
+                "duty_saved_pct",
+                "export_serial",
+                "net_per_unit",
+                "wastage_pct",
+            ):
+                setattr(ln, key, r[key])
         ln.save()
         ln.items.set(r["items"])
         keep.add(ln.pk)
@@ -461,10 +590,19 @@ def _line_out(ln, extra: dict) -> dict:
     }
 
 
+def _value_addition(f: dict) -> str | None:
+    """(FOB - CIF) / CIF, from the licence totals, in %."""
+    cif, fob = f["allowed_fc"], f["due_fc"]
+    if cif <= 0 or fob <= 0:
+        return None
+    return str(((fob - cif) / cif * 100).quantize(Decimal("0.01")))
+
+
 def licence_out(lic: AdvanceLicence, today: datetime.date | None = None) -> dict:
     f = figures(lic, today)
     imp = {r["id"]: r for r in f["imports"]}
     exp = {r["id"]: r for r in f["exports"]}
+    by_serial = {x.serial: x for x in lic.exports.all()}
     return {
         "id": lic.pk,
         "company": lic.company_id,
@@ -474,6 +612,12 @@ def licence_out(lic: AdvanceLicence, today: datetime.date | None = None) -> dict
         "file_no": lic.file_no,
         "port_code": lic.port_code,
         "norms": lic.norms,
+        "norm_type": lic.norm_type,
+        "norm_type_label": lic.get_norm_type_display(),
+        "amendment_no": lic.amendment_no,
+        "export_rate": _s(lic.export_rate),
+        "import_rate": _s(lic.import_rate),
+        "value_addition": _value_addition(f),
         "actual_user": lic.actual_user,
         "currency": lic.currency,
         "import_till": lic.import_till,
@@ -486,7 +630,18 @@ def licence_out(lic: AdvanceLicence, today: datetime.date | None = None) -> dict
         "closed_on": lic.closed_on,
         "closing_letter_no": lic.closing_letter_no,
         "notes": lic.notes,
-        "imports": [_line_out(ln, imp[ln.pk]) for ln in lic.imports.all()],
+        "imports": [
+            {
+                **_line_out(ln, imp[ln.pk]),
+                "duty_saved_inr": _s(ln.duty_saved_inr),
+                "duty_saved_pct": _s(ln.duty_saved_pct),
+                "export_serial": ln.export_serial,
+                "net_per_unit": _s(ln.net_per_unit),
+                "wastage_pct": _s(ln.wastage_pct),
+                "norm": norm(ln, by_serial),
+            }
+            for ln in lic.imports.all()
+        ],
         "exports": [_line_out(ln, exp[ln.pk]) for ln in lic.exports.all()],
         "orders": _orders_under(lic),
         "extensions": [

@@ -5831,10 +5831,14 @@ export const MANUAL: Chapter[] = [
           <li>
             "+ New Licence" opens the form. Type it in from the DGFT copy:
             "Licence No" (the 10 digits), "Licence Date", "Issued By", "File
-            No", "Port of Registration" (the port code bills of entry under it
-            are filed at, as INCCU1), "Norms" (the SION number or "Own ratio"),
-            "Currency", "Bond / Bank Guarantee" and "Duty Saved Limit ₹" if the
-            licence gives one. "Import Valid Till" fills in 12 months from the
+            No", "Amendment No" (the last amendment sheet applied), "Port Of
+            Registration" (the port code bills of entry under it are filed at,
+            as INCCU1), "Type Of Norm" ("No Norms / Self Declaration", "SION"
+            with its "SION No", or "Ad-hoc Norms"), "Currency", "Export Rate"
+            and "Import Rate" (the licence's foreign exchange rates), "Bond /
+            Bank Guarantee" and "Duty Saved Limit ₹" if the licence gives one.
+            Once "Duty Saved ₹" is typed on the import lines, the limit is
+            their total. "Import Valid Till" fills in 12 months from the
             licence date and "Export Obligation Till" 18 months; change them if
             the licence says otherwise.
           </li>
@@ -5843,7 +5847,10 @@ export const MANUAL: Chapter[] = [
             the licence, the item as the licence names it, "Our Items" (the
             items of ours it covers; pick them with "Add an item…"), "HSN",
             "Qty", "Unit" and the CIF value in the licence currency and in
-            rupees. An item of ours goes under one S.No only. Bills of entry
+            rupees. Under each line, "For Export S.No" names the export item it
+            goes into (the licence's "Export Serial Number"), and "Duty Saved ₹"
+            and "Duty Saved %" are copied from the licence. An item of ours goes
+            under one S.No only. Bills of entry
             under the licence use these up, and "Used So Far" and "Balance"
             show what is left.
           </li>
@@ -5851,6 +5858,16 @@ export const MANUAL: Chapter[] = [
             "Export Obligation": the same for each export item, with its FOB
             value. Export invoices will count towards it once they are in
             Sales; until then "Exported So Far" stays at 0.
+          </li>
+          <li>
+            "Norms": for each export item, the import items that go into it.
+            Type "Net Per Export Unit" (how much one unit of the export takes)
+            or "Wastage %" and the other is worked out from the licence
+            quantities. "With Wastage", "For Full Export" (times the export
+            quantity) and "On Licence" show side by side, with a green ✓ when
+            they agree, or what is more or short. "Share Of CIF" is the line's
+            part of the licence's total CIF. The summary on the right also
+            shows "Value Addition": (FOB − CIF) ÷ CIF from the licence totals.
           </li>
           <li>
             "Extensions and Closing": "+ Add Extension" records a DGFT letter
