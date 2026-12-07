@@ -1205,6 +1205,10 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                     label: "Supplementary Bill (rate charged lower)",
                     onClick: () => openTab(`${base(companyId)}?form=new&supplementary=${inv.id}`),
                   }),
+                  draftOr(companyId, drafts, "supplier_complaint", {
+                    label: "Supplier Complaint (problem with the goods)",
+                    onClick: () => openTab(`#/companies/${companyId}/supplier-complaints?form=new&invoice=${inv.id}`),
+                  }),
                 ]}
               />
             )}

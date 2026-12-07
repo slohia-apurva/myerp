@@ -6182,6 +6182,42 @@ table.report.mis-ranked td.mis-bar > span:first-child {
   min-width: 2px;
 }
 
+/* Supplier Complaints (SupplierComplaints.tsx): the Follow-up steps, the supplier's replies in purple. */
+.followup {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+}
+.followup li {
+  border-left: 3px solid #cfe3d5;
+  padding: 4px 0 10px 14px;
+  position: relative;
+}
+.followup li::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 8px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.followup li.from-supplier::before {
+  background: #7c3aed;
+}
+.late-days {
+  color: var(--red);
+}
+.mail-tick {
+  display: block;
+  margin: 4px 0;
+}
+.complaint-text,
+.followup li {
+  font-size: 14px;
+}
+
 /* The purchase home page (Sidharth, 2026-12-06, mockups/purchase-mis/2). */
 .home-bar {
   display: flex;

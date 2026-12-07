@@ -1501,3 +1501,144 @@ class BillOfEntryLine(models.Model):
     @property
     def duty(self) -> Decimal:
         return self.bcd + self.sws + self.other_duty
+
+
+class SupplierComplaint(models.Model):
+    """A complaint to a supplier about a purchase bill's goods (Sidharth,
+    2026-12-06, previews mockups/supplier-complaints/1-3, approved): the lines
+    with the problem, mailed to the supplier, their replies, and how it was
+    settled. Not an accounting entry: nothing is posted. Kept for analysis
+    (Supplier Complaints report, Supplier Performance's Quality score)."""
+
+    DRAFT, SENT, REPLIED, RESOLVED, CLOSED = "draft", "sent", "replied", "resolved", "closed"
+    STATUSES = [
+        (DRAFT, "Draft"),
+        (SENT, "Sent"),
+        (REPLIED, "Supplier Replied"),
+        (RESOLVED, "Resolved"),
+        (CLOSED, "Closed"),
+    ]
+    PRIORITIES = [("low", "Low"), ("normal", "Normal"), ("high", "High")]
+    ACTIONS = [
+        ("replacement", "Replacement"),
+        ("debit_note", "Debit Note"),
+        ("take_back", "Take Back Goods"),
+        ("rate_reduction", "Rate Reduction"),
+        ("explanation", "Explanation Only"),
+    ]
+    # Outcomes that settle it (status Resolved) and those that close it without.
+    SETTLED = [
+        ("replaced", "Replaced"),
+        ("debit_note", "Debit Note Made"),
+        ("returned", "Goods Returned"),
+        ("rate_reduced", "Rate Reduced"),
+    ]
+    UNSETTLED = [
+        ("explanation", "Explanation Accepted"),
+        ("rejected", "Rejected by Supplier"),
+        ("written_off", "Written Off"),
+    ]
+    OUTCOMES = SETTLED + UNSETTLED
+
+    company = models.ForeignKey(
+        Company, on_delete=models.PROTECT, related_name="supplier_complaints"
+    )
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
+    supplier = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="complaints")
+    invoice = models.ForeignKey(
+        PurchaseInvoice, on_delete=models.PROTECT, related_name="complaints"
+    )
+    number = models.CharField(max_length=30, blank=True)  # given when sent
+    complaint_date = models.DateField()
+    # Typed, not a fixed list (Sidharth, 2026-12-06); earlier ones are offered.
+    complaint_type = models.CharField(max_length=80)
+    priority = models.CharField(max_length=10, choices=PRIORITIES, default="normal")
+    action_wanted = models.CharField(max_length=20, choices=ACTIONS, default="replacement")
+    reply_by = models.DateField(null=True, blank=True)
+    description = models.TextField()
+    value_affected = models.DecimalField(**MONEY, default=Decimal("0"))
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    outcome = models.CharField(max_length=20, choices=OUTCOMES, blank=True)
+    amount_recovered = models.DecimalField(**MONEY, default=Decimal("0"))
+    debit_note = models.ForeignKey(
+        "DebitNote", null=True, blank=True, on_delete=models.PROTECT, related_name="complaints"
+    )
+    purchase_return = models.ForeignKey(
+        "PurchaseReturn", null=True, blank=True, on_delete=models.PROTECT, related_name="complaints"
+    )
+    settled_note = models.CharField(max_length=200, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-complaint_date", "-pk"]
+
+    def __str__(self) -> str:
+        return self.number or f"Draft complaint {self.pk}"
+
+
+class SupplierComplaintLine(models.Model):
+    """A bill line complained about: how much of it, and what was wrong."""
+
+    complaint = models.ForeignKey(SupplierComplaint, on_delete=models.CASCADE, related_name="lines")
+    position = models.PositiveSmallIntegerField()
+    invoice_line = models.ForeignKey(
+        PurchaseInvoiceLine, on_delete=models.PROTECT, related_name="complaint_lines"
+    )
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+")
+    batch = models.ForeignKey(
+        "core.Batch", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    qty = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.000001"))])
+    rate = models.DecimalField(**QTY)  # the bill's rate, before GST
+    value = models.DecimalField(**MONEY)
+    problem = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.item_id}: {self.qty}"
+
+
+class SupplierComplaintEvent(models.Model):
+    """The Follow-up box: mails sent, reminders, the supplier's replies, notes.
+    Never changed once made."""
+
+    SENT, MARKED, REMINDER, REPLY, NOTE = "sent", "marked", "reminder", "reply", "note"
+    KINDS = [
+        (SENT, "Sent to supplier"),
+        (MARKED, "Raised with supplier"),
+        (REMINDER, "Reminder sent"),
+        (REPLY, "Supplier replied"),
+        (NOTE, "Note"),
+    ]
+
+    complaint = models.ForeignKey(
+        SupplierComplaint, on_delete=models.CASCADE, related_name="events"
+    )
+    kind = models.CharField(max_length=10, choices=KINDS)
+    day = models.DateField()
+    text = models.TextField(blank=True)
+    who = models.CharField(max_length=120, blank=True)  # the supplier's person, for a reply
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["at", "pk"]
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()} {self.day}"

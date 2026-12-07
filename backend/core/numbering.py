@@ -82,6 +82,7 @@ DOCUMENT_TYPES = [
     ("self_invoice", "Self invoice (reverse charge)", "RCM", True),
     ("purchase_return", "Purchase return", "PR", False),
     ("bill_of_entry", "Bill of entry (customs)", "BOE", False),
+    ("supplier_complaint", "Supplier complaint", "SC", False),
     ("tds_adjustment", "TDS adjustment", "TDSA", False),
     ("payment", "Payment", "PAY", False),
     ("receipt", "Receipt", "RCT", False),

@@ -238,10 +238,16 @@ const PRINTS = [
 const pillClass = (status: string) => (status === "submitted" ? "pill on" : "pill");
 
 /** "Create ▾" on a submitted receipt: the documents that follow from it. */
-const createFromReceipt = (companyId: number, id: number, drafts: Record<string, SavedDraft>, imported = false) => [
+const createFromReceipt = (companyId: number, id: number, drafts: Record<string, SavedDraft>, imported = false, billed = false) => [
   ...(imported ? [draftOr(companyId, drafts, "bill_of_entry", { label: "Bill of Entry (customs duty)", onClick: () => openTab(`#/companies/${companyId}/bills-of-entry?form=new&receipt=${id}`) })] : []),
   draftOr(companyId, drafts, "purchase_invoice", { label: "Purchase Invoice (supplier's bill)", onClick: () => openTab(`#/companies/${companyId}/purchase-invoices?form=new&receipt=${id}`) }),
   draftOr(companyId, drafts, "purchase_return", { label: "Purchase Return (goods sent back)", onClick: () => openTab(`#/companies/${companyId}/purchase-returns?form=new&receipt=${id}`) }),
+  draftOr(companyId, drafts, "supplier_complaint", {
+    label: "Supplier Complaint (against its bill)",
+    disabled: !billed,
+    title: billed ? undefined : "Bill the receipt first: a complaint is made against the supplier's bill",
+    onClick: () => openTab(`#/companies/${companyId}/supplier-complaints?form=new&receipt=${id}`),
+  }),
 ];
 
 function useSetup(companyId: number) {
@@ -1595,7 +1601,7 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
                 Submit
               </button>
             )}
-            {r.status === "submitted" && <ActionsMenu label="Create" main items={createFromReceipt(companyId, r.id, drafts, r.currency !== "INR")} />}
+            {r.status === "submitted" && <ActionsMenu label="Create" main items={createFromReceipt(companyId, r.id, drafts, r.currency !== "INR", r.billed_state === "part" || r.billed_state === "billed")} />}
           </>
         }
       />
