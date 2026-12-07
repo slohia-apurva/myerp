@@ -2,6 +2,8 @@
 """Fixed Assets register (Sidharth, 2026-12-07, preview
 mockups/fixed-assets/1-fixed-asset-register-preview): the basic master."""
 
+from decimal import Decimal as D
+
 import pytest
 
 from tests.test_purchase_orders import (  # noqa: F401  (fixtures)
@@ -101,3 +103,69 @@ def test_only_an_owner_adds_or_changes_an_asset(owner, buyer, world, plant):
     assert changed.status_code == 200, changed.json()
     assert changed.json()["status_label"] == "In Use"
     assert call(buyer, "patch", f"fixed-assets/{a['id']}/", {"place": "Line 4"}).status_code == 403
+
+
+# Buying an asset on a purchase bill (Sidharth, 2026-12-07, mockups/fixed-assets/2).
+
+
+def asset_line(asset_id, rate, hsn="84272000", what="Forklift", gst="18"):
+    return {"asset": asset_id, "description": what, "hsn": hsn, "qty": "1", "rate": rate,
+            "gst_rate": gst}  # fmt: skip
+
+
+def bill(world, lines, bill_no="GB/1101", total=None, submit=False):
+    body = {"supplier": world["local"], "branch": world["branch"], "bill_no": bill_no,
+            "bill_date": "2026-09-22", "lines": lines, "submit": submit}  # fmt: skip
+    if total is not None:
+        body["bill_total"] = total
+    return body
+
+
+def test_a_bill_line_buys_an_asset_into_its_own_ledger(owner, buyer, world, plant, alpha):
+    from core.models import Ledger
+    from posting.service import gl_balance
+    from tenancy.context import use_tenant
+
+    a = add(owner, world, plant, name="Forklift 2 T", serial_no="FL-1").json()
+    setup = call(buyer, "get", f"companies/{world['company']}/direct-bills/setup/").json()
+    assert setup["assets"] == [
+        {"id": a["id"], "name": "FA-00001 Forklift 2 T", "booked_to_name": "Plant & Machinery"}
+    ]
+    url = f"companies/{world['company']}/direct-bills/"
+    made = call(buyer, "post", url, bill(world, [asset_line(a["id"], "980000")], total="1156400",
+                                         submit=True))  # fmt: skip
+    assert made.status_code == 201, made.json()
+    b = made.json()
+    line = b["expense_lines"][0]
+    assert (line["what"], line["name"], line["booked_to_name"]) == (
+        "Fixed asset",
+        "FA-00001 Forklift 2 T",
+        "Plant & Machinery",
+    )
+    # Freight to the factory adds to the same asset.
+    freight = call(buyer, "post", url, bill(world, [asset_line(a["id"], "35000", hsn="996511",
+        what="Freight")], bill_no="TR/77", total="41300", submit=True))  # fmt: skip
+    assert freight.status_code == 201, freight.json()
+    with use_tenant(alpha):
+        assert gl_balance(Ledger.objects.get(pk=plant)) == D("1015000")
+    got = call(owner, "get", f"fixed-assets/{a['id']}/").json()
+    assert (got["cost"], got["bills_cost"]) == ("1015000.00", "1015000.00")
+    assert [x["added"] for x in got["cost_lines"]] == ["980000.00", "35000.00"]
+    # The asset's group is locked once a bill names it.
+    vehicles = add_ledger(owner, world["company"], "Vehicles", "Fixed Assets")
+    moved = call(owner, "patch", f"fixed-assets/{a['id']}/", {"group": vehicles})
+    assert moved.status_code == 400
+    # Cancelling the freight bill takes it off the cost.
+    gone = call(owner, "post", f"purchase-invoices/{freight.json()['id']}/cancel/",
+                {"reason": "Wrong"})  # fmt: skip
+    assert gone.status_code == 200, gone.json()
+    listed = call(owner, "get", f"companies/{world['company']}/fixed-assets/?page=1").json()
+    assert listed["results"][0]["cost"] == "980000.00"
+
+
+def test_a_disabled_or_other_companys_asset_is_refused(owner, buyer, world, plant):
+    a = add(owner, world, plant).json()
+    call(owner, "patch", f"fixed-assets/{a['id']}/", {"is_active": False})
+    url = f"companies/{world['company']}/direct-bills/"
+    res = call(buyer, "post", url, bill(world, [asset_line(a["id"], "100")]))
+    assert res.status_code == 400 and "fixed asset of this company" in str(res.json())

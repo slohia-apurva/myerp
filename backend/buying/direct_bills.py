@@ -4,8 +4,12 @@ numbered and listed with the purchase invoices.
 
 Each line is an item (a service, or goods with "Maintain stock" off), booked to
 the item's own "Expense Account" for the company (Masters > Items) or else its
-item group's COGS/Expense ledger; or an expense ledger, booked to itself. Fixed
-assets are not bought on this bill.
+item group's COGS/Expense ledger; or an expense ledger, booked to itself; or a
+fixed asset (the machine itself, or its freight, erection and other costs),
+booked straight to the asset's Asset Group ledger, which adds to the asset's
+cost (Sidharth, 2026-12-07, mockups/fixed-assets/2; no Capital
+Work-in-Progress, even while it is being installed). GST on an asset is
+taken as input credit as usual.
 
 Submit posts: Dr each line's ledger, Dr Input GST, Round Off, Cr the supplier,
 with due dates from the credit term counted from the bill date. No stock moves.
@@ -41,6 +45,7 @@ from core import attachments, numbering
 from core.api import Signed
 from core.items import gst_rate_on
 from core.models import Branch, CreditTerm, Item, Ledger, Unit
+from fixed_assets.models import FixedAsset
 from posting import accounts, service
 from posting.service import GLLine, Voucher, money
 from tenancy.context import tenant_atomic
@@ -61,9 +66,18 @@ def _expense_ledgers(company):
     )
 
 
-def _booked_to(company, item: Item | None, ledger: Ledger | None) -> Ledger | None:
+def _assets(company):
+    """The assets a line may name: the company's own, not disabled."""
+    return FixedAsset.objects.filter(company=company, is_active=True).select_related("group")
+
+
+def _booked_to(
+    company, item: Item | None, ledger: Ledger | None, asset: FixedAsset | None = None
+) -> Ledger | None:
     """The ledger a line is booked to, or None when the item has no account yet
     (Submit then says what to set)."""
+    if asset is not None:
+        return asset.group
     if ledger is not None:
         return ledger
     try:
@@ -77,10 +91,13 @@ def line_out(ln: PurchaseInvoiceExpenseLine) -> dict:
         "id": ln.pk,
         "item": ln.item_id,
         "ledger": ln.ledger_id,
-        "name": ln.item.name if ln.item_id else ln.ledger.name,
+        "asset": ln.asset_id,
+        "name": ln.label,
         "what": (
             ("Service item" if ln.item.item_type == Item.SERVICE else "Item not kept in stock")
             if ln.item_id
+            else "Fixed asset"
+            if ln.asset_id
             else "Ledger (expense)"
         ),
         "description": ln.description,
@@ -103,13 +120,14 @@ def line_out(ln: PurchaseInvoiceExpenseLine) -> dict:
 def lines_of(inv: PurchaseInvoice) -> list[dict]:
     return [
         line_out(ln)
-        for ln in inv.expense_lines.select_related("item", "ledger", "unit", "booked_to")
+        for ln in inv.expense_lines.select_related("item", "ledger", "asset", "unit", "booked_to")
     ]
 
 
 class LineSerializer(serializers.Serializer):
     item = serializers.IntegerField(required=False, allow_null=True)
     ledger = serializers.IntegerField(required=False, allow_null=True)
+    asset = serializers.IntegerField(required=False, allow_null=True)
     description = serializers.CharField(
         max_length=200, required=False, allow_blank=True, default=""
     )
@@ -173,8 +191,13 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
 
     rows, errors = [], []
     for n, line in enumerate(data.get("lines") or [], start=1):
-        item = ledger = unit = None
-        if line.get("item"):
+        item = ledger = asset = unit = None
+        if line.get("asset"):
+            asset = _assets(company).filter(pk=line["asset"]).first()
+            if asset is None:
+                errors.append(f"Line {n}: pick a fixed asset of this company that is not disabled.")
+                continue
+        elif line.get("item"):
             item = _items().filter(pk=line["item"]).first()
             if item is None:
                 errors.append(
@@ -203,6 +226,7 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
                 position=len(rows) + 1,
                 item=item,
                 ledger=ledger,
+                asset=asset,
                 description=line.get("description", "").strip(),
                 hsn=item.hsn if item else line.get("hsn", "").strip(),
                 unit=unit,
@@ -214,7 +238,7 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
                 sgst=sgst,
                 igst=igst,
                 amount=taxable + cgst + sgst + igst,
-                booked_to=_booked_to(company, item, ledger),
+                booked_to=_booked_to(company, item, ledger, asset),
             )
         )
     if errors:
@@ -263,14 +287,20 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
     tds.refresh(inv)
 
 
+def _line_ledger(company, ln: PurchaseInvoiceExpenseLine) -> Ledger:
+    if ln.asset_id:
+        return ln.asset.group
+    return ln.ledger or accounts.expense_ledger(company, ln.item)
+
+
 def plan(inv: PurchaseInvoice, preview: bool = False) -> list[GLLine]:
     company = inv.company
     gl: list[GLLine] = []
     # Reverse charge GST that cannot be claimed back is a cost of each line.
     cost_gst = inv.reverse_charge and not inv.rcm_input_credit
-    for ln in inv.expense_lines.select_related("item", "ledger"):
-        led = ln.ledger or accounts.expense_ledger(company, ln.item)
-        name = ln.item.name if ln.item_id else ""
+    for ln in inv.expense_lines.select_related("item", "ledger", "asset__group"):
+        led = _line_ledger(company, ln)
+        name = ln.label if (ln.item_id or ln.asset_id) else ""
         why = " · ".join(x for x in (name, ln.description) if x)
         debit = ln.taxable + (ln.cgst + ln.sgst + ln.igst if cost_gst else ZERO)
         gl.append(GLLine(led, debit=debit, remarks=why))
@@ -326,7 +356,7 @@ def submit(inv: PurchaseInvoice, user) -> None:
         errors["bill_date"] = ["Give the supplier's invoice date."]
     if inv.bill_total is None:
         errors["bill_total"] = ["Type the grand total printed on the supplier's bill."]
-    lines = list(inv.expense_lines.select_related("item", "ledger"))
+    lines = list(inv.expense_lines.select_related("item", "ledger", "asset__group"))
     if not lines:
         errors["lines"] = ["Add what is billed."]
     suggested, _why = reverse_charge.suggested([ln.item for ln in lines], inv.supplier.party)
@@ -350,7 +380,11 @@ def submit(inv: PurchaseInvoice, user) -> None:
     bill_clash(inv)
     # Fix where each line is booked, as posted.
     for ln in lines:
-        ln.booked_to = ln.ledger or accounts.expense_ledger(inv.company, ln.item)
+        if ln.asset_id and not ln.asset.is_active:
+            raise ValidationError(
+                {"lines": [f"Line {ln.position}: {ln.asset.number} is disabled."]}
+            )
+        ln.booked_to = _line_ledger(inv.company, ln)
         ln.save(update_fields=["booked_to"])
     inv.number = numbering.next_document_number(inv.company, KIND, inv.posting_date, inv.branch)
     if inv.reverse_charge and reverse_charge.needs_self_invoice(inv.supplier.party):
@@ -468,7 +502,11 @@ class BillSetupView(APIView):
             {"id": u.pk, "name": u.short_name or u.name}
             for u in Unit.objects.filter(is_active=True).order_by("name")
         ]
-        return Response({"items": items, "ledgers": ledgers, "units": units})
+        assets = [
+            {"id": a.pk, "name": f"{a.number} {a.name}", "booked_to_name": a.group.name}
+            for a in _assets(company).order_by("number")
+        ]
+        return Response({"items": items, "ledgers": ledgers, "units": units, "assets": assets})
 
 
 class ReverseChargeView(APIView):

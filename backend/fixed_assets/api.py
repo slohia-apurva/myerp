@@ -7,10 +7,17 @@ mockups/fixed-assets/1-fixed-asset-register-preview): the basic register.
 * Its number comes from the group's "fixed_asset" series (FA-00001) on Save.
 * "Asset Group" is a ledger of the company under Fixed Assets, Capital
   Work-in-Progress or Intangible Assets (or a group made under them).
-* Nothing posts from here; depreciation, transfers, sale and scrap come later.
+* Nothing posts from here. A purchase bill line of kind "Fixed Asset" posts
+  straight to the asset's ledger and adds to its cost: "Cost" is the opening
+  cost plus what the submitted bills booked to it ("Cost Built Up").
+  Depreciation, transfers, sale and scrap come later.
 """
 
+from decimal import Decimal
+
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Case, DecimalField, F, Q, Sum, Value, When
+from django.db.models.functions import Coalesce
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
@@ -143,6 +150,54 @@ def save_asset(asset: FixedAsset, data: dict) -> FixedAsset:
     return asset
 
 
+ZERO = Decimal("0")
+MONEY_FIELD = DecimalField(max_digits=18, decimal_places=2)
+
+
+def _booked(prefix: str = ""):
+    """What a submitted bill line debited the asset: its taxable value, plus its
+    GST when the bill is under reverse charge without input credit."""
+    p = prefix
+    return F(f"{p}taxable") + Case(
+        When(
+            Q(**{f"{p}invoice__reverse_charge": True, f"{p}invoice__rcm_input_credit": False}),
+            then=F(f"{p}cgst") + F(f"{p}sgst") + F(f"{p}igst"),
+        ),
+        default=Value(ZERO),
+        output_field=MONEY_FIELD,
+    )
+
+
+def _submitted(prefix: str = "") -> Q:
+    from buying.models import PurchaseInvoice
+
+    return Q(**{f"{prefix}invoice__status": PurchaseInvoice.SUBMITTED})
+
+
+def cost_lines(asset: FixedAsset) -> list[dict]:
+    """The submitted bills that built up the asset's cost, oldest first."""
+    from buying.models import PurchaseInvoiceExpenseLine
+
+    rows = (
+        PurchaseInvoiceExpenseLine.objects.filter(_submitted(), asset=asset)
+        .select_related("invoice__supplier")
+        .annotate(added=_booked())
+        .order_by("invoice__posting_date", "invoice_id", "position")
+    )
+    return [
+        {
+            "invoice": ln.invoice_id,
+            "number": ln.invoice.number,
+            "date": ln.invoice.posting_date,
+            "supplier": ln.invoice.supplier.name,
+            "bill_no": ln.invoice.bill_no,
+            "what": ln.description or ln.hsn,
+            "added": f"{ln.added:.2f}",
+        }
+        for ln in rows
+    ]
+
+
 def asset_out(a: FixedAsset) -> dict:
     data = AssetSerializer(a).data
     data["company"] = a.company_id
@@ -150,11 +205,26 @@ def asset_out(a: FixedAsset) -> dict:
     data["branch_name"] = a.branch.name
     data["supplier_name"] = a.supplier.name if a.supplier_id else ""
     data["status_label"] = a.get_status_display()
+    bought = getattr(a, "bought_cost", None)
+    if bought is None:
+        bought = sum((Decimal(x["added"]) for x in cost_lines(a)), ZERO)
+    data["bills_cost"] = f"{bought:.2f}"
+    data["cost"] = f"{(a.opening_cost or ZERO) + bought:.2f}"
     return data
 
 
 def _assets(company):
-    return FixedAsset.objects.filter(company=company).select_related("group", "branch", "supplier")
+    return (
+        FixedAsset.objects.filter(company=company)
+        .select_related("group", "branch", "supplier")
+        .annotate(
+            bought_cost=Coalesce(
+                Sum(_booked("bill_lines__"), filter=_submitted("bill_lines__")),
+                Value(ZERO),
+                output_field=MONEY_FIELD,
+            )
+        )
+    )
 
 
 SEARCHES = {
@@ -338,7 +408,9 @@ class AssetDetailView(APIView):
     def get(self, request, pk: int):
         _check(request, VIEW)
         asset = _one(request, pk)
-        return Response(asset_out(_assets(asset.company).get(pk=asset.pk)))
+        out = asset_out(_assets(asset.company).get(pk=asset.pk))
+        out["cost_lines"] = cost_lines(asset)
+        return Response(out)
 
     @tenant_atomic()
     def patch(self, request, pk: int):

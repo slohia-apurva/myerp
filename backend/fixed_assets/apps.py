@@ -6,4 +6,4 @@ class FixedAssetsConfig(AppConfig):
     verbose_name = "Fixed assets"
 
     def ready(self):
-        from fixed_assets import api  # noqa: F401  (register import/export and files)
+        from fixed_assets import api, locks  # noqa: F401  (import/export, files, lock hooks)

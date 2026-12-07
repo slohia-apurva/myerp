@@ -18,13 +18,16 @@ import { AgainstFormBox, againstBody, draftsOf, type AgainstRow } from "./Expens
 
 /** Purchase Invoice of type "Without goods receipt" (Sidharth, 2026-11-16, preview 82): services
  * and goods not kept in stock. Each line picks an item, booked to the item's "Expense Account"
- * (Masters › Items), or an expense ledger, booked to itself. No stock moves; fixed assets are not
- * bought here. Saved through buying/direct_bills.py and listed with the purchase invoices. */
+ * (Masters › Items), an expense ledger, booked to itself, or a fixed asset (the machine itself or
+ * its freight, erection and other costs), booked straight to the asset's Asset Group ledger
+ * (Sidharth, 2026-12-07, mockups/fixed-assets/2). No stock moves. Saved through
+ * buying/direct_bills.py and listed with the purchase invoices. */
 
 export type DirectLine = {
   id?: number;
   item: number | null;
   ledger: number | null;
+  asset?: number | null;
   name: string;
   what: string;
   description: string;
@@ -74,6 +77,7 @@ type Lists = {
   items: { id: number; name: string; service: boolean; hsn: string; unit: number; unit_name: string; gst_rate: string | null; booked_to_name: string; reverse_charge?: string }[];
   ledgers: { id: number; name: string }[];
   units: { id: number; name: string }[];
+  assets?: { id: number; name: string; booked_to_name: string }[];
 };
 type Row = { key: number; pick: string; description: string; hsn: string; unit: string; qty: string; rate: string; gst_rate: string };
 
@@ -156,7 +160,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
     bill?.expense_lines?.length
       ? bill.expense_lines.map((l) => ({
           key: nextKey++,
-          pick: l.item ? `item:${l.item}` : `ledger:${l.ledger}`,
+          pick: l.item ? `item:${l.item}` : l.asset ? `asset:${l.asset}` : `ledger:${l.ledger}`,
           description: l.description,
           hsn: l.hsn,
           unit: l.unit ? String(l.unit) : "",
@@ -181,7 +185,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
   const br = setup?.branches.find((b) => String(b.id) === branch);
   const picked = rows.map((r) => r.pick).filter(Boolean);
   const itemIds = picked.filter((v) => v.startsWith("item:")).map((v) => v.slice(5));
-  const hasLedger = picked.some((v) => v.startsWith("ledger:"));
+  const hasLedger = picked.some((v) => v.startsWith("ledger:") || v.startsWith("asset:"));
   const askKey = `${supplier}|${itemIds.join(",")}|${hasLedger}`;
   useEffect(() => {
     if (!supplier) return setSuggest(null);
@@ -218,6 +222,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
   const bookedTo = (r: Row) => {
     const [kind, id] = r.pick.split(":");
     if (kind === "ledger") return lists?.ledgers.find((l) => String(l.id) === id)?.name ?? "";
+    if (kind === "asset") return lists?.assets?.find((x) => String(x.id) === id)?.booked_to_name ?? "";
     if (kind === "item") return lists?.items.find((x) => String(x.id) === id)?.booked_to_name || "Set its Expense Account";
     return "";
   };
@@ -243,6 +248,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
   const options = [
     ...(lists?.items ?? []).map((x) => ({ value: `item:${x.id}`, label: x.name, hint: x.service ? "· service" : "· not kept in stock" })),
     ...(lists?.ledgers ?? []).map((l) => ({ value: `ledger:${l.id}`, label: l.name, hint: "· ledger" })),
+    ...(lists?.assets ?? []).map((x) => ({ value: `asset:${x.id}`, label: x.name, hint: "· fixed asset" })),
   ];
   const close = () =>
     closeThisTab(() => {
@@ -270,6 +276,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
           return {
             item: kind === "item" ? Number(id) : null,
             ledger: kind === "ledger" ? Number(id) : null,
+            asset: kind === "asset" ? Number(id) : null,
             description: r.description,
             hsn: r.hsn,
             unit: r.unit ? Number(r.unit) : null,
@@ -472,7 +479,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                       <tr key={r.key}>
                         <td>{i + 1}</td>
                         <td className="po-item">
-                          <Combobox value={r.pick} onChange={(v) => pickLine(r.key, v)} options={options} ariaLabel="Item or ledger" placeholder="Type an item or ledger…" />
+                          <Combobox value={r.pick} onChange={(v) => pickLine(r.key, v)} options={options} ariaLabel="Item, ledger or fixed asset" placeholder="Type an item, ledger or asset…" />
                         </td>
                         <td style={{ minWidth: 170 }}>
                           <input value={r.description} maxLength={200} onChange={(e) => change(r.key, { description: e.target.value })} aria-label="Description" />
@@ -517,9 +524,10 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
               </table>
             </div>
             <p className="small">
-              Pick an item (service, or goods not kept in stock) or a ledger. An item books to the "Expense Account" on its item master (shown in "Booked To", not
-              changed here); a ledger books to itself. Only expense ledgers are offered: fixed assets are not bought on this bill. No stock entry is made. Items
-              kept in stock need a goods receipt first.
+              Pick an item (service, or goods not kept in stock), a ledger or a fixed asset. An item books to the "Expense Account" on its item master (shown in
+              "Booked To", not changed here); a ledger books to itself; a fixed asset (the machine, or its freight, erection and other costs) books to its Asset
+              Group ledger and adds to its cost. Make the asset first under Masters › Accounts › Fixed assets. No stock entry is made. Items kept in stock need a
+              goods receipt first.
             </p>
             <p>
               <button type="button" className="link" onClick={() => setRows([...rows, blank()])}>

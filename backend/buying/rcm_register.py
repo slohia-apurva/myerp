@@ -66,7 +66,11 @@ def _bills(company, params) -> list[dict]:
         bills = bills.filter(posting_date__lte=end)
     if branch := params.get("branch", ""):
         bills = bills.filter(branch_id=branch if branch.isdigit() else 0)
-    bills = list(bills.prefetch_related("expense_lines__item", "expense_lines__ledger"))
+    bills = list(
+        bills.prefetch_related(
+            "expense_lines__item", "expense_lines__ledger", "expense_lines__asset"
+        )
+    )
     in_2b = set(Gstr2bLine.objects.filter(invoice__in=bills).values_list("invoice_id", flat=True))
     out = []
     for inv in bills:
@@ -74,7 +78,7 @@ def _bills(company, params) -> list[dict]:
         who = _who(party)
         names = []
         for ln in inv.expense_lines.all():
-            name = ln.item.name if ln.item_id else ln.ledger.name
+            name = ln.label
             if name not in names:
                 names.append(name)
         rate = max((ln.gst_rate for ln in inv.expense_lines.all()), default=ZERO)
