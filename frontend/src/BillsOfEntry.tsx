@@ -47,6 +47,8 @@ type Line = {
   qty: string;
   fc_value: string;
   fc_rate?: string;
+  /** A new bill's line: the order's unit price, shown under "Unit Price". */
+  order_rate?: string;
   assessable?: string;
   bcd_rate: string;
   bcd?: string;
@@ -91,6 +93,8 @@ type Entry = {
   into_bond_number: string;
   into_bond_boe: string;
   still_in_bond?: string;
+  /** Into bond: the duty customs assessed in advance, for reference only. */
+  reference_duty?: string;
   ex_bonds?: { id: number; number: string; status: string; boe_no: string; boe_date: string | null; qty: string; duty_total: string; igst_total: string; moved_to: string }[];
   notes: string;
   assessable_total: string;
@@ -179,7 +183,8 @@ const COLUMNS: Column<Entry>[] = [
   { key: "receipts", label: "Goods Receipts", standard: true, text: (r) => r.receipts.map((x) => x.number).join(", "), cell: (r) => r.receipts.map((x) => x.number).join(", ") },
   { key: "duty", label: "BCD + SWS ₹", standard: true, num: true, total: (r) => num(r.duty_total), text: (r) => `${r.duty_total} ${money(r.duty_total)}`, cell: (r) => money(r.duty_total) },
   { key: "igst", label: "IGST ₹", standard: true, num: true, total: (r) => num(r.igst_total), text: (r) => `${r.igst_total} ${money(r.igst_total)}`, cell: (r) => money(r.igst_total) },
-  { key: "total", label: "Total Duty ₹", standard: true, num: true, total: (r) => num(r.total), text: (r) => `${r.total} ${money(r.total)}`, cell: (r) => money(r.total) },
+  { key: "total", label: "Total Duty ₹", standard: true, num: true, total: (r) => num(r.total), text: (r) => `${r.total} ${money(r.total)}`, cell: (r) =>
+    r.boe_type === "into_bond" && num(r.reference_duty) ? <i className="small-inline" title="Assessed in advance, for reference: paid on the ex-bond bills">{money(r.reference_duty ?? "0")} (reference)</i> : money(r.total) },
   { key: "status", label: "Status", standard: true, text: (r) => r.status_label, cell: (r) => <span className={pillClass(r.status)}>{r.status_label}</span> },
 ];
 
@@ -295,7 +300,9 @@ function EntryList({ companyId }: { companyId: number }) {
 type Draft = Line & { fixed: { bcd: boolean; sws: boolean; igst: boolean; assessable: boolean }; rest?: { assessable: number; fc: number } };
 
 const fcRateOf = (l: Line) => (l.fc_rate ? num(l.fc_rate) : num(l.qty) ? num(l.fc_value) / num(l.qty) : 0);
-const fcOf = (l: Line) => r2(fcRateOf(l) * num(l.qty));
+/** Customs multiply the unit price out unrounded (BE 6841648: 6.276918 x 2,346 x 85.35 = 12,56,834.20). */
+const exactOf = (l: Line) => fcRateOf(l) * num(l.qty);
+const fcOf = (l: Line) => r2(exactOf(l));
 
 /** Freight, insurance and misc charges, each "" when not given. */
 type Charges = { freight: string; freightAmt: string; insurance: string; insuranceAmt: string; misc: string };
@@ -304,7 +311,7 @@ type Charges = { freight: string; freightAmt: string; insurance: string; insuran
  * + 1.125% of 905.30). */
 type Load = [number, number];
 function landed(ls: Line[], c: Charges): Load {
-  const total = r2(ls.reduce((n, l) => n + fcOf(l), 0));
+  const total = ls.reduce((n, l) => n + exactOf(l), 0);
   if (!total) return [1, 1];
   const base = total + num(c.misc);
   const freight = num(c.freightAmt) || (base * num(c.freight)) / 100;
@@ -325,7 +332,7 @@ function worked(l: Draft, rate: string, ex = false, load: Load = [1, 1]) {
   const fcRate = fcRateOf(l);
   let fc = fcOf(l);
   // On FOB terms customs add freight, insurance and misc charges; each line takes its share by value.
-  let share = r2((fc * num(rate) * load[0]) / load[1]);
+  let share = r2((exactOf(l) * num(rate) * load[0]) / load[1]);
   if (ex) {
     // An ex-bond line takes its share of the into-bond value; all that is left when it clears the rest.
     const all = num(l.qty) >= num(l.in_bond);
@@ -429,6 +436,7 @@ function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string;
             <th>Item</th>
             <th className="num">Qty</th>
             {ex && <th>Moved To</th>}
+            {!ex && <th className="num">Unit Price {currency}</th>}
             <th className="num">Value {currency}</th>
             <th className="num">Assessable ₹</th>
             <th className="num">BCD %</th>
@@ -458,6 +466,7 @@ function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string;
                 {Number(l.qty)} {l.unit_name}
               </td>
               {ex && <td>{l.move_to_name}</td>}
+              {!ex && <td className="num">{l.fc_rate ? Number(l.fc_rate) : ""}</td>}
               <td className="num">{money(l.fc_value)}</td>
               <td className="num">{money(l.assessable ?? "0")}</td>
               <td className="num">{Number(l.bcd_rate)}</td>
@@ -472,7 +481,7 @@ function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string;
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={ex ? 4 : 3}>Total</td>
+            <td colSpan={4}>Total</td>
             <td className="num">{money(sum("fc_value"))}</td>
             <td className="num">{money(sum("assessable"))}</td>
             <td />
@@ -498,10 +507,10 @@ const totalsOf = (ls: { bcd?: string | number | null; sws?: string | number | nu
 });
 
 /** The duty summary as the bill of entry prints it (section "C. Duty"): each duty, then "Total Duty" with IGST. */
-function TotalsTable({ t }: { t: Totals }) {
-  // The total is rounded to the rupee, as on the bill of entry (Customs Act s. 154A).
+function TotalsTable({ t, reference }: { t: Totals; reference?: boolean }) {
+  // The total is rounded to the rupee, as on the bill of entry (Customs Act s. 154A); into bond, as assessed.
   const exact = r2(t.bcd + t.sws + t.other + t.igst);
-  const paid = Math.round(exact);
+  const paid = reference ? exact : Math.round(exact);
   const off = r2(paid - exact);
   const rows: [string, number][] = [
     ["BCD", t.bcd],
@@ -521,7 +530,7 @@ function TotalsTable({ t }: { t: Totals }) {
         ))}
         <tr>
           <td>
-            <b>Total Duty (paid to customs)</b>
+            <b>{reference ? "Total Duty (paid when the goods are taken out of bond)" : "Total Duty (paid to customs)"}</b>
           </td>
           <td className="num">
             <b>{money(String(paid))}</b>
@@ -611,7 +620,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
       // An ex-bond draft starts with all that is in bond: its value is what is left, to the paisa.
       rest: !entry && l.source ? { assessable: num(l.assessable), fc: num(l.fc_value) } : undefined,
       fc_rate: l.fc_rate ?? (l.source && num(l.qty) ? String(num(l.fc_value) / num(l.qty)) : l.fc_rate),
-      bcd_rate: l.bcd_rate === "0" && !entry && !into ? "" : l.bcd_rate,
+      order_rate: !entry && !l.source ? l.fc_rate : undefined,
       fixed: { assessable: false, bcd: false, sws: false, igst: false },
     })),
   );
@@ -641,7 +650,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
   const igst = r2(calc.reduce((n, c) => n + c.igst, 0));
   // A new quantity or rate works the amounts after it out again.
   const frees = (patch: Partial<Draft>): readonly Amount[] =>
-    "qty" in patch ? AMOUNTS : "bcd_rate" in patch ? after("assessable") : "other_duty" in patch || "igst_rate" in patch ? ["igst"] : [];
+    "qty" in patch || "fc_rate" in patch ? AMOUNTS : "bcd_rate" in patch ? after("assessable") : "other_duty" in patch || "igst_rate" in patch ? ["igst"] : [];
   const change = (i: number, patch: Partial<Draft>) =>
     setLines((ls) => ls.map((l, n) => (n === i ? { ...l, ...patch, fixed: freed(patch.fixed ?? l.fixed, frees(patch)) } : l)));
   const typed = (i: number, key: Amount, value: string) =>
@@ -682,9 +691,11 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
         move_to: l.move_to ?? null,
         qty: l.qty || "0",
         assessable: l.fixed.assessable ? l.assessable || "0" : null,
-        bcd_rate: l.bcd_rate || "0",
+        fc_rate: l.source ? null : l.fc_rate || "0",
+        // Typed from the bill of entry; blank is refused except into bond (Sidharth, 2026-12-07).
+        bcd_rate: l.bcd_rate === "" ? null : l.bcd_rate,
         other_duty: l.other_duty || "0",
-        igst_rate: l.igst_rate || "0",
+        igst_rate: l.igst_rate === "" ? null : l.igst_rate,
         bcd: l.fixed.bcd ? String(calc[i].bcd) : null,
         sws: l.fixed.sws ? String(calc[i].sws) : null,
         igst: l.fixed.igst ? String(calc[i].igst) : null,
@@ -903,19 +914,16 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                         <span className="req">Move To</span>
                       </th>
                     )}
+                    {!ex && <th className="num">Unit Price {currency}</th>}
                     <th className="num">Value {currency}</th>
                     <th className="num">Assessable ₹</th>
-                    {!into && (
-                      <>
-                        <th className="num">BCD %</th>
-                        <th className="num">BCD ₹</th>
-                        <th className="num">SWS ₹</th>
-                        <th className="num">Other Duty ₹</th>
-                        <th className="num">IGST %</th>
-                        <th className="num">IGST ₹</th>
-                        <th className="num">Total Duty ₹</th>
-                      </>
-                    )}
+                    <th className="num">{into ? "BCD %" : <span className="req">BCD %</span>}</th>
+                    <th className="num">BCD ₹</th>
+                    <th className="num">SWS ₹</th>
+                    <th className="num">Other Duty ₹</th>
+                    <th className="num">{into ? "IGST %" : <span className="req">IGST %</span>}</th>
+                    <th className="num">IGST ₹</th>
+                    <th className="num">Total Duty ₹</th>
                     <th className="no-print" />
                   </tr>
                 </thead>
@@ -957,12 +965,16 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                             />
                           </td>
                         )}
+                        {!ex && (
+                          <td className="num">
+                            <input className="num-in" inputMode="decimal" value={l.fc_rate ?? ""} onChange={(e) => change(i, { fc_rate: e.target.value })} aria-label="Unit price" />
+                            {l.order_rate && num(l.order_rate) !== num(l.fc_rate) && <span className="small">Order: {Number(l.order_rate)}</span>}
+                          </td>
+                        )}
                         <td className="num">{money(String(c.fc))}</td>
                         <td className="num">
                           <input className="num-in" inputMode="decimal" value={shown("assessable")} onChange={(e) => typed(i, "assessable", e.target.value)} aria-label="Assessable value" />
                         </td>
-                        {!into && (
-                          <>
                         <td className="num">
                           <input className="num-in small-in" inputMode="decimal" value={l.bcd_rate} onChange={(e) => change(i, { bcd_rate: e.target.value })} aria-label="BCD %" />
                         </td>
@@ -985,8 +997,6 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                           {note("igst")}
                         </td>
                         <td className="num">{money(String(r2(c.bcd + c.sws + c.other + c.igst)))}</td>
-                          </>
-                        )}
                         <td className="no-print nowrap">
                           {(l.fixed.bcd || l.fixed.sws || l.fixed.igst) && (
                             <button type="button" className="link" onClick={() => reset(i)} title="Work the amounts out again from the rates">
@@ -1005,8 +1015,8 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
             </div>
             {into ? (
               <p className="small">
-                The goods the receipt put into "In Customs Bond". "Assessable ₹" is the value times the customs rate: it is shared out over the ex-bond bills that clear the goods, each of which pays its
-                own duty.
+                The goods the receipt put into "In Customs Bond". Type "Unit Price" as printed on the bill of entry. "Assessable ₹" is the value times the customs rate: it is shared out over the ex-bond
+                bills that clear the goods, each of which pays its own duty. The duties here are as customs assessed them in advance, for reference only: they are not posted or paid on this bill.
               </p>
             ) : ex ? (
               <p className="small">
@@ -1015,17 +1025,16 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
               </p>
             ) : (
             <p className="small">
-              "Assessable ₹" is the value plus freight, insurance and misc charges, times the customs rate; correct it to the bill of entry if it differs. Each duty is worked out to 10 paise and the total paid is rounded to the rupee, as customs do. SWS is 10% of BCD. IGST is on Assessable + BCD + SWS +
+              Type "Unit Price", "BCD %" and "IGST %" as printed on the bill of entry (the unit price starts at the order's). "Assessable ₹" is the value plus freight, insurance and misc charges, times the customs rate; correct it to the bill of entry if it differs. Each duty is worked out to 10 paise and the total paid is rounded to the rupee, as customs do. SWS is 10% of BCD. IGST is on Assessable + BCD + SWS +
               Other Duty. "Other Duty" is anti-dumping, safeguard duty or cess. Type an amount to set it as assessed; "Work Out" goes back to the rates. Lower "Qty" (or remove a line) to clear the rest on
               another bill of entry.
             </p>
             )}
           </Fold>
-          {!into && (
-            <Fold title="Totals" open summary={`₹${money(String(Math.round(duty + igst)))}`}>
-              <TotalsTable t={{ bcd: r2(calc.reduce((n, c) => n + c.bcd, 0)), sws: r2(calc.reduce((n, c) => n + c.sws, 0)), other: r2(calc.reduce((n, c) => n + c.other, 0)), igst }} />
-            </Fold>
-          )}
+          <Fold title={into ? "Duty Assessed in Advance" : "Totals"} open summary={into ? "For reference, not posted" : `₹${money(String(Math.round(duty + igst)))}`}>
+            <TotalsTable reference={into} t={{ bcd: r2(calc.reduce((n, c) => n + c.bcd, 0)), sws: r2(calc.reduce((n, c) => n + c.sws, 0)), other: r2(calc.reduce((n, c) => n + c.other, 0)), igst }} />
+            {into && <p className="small">As customs assessed it in advance ("Inv. Gross Total"), for reference only: nothing is posted or paid on an into-bond bill.</p>}
+          </Fold>
           {draftId && <LedgerPosting url={`v1/bills-of-entry/${draftId}/ledger-posting/`} stamp={saved} />}
           <Fold title="Notes" open={!!notes}>
             <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Notes" />
@@ -1192,6 +1201,10 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
             <>
               <Fold title="Items in Bond" open>
                 <BondTable lines={entry.lines ?? []} currency={entry.currency} />
+              </Fold>
+              <Fold title="Duty Assessed in Advance" open summary="For reference, not posted">
+                <DutiesTable lines={entry.lines ?? []} currency={entry.currency} />
+                <TotalsTable reference t={totalsOf(entry.lines ?? [])} />
               </Fold>
               <Fold title="Ex-Bond Bills of Entry" open summary={`${entry.ex_bonds?.length ?? 0}`}>
                 {(entry.ex_bonds ?? []).length === 0 ? (
