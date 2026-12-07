@@ -22,11 +22,13 @@ class Command(BaseCommand):
         "the bell for lower TDS certificates nearly used up or about to end "
         "(buying/tds_certificates.py), and the reports mailed on a schedule "
         "(core/report_schedules.py), and the reminders on supplier complaints not "
-        "answered by their reply date (buying/complaints.py)."
+        "answered by their reply date (buying/complaints.py), and the bell and mail"
+        " before an advance licence's import or export date ends (buying/advance_licences.py)."
     )
 
     def handle(self, *args, **options):
         from buying import (
+            advance_licences,
             auto_reminders,
             bills_of_entry,
             complaints,
@@ -106,6 +108,15 @@ class Command(BaseCommand):
                 else:
                     if certs:
                         self.stdout.write(f"{tenant.slug}: {certs} TDS certificate reminder(s)")
+                try:
+                    with tenant_atomic():
+                        licences = advance_licences.remind(now)
+                except Exception:
+                    failed += 1
+                    log.exception("Advance licence reminders failed: %s", tenant.slug)
+                else:
+                    if licences:
+                        self.stdout.write(f"{tenant.slug}: {licences} advance licence reminder(s)")
                 try:
                     reminded, unsent = complaints.remind_due(now)
                 except Exception:

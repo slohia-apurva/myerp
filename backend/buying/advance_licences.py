@@ -1,0 +1,617 @@
+"""Entry › Purchase › Advance Licences (Sidharth, 2026-12-07, previews
+mockups/advance-licence/1-3).
+
+An Advance Licence (the DGFT's Advance Authorisation) lets one company import
+set quantities and CIF values free of customs duty (BCD, SWS and IGST) until
+"Import Valid Till", against a promise to export set quantities and FOB values
+by "Export Obligation Till" (usually 12 and 18 months from the licence date;
+DGFT letters extend them, `AdvanceLicenceExtension`).
+
+* Only an Owner adds or changes a licence; people who may see purchases see it.
+* Each import line names the licence's S.No, its quantity and CIF value, and
+  the items of ours it covers; each export line the same with the FOB value.
+* What is used of each import line and the duty saved come from the bills of
+  entry debited to it (`usage`); what is exported will come from export
+  invoices when Sales has them (Sidharth, 2026-12-07: "keep it for later when
+  we touch sales"), so for now nothing counts as exported.
+* "Duty At Risk" is the duty saved times the share of the export obligation
+  still not met: what customs would ask back, with interest, if the exports
+  were never made. It is shown, never posted.
+* The hourly scheduled run rings the bell for the Owners, and mails them, 90,
+  30 and 7 days before "Import Valid Till" and "Export Obligation Till" of an
+  open licence (`remind`).
+"""
+
+from __future__ import annotations
+
+import datetime
+import html as html_lib
+import re
+from decimal import Decimal
+
+from django.db.models import Prefetch
+from django.utils import timezone
+from rest_framework import serializers, status
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from audit import recorder
+from buying.api import VIEW, _check, _company, _plain
+from buying.models import (
+    AdvanceLicence,
+    AdvanceLicenceExport,
+    AdvanceLicenceExtension,
+    AdvanceLicenceImport,
+)
+from core import duplicates
+from core.api import Signed
+from core.companies import visible_companies
+from core.models import Item, Unit
+from tenancy.context import tenant_atomic
+
+ZERO = Decimal("0")
+OWNER_ONLY = "Only an Owner can add or change an advance licence."
+REMIND_DAYS = (90, 30, 7)
+NUMBER = re.compile(r"^\d{10}$")
+PORT = re.compile(r"^[A-Z]{5}[A-Z0-9]$")
+HSN = re.compile(r"^\d{4,8}$")
+
+
+# Dates, use and figures ---------------------------------------------------------
+
+
+def _last(lic: AdvanceLicence, what: str, issued: datetime.date) -> datetime.date:
+    moved = [x.new_date for x in lic.extensions.all() if x.what == what]
+    return moved[-1] if moved else issued
+
+
+def import_valid_till(lic: AdvanceLicence) -> datetime.date:
+    return _last(lic, AdvanceLicenceExtension.IMPORT, lic.import_till)
+
+
+def export_valid_till(lic: AdvanceLicence) -> datetime.date:
+    return _last(lic, AdvanceLicenceExtension.EXPORT, lic.export_till)
+
+
+def usage(lic: AdvanceLicence) -> dict[int, dict]:
+    """What the submitted bills of entry took of each import line, by line id:
+    {"qty", "value_fc", "value_inr", "duty_saved"}. Bills of entry are debited
+    to a licence by the "Duty Exemption" box (the next step); until then
+    nothing is used."""
+    return {}
+
+
+def exported(lic: AdvanceLicence) -> dict[int, dict]:
+    """What export invoices met of each export line, by line id: {"qty",
+    "value_fc", "value_inr"}. Comes with export invoices in Sales."""
+    return {}
+
+
+def _share(done: Decimal, of: Decimal) -> Decimal:
+    if of <= 0:
+        return ZERO
+    return min(done / of, Decimal("1"))
+
+
+def figures(lic: AdvanceLicence, today: datetime.date | None = None) -> dict:
+    """The licence with what is used, left and at risk, line by line."""
+    today = today or timezone.localdate()
+    used, done = usage(lic), exported(lic)
+    none = {"qty": ZERO, "value_fc": ZERO, "value_inr": ZERO, "duty_saved": ZERO}
+    imports, exports = [], []
+    for ln in lic.imports.all():
+        u = used.get(ln.pk, none)
+        imports.append(
+            {
+                "id": ln.pk,
+                "used_qty": u["qty"],
+                "used_fc": u["value_fc"],
+                "used_inr": u["value_inr"],
+                "duty_saved": u["duty_saved"],
+                "left_qty": max(ln.qty - u["qty"], ZERO),
+                "left_fc": max(ln.value_fc - u["value_fc"], ZERO),
+                "used_share": max(_share(u["qty"], ln.qty), _share(u["value_fc"], ln.value_fc)),
+            }
+        )
+    for ln in lic.exports.all():
+        d = done.get(ln.pk, none)
+        exports.append(
+            {
+                "id": ln.pk,
+                "done_qty": d["qty"],
+                "done_fc": d["value_fc"],
+                "done_inr": d["value_inr"],
+                "left_qty": max(ln.qty - d["qty"], ZERO),
+                "left_fc": max(ln.value_fc - d["value_fc"], ZERO),
+                "done_share": min(_share(d["qty"], ln.qty), _share(d["value_fc"], ln.value_fc)),
+            }
+        )
+    allowed_fc = sum((ln.value_fc for ln in lic.imports.all()), ZERO)
+    used_fc = sum((r["used_fc"] for r in imports), ZERO)
+    due_fc = sum((ln.value_fc for ln in lic.exports.all()), ZERO)
+    done_fc = sum((r["done_fc"] for r in exports), ZERO)
+    saved = sum((r["duty_saved"] for r in imports), ZERO)
+    export_share = _share(done_fc, due_fc)
+    export_met = bool(exports) and all(r["left_qty"] <= 0 and r["left_fc"] <= 0 for r in exports)
+    import_till, export_till = import_valid_till(lic), export_valid_till(lic)
+    imports_over = today > import_till or (
+        bool(imports) and all(r["left_qty"] <= 0 or r["left_fc"] <= 0 for r in imports)
+    )
+    stage = lic.status
+    if stage == AdvanceLicence.OPEN:
+        stage = "export_done" if export_met else "imports_done" if imports_over else "open"
+    labels = {
+        **dict(AdvanceLicence.STATUSES),
+        "export_done": "Export Done",
+        "imports_done": "Imports Done",
+    }
+    settled = lic.status in (AdvanceLicence.CLOSING_APPLIED, AdvanceLicence.CLOSED)
+    at_risk = ZERO if settled or export_met else saved * (1 - export_share)
+    return {
+        "imports": imports,
+        "exports": exports,
+        "allowed_fc": allowed_fc,
+        "used_fc": used_fc,
+        "left_fc": max(allowed_fc - used_fc, ZERO),
+        "used_share": _share(used_fc, allowed_fc),
+        "due_fc": due_fc,
+        "done_fc": done_fc,
+        "still_due_fc": max(due_fc - done_fc, ZERO),
+        "done_share": export_share,
+        "duty_saved": saved,
+        "at_risk": at_risk.quantize(Decimal("0.01")),
+        "import_valid_till": import_till,
+        "export_valid_till": export_till,
+        "import_days_left": (import_till - today).days,
+        "export_days_left": (export_till - today).days,
+        "stage": stage,
+        "stage_label": labels[stage],
+    }
+
+
+# Saving ---------------------------------------------------------------------------
+
+
+class LineSerializer(serializers.Serializer):
+    serial = serializers.IntegerField(min_value=1, max_value=999)
+    description = serializers.CharField(max_length=200)
+    hsn = serializers.CharField(max_length=8, required=False, allow_blank=True, default="")
+    qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal("0.000001"))
+    unit = serializers.PrimaryKeyRelatedField(queryset=Unit.objects.all())
+    value_fc = serializers.DecimalField(max_digits=18, decimal_places=2, min_value=Decimal("0.01"))
+    value_inr = serializers.DecimalField(max_digits=18, decimal_places=2, min_value=Decimal("0.01"))
+    items = serializers.PrimaryKeyRelatedField(
+        queryset=Item.objects.all(), many=True, required=False, default=list
+    )
+
+
+class ExtensionSerializer(serializers.Serializer):
+    date = serializers.DateField()
+    what = serializers.ChoiceField(choices=AdvanceLicenceExtension.WHAT)
+    letter_no = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
+    new_date = serializers.DateField()
+    notes = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+
+
+class LicenceSerializer(serializers.Serializer):
+    number = serializers.CharField(max_length=20)
+    licence_date = serializers.DateField()
+    issued_by = serializers.CharField(max_length=80, required=False, allow_blank=True, default="")
+    file_no = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
+    port_code = serializers.CharField(max_length=10)
+    norms = serializers.CharField(max_length=80, required=False, allow_blank=True, default="")
+    actual_user = serializers.BooleanField(required=False, default=True)
+    currency = serializers.CharField(max_length=3, required=False, default="USD")
+    import_till = serializers.DateField()
+    export_till = serializers.DateField()
+    bond = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    duty_saved_limit = serializers.DecimalField(
+        max_digits=18, decimal_places=2, required=False, allow_null=True, default=None
+    )
+    status = serializers.ChoiceField(
+        choices=AdvanceLicence.STATUSES, required=False, default=AdvanceLicence.OPEN
+    )
+    closing_applied_on = serializers.DateField(required=False, allow_null=True, default=None)
+    closing_file_no = serializers.CharField(
+        max_length=60, required=False, allow_blank=True, default=""
+    )
+    closed_on = serializers.DateField(required=False, allow_null=True, default=None)
+    closing_letter_no = serializers.CharField(
+        max_length=60, required=False, allow_blank=True, default=""
+    )
+    notes = serializers.CharField(required=False, allow_blank=True, default="")
+    imports = LineSerializer(many=True, required=False, default=list)
+    exports = LineSerializer(many=True, required=False, default=list)
+    extensions = ExtensionSerializer(many=True, required=False, default=list)
+
+
+def _lines(rows: list[dict], field: str, noun: str) -> None:
+    seen: dict[int, int] = {}
+    items: dict[int, int] = {}
+    for n, r in enumerate(rows, start=1):
+        if r["serial"] in seen:
+            raise ValidationError(
+                {field: [f"Line {n}: S.No {r['serial']} is already on line {seen[r['serial']]}."]}
+            )
+        seen[r["serial"]] = n
+        r["description"] = duplicates.tidy(r["description"])
+        r["hsn"] = r["hsn"].strip()
+        if r["hsn"] and not HSN.match(r["hsn"]):
+            raise ValidationError({field: [f"Line {n}: the HSN code is 4 to 8 digits."]})
+        for item in r["items"]:
+            if item.pk in items:
+                raise ValidationError(
+                    {
+                        field: [
+                            f"Line {n}: {item.name} is already on line {items[item.pk]}. "
+                            f"Each of our items goes under one {noun} S.No."
+                        ]
+                    }
+                )
+            items[item.pk] = n
+
+
+def _save(lic: AdvanceLicence, data: dict) -> AdvanceLicence:
+    imports, exports = data.pop("imports"), data.pop("exports")
+    extensions = data.pop("extensions")
+    data["number"] = re.sub(r"\s+", "", data["number"])
+    if not NUMBER.match(data["number"]):
+        raise ValidationError({"number": ["The licence number is the 10 digits on the licence."]})
+    duplicates.check_name(
+        AdvanceLicence.objects.filter(company=lic.company),
+        data["number"],
+        field="number",
+        exclude=lic.pk,
+        kind="advance_licence",
+        message='This company already has advance licence "{name}".',
+    )
+    data["port_code"] = data["port_code"].strip().upper()
+    if not PORT.match(data["port_code"]):
+        raise ValidationError(
+            {"port_code": ["Type the 6-character port code on the licence, as INCCU1."]}
+        )
+    data["currency"] = data["currency"].strip().upper()
+    if not re.match(r"^[A-Z]{3}$", data["currency"]):
+        raise ValidationError({"currency": ["Type the 3-letter currency code, as USD."]})
+    for key in ("issued_by", "file_no", "norms", "bond", "closing_file_no", "closing_letter_no"):
+        data[key] = duplicates.tidy(data[key])
+    day = data["licence_date"]
+    if data["import_till"] < day:
+        raise ValidationError({"import_till": ["Import Valid Till is before the licence date."]})
+    if data["export_till"] < data["import_till"]:
+        raise ValidationError(
+            {"export_till": ["Export Obligation Till is before Import Valid Till."]}
+        )
+    if data["status"] == AdvanceLicence.CLOSING_APPLIED and not data["closing_applied_on"]:
+        raise ValidationError(
+            {"closing_applied_on": ["Type the date the closing (EODC) was applied for."]}
+        )
+    if data["status"] == AdvanceLicence.CLOSED and not data["closed_on"]:
+        raise ValidationError({"closed_on": ["Type the date of the closing letter (EODC)."]})
+    if not imports:
+        raise ValidationError({"imports": ["Add the import items on the licence."]})
+    if not exports:
+        raise ValidationError({"exports": ["Add the export items on the licence."]})
+    _lines(imports, "imports", "import")
+    _lines(exports, "exports", "export")
+    for n, x in enumerate(extensions, start=1):
+        if x["date"] < day:
+            raise ValidationError({"extensions": [f"Extension {n}: dated before the licence."]})
+        issued = data["import_till"] if x["what"] == "import" else data["export_till"]
+        if x["new_date"] <= issued:
+            raise ValidationError(
+                {"extensions": [f"Extension {n}: the new date is not after the date it extends."]}
+            )
+    before = (import_valid_till(lic), export_valid_till(lic)) if lic.pk else None
+    for key, value in data.items():
+        setattr(lic, key, value)
+    lic.save()
+    lic.extensions.all().delete()
+    AdvanceLicenceExtension.objects.bulk_create(
+        [
+            AdvanceLicenceExtension(
+                licence=lic,
+                date=x["date"],
+                what=x["what"],
+                letter_no=duplicates.tidy(x["letter_no"]),
+                new_date=x["new_date"],
+                notes=x["notes"].strip(),
+            )
+            for x in sorted(extensions, key=lambda x: (x["date"], x["new_date"]))
+        ]
+    )
+    _put_lines(lic, AdvanceLicenceImport, lic.imports, imports)
+    _put_lines(lic, AdvanceLicenceExport, lic.exports, exports)
+    lic = _licences().get(pk=lic.pk)
+    if before is not None:
+        # A date moved: its reminders start again.
+        moved = []
+        if import_valid_till(lic) != before[0]:
+            lic.import_reminded = None
+            moved.append("import_reminded")
+        if export_valid_till(lic) != before[1]:
+            lic.export_reminded = None
+            moved.append("export_reminded")
+        if moved:
+            lic.save(update_fields=moved)
+    recorder.touch(lic)
+    return lic
+
+
+def _put_lines(lic, model, related, rows: list[dict]) -> None:
+    """Lines are kept by S.No, so a line keeps its id (and what bills of entry
+    debited to it) while it is changed."""
+    old = {ln.serial: ln for ln in related.all()}
+    keep = set()
+    for r in rows:
+        ln = old.get(r["serial"]) or model(licence=lic, serial=r["serial"])
+        for key in ("description", "hsn", "qty", "unit", "value_fc", "value_inr"):
+            setattr(ln, key, r[key])
+        ln.save()
+        ln.items.set(r["items"])
+        keep.add(ln.pk)
+    related.exclude(pk__in=keep).delete()
+
+
+# Reading ----------------------------------------------------------------------------
+
+
+def _licences():
+    line_items = Prefetch("items", queryset=Item.objects.only("id", "name", "item_number"))
+    return AdvanceLicence.objects.select_related("company").prefetch_related(
+        Prefetch(
+            "imports",
+            queryset=AdvanceLicenceImport.objects.select_related("unit").prefetch_related(
+                line_items
+            ),
+        ),
+        Prefetch(
+            "exports",
+            queryset=AdvanceLicenceExport.objects.select_related("unit").prefetch_related(
+                line_items
+            ),
+        ),
+        "extensions",
+    )
+
+
+def _s(value) -> str | None:
+    return None if value is None else str(value)
+
+
+def _line_out(ln, extra: dict) -> dict:
+    return {
+        "id": ln.pk,
+        "serial": ln.serial,
+        "description": ln.description,
+        "hsn": ln.hsn,
+        "qty": str(ln.qty),
+        "unit": ln.unit_id,
+        "unit_name": ln.unit.short_name or ln.unit.name,
+        "value_fc": str(ln.value_fc),
+        "value_inr": str(ln.value_inr),
+        "items": [
+            {"id": i.pk, "name": i.name, "item_number": i.item_number}
+            for i in sorted(ln.items.all(), key=lambda i: i.item_number)
+        ],
+        **{k: str(v) for k, v in extra.items() if k != "id"},
+    }
+
+
+def licence_out(lic: AdvanceLicence, today: datetime.date | None = None) -> dict:
+    f = figures(lic, today)
+    imp = {r["id"]: r for r in f["imports"]}
+    exp = {r["id"]: r for r in f["exports"]}
+    return {
+        "id": lic.pk,
+        "company": lic.company_id,
+        "number": lic.number,
+        "licence_date": lic.licence_date,
+        "issued_by": lic.issued_by,
+        "file_no": lic.file_no,
+        "port_code": lic.port_code,
+        "norms": lic.norms,
+        "actual_user": lic.actual_user,
+        "currency": lic.currency,
+        "import_till": lic.import_till,
+        "export_till": lic.export_till,
+        "bond": lic.bond,
+        "duty_saved_limit": _s(lic.duty_saved_limit),
+        "status": lic.status,
+        "closing_applied_on": lic.closing_applied_on,
+        "closing_file_no": lic.closing_file_no,
+        "closed_on": lic.closed_on,
+        "closing_letter_no": lic.closing_letter_no,
+        "notes": lic.notes,
+        "imports": [_line_out(ln, imp[ln.pk]) for ln in lic.imports.all()],
+        "exports": [_line_out(ln, exp[ln.pk]) for ln in lic.exports.all()],
+        "extensions": [
+            {
+                "date": x.date,
+                "what": x.what,
+                "what_label": x.get_what_display(),
+                "letter_no": x.letter_no,
+                "new_date": x.new_date,
+                "notes": x.notes,
+            }
+            for x in lic.extensions.all()
+        ],
+        **{
+            k: (str(v) if isinstance(v, Decimal) else v)
+            for k, v in f.items()
+            if k not in ("imports", "exports")
+        },
+    }
+
+
+def _owner(request) -> None:
+    if not request.user.is_owner:
+        raise PermissionDenied(OWNER_ONLY)
+
+
+def _one(request, pk: int, lock: bool = False) -> AdvanceLicence:
+    rows = AdvanceLicence.objects.select_for_update() if lock else _licences()
+    lic = rows.filter(pk=pk, company__in=visible_companies(request.user)).first()
+    if lic is None or "purchase" not in lic.company.modules:
+        raise NotFound("No such advance licence.")
+    return lic
+
+
+class ListView(APIView):
+    """GET ?closed=1 (closed and lapsed ones too): the company's licences with
+    the tiles' totals. POST (Owners): a new licence."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, VIEW)
+        company = _company(request, pk)
+        rows = _licences().filter(company=company)
+        if request.query_params.get("closed") != "1":
+            rows = rows.exclude(status__in=(AdvanceLicence.CLOSED, AdvanceLicence.LAPSED))
+        out = [licence_out(lic) for lic in rows]
+        live = [r for r in out if r["status"] in (AdvanceLicence.OPEN,)]
+        add = lambda key, of: str(sum((Decimal(r[key]) for r in of), ZERO))  # noqa: E731
+        return Response(
+            {
+                "rows": out,
+                "totals": {
+                    "open": len(live),
+                    "closing": sum(1 for r in out if r["status"] == AdvanceLicence.CLOSING_APPLIED),
+                    "left_fc": add("left_fc", live),
+                    "still_due_fc": add("still_due_fc", live),
+                    "at_risk": add("at_risk", out),
+                    "currencies": sorted({r["currency"] for r in live}),
+                },
+            }
+        )
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, VIEW)
+        _owner(request)
+        company = _company(request, pk)
+        serializer = LicenceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        lic = _save(AdvanceLicence(company=company), dict(serializer.validated_data))
+        return Response(licence_out(lic), status=status.HTTP_201_CREATED)
+
+
+class DetailView(APIView):
+    """GET one licence; PATCH it (Owners). Never deleted: a licence ends as
+    Closed or Lapsed."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, VIEW)
+        return Response(licence_out(_one(request, pk)))
+
+    @tenant_atomic()
+    def patch(self, request, pk: int):
+        _check(request, VIEW)
+        _owner(request)
+        _one(request, pk, lock=True)
+        lic = _licences().get(pk=pk)
+        serializer = LicenceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        lic = _save(lic, dict(serializer.validated_data))
+        return Response(licence_out(lic))
+
+
+# Reminders -----------------------------------------------------------------------------
+
+
+def _stage(days: int) -> int | None:
+    """The reminder due with `days` left: 90, 30 or 7, or None."""
+    if days < 0:
+        return None
+    due = [d for d in REMIND_DAYS if days <= d]
+    return min(due) if due else None
+
+
+def remind(now) -> int:
+    """Ring the bell for the company's Owners, and mail them, 90, 30 and 7 days
+    before each end date of an open licence, each once. Run every hour
+    (run_scheduled)."""
+    from core import mail
+    from core.notifications import notify, people_with_roles
+
+    today = timezone.localdate(now)
+    sent = 0
+    for lic in _licences().filter(status=AdvanceLicence.OPEN):
+        f = figures(lic, today)
+        due = []
+        if f["stage"] == "open" and (s := _stage(f["import_days_left"])) is not None:
+            if lic.import_reminded is None or s < lic.import_reminded:
+                due.append(("import_reminded", s, "Import Valid Till", f["import_valid_till"]))
+        if f["stage"] != "export_done" and (s := _stage(f["export_days_left"])) is not None:
+            if lic.export_reminded is None or s < lic.export_reminded:
+                due.append(("export_reminded", s, "Export Obligation Till", f["export_valid_till"]))
+        for field, stage, label, day in due:
+            days = (day - today).days
+            if field == "import_reminded":
+                title = f"Advance licence {lic.number}: imports end on {day:%d-%m-%Y}"
+                body = (
+                    f'{days} day(s) left to import under it ("{label}"). Still allowed: '
+                    f"{lic.currency} {_plain(f['left_fc'])} of CIF value. Ask DGFT for an "
+                    "extension if more is coming."
+                )
+            else:
+                title = f"Advance licence {lic.number}: exports due by {day:%d-%m-%Y}"
+                body = (
+                    f'{days} day(s) left to meet the export obligation ("{label}"). Still to '
+                    f"export: {lic.currency} {_plain(f['still_due_fc'])} of FOB value. Duty at "
+                    f"risk: ₹{_plain(f['at_risk'])} plus interest. Ask DGFT for an extension "
+                    "if the exports will be late."
+                )
+            owners = people_with_roles(lic.company, "owner")
+            link = f"#/companies/{lic.company_id}/advance-licences?form={lic.pk}"
+            to = sorted({u.email for u in owners if u.email})
+            said = ""
+            if to:
+                try:
+                    mail.send(
+                        lic.company,
+                        to=to,
+                        subject=title,
+                        text=body,
+                        html='<div style="font-family:Arial,Helvetica,sans-serif;'
+                        f'font-size:14px"><p>{html_lib.escape(body)}</p></div>',
+                    )
+                except mail.NotSetUp as exc:
+                    said = f"\n\nNot mailed: {exc}"
+                except ValidationError as exc:
+                    detail = exc.detail
+                    if isinstance(detail, dict):
+                        detail = detail.get("detail")
+                    said = f"\n\nNot mailed: {detail[0] if isinstance(detail, list) else detail}"
+            notify(owners, lic.company, title, body + said, link)
+            setattr(lic, field, stage)
+            lic.save(update_fields=[field])
+            sent += 1
+    return sent
+
+
+# The licence's own files: the licence copy, the bond, DGFT letters.
+
+
+def _licence_files(request, pk: int):
+    from core import attachments
+
+    if not request.user.can(VIEW):
+        raise attachments.NotFound("No such advance licence.")
+    lic = AdvanceLicence.objects.filter(pk=pk, company__in=visible_companies(request.user)).first()
+    if lic is None:
+        raise attachments.NotFound("No such advance licence.")
+    return attachments.Found(lic, request.user.is_owner)
+
+
+def _register_files() -> None:
+    from core import attachments
+
+    attachments.register("advance_licence", _licence_files, "Advance Licence", entry=False)
+
+
+_register_files()

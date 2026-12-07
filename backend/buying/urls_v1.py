@@ -1,6 +1,7 @@
 from django.urls import path
 
 from buying import (
+    advance_licences,
     api,
     batch_cost,
     bill_check,
@@ -585,6 +586,16 @@ urlpatterns = [
         name="bills-of-entry-setup",
     ),
     path("bills-of-entry/<int:pk>/", bills_of_entry.DetailView.as_view(), name="bill-of-entry"),
+    path(
+        "companies/<int:pk>/advance-licences/",
+        advance_licences.ListView.as_view(),
+        name="advance-licences",
+    ),
+    path(
+        "advance-licences/<int:pk>/",
+        advance_licences.DetailView.as_view(),
+        name="advance-licence",
+    ),
     path(
         "bills-of-entry/<int:pk>/cancel/",
         bills_of_entry.CancelView.as_view(),

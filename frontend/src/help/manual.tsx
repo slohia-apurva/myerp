@@ -5800,6 +5800,76 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "advance-licences",
+    title: "Advance licences",
+    summary:
+      "Advance Licences (Advance Authorisation): what each licence lets you import duty free, the exports it asks for, and by when.",
+    body: (
+      <>
+        <p>
+          An advance licence from DGFT lets the company import set quantities
+          and values free of customs duty (BCD, SWS and IGST), against a promise
+          to export set quantities and values in time. Keep each licence under
+          "Entry", then "Purchase", then "Advance Licences". Only an Owner can
+          add or change one; everyone who sees purchases can look.
+        </p>
+        <ul>
+          <li>
+            "+ New Licence" opens the form. Type it in from the DGFT copy:
+            "Licence No" (the 10 digits), "Licence Date", "Issued By", "File
+            No", "Port of Registration" (the port code bills of entry under it
+            are filed at, as INCCU1), "Norms" (the SION number or "Own ratio"),
+            "Currency", "Bond / Bank Guarantee" and "Duty Saved Limit ₹" if the
+            licence gives one. "Import Valid Till" fills in 12 months from the
+            licence date and "Export Obligation Till" 18 months; change them if
+            the licence says otherwise.
+          </li>
+          <li>
+            "Imports Allowed": one line for each import item, with its "S.No" on
+            the licence, the item as the licence names it, "Our Items" (the
+            items of ours it covers; pick them with "Add an item…"), "HSN",
+            "Qty", "Unit" and the CIF value in the licence currency and in
+            rupees. An item of ours goes under one S.No only. Bills of entry
+            under the licence use these up, and "Used So Far" and "Balance"
+            show what is left.
+          </li>
+          <li>
+            "Export Obligation": the same for each export item, with its FOB
+            value. Export invoices will count towards it once they are in
+            Sales; until then "Exported So Far" stays at 0.
+          </li>
+          <li>
+            "Extensions and Closing": "+ Add Extension" records a DGFT letter
+            that moves "Import Valid Till" or "Export Obligation Till": its
+            "Date", "What" it moves, "DGFT Letter" and "New Date". The licence
+            then works with the new date, and keeps the date as issued. When
+            the exports are done, set "Status" to "Closing Applied" with the
+            date the closing (EODC) was applied for, and to "Closed" with the
+            date of the closing letter. "Lapsed" is for a licence whose exports
+            were not made in time. Attach the licence copy, the bond and DGFT
+            letters in "Attachments".
+          </li>
+          <li>
+            The list shows, for each licence, how much of the imports are used,
+            how much of the exports are done, the two dates with the days left,
+            "Duty Saved ₹" and "Duty At Risk ₹", and its status. An open
+            licence shows "Imports Done" once its import date has passed or
+            nothing is left to import, and "Export Done" once the exports are
+            met. "Show Closed" adds closed and lapsed licences. "Duty At Risk"
+            is the duty saved for the share of exports still not made: what
+            customs would ask back, with interest, if the exports were never
+            made. It is shown only, never posted to the books.
+          </li>
+          <li>
+            The Owners get a bell notice and a mail 90, 30 and 7 days before
+            "Import Valid Till" and "Export Obligation Till" of an open
+            licence. An extension that moves a date starts its reminders again.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
     id: "supplier-complaints",
     title: "Supplier complaints",
     summary:
