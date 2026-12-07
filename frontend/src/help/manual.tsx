@@ -8042,7 +8042,8 @@ export const MANUAL: Chapter[] = [
             "Show": pick a "Period" ("This Financial Year", "This Quarter",
             "This Month", "Last Month", "Last Financial Year") or type "From"
             and "To" ("Custom"). "Compare With" is "Same period last year", "The
-            period before" (the same number of days just before) or "Nothing".
+            period before" (the same number of days just before), "Last 2
+            years" to "Last 5 years" (see below) or "Nothing".
             "Branch" shows one branch. Tick "All Group Companies" to add up
             every company of the group that you may see.
           </li>
@@ -8072,6 +8073,19 @@ export const MANUAL: Chapter[] = [
             "Actions ▾" holds "Print" and "Download PDF" (the figures, the
             month table, the top suppliers and items and the Watch list on a
             landscape page) and "Export to Excel" (each box on its own sheet).
+          </li>
+          <li>
+            "Compare With" "Last 2 years" to "Last 5 years" puts the same days
+            of each earlier financial year side by side (1 Apr to 7 Dec this
+            year against 1 Apr to 7 Dec of each year before). The six figures
+            show this year with a small bar per year and the "growth a year"
+            from the first year with bills. The boxes: "Purchases by Month"
+            (one line per year, this year green), "Year by Year" (bars and a
+            table with growth and debit notes), "Top Suppliers by Year" and
+            "Month by Month" (a column per year and the change on last year).
+            Years before the books start stay blank. Payables, open orders and
+            supplier grades are as on today, so they show only in the normal
+            view. Print, PDF and Excel follow the years view.
           </li>
         </ul>
         <h3>Accounts Payable</h3>

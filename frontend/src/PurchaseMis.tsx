@@ -8,6 +8,7 @@ import { openTab } from "./Master";
 import { useKept } from "./Keep";
 import { excelItem } from "./PurchaseReports";
 import { dmy, rupees } from "./Reports";
+import { YearsView, yearSheets, type Years } from "./PurchaseMisYears";
 
 /** Reports › Purchase › MIS › Purchase MIS (Sidharth, 2026-12-06, preview
  * mockups/purchase-mis/1): purchases, suppliers, items, GST input and payables at a glance. */
@@ -50,7 +51,7 @@ type Summary = {
   grades: { grade: string; label: string; count: number }[];
   watch: Watch[];
 };
-type Mis = { company_name: string; branches: { id: number; name: string }[]; summary: Summary };
+type Mis = { company_name: string; branches: { id: number; name: string }[]; summary: Summary | null; years: Years | null };
 
 const GREEN = "#2e9e62";
 const BLUE = "#2b6cb0";
@@ -64,6 +65,10 @@ const WATCH_PILL: Record<string, string> = { msme: "solid-bad", rate: "warn", gs
 const COMPARES = [
   { value: "last_year", label: "Same period last year" },
   { value: "previous", label: "The period before" },
+  { value: "years_2", label: "Last 2 years" },
+  { value: "years_3", label: "Last 3 years" },
+  { value: "years_4", label: "Last 4 years" },
+  { value: "years_5", label: "Last 5 years" },
   { value: "none", label: "Nothing" },
 ];
 const REPORT_NAMES: Record<string, string> = {
@@ -332,7 +337,8 @@ export function PurchaseMisPage({ companyId }: { companyId: number }) {
   const [group, setGroup] = useKept("PurchaseMis.group", false);
   const [data, setData] = useState<Mis | null>(null);
   const [error, setError] = useState<unknown>("");
-  const s = data?.summary;
+  const s = data?.summary ?? null;
+  const y = data?.years ?? null;
 
   const filters = useMemo(() => {
     const q = new URLSearchParams();
@@ -350,10 +356,13 @@ export function PurchaseMisPage({ companyId }: { companyId: number }) {
   }, [base, filters]);
 
   const who = group ? "All group companies" : (data?.company_name ?? "");
-  const scope = [who, s ? `${dmy(s.start)} to ${dmy(s.end)}` : ""].filter(Boolean).join(" · ");
+  const shown = s ?? y;
+  const scope = [who, shown ? `${dmy(shown.start)} to ${dmy(shown.end)}` : "", y ? `and the same days of the ${y.count - 1 === 1 ? "year" : `${y.count - 1} years`} before` : ""].filter(Boolean).join(" · ");
   const comparedHead = compare === "last_year" ? "Last Year ₹" : "Compared ₹";
   const load = useCallback(async (): Promise<PrintSheet["sheets"]> => {
-    const x = (await api<Mis>(`${base}?${filters}`)).summary;
+    const got = await api<Mis>(`${base}?${filters}`);
+    if (got.years) return yearSheets(got.years);
+    const x = got.summary!;
     const named = (title: string, head: string, rows: Named[]) => ({ title, columns: [head, "Value ₹", "Share %"], rows: rows.map((r) => [r.name, rupees(r.value), r.share]), text: [0], right: [false, true, true] });
     return [
       {
@@ -619,8 +628,22 @@ export function PurchaseMisPage({ companyId }: { companyId: number }) {
           </div>
         </>
       )}
+      {y && (
+        <>
+          {group && <p className="small">Companies: {y.companies.join(", ")}.</p>}
+          <YearsView
+            y={y}
+            companyId={companyId}
+            box={(title, body, report, link) => (
+              <Box key={title} title={title} report={report} link={link} companyId={companyId}>
+                {body}
+              </Box>
+            )}
+          />
+        </>
+      )}
       <p className="small no-print">
-        Net purchases are submitted purchase bills less debit notes, before GST, in the period (freight and other bill charges included). "Compare With" sets the dotted line and the "Last Year" column: the same days a year earlier, the period of the same length just before, or nothing. Payables are as on the To date, aged by days past the due
+        Net purchases are submitted purchase bills less debit notes, before GST, in the period (freight and other bill charges included). "Compare With" sets the dotted line and the "Last Year" column: the same days a year earlier, the period of the same length just before, or nothing; "Last 2 years" to "Last 5 years" puts the same days of each earlier financial year side by side (years before the books start stay blank). Payables are as on the To date, aged by days past the due
         date, as in Accounts Payable. GST input is the bills' GST (reverse charge bills left out); a month's GSTR-2B counts once it is out on the 14th of the next month. Supplier scores are those of Supplier Performance for the 90 days up to the To date. "All Group Companies" adds up every company of the group you may see. Each box's link opens its
         report. "Actions ▾" holds "Print" and "Download PDF" and "Export to Excel" (each box on its own sheet).
       </p>
