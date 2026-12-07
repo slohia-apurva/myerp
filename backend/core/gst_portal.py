@@ -8,6 +8,11 @@ Two logins are involved:
 * each GSTIN's portal API user (core.GstPortalLogin, Admin › GST Portal
   Access), which the taxpayer makes on the portal with Sandbox as the GSP.
 
+The keys also serve the GSTIN lookup (core.sandbox_gstin). Making e-invoices
+and e-way bills has a switch of its own, MYERP_EINVOICE_API (Sidharth,
+2026-12-07): with it off, the keys fetch party names and addresses only, and
+nothing signs in to a taxpayer's portal login.
+
 The portal's API gives data only (IRN, signed invoice and QR, e-way bill
 numbers); the PDFs are drawn by Sandbox from that data and fetched here so they
 can be kept with the entry. Sandbox wraps the portal's answer in its own
@@ -60,6 +65,23 @@ def _base() -> str:
     if url := os.environ.get("SANDBOX_API_URL"):
         return url
     return TEST_URL if os.environ.get("SANDBOX_API_KEY", "").startswith("key_test") else LIVE_URL
+
+
+def einvoice_on() -> bool:
+    """Whether e-invoices and e-way bills may be made through Sandbox: the
+    MYERP_EINVOICE_API switch is on and the server has the keys."""
+    switch = os.environ.get("MYERP_EINVOICE_API", "").strip().lower()
+    return switch in ("1", "true", "yes", "on") and bool(
+        os.environ.get("SANDBOX_API_KEY") and os.environ.get("SANDBOX_API_SECRET")
+    )
+
+
+def _einvoice_allowed() -> None:
+    if not einvoice_on():
+        raise NotSetUp(
+            "Making e-invoices and e-way bills through the GST portal is not turned on "
+            "on the server yet. Use the JSON download meanwhile, or ask your MyERP admin."
+        )
 
 
 def _keys() -> tuple[str, str]:
@@ -219,6 +241,7 @@ def _platform_token() -> str:
 
 def _session(login: GstPortalLogin, fresh: bool = False) -> str:
     """The portal's access token for this GSTIN (good for both portals)."""
+    _einvoice_allowed()
     name = f"gst-portal-{login.gstin}"
     if not fresh and (token := cache.get(name)):
         return token
@@ -427,6 +450,7 @@ def einvoice_pdf(login: GstPortalLogin, irn: str, signed_invoice: str, signed_qr
 def _eway_session(login: GstPortalLogin) -> str:
     """The token for the e-way bill portal: its own login where one is saved,
     else the e-invoice one (Sandbox: one token serves both portals)."""
+    _einvoice_allowed()
     if not login.eway_username:
         return _session(login)
     name = f"gst-portal-ewb-{login.gstin}"

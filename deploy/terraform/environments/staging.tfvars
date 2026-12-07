@@ -19,3 +19,6 @@ allow_data_reset = true
 # keys (key_test_...) in the sandbox-api-key and sandbox-api-secret secrets
 # (deploy/terraform/main.tf). Never live keys off prod.
 sandbox_gsp = true
+# E-invoice and e-way bill through Sandbox: on hold (Sidharth, 2026-12-07);
+# the keys give the GSTIN lookup only.
+einvoice_api = false

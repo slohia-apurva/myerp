@@ -149,3 +149,9 @@ def test_a_refused_gsp_sign_in_keeps_sandbox_reason(accountant, gsp, alpha):  # 
         sign_in = GstApiCall.objects.get(kind="gsp_sign_in")
     assert (sign_in.ok, sign_in.message) == (False, "403 Invalid API key or secret")
     assert "key_test_1" not in sign_in.message
+
+
+def test_lookup_needs_no_einvoice_switch(accountant, gsp, monkeypatch):  # noqa: F811
+    monkeypatch.delenv("MYERP_EINVOICE_API", raising=False)
+    reply = lookup(accountant, gstin())
+    assert reply.status_code == 200 and reply.json()["legal_name"]

@@ -84,7 +84,13 @@ variable "claude_reader" {
 }
 
 variable "sandbox_gsp" {
-  description = "Pass the Sandbox (GST portal GSP) API key and secret to the app. Turn on only after creating the sandbox-api-key and sandbox-api-secret secrets by hand; while off, e-invoice and e-way bill buttons stay hidden and the JSON download is used."
+  description = "Pass the Sandbox (GST portal GSP) API key and secret to the app, which turns on the Sandbox GSTIN lookup (party name and every address). Turn on only after creating the sandbox-api-key and sandbox-api-secret secrets by hand; while off, the lookup uses gstinapi.in. E-invoice and e-way bill need einvoice_api as well."
+  type        = bool
+  default     = false
+}
+
+variable "einvoice_api" {
+  description = "Let the app make e-invoices and e-way bills through Sandbox (needs sandbox_gsp). While off, those buttons stay hidden and the JSON download is used; the GSTIN lookup is not affected."
   type        = bool
   default     = false
 }

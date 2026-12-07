@@ -28,5 +28,8 @@ alerts = true
 claude_reader    = false
 allow_data_reset = false
 # GST portal through Sandbox: off until the live sandbox-api-key and
-# sandbox-api-secret secrets exist in this project.
+# sandbox-api-secret secrets exist in this project. With them, sandbox_gsp =
+# true turns on the GSTIN lookup only.
 sandbox_gsp = false
+# E-invoice and e-way bill through Sandbox: on hold (Sidharth, 2026-12-07).
+einvoice_api = false

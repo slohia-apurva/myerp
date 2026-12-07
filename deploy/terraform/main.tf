@@ -24,6 +24,9 @@ locals {
     MYERP_ALLOW_DATA_RESET = var.allow_data_reset ? "1" : "0"
     # Each deploy grants this login SELECT on every database (tenancy/reader.py).
     MYERP_READER_DB_USER = local.reader_db_user
+    # Making e-invoices and e-way bills through Sandbox; the keys alone give
+    # only the GSTIN lookup (Sidharth, 2026-12-07).
+    MYERP_EINVOICE_API = var.sandbox_gsp && var.einvoice_api ? "1" : "0"
   }
 
   # Cloud SQL names a service account's database login by its email without
@@ -33,7 +36,8 @@ locals {
   # Secrets, read by Cloud Run from Secret Manager at start-up.
   secret_env = merge(local.base_secret_env, local.sandbox_secret_env)
 
-  # The GST portal's GSP (core/gst_portal.py), only once its secrets exist.
+  # The GST portal's GSP (core/gst_portal.py), only once its secrets exist:
+  # GSTIN lookup always, e-invoice and e-way bill only with einvoice_api.
   sandbox_secret_env = var.sandbox_gsp ? {
     SANDBOX_API_KEY    = data.google_secret_manager_secret.sandbox_api_key[0].secret_id
     SANDBOX_API_SECRET = data.google_secret_manager_secret.sandbox_api_secret[0].secret_id

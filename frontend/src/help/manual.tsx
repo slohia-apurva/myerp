@@ -2047,6 +2047,12 @@ export const MANUAL: Chapter[] = [
           Sandbox (Quicko) as the GSP, then choose a user name and password.
           The same user works for e-way bills.
         </p>
+        <p>
+          Making e-invoices and e-way bills this way is turned on separately on
+          the server. Until it is, a note at the top says so, the invoice shows
+          no portal buttons and you use the JSON download as before. "Fetch
+          details" on a party does not depend on it.
+        </p>
         <ul>
           <li>
             <b>Logins by GSTIN.</b> One line for the company's GSTIN and one for

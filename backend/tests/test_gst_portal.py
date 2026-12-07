@@ -112,6 +112,7 @@ def gsp(monkeypatch, settings):
     monkeypatch.setattr(gst_portal, "requests", fake)
     monkeypatch.setenv("SANDBOX_API_KEY", "key_test_1")
     monkeypatch.setenv("SANDBOX_API_SECRET", "secret_test_1")
+    monkeypatch.setenv("MYERP_EINVOICE_API", "1")
     return fake
 
 
@@ -426,3 +427,19 @@ def test_new_transporter_goes_to_the_eway_bill_after_part_b(owner, seller, books
     )
     bad = call(seller, "post", vehicle, {"vehicle": False, "transporter": True})
     assert bad.status_code == 400 and "does not know this transporter" in bad.json()["detail"]
+
+
+def test_keys_without_the_einvoice_switch_make_nothing(owner, seller, books, gsp, monkeypatch):  # noqa: F811
+    """Sidharth, 2026-12-07: the Sandbox keys may serve the GSTIN lookup alone;
+    e-invoices and e-way bills wait for MYERP_EINVOICE_API."""
+    monkeypatch.delenv("MYERP_EINVOICE_API")
+    w = books
+    with_gstin(w)
+    url = f"companies/{w['company']}/gst-portal/"
+    call(owner, "put", url, {"gstin": GSTIN, "username": "api_aol", "password": "Secret1"})
+    assert call(owner, "get", url).json()["connected"] is False
+    inv = submitted_invoice(seller, w)
+    assert inv["portal_ready"] is False
+    made = call(seller, "post", f"sales-invoices/{inv['id']}/portal/make/", {"with_eway": True})
+    assert "not turned on" in made.json()["detail"]
+    assert not [u for m, u, kw in gsp.sent if "/tax-payer/" in u]
