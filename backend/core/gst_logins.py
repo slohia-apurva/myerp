@@ -6,7 +6,6 @@ password on save keeps the saved one. "Test Connection" signs in afresh.
 """
 
 import datetime
-import os
 
 from django.db.models import Count, Q
 from django.db.models.functions import TruncMonth
@@ -88,7 +87,7 @@ def _listing(company: Company) -> dict:
     logins = {g.gstin: g for g in GstPortalLogin.objects.filter(company=company)}
     return {
         "rows": [_row(g, where, logins.get(g)) for g, where in gstins_of(company)],
-        "connected": bool(os.environ.get("SANDBOX_API_KEY")),
+        "connected": gst_portal.einvoice_on(),
         "usage": usage(company),
     }
 

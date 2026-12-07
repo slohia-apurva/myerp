@@ -27,6 +27,9 @@ alerts = true
 # Never on the live books.
 claude_reader    = false
 allow_data_reset = false
-# GST portal through Sandbox: off until the live sandbox-api-key and
-# sandbox-api-secret secrets exist in this project.
-sandbox_gsp = false
+# GST portal through Sandbox, LIVE keys: create the sandbox-api-key and
+# sandbox-api-secret secrets in this project BEFORE terraform apply (see
+# main.tf). On its own this turns on the GSTIN lookup only (Sidharth, 2026-12-07).
+sandbox_gsp = true
+# E-invoice and e-way bill through Sandbox: on hold (Sidharth, 2026-12-07).
+einvoice_api = false

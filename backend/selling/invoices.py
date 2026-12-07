@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import datetime
 import json
-import os
 import re
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
@@ -312,11 +311,12 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
         data["charges"] = [_charge_out(c) for c in inv.charges.select_related("item")]
         # Whether the portal can be reached for this invoice (core/gst_portal.py):
         # the server's GSP keys and a saved login for the billing GSTIN.
+        from core import gst_portal
         from core.models import GstPortalLogin
 
         gstin = _branch_address(inv.bill_from or inv.branch)["gstin"] if inv.branch_id else ""
         data["portal_ready"] = bool(
-            os.environ.get("SANDBOX_API_KEY")
+            gst_portal.einvoice_on()
             and gstin
             and GstPortalLogin.objects.filter(gstin=gstin).exists()
         )

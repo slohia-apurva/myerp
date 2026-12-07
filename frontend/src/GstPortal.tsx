@@ -83,7 +83,7 @@ export function GstPortalPage({ companyId, companyName }: { companyId: number; c
       <ErrorNote error={error} />
       {note && <p className="use-note">{note}</p>}
       {data && !data.connected && (
-        <p className="use-note">The server's connection to the GST portal (the Sandbox API key) is not set up yet, so logins can be saved but not used.</p>
+        <p className="use-note">Making e-invoices and e-way bills through the GST portal is not turned on on the server yet, so logins can be saved but not used.</p>
       )}
       {data && (
         <>
