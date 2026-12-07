@@ -239,6 +239,17 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         ),
         Paragraph(f"Date {_dmy(o['order_date'])}", style("dt", 10, 13, align="right")),
     ]
+    if o.get("revision") and o.get("revised_at"):
+        # Changed after Submit (Sidharth, 2026-12-07): "Revised 1 · 07-12-2026".
+        when = o["revised_at"]
+        if isinstance(when, datetime.datetime):
+            when = timezone.localtime(when).date()
+        title_cell.append(
+            Paragraph(
+                f"Revised {o['revision']} · {_dmy(when)}",
+                style("rev", 9, 12, bold, "#8A5A00", "right"),
+            )
+        )
     if copy_label:
         title_cell.append(Paragraph(t(copy_label), style("cp", 8, 11, bold, LEAF, "right")))
     if sale and o.get("status") == "on_hold":

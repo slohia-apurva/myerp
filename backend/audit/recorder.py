@@ -155,6 +155,8 @@ SKIP = {
     "igst_total",
     "round_off",
     "submitted_at",
+    "revised_at",  # a purchase order changed after Submit: the entry has who and when
+    "revised_by",
     # A stock transfer's steps show as its status, with who did them in the log.
     "dispatched_at",
     "dispatched_by",

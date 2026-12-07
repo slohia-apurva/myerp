@@ -18,6 +18,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from audit import recorder
 from audit.models import AuditEntry
 from buying import imports
 from buying.models import GoodsReceipt, PurchaseOrder, PurchaseOrderCharge, PurchaseOrderLine
@@ -430,6 +431,10 @@ def _order_out(o: PurchaseOrder, lines: bool = True) -> dict:
         "created_at": o.created_at,
         "submitted_at": o.submitted_at,
         "submitted_by_name": o.submitted_by.display_name if o.submitted_by else "",
+        "revision": o.revision,
+        "revised_at": o.revised_at,
+        "revised_by_name": o.revised_by.display_name if o.revised_by else "",
+        "revise_reason": o.revise_reason,
         "created_by_email": o.created_by.email if o.created_by else "",
         "created_by_phone": o.created_by.phone if o.created_by else "",
         "line_count": len(o.lines.all()),
@@ -461,6 +466,9 @@ def _order_out(o: PurchaseOrder, lines: bool = True) -> dict:
         from selling.in_place import made_by
 
         data["made_by"] = made_by("purchase_order", o)  # Goods Stay in Place
+        # "Edit" on a submitted order until goods come (Sidharth, 2026-12-07).
+        data["edit_block"] = edit_block(o) if o.status != PurchaseOrder.CANCELLED else "cancelled"
+        data["mailed"] = o.links.exists()
     return data
 
 
@@ -488,6 +496,9 @@ def _orders(company):
 
 
 class LineSerializer(serializers.Serializer):
+    # The line's own id when it is already on the order: kept, so goods receipts
+    # made later still point at it. Left out for a new line.
+    id = serializers.IntegerField(required=False, allow_null=True)
     item = serializers.PrimaryKeyRelatedField(queryset=Item.objects.all())
     # Left out: the item's purchase description.
     description = serializers.CharField(
@@ -565,6 +576,8 @@ class OrderSerializer(serializers.Serializer):
     charges = ChargeSerializer(many=True, required=False)
     # true: submit straight after saving (the "Submit" button on a new order).
     submit = serializers.BooleanField(required=False, default=False)
+    # Required when a submitted order is changed ("Save Changes"): why.
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=300)
 
 
 def _description(typed: str | None, item: Item) -> str:
@@ -680,10 +693,16 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
     with_gst = charges_gst(party)
     interstate = with_gst and party.state_code != branch.state_code
     allowed = set(items_for_party(party, "supplier").values_list("pk", flat=True))
-    rows, line_errors = [], []
+    old_lines = {ln.pk: ln for ln in o.lines.all()} if o.pk else {}
+    rows, line_errors, kept_ids = [], [], set()
     for n, line in enumerate(data["lines"], start=1):
         item = line["item"]
         problems = []
+        old = old_lines.get(line.get("id") or 0)
+        if old is not None and old.pk in kept_ids:
+            old = None  # the same line sent twice: the second is a new line
+        if old is not None:
+            kept_ids.add(old.pk)
         unit_row = ItemUnit.objects.filter(item=item, unit_id=line["unit"]).first()
         if item.pk not in allowed and not o.lines.filter(item=item).exists():
             problems.append(f"{item.name} is not bought from this supplier.")
@@ -698,7 +717,17 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
         if not 0 <= line["discount_pct"] <= 100:
             problems.append("The discount is between 0 and 100%.")
         source = TYPED
-        if unit_row is not None and line["qty"] > 0 and line["rate"] >= 0:
+        unchanged = (
+            old is not None
+            and o.status != PurchaseOrder.DRAFT
+            and (old.item_id, old.unit_id, old.qty, old.rate, old.discount_pct)
+            == (item.pk, line["unit"], line["qty"], line["rate"], line["discount_pct"])
+        )
+        if unchanged:
+            # A line left as it was on a submitted order keeps its rate, even if
+            # the price list has moved on since.
+            source = old.rate_source
+        elif unit_row is not None and line["qty"] > 0 and line["rate"] >= 0:
             # A rate from the supplier's own price or price list is locked (Sidharth, 2026-11-26).
             source, locked = check_rate(
                 party, item, unit_row.unit, line["qty"], data["order_date"], PriceList.BUYING,
@@ -716,6 +745,11 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
                 )
             else:
                 gst = found
+        if old is not None and old.item_id != item.pk and old.receipt_lines.exists():
+            problems.append(
+                f"This line was on a cancelled goods receipt; keep {old.item.name} on it "
+                "and add the new item as a line of its own."
+            )
         if problems:
             line_errors.append(f"Line {n}: " + " ".join(problems))
             continue
@@ -730,6 +764,11 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
             sgst = tax - cgst
         rows.append(
             PurchaseOrderLine(
+                pk=old.pk if old is not None else None,
+                received_qty=old.received_qty if old is not None else Decimal("0"),
+                closed_at=old.closed_at if old is not None else None,
+                closed_by_id=old.closed_by_id if old is not None else None,
+                close_reason=old.close_reason if old is not None else "",
                 position=n,
                 item=item,
                 description=_description(line.get("description"), item),
@@ -747,6 +786,13 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
                 amount=taxable + tax,
             )
         )
+    gone = [ln for pk, ln in old_lines.items() if pk not in kept_ids]
+    for ln in gone:
+        if ln.receipt_lines.exists():
+            line_errors.append(
+                f"{ln.item.name} was on a cancelled goods receipt and cannot be taken off; "
+                "set its quantity instead."
+            )
     if line_errors:
         raise ValidationError({"lines": line_errors})
     charges = _charges(data.get("charges") or [], rows, o, with_gst, interstate, data)
@@ -788,14 +834,19 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
         )
     o.insured_value = insurance.insured_value(policy, o.total) if policy else Decimal("0")
     o.save()
-    o.lines.all().delete()
+    # Lines already on the order keep their ids (goods receipts point at them).
+    o.lines.filter(pk__in=[ln.pk for ln in gone]).delete()
     for r in rows:
         r.order = o
-    PurchaseOrderLine.objects.bulk_create(rows)
+        if r.pk is None:
+            r.save(force_insert=True)
+        else:
+            r.save(force_update=True)
     o.charges.all().delete()
     for c in charges:
         c.order = o
     PurchaseOrderCharge.objects.bulk_create(charges)
+    recorder.touch(o)  # its items and charges show in Activity
 
 
 def _charges(
@@ -888,6 +939,59 @@ def _submit(o: PurchaseOrder, user) -> None:
     o.submitted_at = timezone.now()
     o.submitted_by = user
     o.save()
+
+
+def edit_block(o: PurchaseOrder) -> str:
+    """Why this submitted order cannot be changed now, or "" (Sidharth,
+    2026-12-07): it can until a goods receipt, even a draft, is made against it."""
+    if o.status == PurchaseOrder.DRAFT:
+        return ""
+    if o.status != PurchaseOrder.ORDERED:
+        return f"This order is {o.get_status_display().lower()}; it cannot be changed."
+    grn = (
+        GoodsReceipt.objects.filter(lines__order_line__order=o)
+        .exclude(status=GoodsReceipt.CANCELLED)
+        .order_by("id")
+        .first()
+    )
+    if grn is not None:
+        if grn.status == GoodsReceipt.DRAFT:
+            return (
+                "A draft goods receipt is made against this order; delete it first to "
+                "change the order."
+            )
+        return f"Goods receipt {grn.number} is made against this order; it cannot be changed."
+    from selling.in_place import made_by
+
+    if made_by("purchase_order", o):
+        return "Made by a Goods Stay in Place sales invoice; it changes only with that invoice."
+    try:
+        fiscal.assert_open(o.company, o.order_date)
+    except ValidationError:
+        return f"{o.order_date:%B %Y} is locked in the books; the order cannot be changed."
+    return ""
+
+
+def _revise(o: PurchaseOrder, data: dict, user) -> None:
+    """ "Save Changes" on a submitted order: the same number; supplier, date,
+    branch and currency stay; the reason goes into Activity."""
+    if not user.can(SUBMIT):
+        raise PermissionDenied("Only people who may submit purchase orders can change one.")
+    if why := edit_block(o):
+        raise ValidationError({"detail": why})
+    reason = " ".join((data.get("reason") or "").split())
+    if not reason:
+        raise ValidationError({"reason": ["Say why the order is changed."]})
+    if not data["lines"]:
+        raise ValidationError({"lines": ["An order needs at least one item."]})
+    data["supplier"], data["branch"], data["order_date"] = o.supplier, o.branch, o.order_date
+    old_value = o.insured_value if o.insurance_policy_id else Decimal("0")
+    old_policy = o.insurance_policy_id
+    _save_order(o, data)
+    insurance.on_change(o, old_value if old_policy == o.insurance_policy_id else Decimal("0"))
+    o.revision += 1
+    o.revised_at, o.revised_by, o.revise_reason = timezone.now(), user, reason[:300]
+    o.save(update_fields=["revision", "revised_at", "revised_by", "revise_reason"])
 
 
 def _order(request, pk: int, lock: bool = False) -> PurchaseOrder:
@@ -1043,13 +1147,12 @@ class OrderDetailView(APIView):
     def patch(self, request, pk: int):
         _check(request, CREATE)
         o = _order(request, pk, lock=True)
-        if o.status != PurchaseOrder.DRAFT:
-            raise ValidationError(
-                {"detail": "A submitted order cannot be changed. Cancel it and make a new one."}
-            )
         serializer = OrderSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
+        if o.status != PurchaseOrder.DRAFT:
+            _revise(o, data, request.user)
+            return Response(_fresh(o))
         _save_order(o, data)
         if data.get("submit"):
             if refused := attachments.refuse_submit(o, "purchase_order"):

@@ -4752,10 +4752,30 @@ export const MANUAL: Chapter[] = [
             in excess it stays "Not sent", so mail the supplier about it.
           </li>
           <li>
-            To change a submitted order, open it, click "Cancel order", say why,
-            and click "Cancel order" again; then click "Duplicate", change the
-            copy and submit it. A cancelled order stays in the list with its
-            reason.
+            Until a Goods Receipt is made against it (even a draft one), a
+            submitted order can still be changed: open it and click "Edit".
+            Anyone who may submit purchase orders can do this. You can add or
+            remove item lines and change quantities, rates (a rate locked 🔒
+            from the supplier's own price or a price list stays locked),
+            discounts, batch numbers, charges, "Expected Delivery", contacts,
+            import details, terms and notes. "Supplier", "Order Date" and
+            "Deliver To" stay as they were. Type the reason in "Why Is This
+            Order Changed?" and click "Save Changes": the order keeps its
+            number, the page shows "Changed on … by …", and Activity lists the
+            reason with the old and new values. The printed order shows
+            "Revised 1 · date" under the number ("Revised 2" after the next
+            change). If the order was mailed before, a note offers "Email
+            Supplier" so the supplier gets the changed order; the "Supplier
+            Response" box marks replies made before the change. Once goods are
+            received, "Edit" goes away: use "Close Line" for quantity that will
+            not come, or "Duplicate" for more. A draft Goods Receipt has to be
+            deleted before the order can be changed.
+          </li>
+          <li>
+            To replace an order completely (another supplier, say), open it,
+            click "Cancel order", say why, and click "Cancel order" again; then
+            click "Duplicate", change the copy and submit it. A cancelled order
+            stays in the list with its reason.
           </li>
           <li>
             Once a submitted order names a supplier, item or unit, those count
