@@ -6,7 +6,13 @@ from rest_framework.exceptions import ValidationError
 
 from core.models import FiscalYear, NumberCounter, NumberFormat, NumberSeries
 
-DEFAULTS = {"customer": "CUST-", "vendor": "VEND-", "item": "ITEM-", "bom": "BOM-"}
+DEFAULTS = {
+    "customer": "CUST-",
+    "vendor": "VEND-",
+    "item": "ITEM-",
+    "bom": "BOM-",
+    "fixed_asset": "FA-",
+}
 
 
 def format_number(series: NumberSeries, n: int) -> str:

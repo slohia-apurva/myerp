@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     "audit",
     "shipping",
     "insurance",
+    "fixed_assets",
     "buying",
     "posting",
     "selling",
