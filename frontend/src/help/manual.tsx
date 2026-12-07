@@ -5698,7 +5698,13 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             "Items and Duties" lists each line of the receipt still to be
-            cleared. "Assessable ₹" is the value plus freight, insurance and
+            cleared. "Unit Price" starts at the order's price: change it to the
+            "Unit Price" printed on the bill of entry when the supplier invoiced
+            another price, because customs work the value out from it, without
+            rounding first (BE 6841648: 6.276918 × 2,346 × 85.35 =
+            12,56,834.20). "BCD %" and "IGST %" are typed for each line from
+            the bill of entry (type 0 when there is none): they vary by item,
+            so they never fill in by themselves. "Assessable ₹" is the value plus freight, insurance and
             misc charges, times the customs rate, shared over the lines by
             value; correct it to the bill of entry if it differs. Copy them from
             the "Valuation" part of the bill of entry: "Freight %" or "Freight
@@ -5762,7 +5768,12 @@ export const MANUAL: Chapter[] = [
             "Bonded Warehouse" (its code and name) and "Customs Exchange Rate",
             which fixes the assessable value of all the goods. "Warehousing
             Period Ends" is one year from the bill of entry date unless you
-            change it. It has no duty and posts nothing. Its page shows "Still in
+            change it. Type the duty rates and amounts as customs assessed them
+            in advance ("Inv. Gross Total" on the bill of entry): they show
+            under "Duty Assessed in Advance" for reference only, are not rounded,
+            and are not posted or paid on this bill; the list shows them as
+            "(reference)" and leaves them out of its totals. It posts nothing.
+            Its page shows "Still in
             Bond" and every ex-bond bill taken from it, and the list's "In Bond"
             view shows the ones with goods left. Thirty days before the period
             ends the purchase team and Owners get a bell notice if goods are

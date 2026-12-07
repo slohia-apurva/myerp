@@ -185,3 +185,26 @@ def test_charges_in_the_invoice_currency(buyer, imported):  # noqa: F811
     # (2,550 + 100 + 300 + 1.125% of 2,650) = 2,979.8125 USD x 94.20.
     assert e["lines"][0]["assessable"] == "280698.34"
     assert (e["freight_amount"], e["misc_amount"], e["insurance_pct"]) == ("300", "100", "1.125")
+
+
+def test_unit_price_as_on_the_bill_of_entry_and_rates_typed(buyer, imported):  # noqa: F811
+    """BE 6841648 (Sidharth, 2026-12-07): the invoice price differs from the
+    order, customs multiply it out unrounded; duty rates are typed per item."""
+    g = imported
+    base = f"companies/{g['company']}/bills-of-entry/"
+    draft = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}").json()
+    ln = draft["lines"][0]
+    assert (ln["fc_rate"], ln["bcd_rate"], ln["igst_rate"]) == ("2.55", "", "")
+    blank = _body(draft)
+    blank["lines"][0].update(bcd_rate=None, igst_rate=None)
+    refused = call(buyer, "post", base, blank)
+    assert refused.status_code == 400 and "BCD %" in str(refused.json())
+    body = _body(draft, customs_rate="94.20")
+    body["lines"][0]["fc_rate"] = "2.545678"
+    made = call(buyer, "post", base, body)
+    assert made.status_code == 201, made.json()
+    got = made.json()["lines"][0]
+    # 2.545678 x 1,000 x 94.20 = 2,39,802.8676.
+    assert (got["fc_rate"], got["fc_value"], got["assessable"]) == (
+        "2.545678", "2545.68", "239802.87",
+    )  # fmt: skip

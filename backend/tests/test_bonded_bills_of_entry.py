@@ -113,10 +113,18 @@ def test_goods_go_into_bond_and_come_out_in_parts(buyer, owner, bonded, alpha): 
     assert (draft["boe_type"], draft["lines"][0]["qty"]) == ("into_bond", "1000")
     home = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}&type=home")
     assert home.status_code == 400
-    into = call(buyer, "post", base, _into(draft, submit=True))
+    # The duty customs assess in advance is kept for reference (Sidharth, 2026-12-07).
+    body = _into(draft, submit=True)
+    body["lines"][0].update(bcd_rate="10", igst_rate="5")
+    into = call(buyer, "post", base, body)
     assert into.status_code == 201, into.json()
     into = into.json()
     assert (into["status"], into["total"], into["still_in_bond"]) == ("submitted", "0.00", "1000")
+    ref = into["lines"][0]
+    assert (ref["bcd"], ref["sws"], ref["igst"]) == ("24059.30", "2405.90", "13352.90")
+    assert into["reference_duty"] == "39818.10"
+    listed = call(buyer, "get", f"{base}?view=all").json()
+    assert {r["id"]: r.get("reference_duty") for r in listed["results"]}[into["id"]] == "39818.10"
     assert into["bond_ends"] == (TODAY.replace(year=TODAY.year + 1) - timedelta(days=1)).isoformat()
     assert into["lines"][0]["assessable"] == "240592.50"  # 2,550 x 94.35
     with use_tenant(alpha):
@@ -124,6 +132,7 @@ def test_goods_go_into_bond_and_come_out_in_parts(buyer, owner, bonded, alpha): 
 
     ex = call(buyer, "get", f"{base}draft-from/?into_bond={into['id']}").json()
     assert (ex["customs_rate"], ex["lines"][0]["in_bond"]) == ("94.35", "1000")
+    assert (ex["lines"][0]["bcd_rate"], ex["lines"][0]["igst_rate"]) == ("", "")  # typed
     no_bin = call(buyer, "post", base, _ex(ex, "400", "4903311", move_to=None, submit=True))
     assert no_bin.status_code == 400 and "bin" in str(no_bin.json())
     first = call(buyer, "post", base, _ex(ex, "400", "4903312", move_to=g["bin2"], submit=True))

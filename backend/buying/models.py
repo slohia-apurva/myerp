@@ -1481,6 +1481,9 @@ class BillOfEntryLine(models.Model):
     item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
     unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+")
     qty = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.000001"))])
+    # The unit price in the supplier's currency as on the bill of entry (it may
+    # differ from the order: BE 6841648 6.276918 against 6.35 ordered).
+    fc_rate = models.DecimalField(max_digits=18, decimal_places=6, default=Decimal("0"))
     fc_value = models.DecimalField(**MONEY, default=Decimal("0"))
     assessable = models.DecimalField(**MONEY, default=Decimal("0"))
     bcd_rate = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0"))

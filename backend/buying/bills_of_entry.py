@@ -192,6 +192,7 @@ def _line_out(e: BillOfEntry, ln: BillOfEntryLine) -> dict:
         "qty": _plain(ln.qty),
         "fc_value": ln.fc_value,
         "assessable": ln.assessable,
+        "fc_rate": _plain(ln.fc_rate),
         "bcd_rate": _plain(ln.bcd_rate),
         "bcd": ln.bcd,
         "sws": ln.sws,
@@ -255,12 +256,16 @@ def entry_out(e: BillOfEntry, lines: bool = True) -> dict:
         "submitted_at": e.submitted_at,
         "submitted_by_name": e.submitted_by.display_name if e.submitted_by else "",
     }
+    if e.boe_type == INTO and not lines:
+        got = e.lines.aggregate(b=Sum("bcd"), s=Sum("sws"), o=Sum("other_duty"), i=Sum("igst"))
+        data["reference_duty"] = sum((v or ZERO for v in got.values()), ZERO)
     if lines:
         rows = e.lines.select_related(
             "item", "unit", "receipt_line__receipt", "source", "move_to__parent"
         ).prefetch_related("receipt_line__putaways__batch")
         data["lines"] = [_line_out(e, ln) for ln in rows]
         if e.boe_type == INTO:
+            data["reference_duty"] = sum((ln.duty + ln.igst for ln in rows), ZERO)
             data["still_in_bond"] = _plain(sum((in_bond(ln) for ln in rows), ZERO))
             data["ex_bonds"] = [
                 {
@@ -316,9 +321,10 @@ def _draft_from(company, receipt: GoodsReceipt, kind: str | None = None) -> dict
                 "qty": _plain(left),
                 "fc_rate": _plain(_fc_rate(rl).quantize(Decimal("0.000001"))),
                 "fc_value": str(money(_fc_rate(rl) * left)),
-                "bcd_rate": "" if kind == HOME else "0",
+                # Duty rates are typed from the bill of entry (Sidharth, 2026-12-07).
+                "bcd_rate": "",
                 "other_duty": "0",
-                "igst_rate": _plain(_igst_rate(rl)) if kind == HOME else "0",
+                "igst_rate": "",
             }
         )
     if not rows:
@@ -384,9 +390,10 @@ def _draft_ex_bond(into: BillOfEntry) -> dict:
                 "batches": ", ".join(
                     sorted({p.batch.number for p in rl.putaways.all() if p.batch_id})
                 ),
+                "fc_rate": _plain(src.fc_rate),
                 "bcd_rate": "",
                 "other_duty": "0",
-                "igst_rate": _plain(_igst_rate(rl)),
+                "igst_rate": "",
             }
         )
     if not rows:
@@ -427,18 +434,24 @@ class LineSerializer(serializers.Serializer):
     source = serializers.IntegerField(required=False, allow_null=True)  # ex-bond: into-bond line
     move_to = serializers.IntegerField(required=False, allow_null=True)  # ex-bond: the bin
     qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal("0"))
+    # The unit price as on the bill of entry; the order's when not given.
+    fc_rate = serializers.DecimalField(
+        max_digits=18, decimal_places=6, min_value=Decimal("0"), required=False, allow_null=True
+    )
     assessable = serializers.DecimalField(
         max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
     )
+    # Typed from the bill of entry: they vary by item (Sidharth, 2026-12-07).
     bcd_rate = serializers.DecimalField(
-        max_digits=6, decimal_places=2, min_value=Decimal("0"), required=False, default=ZERO
-    )
+        max_digits=6, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True,
+        default=None,
+    )  # fmt: skip
     other_duty = serializers.DecimalField(
         max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False, default=ZERO
     )
     igst_rate = serializers.DecimalField(
         max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("100"),
-        required=False, default=ZERO,
+        required=False, allow_null=True, default=None,
     )  # fmt: skip
     # Amounts as assessed, when they differ from the worked-out ones by paise.
     bcd = serializers.DecimalField(
@@ -606,8 +619,10 @@ def _save(e: BillOfEntry, data: dict) -> None:
     e.notes = data.get("notes", "").strip()
     _same_boe(e, drafts=True)
     e.assessable_total = sum((r.assessable for r in rows), ZERO)
-    e.duty_total = sum((r.duty for r in rows), ZERO)
-    e.igst_total = sum((r.igst for r in rows), ZERO)
+    # Into bond nothing is paid: its lines' duties are for reference only.
+    paying = rows if kind != INTO else []
+    e.duty_total = sum((r.duty for r in paying), ZERO)
+    e.igst_total = sum((r.igst for r in paying), ZERO)
     paid = e.duty_total + e.igst_total
     e.round_off = to_rupee(paid) - paid if kind != INTO else ZERO
     e.total = paid + e.round_off
@@ -654,6 +669,9 @@ def _ex_lines(e: BillOfEntry, into: BillOfEntry, data: dict):
             if place is None:
                 errors.append(f"Line {n}: pick a bin or area of {into.branch} to move it to.")
                 continue
+        if line["bcd_rate"] is None or line["igst_rate"] is None:
+            errors.append(f"Line {n}: type the BCD % and IGST % of {src.item.name} (0 if none).")
+            continue
         assessable, fc_value = share(src, line["qty"], e)
         if line.get("assessable") is not None:
             assessable = line["assessable"]
@@ -669,6 +687,7 @@ def _ex_lines(e: BillOfEntry, into: BillOfEntry, data: dict):
                 item=src.item,
                 unit=src.unit,
                 qty=line["qty"],
+                fc_rate=src.fc_rate,
                 fc_value=fc_value,
                 assessable=assessable,
                 bcd_rate=line["bcd_rate"],
@@ -719,19 +738,28 @@ def _receipt_lines(e: BillOfEntry, kind: str, supplier, branch, rate, data: dict
                 f"{rl.receipt.number} is {where} cleared."
             )
             continue
-        if kind == INTO:
-            line = {**line, "bcd_rate": ZERO, "other_duty": ZERO, "igst_rate": ZERO}
-            line.update(bcd=None, sws=None, igst=None)
-        fc_value = money(_fc_rate(rl) * line["qty"])
-        found.append((n, line, rl, fc_value))
+        if line["bcd_rate"] is None or line["igst_rate"] is None:
+            if kind != INTO:
+                errors.append(f"Line {n}: type the BCD % and IGST % of {rl.item.name} (0 if none).")
+                continue
+            # Into bond the duties are for reference only: blank is none.
+            line = {**line, "bcd_rate": line["bcd_rate"] or ZERO}
+            line["igst_rate"] = line["igst_rate"] or ZERO
+        price = line.get("fc_rate")
+        if price is None:
+            price = _fc_rate(rl).quantize(Decimal("0.000001"))
+        # Customs multiply the unit price out unrounded (BE 6841648: 6.276918 x
+        # 2,346 x 85.35 = 12,56,834.20; 14,725.65 x 85.35 would give .23).
+        found.append((n, line, rl, price, price * line["qty"]))
     # On FOB terms customs add freight, insurance and other charges to the value.
     # Each line takes its share by invoice value.
-    fc_total = sum((f[3] for f in found), ZERO)
+    fc_total = sum((f[4] for f in found), ZERO)
     cif = landed(fc_total, data)
-    for n, line, rl, fc_value in found:
+    for n, line, rl, price, exact in found:
+        fc_value = money(exact)
         assessable = line.get("assessable")
         if assessable is None:
-            assessable = money(fc_value * rate * cif / fc_total) if rate and fc_total else ZERO
+            assessable = money(exact * rate * cif / fc_total) if rate and fc_total else ZERO
         bcd, sws, igst = duties(
             assessable, line["bcd_rate"], line["other_duty"], line["igst_rate"], line
         )
@@ -742,6 +770,7 @@ def _receipt_lines(e: BillOfEntry, kind: str, supplier, branch, rate, data: dict
                 item=rl.item,
                 unit=rl.unit,
                 qty=line["qty"],
+                fc_rate=price,
                 fc_value=fc_value,
                 assessable=assessable,
                 bcd_rate=line["bcd_rate"],
