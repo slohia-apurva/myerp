@@ -6381,3 +6381,17 @@ table.report.year-table tr.year-fold.last > td {
   background: var(--green);
   color: #fff;
 }
+
+/* Advance licence Norms: one heading row per export item (preview 8). */
+table.grid tr.licence-norm-group td {
+  background: var(--mint);
+  font-weight: 700;
+  color: var(--deep-green);
+}
+.licence-line-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 8px;
+}

@@ -120,6 +120,43 @@ def test_a_licence_is_checked_before_it_is_saved(owner, world):
     assert "already has advance licence" in refused()
 
 
+def test_norms_link_each_import_to_its_export_with_wastage(owner, world):
+    """Preview 8, from licence 0211010066: each import line names the Export
+    S.No it goes into; net per export unit or wastage % is typed and the other
+    is worked out; duty saved per line totals into the limit."""
+    body = licence(world, norm_type="self", norms="SION E-5", amendment_no="1")
+    body["exports"][0] |= {"qty": "100000", "unit": world["pack"]}
+    body["imports"][0] |= {"qty": "1000.65", "export_serial": 1, "wastage_pct": "5"}
+    body["imports"][0] |= {"duty_saved_inr": "611889.40", "duty_saved_pct": "22.33"}
+    body["imports"][1] |= {"qty": "4209", "export_serial": 1, "net_per_unit": "0.041667"}
+    body["imports"][1] |= {"duty_saved_inr": "146880.51"}
+    body |= {"export_rate": "89.6", "import_rate": "91.3"}
+    made = call(owner, "post", _url(world), body)
+    assert made.status_code == 201, made.json()
+    lic = made.json()
+    assert (lic["norms"], lic["norm_type_label"], lic["amendment_no"]) == (
+        "",  # the SION No is kept only for a SION licence
+        "No Norms / Self Declaration",
+        "1",
+    )
+    assert lic["duty_saved_limit"] == "758769.91"
+    assert lic["value_addition"] == "22.14"  # (160000 - 131000) / 131000
+    herbs, box = lic["imports"]
+    assert (herbs["net_per_unit"], herbs["wastage_pct"]) == ("0.009530", "5.000")
+    assert herbs["norm"]["for_export"] == "1000.650" and herbs["norm"]["matches"]
+    assert box["wastage_pct"] == "1.015"  # 4209 / 4166.7 - 1
+    assert box["norm"]["matches"] is True
+    assert lic["imports"][0]["duty_saved_pct"] == "22.33"
+    wrong = licence(world)
+    wrong["imports"][0] |= {"export_serial": 7}
+    got = call(owner, "post", _url(world), wrong | {"number": "0211004568"})
+    assert got.status_code == 400 and "no Export S.No 7" in str(got.json())
+    loose = licence(world)
+    loose["imports"][0] |= {"net_per_unit": "1"}
+    got = call(owner, "post", _url(world), loose | {"number": "0211004569"})
+    assert got.status_code == 400 and "Export S.No this input goes into" in str(got.json())
+
+
 def test_extensions_move_the_dates_and_closed_licences_leave_the_list(owner, buyer, world):
     lic = call(owner, "post", _url(world), licence(world)).json()
     new_end = (TODAY + datetime.timedelta(days=700)).isoformat()

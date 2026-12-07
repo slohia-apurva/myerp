@@ -39,6 +39,13 @@ type Line = {
   duty_saved?: string;
   done_qty?: string;
   done_fc?: string;
+  // Import lines only (preview 8): the licence's duty saved and the norm.
+  duty_saved_inr?: string | null;
+  duty_saved_pct?: string | null;
+  export_serial?: number | string | null;
+  net_per_unit?: string | null;
+  wastage_pct?: string | null;
+  norm?: { with_wastage: string; for_export: string; difference: string; matches: boolean } | null;
 };
 type Extension = {
   date: string;
@@ -56,6 +63,12 @@ type Licence = {
   file_no: string;
   port_code: string;
   norms: string;
+  norm_type: string;
+  norm_type_label: string;
+  amendment_no: string;
+  export_rate: string | null;
+  import_rate: string | null;
+  value_addition: string | null;
   actual_user: boolean;
   currency: string;
   import_till: string;
@@ -114,6 +127,11 @@ const VIEWS = [
   { value: "closed", label: "Closed" },
   { value: "lapsed", label: "Lapsed" },
   { value: "all", label: "All" },
+];
+const NORM_TYPES = [
+  { value: "self", label: "No Norms / Self Declaration" },
+  { value: "sion", label: "SION" },
+  { value: "adhoc", label: "Ad-hoc Norms" },
 ];
 const WHAT = [
   { value: "import", label: "Import Valid Till" },
@@ -298,6 +316,7 @@ function Facts({ l }: { l: Licence }) {
         ["Status", l.stage_label],
         ["Imports Used", `${l.currency} ${money(l.used_fc)} of ${money(l.allowed_fc)} (${pct(l.used_share)})`],
         ["Export Done", `${l.currency} ${money(l.done_fc)} of ${money(l.due_fc)} (${pct(l.done_share)})`],
+        ...(l.value_addition ? [["Value Addition", `${Number(l.value_addition).toFixed(1)}%`] as [string, string]] : []),
         ["Duty Saved So Far", `₹${money(l.duty_saved)}`],
         ["Import Window", `${dmy(l.import_valid_till)}, ${days(l.import_days_left)}`],
         ["Export Time", `${dmy(l.export_valid_till)}, ${days(l.export_days_left)}`],
@@ -336,7 +355,18 @@ function LicenceTab(props: { companyId: number; form: string; owner: boolean }) 
 }
 
 /** A saved line as typed: 50000, not 50000.000000. */
-const typed = (ln: Line): Line => ({ ...ln, qty: String(Number(ln.qty)) });
+const trim = (v: string | null | undefined) => (v == null || v === "" ? "" : String(Number(v)));
+const typed = (ln: Line): Line => ({
+  ...ln,
+  qty: trim(ln.qty),
+  export_serial: ln.export_serial ?? "",
+  net_per_unit: trim(ln.net_per_unit),
+  wastage_pct: trim(ln.wastage_pct),
+  duty_saved_inr: ln.duty_saved_inr ?? "",
+  duty_saved_pct: ln.duty_saved_pct ?? "",
+});
+/** Quantities as the licence prints them, Indian grouping, up to 6 places. */
+const amount = (n: number, places = 3) => n.toLocaleString("en-IN", { maximumFractionDigits: places });
 const blankLine = (serial: number): Line => ({
   serial,
   description: "",
@@ -357,6 +387,10 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
   const [fileNo, setFileNo] = useState(l?.file_no ?? "");
   const [port, setPort] = useState(l?.port_code ?? "");
   const [norms, setNorms] = useState(l?.norms ?? "");
+  const [normType, setNormType] = useState(l?.norm_type ?? "self");
+  const [amendmentNo, setAmendmentNo] = useState(l?.amendment_no ?? "");
+  const [exportRate, setExportRate] = useState(l?.export_rate ? trim(l.export_rate) : "");
+  const [importRate, setImportRate] = useState(l?.import_rate ? trim(l.import_rate) : "");
   const [actualUser, setActualUser] = useState(l?.actual_user ?? true);
   const [currency, setCurrency] = useState(l?.currency ?? "USD");
   const [importTill, setImportTill] = useState(l?.import_till ?? "");
@@ -399,13 +433,25 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
       value_inr: ln.value_inr || "0",
       items: ln.items.map((i) => i.id),
     });
+    const importLine = (ln: Line) => ({
+      ...line(ln),
+      export_serial: Number(ln.export_serial) || null,
+      duty_saved_inr: ln.duty_saved_inr || null,
+      duty_saved_pct: ln.duty_saved_pct || null,
+      net_per_unit: ln.net_per_unit || null,
+      wastage_pct: ln.wastage_pct || null,
+    });
     const body = {
       number,
       licence_date: licenceDate || null,
       issued_by: issuedBy,
       file_no: fileNo,
       port_code: port,
-      norms,
+      norms: normType === "sion" ? norms : "",
+      norm_type: normType,
+      amendment_no: amendmentNo,
+      export_rate: exportRate || null,
+      import_rate: importRate || null,
       actual_user: actualUser,
       currency,
       import_till: importTill || null,
@@ -418,7 +464,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
       closed_on: closedOn || null,
       closing_letter_no: letterNo,
       notes,
-      imports: imports.map(line),
+      imports: imports.map(importLine),
       exports: exports.map(line),
       extensions,
     };
@@ -430,6 +476,14 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
       setError(err);
       setBusy(false);
     }
+  };
+
+  const linesSaved = imports.filter((ln) => ln.duty_saved_inr);
+  const savedTotal = linesSaved.reduce((t, ln) => t + (Number(ln.duty_saved_inr) || 0), 0);
+  const exportOptions = exports.filter((x) => x.serial !== "").map((x) => ({ value: String(x.serial), label: `${x.serial} ${x.description}` }));
+  const unitShort = (id: number | string, fallback?: string) => {
+    const u = units.find((x) => String(x.id) === String(id));
+    return u ? u.short_name || u.name : (fallback ?? "");
   };
 
   const unitOptions = units.map((u) => ({
@@ -527,6 +581,36 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
               <tr key={`${ln.id ?? `new-${i}`}-items`}>
                 <td />
                 <td colSpan={6 + (l ? 2 : 0) + (props.readOnly ? 0 : 1)}>
+                  {kind === "imports" && (
+                    <span className="licence-line-extra">
+                      <span className="fact-label">For Export S.No</span>
+                      <span style={{ display: "inline-block", width: "14em", verticalAlign: "middle" }}>
+                        <Combobox
+                          ariaLabel="For Export S.No"
+                          empty="None"
+                          value={String(ln.export_serial ?? "")}
+                          onChange={(v) => change(i, { export_serial: v })}
+                          options={exportOptions}
+                        />
+                      </span>
+                      <span className="fact-label">Duty Saved ₹</span>
+                      <input
+                        inputMode="decimal"
+                        style={{ width: "9em" }}
+                        value={ln.duty_saved_inr ?? ""}
+                        onChange={(e) => change(i, { duty_saved_inr: e.target.value })}
+                        aria-label="Duty Saved ₹"
+                      />
+                      <span className="fact-label">Duty Saved %</span>
+                      <input
+                        inputMode="decimal"
+                        style={{ width: "5em" }}
+                        value={ln.duty_saved_pct ?? ""}
+                        onChange={(e) => change(i, { duty_saved_pct: e.target.value })}
+                        aria-label="Duty Saved %"
+                      />
+                    </span>
+                  )}
                   <span className="fact-label">Our Items</span>{" "}
                   {ln.items.map((it) => (
                     <span key={it.id} className="pill">
@@ -595,6 +679,117 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
     );
   };
 
+  /** The Norms box: what one unit of each export item takes of each import,
+   * with wastage; Net Per Export Unit or Wastage % is typed, the other follows. */
+  const normsTable = () => {
+    const totalCif = imports.reduce((t, ln) => t + (Number(ln.value_fc) || 0), 0);
+    const setNorm = (i: number, key: "net_per_unit" | "wastage_pct", v: string) =>
+      setImports((all) =>
+        all.map((ln, n) => {
+          if (n !== i) return ln;
+          const x = exports.find((e) => String(e.serial) === String(ln.export_serial));
+          const gross = x && Number(x.qty) ? Number(ln.qty) / Number(x.qty) : 0;
+          const num = Number(v);
+          if (key === "net_per_unit") return { ...ln, net_per_unit: v, wastage_pct: v && num > 0 && gross ? String(Number(((gross / num - 1) * 100).toFixed(3))) : ln.wastage_pct };
+          return { ...ln, wastage_pct: v, net_per_unit: v !== "" && num >= 0 && gross ? String(Number((gross / (1 + num / 100)).toFixed(6))) : ln.net_per_unit };
+        }),
+      );
+    const groups = exports.filter((x) => x.serial !== "");
+    const loose = imports.filter((ln) => !ln.export_serial);
+    return (
+      <>
+        <table className="grid">
+          <thead>
+            <tr>
+              <th>Import S.No</th>
+              <th>Input</th>
+              <th className="num">Net Per Export Unit</th>
+              <th className="num">Wastage %</th>
+              <th className="num">With Wastage</th>
+              <th className="num">For Full Export</th>
+              <th className="num">On Licence</th>
+              <th className="num">Share Of CIF</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((x) => {
+              const xQty = Number(x.qty) || 0;
+              const xUnit = unitShort(x.unit, x.unit_name);
+              const inputs = imports.map((ln, i) => ({ ln, i })).filter(({ ln }) => String(ln.export_serial) === String(x.serial));
+              return [
+                <tr key={`x-${x.serial}`} className="licence-norm-group">
+                  <td colSpan={9}>
+                    Export S.No {x.serial} · {x.description || "…"} · {amount(xQty)} {xUnit}
+                  </td>
+                </tr>,
+                ...inputs.map(({ ln, i }) => {
+                  const u = unitShort(ln.unit, ln.unit_name);
+                  const net = Number(ln.net_per_unit);
+                  const each = ln.net_per_unit ? net * (1 + (Number(ln.wastage_pct) || 0) / 100) : 0;
+                  const need = each * xQty;
+                  const onLicence = Number(ln.qty) || 0;
+                  const diff = onLicence - need;
+                  const ok = ln.net_per_unit !== "" && ln.net_per_unit != null && Math.abs(diff) <= Math.max(onLicence * 0.0005, 0.001);
+                  return (
+                    <tr key={`n-${x.serial}-${i}`}>
+                      <td>{ln.serial}</td>
+                      <td>{ln.description}</td>
+                      <td className="num">
+                        <input
+                          inputMode="decimal"
+                          style={{ width: "8em" }}
+                          value={ln.net_per_unit ?? ""}
+                          onChange={(e) => setNorm(i, "net_per_unit", e.target.value)}
+                          aria-label={`Net per export unit, S.No ${ln.serial}`}
+                        />{" "}
+                        {u}
+                      </td>
+                      <td className="num">
+                        <input
+                          inputMode="decimal"
+                          style={{ width: "5em" }}
+                          value={ln.wastage_pct ?? ""}
+                          onChange={(e) => setNorm(i, "wastage_pct", e.target.value)}
+                          aria-label={`Wastage %, S.No ${ln.serial}`}
+                        />
+                      </td>
+                      <td className="num">{each ? `${amount(each, 6)} ${u}` : ""}</td>
+                      <td className="num">{each ? `${amount(need)} ${u}` : ""}</td>
+                      <td className="num">
+                        {amount(onLicence)} {u}
+                      </td>
+                      <td className="num">{totalCif ? `${(((Number(ln.value_fc) || 0) / totalCif) * 100).toFixed(1)}%` : ""}</td>
+                      <td>
+                        {each ? (
+                          ok ? (
+                            <b className="ok-note">✓</b>
+                          ) : (
+                            <span className="error">{diff > 0 ? `${amount(diff)} ${u} more on licence` : `${amount(-diff)} ${u} short`}</span>
+                          )
+                        ) : (
+                          ""
+                        )}
+                      </td>
+                    </tr>
+                  );
+                }),
+                inputs.length === 0 && (
+                  <tr key={`none-${x.serial}`}>
+                    <td colSpan={9} className="small">
+                      No import line names this export yet; pick it under "For Export S.No" above.
+                    </td>
+                  </tr>
+                ),
+              ];
+            })}
+          </tbody>
+        </table>
+        {loose.length > 0 && <p className="small">Not linked to an export yet: S.No {loose.map((ln) => ln.serial).join(", ")}. Pick its "For Export S.No" in "Imports Allowed".</p>}
+      </>
+    );
+  };
+
   const changeExt = (i: number, patch: Partial<Extension>) => setExtensions((all) => all.map((x, n) => (n === i ? { ...x, ...patch } : x)));
 
   return (
@@ -656,17 +851,38 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
             <input value={fileNo} maxLength={60} onChange={(e) => setFileNo(e.target.value)} />
           </label>
           <label>
-            <span className="req">Port of Registration</span>
+            Amendment No
+            <input value={amendmentNo} maxLength={10} onChange={(e) => setAmendmentNo(e.target.value)} />
+            <span className="small">The last amendment sheet applied</span>
+          </label>
+          <label>
+            <span className="req">Port Of Registration</span>
             <input required value={port} maxLength={6} placeholder="INCCU1" onChange={(e) => setPort(e.target.value.toUpperCase())} />
             <span className="small">Bills of entry under the licence are filed at this port</span>
           </label>
           <label>
-            Norms
-            <input value={norms} maxLength={80} placeholder='SION number, or "Own ratio"' onChange={(e) => setNorms(e.target.value)} />
+            <span className="req">Type Of Norm</span>
+            <Combobox ariaLabel="Type Of Norm" required value={normType} onChange={(v) => setNormType(v || "self")} options={NORM_TYPES} />
           </label>
+          {normType === "sion" && (
+            <label>
+              SION No
+              <input value={norms} maxLength={80} placeholder="E-5" onChange={(e) => setNorms(e.target.value)} />
+            </label>
+          )}
           <label>
             <span className="req">Currency</span>
             <input required value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
+          </label>
+          <label>
+            Export Rate (1 {currency || "USD"})
+            <input inputMode="decimal" value={exportRate} onChange={(e) => setExportRate(e.target.value)} />
+            <span className="small">"Foreign Exchange Export Rate" on the licence</span>
+          </label>
+          <label>
+            Import Rate (1 {currency || "USD"})
+            <input inputMode="decimal" value={importRate} onChange={(e) => setImportRate(e.target.value)} />
+            <span className="small">"Foreign Exchange Import Rate" on the licence</span>
           </label>
           <label>
             <span className="req">Import Valid Till</span>
@@ -690,8 +906,12 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           </label>
           <label>
             Duty Saved Limit ₹
-            <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} />
-            <span className="small">As on the licence, if given</span>
+            {linesSaved.length > 0 ? (
+              <input readOnly value={money(savedTotal.toFixed(2))} />
+            ) : (
+              <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} />
+            )}
+            <span className="small">{linesSaved.length > 0 ? 'The total of "Duty Saved ₹" on the import lines' : "As on the licence, if given"}</span>
           </label>
           <label>
             Notes
@@ -706,6 +926,13 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
       <Section title="Export Obligation">
         <p className="small">Each export item on the licence, by its S.No. Export invoices will count towards it once they are in Sales.</p>
         {lineTable("exports")}
+      </Section>
+      <Section title="Norms">
+        <p className="small">
+          What one unit of each export item uses of each import item, as on the licence: type "Net Per Export Unit" or "Wastage %" and the other is worked out from the licence
+          quantities. A ✓ shows when net × (1 + wastage) × the export quantity comes to the licence quantity.
+        </p>
+        {normsTable()}
       </Section>
       <Section title="Extensions and Closing">
         {extensions.length > 0 && (
