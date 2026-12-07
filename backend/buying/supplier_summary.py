@@ -454,6 +454,10 @@ class SupplierSummaryView(APIView):
         _check(request, VIEW)
         company = _company(request, pk)
         params = request.query_params
+        from buying.purchase_mis_years import YEARS
+
+        if (how := params.get("compare", "")) in YEARS:
+            return _years_response(company, params, YEARS[how])
         a = summary_data(company, params)
         if key := params.get("items", ""):
             return Response({"results": items_of(company, a, key, params)})
@@ -500,6 +504,30 @@ class SupplierSummaryView(APIView):
                 "results": [out(g, grouped) for g in rows[(page - 1) * size : page * size]],
             }
         )
+
+
+def _years_response(company, params, n: int) -> Response:
+    from buying import supplier_summary_years as sy
+
+    a = sy.years_data(company, params, n)
+    if key := params.get("detail", ""):
+        return Response({"results": sy.detail(company, a, key, params)})
+    rows = a["rows"]
+    head = {
+        "company_name": company.name,
+        **_pickers(company),
+        "from": a["start"],
+        "to": a["end"],
+        "summary": None,
+        "years": sy.years_summary(a),
+        "totals": {
+            "values": [
+                _money(sum((g["cells"][i]["net"] for g in rows if g["cells"][i]), ZERO))
+                for i in range(n)
+            ]
+        },
+    }
+    return ia.paging_response(params, head, rows, sy.years_out)
 
 
 # The print -------------------------------------------------------------------------
@@ -720,7 +748,14 @@ class SupplierSummaryPdfView(APIView):
         _check(request, VIEW)
         company = _company(request, pk)
         params = request.query_params
-        data = summary_pdf(company, params)
+        from buying.purchase_mis_years import YEARS
+
+        if (how := params.get("compare", "")) in YEARS:
+            from buying.supplier_summary_years import supplier_years_pdf
+
+            data = supplier_years_pdf(company, params, YEARS[how])
+        else:
+            data = summary_pdf(company, params)
         stem = printout._slug(
             f"supplier-purchase-summary-{params.get('from', '')}-to-{params.get('to', '')}"
         )

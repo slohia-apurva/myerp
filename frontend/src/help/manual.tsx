@@ -7617,6 +7617,23 @@ export const MANUAL: Chapter[] = [
             "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
             "Choose Columns…".
           </li>
+          <li>
+            "Compare With" "Last 2 years" to "Last 5 years" shows one column per
+            year instead, each the same dates (1 Apr to 7 Dec this year against
+            1 Apr to 7 Dec of each year before). "Year Columns Show" picks
+            "Value", "Quantity" or "Avg Rate" for those columns. "A Year" is the
+            growth a year since the line's first year in the columns, and
+            "Share" is this year's. Click ▸ to see the line's quantity, average
+            rate, value, bills and suppliers, and main supplier for every year,
+            in rows under the same year columns. Click a year's heading to sort
+            by it. The boxes at the top show this year with a small bar per
+            year: "Items Bought", "Purchase Value ₹", "Avg Rate, Same Items"
+            (the rate change a year of the items bought in every year),
+            "New Items" and the "Top 10 Lines". Under the table, "By Item
+            Group" by year and "Watch": rates rising while quantity falls,
+            quantities falling, big new items and items no longer bought.
+            Print, PDF and Excel follow the year columns.
+          </li>
         </ul>
         <h3>Supplier-wise Purchase Summary</h3>
         <p>
@@ -7660,6 +7677,20 @@ export const MANUAL: Chapter[] = [
           <li>
             "Actions ▾" holds "Print", "Download PDF", "Export to Excel" and
             "Choose Columns…".
+          </li>
+          <li>
+            "Compare With" "Last 2 years" to "Last 5 years" shows one column per
+            year of net purchases, each the same dates, for every supplier
+            billed in any of those years (one that stopped shows a blank this
+            year). "With Us Since" is the year of the supplier's first bill in
+            our books. Click ▸ to see the supplier's bills, items, GST, debit
+            notes, Supplier Performance score and main item for every year, in
+            rows under the same year columns. The boxes at the top: "Suppliers
+            Billed", "Net Purchases ₹", "New This Year", "Stopped" and "Top 5
+            Suppliers". Under the table, "By State" by year and "Watch":
+            suppliers growing fast, the biggest supplier's share rising,
+            suppliers falling and suppliers that stopped. Print, PDF and Excel
+            follow the year columns.
           </li>
         </ul>
         <h3>Rate Variance</h3>

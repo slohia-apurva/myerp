@@ -112,3 +112,47 @@ def test_the_print_and_who_may_see_it(buyer, bought, alpha):
     sales = client_for(alpha, "sales@x.in", "sales")
     got = call(sales, "get", f"companies/{w['company']}/supplier-purchase-summary/")
     assert got.status_code == 403
+
+
+def test_years_side_by_side(buyer, world, alpha):
+    """ "Compare With" "Last 3 years": a column per year (Sidharth, 2026-12-07)."""
+    from buying.purchase_mis import _back
+
+    w = world
+    with use_tenant(alpha):
+        bill(w, number="PI-1", bill_no="L-1", day=TODAY, parts=[("5", "1210.00")])
+        bill(w, number="PI-2", bill_no="L-2", day=_back(TODAY), parts=[("5", "1100.00")])
+        bill(w, number="PI-3", bill_no="L-3", day=_back(_back(TODAY)), parts=[("5", "1000.00")])
+        bill(
+            w,
+            supplier="far",
+            number="PI-4",
+            bill_no="F-1",
+            day=_back(TODAY),
+            parts=[("5", "900.00")],
+        )
+    day = TODAY.isoformat()
+    data = report(buyer, w, compare="years_3", **{"from": day, "to": day})
+    assert data["summary"] is None
+    y = data["years"]
+    assert y["values"] == ["1000.00", "2000.00", "1210.00"] and y["counts"] == [1, 2, 1]
+    assert (y["new"], y["stopped"], y["stopped_value"]) == (0, 1, "900.00")
+    assert any(x["kind"] == "stopped" for x in y["watch"])
+    rows = {r["name"]: r for r in data["results"]}
+    local, far = rows["Darjeeling Tea Traders"], rows["Assam Leaf Estates"]
+    assert [c and c["net"] for c in local["years"]] == ["1000.00", "1100.00", "1210.00"]
+    assert (local["growth"], local["share"], local["years"][-1]["bills"]) == ("10.0", "100.0", 1)
+    assert local["since"] == y["labels"][0]  # its first bill is two years back
+    assert far["years"][-1] is None and far["growth"] is None  # stopped: blank this year
+    assert [r["name"] for r in data["results"]] == ["Darjeeling Tea Traders", "Assam Leaf Estates"]
+    assert data["totals"]["values"] == ["1000.00", "2000.00", "1210.00"]
+    assert report(buyer, w, compare="years_3", sort="-y1")["results"][0]["name"] == (
+        "Darjeeling Tea Traders"
+    )
+    # Opening a line: score and main item per year (no orders here, so no score).
+    detail = report(buyer, w, compare="years_3", detail=local["key"], **{"from": day, "to": day})
+    assert [d and d["score"] for d in detail["results"]] == [None, None, None]
+    got = call(
+        buyer, "get", f"companies/{w['company']}/supplier-purchase-summary/pdf/?compare=years_5"
+    )
+    assert got.status_code == 200 and got.content.startswith(b"%PDF")

@@ -11,6 +11,8 @@ import { useKept } from "./Keep";
 import { Pager, type Paged } from "./Pager";
 import { excelItem, useServerSearch, type ReportColumn } from "./PurchaseReports";
 import { EntryLink, dmy, rupees } from "./Reports";
+import { ItemYearsBody, itemYearSheets, useYearsSearch, type Show, type YearsData } from "./ItemPurchaseYears";
+import { YEAR_COMPARES, isYears } from "./YearColumns";
 
 /** Reports › Purchase › Item-wise Purchase Analysis (Sidharth, 2026-12-02, preview
  * mockups/item-purchase-analysis/1). */
@@ -73,6 +75,7 @@ type Analysis = Paged<Row> & {
 const COMPARES = [
   { value: "previous", label: "Previous period" },
   { value: "last_year", label: "Same period last year" },
+  ...YEAR_COMPARES,
   { value: "none", label: "No comparison" },
 ];
 const BYS = [
@@ -166,7 +169,13 @@ export function ItemPurchaseAnalysisPage({ companyId }: { companyId: number }) {
   const [page, setPage] = useKept("ItemAnalysis.page", 1);
   const [open, setOpen] = useState<string>("");
   const [data, setData] = useState<Analysis | null>(null);
+  const [yData, setYData] = useState<YearsData | null>(null);
   const [error, setError] = useState<unknown>("");
+  const years = isYears(compare);
+  const [show, setShow] = useKept<Show>("ItemAnalysis.show", "value");
+  const [ySort, setYSort] = useKept("ItemAnalysis.ysort", "");
+  const ySearch = useYearsSearch(setPage);
+  const pick = (years ? yData : data) as { company_name: string; branches: Pick[]; groups: Pick[]; brands: Pick[]; suppliers: Pick[] } | null;
   const s = data?.summary;
   const earlier = s?.compare_label ?? "";
   const byLabel = BYS.find((b) => b.value === by)?.label ?? "Item";
@@ -313,26 +322,45 @@ export function ItemPurchaseAnalysisPage({ companyId }: { companyId: number }) {
     Object.entries(searches).forEach(([k, v]) => v && q.set(k, v));
     return q.toString();
   }, [from, to, compare, by, group, brand, supplier, branch, notes, expense, columns.sort, searches]);
+  const yFilters = useMemo(() => {
+    const q = new URLSearchParams();
+    if (from) q.set("from", from);
+    if (to) q.set("to", to);
+    q.set("compare", compare);
+    q.set("by", by);
+    if (group) q.set("group", group);
+    if (brand) q.set("brand", brand);
+    if (supplier) q.set("supplier", supplier);
+    if (branch) q.set("branch", branch);
+    q.set("notes", notes ? "1" : "0");
+    if (expense) q.set("expense", "1");
+    q.set("show", show);
+    if (ySort) q.set("sort", ySort);
+    Object.entries(ySearch.searches).forEach(([k, v]) => v && q.set(k, v));
+    return q.toString();
+  }, [from, to, compare, by, group, brand, supplier, branch, notes, expense, show, ySort, ySearch.searches]);
   const base = `v1/companies/${companyId}/item-purchase-analysis/`;
   useEffect(() => {
     setError("");
-    api<Analysis>(`${base}?${filters}&page=${page}`).then(setData, setError);
-  }, [base, filters, page]);
+    if (years) api<YearsData>(`${base}?${yFilters}&page=${page}`).then(setYData, setError);
+    else api<Analysis>(`${base}?${filters}&page=${page}`).then(setData, setError);
+  }, [base, filters, yFilters, years, page]);
 
   const title = "Item-wise Purchase Analysis";
-  const scope = [data?.company_name, `${dmy(from) || "start"} to ${dmy(to) || "today"}`].filter(Boolean).join(" · ");
+  const scope = [pick?.company_name, `${dmy(from) || "start"} to ${dmy(to) || "today"}`].filter(Boolean).join(" · ");
   const load = useCallback(async (): Promise<PrintSheet["sheets"]> => {
+    if (years) return itemYearSheets(`${base}?${yFilters}&all=1`, show, byLabel, title);
     const d = await api<Analysis>(`${base}?${filters}&all=1`);
     const rows = d.results.map((r) => shown.map((c) => c.text(r)));
     rows.push(shown.map((c, i) => (i === 0 ? "Total" : c.key === "value" ? rupees(d.totals.value) : "")));
     return [{ title, columns: shown.map((c) => c.label), rows, text: shown.map((c, i) => (c.num ? -1 : i)).filter((i) => i >= 0), right: shown.map((c) => !!c.num) }];
-  }, [base, filters, shown]);
-  const pdfUrl = (download = false) => `/api/${base}pdf/?${filters}${download ? "&download=1" : ""}`;
+  }, [base, filters, shown, years, yFilters, show, byLabel]);
+  const pdfUrl = (download = false) => `/api/${base}pdf/?${years ? yFilters : filters}${download ? "&download=1" : ""}`;
   const menu: MenuItem[] = [
-    { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !data },
-    { label: "Download PDF", href: pdfUrl(true), disabled: !data },
+    { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !pick },
+    { label: "Download PDF", href: pdfUrl(true), disabled: !pick },
     excelItem(title, scope, load, setError),
-    columns.item,
+    ...(years ? [] : [columns.item]),
   ];
   const change =
     <T,>(set: (v: T) => void) =>
@@ -346,10 +374,10 @@ export function ItemPurchaseAnalysisPage({ companyId }: { companyId: number }) {
     <section className="page">
       <PageHeader
         title={title}
-        sub={`${data?.company_name ?? ""}: what was bought, item by item: quantity, average and last rate, value and share, against an earlier period. Submitted bills less debit notes.`}
+        sub={`${pick?.company_name ?? ""}: what was bought, item by item: quantity, average and last rate, value and share, against an earlier period. Submitted bills less debit notes.`}
         actions={<ActionsMenu items={menu} />}
       />
-      {columns.panel}
+      {!years && columns.panel}
       <Section title="Show">
         <div className="row report-filters narrow">
           <label>
@@ -370,19 +398,19 @@ export function ItemPurchaseAnalysisPage({ companyId }: { companyId: number }) {
           </label>
           <label>
             Item Group
-            <Combobox ariaLabel="Item Group" options={options(data?.groups)} value={group} empty="All groups" onChange={change(setGroup)} />
+            <Combobox ariaLabel="Item Group" options={options(pick?.groups)} value={group} empty="All groups" onChange={change(setGroup)} />
           </label>
           <label>
             Brand
-            <Combobox ariaLabel="Brand" options={options(data?.brands)} value={brand} empty="All brands" onChange={change(setBrand)} />
+            <Combobox ariaLabel="Brand" options={options(pick?.brands)} value={brand} empty="All brands" onChange={change(setBrand)} />
           </label>
           <label>
             Supplier
-            <Combobox ariaLabel="Supplier" options={options(data?.suppliers)} value={supplier} empty="All suppliers" onChange={change(setSupplier)} />
+            <Combobox ariaLabel="Supplier" options={options(pick?.suppliers)} value={supplier} empty="All suppliers" onChange={change(setSupplier)} />
           </label>
           <label>
             Branch
-            <Combobox ariaLabel="Branch" options={options(data?.branches)} value={branch} empty="All branches" onChange={change(setBranch)} />
+            <Combobox ariaLabel="Branch" options={options(pick?.branches)} value={branch} empty="All branches" onChange={change(setBranch)} />
           </label>
           <label className="report-tick">
             <input type="checkbox" checked={notes} onChange={(e) => change(setNotes)(e.target.checked)} /> Less Debit Notes (Returns)
@@ -393,6 +421,24 @@ export function ItemPurchaseAnalysisPage({ companyId }: { companyId: number }) {
         </div>
       </Section>
       <ErrorNote error={error} />
+      {years ? (
+        <ItemYearsBody
+          data={yData}
+          by={by}
+          byLabel={byLabel}
+          show={show}
+          setShow={(v) => {
+            setShow(v);
+            setPage(1);
+          }}
+          sort={ySort}
+          setSort={setYSort}
+          onSearch={ySearch.onSearch}
+          searched={Object.values(ySearch.searches).some(Boolean)}
+          setPage={setPage}
+        />
+      ) : (
+        <>
       {s && (
         <div className="stats">
           <div className="stat">
@@ -560,9 +606,11 @@ export function ItemPurchaseAnalysisPage({ companyId }: { companyId: number }) {
           </Section>
         </div>
       )}
+        </>
+      )}
       <p className="small no-print">
         One line per item (or per item group, brand or HSN with "Group By"). Quantity is in the unit on the bill; an item billed in two units gives two lines. "Avg Rate" is value divided by quantity, with the lowest and highest bill rate under it.
-        "Less Debit Notes" takes returns off. "Compare With" picks the period of the same length just before, the same dates last year, or none. Click ▸ to see the bills of a line; click the item code to open the item. Rates and values
+        "Less Debit Notes" takes returns off. "Compare With" picks the period of the same length just before, the same dates last year, the same dates of each of the last 2 to 5 years (a column per year; "Year Columns Show" picks value, quantity or average rate), or none. Click ▸ to see the bills of a line; click the item code to open the item. Rates and values
         are before GST. Supplementary bills (rate revisions) add to the value, not the quantity.
       </p>
     </section>

@@ -525,6 +525,10 @@ class ItemAnalysisView(APIView):
         _check(request, VIEW)
         company = _company(request, pk)
         params = request.query_params
+        from buying.purchase_mis_years import YEARS
+
+        if (how := params.get("compare", "")) in YEARS:
+            return _years_response(company, params, YEARS[how])
         a = analysis(company, params)
         if key := params.get("lines", ""):
             return Response({"results": bills_of(a, key)})
@@ -560,6 +564,54 @@ class ItemAnalysisView(APIView):
                 "results": [out(g) for g in rows[(page - 1) * size : page * size]],
             }
         )
+
+
+def _years_response(company, params, n: int) -> Response:
+    from buying import item_analysis_years as iy
+
+    a = iy.years_analysis(company, params, n)
+    rows = a["rows"]
+    head = {
+        "company_name": company.name,
+        **_pickers(company),
+        "from": a["start"],
+        "to": a["end"],
+        "summary": None,
+        "years": iy.years_summary(a),
+        "totals": {
+            "values": [
+                _money(sum((g["cells"][i]["value"] for g in rows if g["cells"][i]), ZERO))
+                for i in range(n)
+            ]
+        },
+    }
+    return paging_response(params, head, rows, iy.years_out)
+
+
+def paging_response(params, head: dict, rows: list, out_one) -> Response:
+    count = len(rows)
+    if params.get("all") == "1":
+        if count > ALL_LIMIT:
+            raise ValidationError(
+                {"detail": f"{count:,} lines is too many to print. Narrow the dates."}
+            )
+        return Response({**head, "count": count, "results": [out_one(g) for g in rows]})
+    size = paging.PAGE_SIZE
+    last = max(1, -(-count // size))
+    try:
+        page = min(max(1, int(params.get("page", 1))), last)
+    except ValueError:
+        page = 1
+    return Response(
+        {
+            **head,
+            "count": count,
+            "page": page,
+            "pages": last,
+            "page_size": size,
+            "results": [out_one(g) for g in rows[(page - 1) * size : page * size]],
+        }
+    )
 
 
 # The print -------------------------------------------------------------------------
@@ -774,7 +826,14 @@ class ItemAnalysisPdfView(APIView):
         _check(request, VIEW)
         company = _company(request, pk)
         params = request.query_params
-        data = analysis_pdf(company, params)
+        from buying.purchase_mis_years import YEARS
+
+        if (how := params.get("compare", "")) in YEARS:
+            from buying.item_analysis_years import item_years_pdf
+
+            data = item_years_pdf(company, params, YEARS[how])
+        else:
+            data = analysis_pdf(company, params)
         stem = printout._slug(
             f"item-purchase-analysis-{params.get('from', '')}-to-{params.get('to', '')}"
         )
