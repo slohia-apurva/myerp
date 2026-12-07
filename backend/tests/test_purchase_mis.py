@@ -94,3 +94,35 @@ def test_the_print_and_who_may_see_it(buyer, received, alpha):
     assert call(buyer, "get", f"{base}/?from=2026-05-01&to=2026-04-01").status_code == 400
     sales = client_for(alpha, "sales@x.in", "sales")
     assert call(sales, "get", f"{base}/").status_code == 403
+
+
+def test_last_years_side_by_side(buyer, received, alpha):
+    from buying.models import PurchaseInvoice
+    from buying.purchase_mis import _back
+    from tenancy.context import use_tenant
+
+    g = received
+    billed(buyer, g)
+    with use_tenant(alpha):  # the bill moved to the same day last year
+        PurchaseInvoice.objects.filter(company_id=g["company"]).update(posting_date=_back(TODAY))
+    data = report(buyer, g, compare="years_3")
+    assert data["summary"] is None
+    y = data["years"]
+    fy = TODAY.year if TODAY.month >= 4 else TODAY.year - 1
+    assert y["labels"] == [f"{fy - k}-{(fy - k + 1) % 100:02d}" for k in (2, 1, 0)]
+    before, last, now = y["years"]
+    assert before["net"] is None and before["has"] is False  # before the books
+    assert (last["net"], last["bills"], last["suppliers"], last["items"]) == (
+        "156900.00",
+        1,
+        1,
+        2,
+    )
+    assert last["gst"] == "8742.00" and last["avg_bill"] == "156900.00"
+    assert now["net"] is None and now["growth"] is None
+    # The month of the bill, a year back, lines up with this month.
+    assert y["months"][-1]["values"] == [None, "156900.00", None]
+    assert y["growth"]["net"] is None  # nothing this year to grow to
+    assert y["top_suppliers"] == []  # none billed this year
+    got = call(buyer, "get", f"companies/{g['company']}/purchase-mis/pdf/?compare=years_5")
+    assert got.status_code == 200 and got.content.startswith(b"%PDF")

@@ -287,9 +287,12 @@ def mis_data(request, company, params) -> dict:
     if end < start:
         raise ValidationError({"to": ["The end date is before the start date."]})
     how = params.get("compare", "last_year") or "last_year"
-    if how not in COMPARES:
-        raise ValidationError({"compare": [f"Pick one of {', '.join(sorted(COMPARES))}."]})
-    span = _span(start, end, how)
+    from buying import purchase_mis_years as py
+
+    if how not in COMPARES and how not in py.YEARS:
+        allowed = sorted(COMPARES | set(py.YEARS))
+        raise ValidationError({"compare": [f"Pick one of {', '.join(allowed)}."]})
+    span = None if how in py.YEARS else _span(start, end, how)
     group = params.get("group_companies") == "1"
     branch = None
     if not group and (b := params.get("branch", "")):
@@ -306,6 +309,9 @@ def mis_data(request, company, params) -> dict:
             "party_id", flat=True
         )
     )
+    base = {"start": start, "end": end, "how": how, "group": group, "companies": companies}
+    if how in py.YEARS:  # Last 2 to 5 years (Sidharth, 2026-12-07)
+        return {**base, "years": py.years_summary(companies, start, end, py.YEARS[how], branch)}
     figs = [company_figures(c, start, end, span, branch, msme) for c in companies]
     return {
         "start": start,
@@ -565,15 +571,25 @@ class PurchaseMisView(APIView):
         _check(request, VIEW)
         company = _company(request, pk)
         a = mis_data(request, company, request.query_params)
-        return Response(
-            {
-                "company_name": company.name,
-                "branches": [
-                    {"id": b.pk, "name": b.name} for b in company.branches.order_by("name")
-                ],
-                "summary": summary(a),
-            }
-        )
+        head = {
+            "company_name": company.name,
+            "branches": [{"id": b.pk, "name": b.name} for b in company.branches.order_by("name")],
+        }
+        if "years" in a:
+            y = a["years"]
+            return Response(
+                {
+                    **head,
+                    "summary": None,
+                    "years": {
+                        **y,
+                        "start": a["start"],
+                        "end": a["end"],
+                        "companies": [c.name for c in a["companies"]],
+                    },
+                }
+            )
+        return Response({**head, "summary": summary(a), "years": None})
 
 
 # The print ---------------------------------------------------------------------------------
@@ -603,6 +619,10 @@ def mis_pdf(request, company, params) -> bytes:
     )
 
     a = mis_data(request, company, params)
+    if "years" in a:
+        from buying.purchase_mis_years import years_pdf
+
+        return years_pdf(company, a)
     s = summary(a)
     kit = _Kit()
     kit.size, kit.pad = 7.8, 3.6

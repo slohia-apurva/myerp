@@ -2373,7 +2373,7 @@ table.groups tbody tr {
   cursor: pointer;
 }
 table.groups tr.selected td {
-  background: var(--mint, #eef7f1);
+  background: var(--mint);
 }
 table.groups tr.selected td:first-child {
   box-shadow: inset 3px 0 0 var(--green);
@@ -6292,4 +6292,33 @@ table.report.home-todo td.num {
 .reply-form .radio-row input {
   width: auto;
   margin: 0;
+}
+
+/* Purchase MIS over 2 to 5 years (Sidharth, 2026-12-07, mockups/purchase-mis/5): a small bar per year under each figure. */
+.mis-spark {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 28px;
+  margin-top: 6px;
+}
+.mis-spark i {
+  display: block;
+  width: 10px;
+  background: var(--mint-line);
+  border-radius: 2px 2px 0 0;
+}
+.mis-spark i.now {
+  background: var(--green);
+}
+.report th.mis-current,
+.report td.mis-current {
+  background: var(--mint);
+  font-weight: 700;
+}
+.mis-callout {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--green);
+  background: var(--mist);
 }
