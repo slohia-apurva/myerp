@@ -7,6 +7,7 @@ from buying import (
     bills_of_entry,
     cash_outflow,
     challan_check,
+    complaint_link,
     complaints,
     debit_notes,
     direct_bills,
@@ -48,6 +49,16 @@ from buying import (
 urlpatterns = [
     # The supplier's page: no sign-in, reached by the private code in the mail.
     path("public/po/<str:token>/", supplier_link.PublicOrderView.as_view(), name="public-po"),
+    path(
+        "public/complaint/<str:token>/",
+        complaint_link.PublicComplaintView.as_view(),
+        name="public-complaint",
+    ),
+    path(
+        "public/complaint/<str:token>/pdf/",
+        complaint_link.PublicComplaintPdfView.as_view(),
+        name="public-complaint-pdf",
+    ),
     path(
         "public/po/<str:token>/pdf/",
         supplier_link.PublicOrderPdfView.as_view(),

@@ -35,7 +35,7 @@ type BillLine = {
 };
 type Line = BillLine & { id?: number; batch: number | null; batch_number: string; qty: string; value: string; problem: string };
 type Doc = { id: number; number: string };
-type Event = { id: number; kind: string; kind_label: string; day: string; text: string; who: string; by_name: string; at: string };
+type Event = { id: number; kind: string; kind_label: string; answer_label: string; day: string; text: string; who: string; by_name: string; at: string };
 type BillInfo = {
   invoice: number;
   invoice_number: string;
@@ -74,6 +74,8 @@ type Complaint = BillInfo & {
   sent_at: string | null;
   sent_by_name: string;
   days_open: number | null;
+  auto_remind: boolean;
+  reminded_on: string | null;
   items: string;
   lines?: Line[];
   events?: Event[];
@@ -623,6 +625,8 @@ type MailDraft = {
   files: { id: number; name: string; kind: string }[];
   lines: { item_name: string; batch: string; billed: string; affected: string; problem: string }[];
   action_wanted: string;
+  reply_by: string | null;
+  first: boolean;
 };
 
 function SendBox({ id, again, onClose, onSent }: { id: number; again: boolean; onClose: () => void; onSent: (c: Complaint) => void }) {
@@ -632,6 +636,7 @@ function SendBox({ id, again, onClose, onSent }: { id: number; again: boolean; o
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [files, setFiles] = useState<Set<number>>(new Set());
+  const [remind, setRemind] = useState(true);
   const [error, setError] = useState<unknown>("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -656,7 +661,7 @@ function SendBox({ id, again, onClose, onSent }: { id: number; again: boolean; o
     setBusy(true);
     setError("");
     try {
-      onSent(await api<Complaint>(`v1/supplier-complaints/${id}/mail/`, { to: to.map((p) => p.email), cc: cc.map((p) => p.email), subject, message, files: [...files] }));
+      onSent(await api<Complaint>(`v1/supplier-complaints/${id}/mail/`, { to: to.map((p) => p.email), cc: cc.map((p) => p.email), subject, message, files: [...files], auto_remind: draft.first && !!draft.reply_by && remind }));
     } catch (err) {
       setError(err);
     } finally {
@@ -700,6 +705,18 @@ function SendBox({ id, again, onClose, onSent }: { id: number; again: boolean; o
             ))}
             {draft.files.length === 0 && <p className="small">Add photos or a lab report in the Attachments box to send them too.</p>}
           </div>
+          {draft.first && (
+            <div className="field">
+              <span className="fact-label">Switches</span>
+              {draft.reply_by ? (
+                <label className="mail-tick">
+                  <input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} /> Send a reminder if no reply by {showDate(draft.reply_by)}
+                </label>
+              ) : (
+                <p className="small">Give a "Reply Wanted By" date on the complaint to have a reminder sent automatically.</p>
+              )}
+            </div>
+          )}
         </div>
         <div className="mail-preview">
           <span className="fact-label">The Mail (the text box can be changed)</span>
@@ -731,6 +748,10 @@ function SendBox({ id, again, onClose, onSent }: { id: number; again: boolean; o
           )}
           <p>
             <b>Action wanted:</b> {draft.action_wanted}
+          </p>
+          <p>
+            <span className="mail-button">Reply to this Complaint</span>
+            <span className="small"> (a private link for the supplier, no sign-in needed)</span>
           </p>
           <p className="pre">Regards,{"\n" + draft.signature}</p>
         </div>
@@ -1039,6 +1060,7 @@ function ComplaintView({ companyId, id, can }: { companyId: number; id: number; 
                   ["Priority", c.priority_label],
                   ["Action Wanted", c.action_wanted_label],
                   ["Reply Wanted By", showDate(c.reply_by)],
+                  ["Automatic Reminder", c.reminded_on ? `Sent on ${showDate(c.reminded_on)}` : c.auto_remind ? `On ${showDate(c.reply_by)} if no reply` : ""],
                   ["Raised By", c.created_by_name],
                 ] as [string, string][]
               )
@@ -1110,10 +1132,13 @@ function ComplaintView({ companyId, id, can }: { companyId: number; id: number; 
               <ol className="followup">
                 {(c.events ?? []).map((e) => (
                   <li key={e.id} className={e.kind === "reply" ? "from-supplier" : undefined}>
-                    <b>{e.kind_label}</b>
+                    <b>
+                      {e.kind_label}
+                      {e.answer_label && `: ${e.answer_label}`}
+                    </b>
                     {e.text ? (e.kind === "reply" ? `: "${e.text}"` : ` · ${e.text}`) : ""}
                     <div className="small">
-                      {[dmy(e.day), e.who && `${e.who} (supplier)`, e.by_name && `recorded by ${e.by_name}`, timeOf(e.at)].filter(Boolean).join(" · ")}
+                      {[dmy(e.day), e.who && `${e.who} (supplier)`, e.by_name ? `recorded by ${e.by_name}` : e.kind === "reply" && "through the reply link", timeOf(e.at)].filter(Boolean).join(" · ")}
                     </div>
                   </li>
                 ))}

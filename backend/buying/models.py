@@ -1579,6 +1579,11 @@ class SupplierComplaint(models.Model):
     sent_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # The last mailing's addresses, for the automatic reminder on the reply date.
+    mailed_to = models.CharField(max_length=500, blank=True)
+    mailed_cc = models.CharField(max_length=500, blank=True)
+    auto_remind = models.BooleanField(default=False)
+    reminded_on = models.DateField(null=True, blank=True)  # the automatic reminder went
 
     class Meta:
         ordering = ["-complaint_date", "-pk"]
@@ -1629,6 +1634,10 @@ class SupplierComplaintEvent(models.Model):
         SupplierComplaint, on_delete=models.CASCADE, related_name="events"
     )
     kind = models.CharField(max_length=10, choices=KINDS)
+    # A reply through the supplier's link: what they chose.
+    ANSWERS = [("accept", "We accept, will act"), ("disagree", "We disagree"),
+               ("details", "Need more details")]  # fmt: skip
+    answer = models.CharField(max_length=10, choices=ANSWERS, blank=True)
     day = models.DateField()
     text = models.TextField(blank=True)
     who = models.CharField(max_length=120, blank=True)  # the supplier's person, for a reply
@@ -1642,3 +1651,27 @@ class SupplierComplaintEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_kind_display()} {self.day}"
+
+
+class SupplierComplaintLink(models.Model):
+    """The private link mailed with a complaint (preview 2): the supplier opens
+    it without signing in and replies. Only a hash of the code is kept; each
+    mailing makes a new link, valid for 90 days."""
+
+    complaint = models.ForeignKey(SupplierComplaint, on_delete=models.CASCADE, related_name="links")
+    token_hash = models.CharField(max_length=64, unique=True)
+    mailed_to = models.CharField(max_length=500, blank=True)
+    # The address of the app the link was made on, for the automatic reminder's new link.
+    site = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    opened_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+    def __str__(self) -> str:
+        return f"Link for {self.complaint}"

@@ -145,6 +145,8 @@ def complaint_out(c: SupplierComplaint, lines: bool = True) -> dict:
         "sent_at": c.sent_at,
         "sent_by_name": c.sent_by.display_name if c.sent_by_id else "",
         "days_open": _days_open(c),
+        "auto_remind": c.auto_remind,
+        "reminded_on": c.reminded_on,
         **_invoice_out(c.invoice),
         "items": "",
     }
@@ -180,6 +182,7 @@ def complaint_out(c: SupplierComplaint, lines: bool = True) -> dict:
                 "day": e.day,
                 "text": e.text,
                 "who": e.who,
+                "answer_label": e.get_answer_display() if e.answer else "",
                 "by_name": e.by.display_name if e.by_id else "",
                 "at": e.at,
             }
@@ -603,6 +606,8 @@ def _message(c: SupplierComplaint) -> str:
 
 def _signature(user, c: SupplierComplaint) -> str:
     bits = [c.company.name]
+    if user is None:
+        return c.company.name
     if user.phone:
         bits.append(user.phone)
     return f"{user.display_name}\n{' · '.join(bits)}"
@@ -720,6 +725,8 @@ class MailView(APIView):
                     for ln in c.lines.select_related("item", "unit", "batch", "invoice_line")
                 ],
                 "action_wanted": c.get_action_wanted_display(),
+                "reply_by": c.reply_by,
+                "first": c.status == C.DRAFT,
             }
         )
 
@@ -743,39 +750,61 @@ class MailView(APIView):
         # The number is only known now: the draft's subject said where it goes.
         subject = subject.replace("(number given when sent)", c.number)
         message = str(data.get("message") or "").strip()
-        names = {p.email.lower(): p.name for p in _contacts(c)}
-        greeting = names.get(to[0].lower(), "Sir/Madam")
-        signature = _signature(request.user, c)
-        files = [_pdf_file(c)]
         wanted = {int(x) for x in data.get("files") or [] if str(x).isdigit()}
-        for a in attachments.files_of(KIND, c.pk).filter(pk__in=wanted):
-            files.append((a.filename, bytes(a.data), a.content_type or "application/octet-stream"))
-        text, body = _bodies(c, greeting, message, signature)
-        try:
-            mail.send(
-                c.company,
-                to=to,
-                cc=cc,
-                subject=subject,
-                text=text,
-                html=body,
-                reply_to=[request.user.email] if request.user.email else [],
-                files=files,
-            )
-        except mail.NotSetUp as exc:
-            raise ValidationError({"detail": str(exc)}) from exc
-        sent = f"to {', '.join(to)}" + (f"; CC {', '.join(cc)}" if cc else "")
-        what = f"{len(files)} file{'s' if len(files) != 1 else ''} attached"
-        _event(
+        if first:
+            c.auto_remind = bool(data.get("auto_remind")) and c.reply_by is not None
+            c.save(update_fields=["auto_remind"])
+        send_mail(
             c,
-            SupplierComplaintEvent.SENT if first else SupplierComplaintEvent.REMINDER,
             request.user,
-            f'"{subject}" {sent} · {what}',
+            to,
+            cc,
+            subject,
+            message,
+            wanted,
+            request.build_absolute_uri("/"),
+            SupplierComplaintEvent.SENT if first else SupplierComplaintEvent.REMINDER,
         )
         return Response(_fresh(c))
 
 
-def _bodies(c: SupplierComplaint, greeting: str, message: str, signature: str):
+def send_mail(c, user, to, cc, subject, message, wanted, base_url, kind, automatic=False):
+    """Mail the complaint with its PDF, the picked files and a new reply link
+    (buying/complaint_link.py), and write it to the Follow-up box. Raises
+    ValidationError when the company's mailbox is not set up."""
+    from buying.complaint_link import make_link
+
+    names = {p.email.lower(): p.name for p in _contacts(c)}
+    greeting = names.get(to[0].lower(), "Sir/Madam")
+    signature = _signature(user, c)
+    files = [_pdf_file(c)]
+    for a in attachments.files_of(KIND, c.pk).filter(pk__in=wanted):
+        files.append((a.filename, bytes(a.data), a.content_type or "application/octet-stream"))
+    url = make_link(c, user, to, base_url)
+    text, body = _bodies(c, greeting, message, signature, url)
+    try:
+        mail.send(
+            c.company,
+            to=to,
+            cc=cc,
+            subject=subject,
+            text=text,
+            html=body,
+            reply_to=[user.email] if user and user.email else [],
+            files=files,
+        )
+    except mail.NotSetUp as exc:
+        raise ValidationError({"detail": str(exc)}) from exc
+    c.mailed_to = ", ".join(to)[:500]
+    c.mailed_cc = ", ".join(cc)[:500]
+    c.save(update_fields=["mailed_to", "mailed_cc"])
+    sent = f"to {', '.join(to)}" + (f"; CC {', '.join(cc)}" if cc else "")
+    what = f"{len(files)} file{'s' if len(files) != 1 else ''} attached"
+    auto = " · automatic, no reply by the date asked" if automatic else ""
+    _event(c, kind, None if automatic else user, f'"{subject}" {sent} · {what}{auto}')
+
+
+def _bodies(c: SupplierComplaint, greeting: str, message: str, signature: str, url: str = ""):
     lines = list(c.lines.select_related("item", "unit", "batch", "invoice_line"))
     e = html.escape
     grid = []
@@ -795,7 +824,13 @@ def _bodies(c: SupplierComplaint, greeting: str, message: str, signature: str):
     text = f"Dear {greeting},\n\n{message}\n\n"
     if grid:
         text += "\n".join(" | ".join(r) for r in [heads, *grid]) + "\n\n"
-    text += f"Action wanted: {c.get_action_wanted_display()}\n\nRegards,\n{signature}\n"
+    text += f"Action wanted: {c.get_action_wanted_display()}\n\n"
+    if url:
+        text += (
+            f"To reply to this complaint, open:\n{url}\n"
+            "(this link is for your firm only and works without signing in)\n\n"
+        )
+    text += f"Regards,\n{signature}\n"
     para = '<p style="margin:0 0 10px">{}</p>'
     cell = 'style="border:1px solid #d6e2da;padding:6px 8px;text-align:left"'
     table = ""
@@ -819,6 +854,15 @@ def _bodies(c: SupplierComplaint, greeting: str, message: str, signature: str):
         )
         + table
         + para.format(f"<b>Action wanted:</b> {e(c.get_action_wanted_display())}")
+        + (
+            f'<p style="margin:14px 0"><a href="{e(url)}" style="background:#2f8f55;'
+            "color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none;"
+            'font-weight:bold;display:inline-block">Reply to this Complaint</a></p>'
+            f'<p style="margin:0 0 10px;font-size:12px;color:#56636e">Or open: {e(url)} '
+            "(this link is for your firm only and works without signing in)</p>"
+            if url
+            else ""
+        )
         + para.format(e(f"Regards,\n{signature}").replace("\n", "<br>"))
         + "</div>"
     )
@@ -958,3 +1002,57 @@ class ReopenView(APIView):
         c.save()
         _event(c, SupplierComplaintEvent.NOTE, request.user, "Reopened")
         return Response(_fresh(c))
+
+
+REMIND_FROM_HOUR = 9  # the automatic reminder goes from 9 am on the reply date
+
+
+def remind_due(now) -> tuple[int, int]:
+    """Mail the automatic reminder once, on the "Reply Wanted By" date, for each
+    complaint sent with "Send a reminder if no reply" ticked and still with no
+    reply: to the addresses it was last mailed to. Run every hour
+    (run_scheduled). Returns (sent, not sent: mailbox not set up)."""
+    from tenancy.context import tenant_atomic as atomic
+
+    local = timezone.localtime(now)
+    if local.hour < REMIND_FROM_HOUR:
+        return 0, 0
+    sent = missed = 0
+    due = (
+        C.objects.filter(
+            status=C.SENT, auto_remind=True, reminded_on__isnull=True, reply_by__lte=local.date()
+        )
+        .exclude(mailed_to="")
+        .select_related("company", "invoice", "supplier", "sent_by")
+    )
+    for c in due:
+        to = [x.strip() for x in c.mailed_to.split(",") if x.strip()]
+        cc = [x.strip() for x in c.mailed_cc.split(",") if x.strip()]
+        try:
+            with atomic():
+                send_mail(
+                    c,
+                    c.sent_by,
+                    to,
+                    cc,
+                    f"Reminder: {_subject(c)}",
+                    "This is a reminder of our complaint below; we have not had your reply "
+                    f"yet.\n\n{_message(c)}",
+                    set(),
+                    _site(c),
+                    SupplierComplaintEvent.REMINDER,
+                    automatic=True,
+                )
+                c.reminded_on = local.date()
+                c.save(update_fields=["reminded_on"])
+        except ValidationError:
+            missed += 1
+            continue
+        sent += 1
+    return sent, missed
+
+
+def _site(c: SupplierComplaint) -> str:
+    """The app's address, as the complaint's last mailed link had it."""
+    last = c.links.first()
+    return last.site if last else "/"
