@@ -21,7 +21,7 @@ from core.api import VIEW, Signed, _check
 from core.api import _company as _visible_company
 from core.companies import visible_companies
 from core.locks import lock_status, refuse_key_changes
-from core.models import Branch, Item, Ledger, LedgerGroup
+from core.models import Branch, Ledger, LedgerGroup
 from core.parties import picked_ledgers
 from fixed_assets.models import FixedAsset
 from tenancy.context import tenant_atomic
@@ -56,9 +56,6 @@ def suppliers(company):
 
 class AssetSerializer(serializers.ModelSerializer):
     group = serializers.PrimaryKeyRelatedField(queryset=Ledger.objects.all())
-    item = serializers.PrimaryKeyRelatedField(
-        queryset=Item.objects.all(), allow_null=True, required=False
-    )
     branch = serializers.PrimaryKeyRelatedField(queryset=Branch.objects.all())
     supplier = serializers.PrimaryKeyRelatedField(
         queryset=Ledger.objects.all(), allow_null=True, required=False
@@ -73,8 +70,8 @@ class AssetSerializer(serializers.ModelSerializer):
     class Meta:
         model = FixedAsset
         fields = [
-            "id", "number", "name", "group", "item", "branch", "place", "make_model",
-            "serial_no", "supplier", "custodian", "bought_on", "cost", "put_to_use_on",
+            "id", "number", "name", "group", "branch", "place", "make_model",
+            "serial_no", "supplier", "custodian", "bought_on", "opening_cost", "put_to_use_on",
             "status", "notes", "is_active", "lock",
         ]  # fmt: skip
         read_only_fields = ["number"]
@@ -111,9 +108,7 @@ def save_asset(asset: FixedAsset, data: dict) -> FixedAsset:
         if group.company_id != company.pk or group.pk not in set(
             asset_ledgers(company).values_list("pk", flat=True)
         ):
-            raise ValidationError(
-                {"group": ["Pick a ledger of this company under Fixed Assets."]}
-            )
+            raise ValidationError({"group": ["Pick a ledger of this company under Fixed Assets."]})
         if not group.is_active:
             raise ValidationError({"group": [f"{group.name} is disabled."]})
     branch = data.get("branch")
@@ -126,15 +121,12 @@ def save_asset(asset: FixedAsset, data: dict) -> FixedAsset:
     if supplier is not None and supplier.pk != asset.supplier_id:
         if supplier.company_id != company.pk or supplier.party_side != "supplier":
             raise ValidationError({"supplier": ["Pick one of this company's suppliers."]})
-    item = data.get("item")
-    if item is not None and item.pk != asset.item_id and not item.is_active:
-        raise ValidationError({"item": [f"{item.name} is disabled."]})
     if asset.pk:
         refuse_key_changes("fixed_asset", asset, data)
     for field, value in data.items():
         setattr(asset, field, value)
-    if asset.cost is not None and asset.cost < 0:
-        raise ValidationError({"cost": ["The cost cannot be less than 0."]})
+    if asset.opening_cost is not None and asset.opening_cost < 0:
+        raise ValidationError({"opening_cost": ["The cost cannot be less than 0."]})
     if asset.bought_on and asset.put_to_use_on and asset.put_to_use_on < asset.bought_on:
         raise ValidationError({"put_to_use_on": ["It was put to use before it was bought."]})
     if asset.status == FixedAsset.IN_USE and not asset.put_to_use_on:
@@ -155,7 +147,6 @@ def asset_out(a: FixedAsset) -> dict:
     data = AssetSerializer(a).data
     data["company"] = a.company_id
     data["group_name"] = a.group.name
-    data["item_name"] = f"{a.item.item_number} {a.item.name}" if a.item_id else ""
     data["branch_name"] = a.branch.name
     data["supplier_name"] = a.supplier.name if a.supplier_id else ""
     data["status_label"] = a.get_status_display()
@@ -163,9 +154,7 @@ def asset_out(a: FixedAsset) -> dict:
 
 
 def _assets(company):
-    return FixedAsset.objects.filter(company=company).select_related(
-        "group", "item", "branch", "supplier"
-    )
+    return FixedAsset.objects.filter(company=company).select_related("group", "branch", "supplier")
 
 
 SEARCHES = {
@@ -173,11 +162,10 @@ SEARCHES = {
     "name": ["name", "make_model", "serial_no"],
     "group": ["group__name"],
     "place": ["branch__name", "place"],
-    "item": ["item__name", "item__item_number"],
     "supplier": ["supplier__name"],
     "bought_on": [paging.date_search("bought_on")],
     "put_to_use_on": [paging.date_search("put_to_use_on")],
-    "cost": [paging.amount_search("cost")],
+    "opening_cost": [paging.amount_search("opening_cost")],
     "status": [paging.choice_search("status", FixedAsset.STATUSES)],
     "custodian": ["custodian"],
 }
@@ -188,7 +176,7 @@ SORTS = {
     "place": "branch__name",
     "bought_on": "bought_on",
     "put_to_use_on": "put_to_use_on",
-    "cost": "cost",
+    "opening_cost": "opening_cost",
     "status": "status",
 }
 
@@ -221,7 +209,7 @@ exchange.register(
             "make_model": "Make · Model",
             "serial_no": "Serial No",
             "bought_on": "Bought On",
-            "cost": "Cost",
+            "opening_cost": "Opening Cost",
             "put_to_use_on": "Put To Use On",
         },
         hints={
@@ -277,12 +265,19 @@ class AssetListView(APIView):
         serializer = AssetSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         asset = save_asset(FixedAsset(company=company), dict(serializer.validated_data))
-        return Response(asset_out(_assets(company).get(pk=asset.pk)), status=status.HTTP_201_CREATED)
+        out = asset_out(_assets(company).get(pk=asset.pk))
+        return Response(out, status=status.HTTP_201_CREATED)
+
+
+def _group_id(company, code: str) -> int | None:
+    return (
+        LedgerGroup.objects.filter(company=company, code=code).values_list("pk", flat=True).first()
+    )
 
 
 class AssetSetupView(APIView):
     """GET: what the form's pickers offer: the asset ledgers and branches of
-    the company (suppliers and items are searched as the person types)."""
+    the company (suppliers are searched as the person types)."""
 
     permission_classes = [Signed]
 
@@ -300,6 +295,9 @@ class AssetSetupView(APIView):
                     for b in Branch.objects.filter(company=company).order_by("name")
                 ],
                 "can_edit": request.user.is_owner,
+                # Where "Create …" adds a new asset ledger or supplier.
+                "asset_group": _group_id(company, "fixed_assets"),
+                "supplier_group": _group_id(company, "sundry_creditors"),
             }
         )
 

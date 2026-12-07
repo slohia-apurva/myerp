@@ -53,7 +53,7 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
     "branch": {"gstin": "GSTIN", "state_code": "state"},
     "courier_account": {"carrier_id": "courier", "service": "service"},
     "insurance_policy": {"insurer": "insurer", "kind": "type of insurance"},
-    "fixed_asset": {"item": "item"},
+    "fixed_asset": {"group": "asset group"},
     # A BOM in use (by a Manufacturing Order) also keeps its materials (manufacturing.boms).
     "bom": {"makes_qty": "quantity it makes", "makes_unit": "unit it makes"},
 }

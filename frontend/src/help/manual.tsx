@@ -203,13 +203,13 @@ export const MANUAL: Chapter[] = [
             <strong>Top menu</strong> (white bar): the modules you may use, such
             as Dashboard and Masters. You only see the ones your role allows.
             Click "Masters" to open its groups: "Accounts" (ledger groups,
-            ledgers, insurance policies), "Items & Stock" (items, item groups,
+            ledgers, insurance policies, fixed assets), "Items & Stock" (items, item groups,
             brands, units, batches, BOMs, warehouses), "Pricing & Terms" (price
             lists, credit terms, terms and conditions), "People & Transport"
             (people, transporters), "Mail" (mail templates, reminder schedule)
             and "GST & Places" (HSN codes, countries, PIN codes). Point at a
             group, or click it, to see its list to the right; on a phone the list
-            opens under the group. Ledger groups, ledgers, insurance policies,
+            opens under the group. Ledger groups, ledgers, insurance policies, fixed assets,
             warehouses and transporters open for the company you are working in. Owners also see "Admin", which
             holds "Company", "Users", "User roles", "Bill Reading" and "Reset data". "Help"
             opens this manual at the page for the screen you are on. On a
@@ -3555,6 +3555,58 @@ export const MANUAL: Chapter[] = [
           of the screen (see "Import, export and print"). In the file, "Courier
           in MyERP's list" is the courier's name as in MyERP's list, for example
           "Delhivery", and can stay empty; "GSTIN" must be filled.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "fixed-assets",
+    title: "Fixed assets",
+    summary: "The company's register of machines, vehicles and other assets: where each stands, when it was put to use, and its status.",
+    body: (
+      <>
+        <p>
+          Keep here one line for every machine, vehicle or other asset the company owns. Assets belong to one
+          company and are kept apart from items. Pick the company at the top right, then click "Masters" in the top
+          menu, then "Accounts", then "Fixed assets". The menu line shows only when the company has the "Fixed
+          assets" module ticked (Admin › Company). Everyone who may see masters sees the list; only an Owner adds,
+          changes or disables an asset.
+        </p>
+        <p>
+          The list shows each asset with its "Asset No", "Asset Name", "Asset Group", "Branch · Place", the day it
+          was "Put To Use" and its "Status". Search under any heading, sort by clicking a heading, and pick more
+          columns with "Choose Columns…". Click a row to see its details and Activity on the right; "Open" and
+          "Duplicate" open the form.
+        </p>
+        <h3>The form</h3>
+        <ul>
+          <li>
+            "Asset No" is given on Save (FA-00001, one series for the group). "Asset Name", "Asset Group" and
+            "Branch" are required. The same name, or the same "Serial No", cannot be entered twice in a company.
+          </li>
+          <li>
+            "Asset Group" is a ledger under Fixed Assets, such as "Plant &amp; Machinery" or "Vehicles" (type a
+            new name and click 'Create "…"' to add one). The asset's bills will post straight to this ledger, also
+            while it is being installed. Once a bill names the asset, its "Asset Group" is locked.
+          </li>
+          <li>
+            "Place" (the line or room), "Make · Model", "Serial No", "Supplier" (from the company's suppliers) and
+            "Custodian" (who looks after it) help find the asset.
+          </li>
+          <li>
+            "Bought On", "Put To Use On" and "Status" ("Being Installed", "In Use", "Sold", "Scrapped"). An asset
+            "In Use" needs its "Put To Use On" day, which cannot be before "Bought On". "Opening Cost ₹" is only
+            for an asset bought before the books began in MyERP.
+          </li>
+          <li>
+            Once saved, add the installation certificate, the invoice copy or photos under "Attachments". The
+            "Disabled" tick on the right hides the asset from the list (tick "Show Inactive" to see it).
+          </li>
+        </ul>
+        <p>
+          Nothing is posted to the books from this screen. Buying an asset on a purchase bill or a bill of entry,
+          and its depreciation, come in the next steps. "Actions ▾" holds "Import from Excel…", "Export All to
+          Excel", "Export Filtered to Excel", "Print" and "Download PDF" (see "Import, export and print").
         </p>
       </>
     ),

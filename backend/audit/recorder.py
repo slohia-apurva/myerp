@@ -537,6 +537,7 @@ def _register() -> None:
                     "make_model": "Make · Model",
                     "serial_no": "Serial No",
                     "bought_on": "Bought On",
+                    "opening_cost": "Opening Cost",
                     "put_to_use_on": "Put To Use On",
                 },
             ),

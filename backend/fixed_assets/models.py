@@ -4,18 +4,21 @@ register first").
 
 One record per machine, vehicle or other asset of a company: its number
 (FA-00012, one series for the group), name, the Fixed Assets ledger it is
-grouped under, the item it was bought as, where it stands, its cost and the
-day it was put to use. A bill of entry or purchase bill line for a capital
-item will name the asset it brings in (so an EPCG licence shows which asset
-each machine became). Depreciation, transfers, sale and scrap with books
-entries come later; nothing posts from this register. Never deleted, only
+grouped under (its bills post straight to that ledger, also while it is
+being installed: no Capital Work-in-Progress, Sidharth 2026-12-07), where it
+stands and the day it was put to use. Assets are kept apart from items: a
+purchase bill or bill of entry line of kind "Fixed Asset" will name the asset
+and post to its ledger, building up its cost (next steps). "Opening Cost" is
+for an asset bought before the books in MyERP began. Depreciation,
+transfers, sale and scrap with books entries come later; nothing posts from
+this register. Never deleted, only
 disabled."""
 
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
 
-from core.models import Branch, Company, Item, Ledger
+from core.models import Branch, Company, Ledger
 
 MONEY = {"max_digits": 18, "decimal_places": 2}
 
@@ -34,7 +37,6 @@ class FixedAsset(models.Model):
     name = models.CharField(max_length=120)
     # A ledger under Fixed Assets (or Capital Work-in-Progress, Intangible Assets).
     group = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="+")
-    item = models.ForeignKey(Item, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
     place = models.CharField(max_length=80, blank=True)
     make_model = models.CharField(max_length=120, blank=True)
@@ -44,7 +46,7 @@ class FixedAsset(models.Model):
     )
     custodian = models.CharField(max_length=80, blank=True)
     bought_on = models.DateField(null=True, blank=True)
-    cost = models.DecimalField(**MONEY, null=True, blank=True)
+    opening_cost = models.DecimalField(**MONEY, null=True, blank=True)
     put_to_use_on = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=16, choices=STATUSES, default=BEING_INSTALLED)
     notes = models.CharField(max_length=200, blank=True)

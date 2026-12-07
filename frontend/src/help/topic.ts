@@ -41,6 +41,7 @@ export function helpTopicFor(hash: string): string {
   if (sub === "tds-check" || sub === "tds-adjustments") return "tds-check";
   if (sub === "couriers") return "transporters";
   if (sub === "insurance") return "insurance-policies";
+  if (sub === "fixed-assets") return "fixed-assets";
   if (sub === "years") return "fiscal-years";
   if (sub === "warehouses") return "warehouses";
   if (sub === "stock-summary" || sub === "stock-ledger" || sub === "batch-cost" || sub === "customer-item-stock" || sub === "customer-item-summary") return "stock-reports";
