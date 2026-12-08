@@ -1,21 +1,27 @@
 """Stock Adjustment (Entry > Stock > Stock Adjustment): our own goods counted
 more or less than the books show, a physical count, a bag found or lost, a
-wrong entry put right (Sidharth, 2026-12-08, preview
-mockups/stock-adjustment/2-stock-adjustment-gains-and-shortages-preview.png).
+wrong entry put right (Sidharth, 2026-12-08, previews
+mockups/stock-adjustment/2 and 4).
 
-Draft   one store (branch) per entry; each line is one batch in one bin or
-        area, in the item's stock unit, a Gain or a Shortage. A gain has its own
-        rate (filled from the batch's own cost, else the item's latest cost in
-        the store; the Owner may change it) and may name a new batch. A
-        shortage names a batch that is there; its cost is shown at today's lots.
-Submit  gives the number (series "stock_adjustment") and posts the lines
+Draft   one store (branch) per entry; one line per item, a Gain or a Shortage,
+        with its bins as on the Goods Receipt ("Put away into bins"): bin,
+        batch and bags. A gain's bags are required (Packages x Package Type x
+        Qty per Package give the quantity); bags of other weights are more bin
+        rows. A shortage takes from a bag in that bin (all of it or part) when
+        the bin holds bags of the batch, so no bag number stays in the books
+        without its goods. Rates come from the stock and cannot be typed over:
+        an existing batch's own cost, an unbatched item's latest cost in the
+        store; only a new batch takes the line's typed rate (the item's last
+        batch cost to start with).
+Submit  gives the number (series "stock_adjustment") and posts the bins
         (voucher "stock_adjustment") on the entry's date: a gain comes in as a
-        FIFO lot at its rate, a shortage goes out at the batch's own cost, then
-        FIFO (posting/service._lot_order). In the books, per stock ledger, gains
-        less shortages: Dr the item group's Stock Ledger, Cr the company's
-        "Stock Adjustment" ledger (the other way for a net shortage).
-Cancel  a draft is set aside; a submitted one reverses the goods and the books,
-        refused while gained goods have been used since.
+        FIFO lot at its rate and its bags are numbered (PK-...) for labels; a
+        shortage goes out at the batch's own cost, then FIFO, and its bags are
+        used up. In the books, per stock ledger, gains less shortages: Dr the
+        item group's Stock Ledger, Cr the company's "Stock Adjustment" ledger
+        (the other way for a net shortage).
+Cancel  a draft is set aside; a submitted one reverses the goods, the bags and
+        the books, refused while gained goods have been used since.
 
 Only our own goods: "Customer Provided" items are refused (their quantity is
 set on Stock Receipt). Only an Owner may make, submit or cancel an adjustment
@@ -35,27 +41,32 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from buying.api import _plain
-from core import attachments, numbering, paging
+from buying.api import _plain, branch_title
+from core import attachments, numbering, package_numbers, paging
 from core.api import Signed
+from core.batches import save_batch
 from core.companies import visible_companies
 from core.items import picked
-from core.models import Batch, Item, Ledger, WarehouseLocation
+from core.models import PACKAGE_TYPES, Batch, Item, Ledger, Package, WarehouseLocation
 from posting import accounts, service
 from posting import api as posting_api
 from posting.models import StockLot
 from posting.service import GLLine, StockLine, Voucher, money
+from selling.delivery import _use_package
+from selling.picking import package_label
 from stock.customer import customer_goods
-from stock.models import StockAdjustment, StockAdjustmentLine
-from stock.opening import _new_batch, _places
+from stock.models import StockAdjustment, StockAdjustmentBin, StockAdjustmentLine
+from stock.opening import _places
 from stock.transfers import _branch, _company, _unit_name, may
 from tenancy.context import tenant_atomic
 
 KIND = "stock_adjustment"  # the voucher type, the attachments' record type and the series
 ZERO = Decimal("0")
 RATE = Decimal("0.000001")
-MAX_LINES = 500
+MAX_LINES = 300
+MAX_BINS = 50
 GAIN, SHORT = StockAdjustmentLine.GAIN, StockAdjustmentLine.SHORT
+PACKAGE_LABELS = dict(PACKAGE_TYPES)
 OWNER_ONLY = "Only an Owner can make, submit or cancel a stock adjustment."
 # Offered in the Reason box; any other words may be typed.
 REASONS = ["Physical Count", "Found in Store", "Damaged", "Wrong Entry Put Right"]
@@ -71,7 +82,12 @@ def _owner(request) -> None:
         raise PermissionDenied(OWNER_ONLY)
 
 
-# Rates and quantities --------------------------------------------------------------
+def _q(value: Decimal) -> str:
+    """A quantity as screens show it: 25.000."""
+    return f"{value:,.3f}"
+
+
+# Rates, quantities and bags ------------------------------------------------------
 
 
 def in_books(item: Item, place: WarehouseLocation, batch: Batch | None, on) -> Decimal:
@@ -106,22 +122,44 @@ def rate_fixed(item: Item, batch: Batch | None, rate: Decimal | None) -> bool:
     return rate is not None and (batch is not None or not item.batch_tracked)
 
 
-def short_cost(e: StockAdjustment, ln: StockAdjustmentLine) -> Decimal:
+def bags_at(company, item: Item, place: WarehouseLocation, batch: Batch | None):
+    """The bags of this item and batch with something left in them in the bin."""
+    return (
+        Package.objects.filter(
+            company=company, item=item, location=place, batch=batch, left_qty__gt=0
+        )
+        .exclude(status=Package.CANCELLED)
+        .order_by("seq")
+    )
+
+
+def bag_out(k: Package, unit: str) -> dict:
+    """A bag as the shortage picker shows it: "PK-000414 · 25.000 Kg"."""
+    return {
+        "id": k.pk,
+        "number": k.number,
+        "label": package_label(k),
+        "left": _plain(k.left_qty),
+        "text": f"{k.number} · {_q(k.left_qty)} {unit}",
+    }
+
+
+def short_cost(e: StockAdjustment, item: Item, b: StockAdjustmentBin) -> Decimal:
     """What a draft shortage will cost: its quantity at the lots the posting
     engine would take today (this batch in this bin, then this batch, then
     FIFO). The exact cost is fixed on Submit."""
-    probe = StockLine(ln.item, ln.location, -ln.qty, batch=ln.batch)
+    probe = StockLine(item, b.location, -b.qty, batch=b.batch)
     lots = list(
         StockLot.objects.filter(
             company=e.company,
             branch=e.branch,
-            item=ln.item,
+            item=item,
             qty_left__gt=0,
             date__lte=e.entry_date,
         ).select_related("move")
     )
     lots.sort(key=lambda lot: (service._lot_order(lot, probe), lot.date, lot.pk))
-    need, total = ln.qty, ZERO
+    need, total = b.qty, ZERO
     for lot in lots:
         if need <= 0:
             break
@@ -140,6 +178,34 @@ def _entries(company):
     )
 
 
+def _bin_out(e: StockAdjustment, ln: StockAdjustmentLine, b: StockAdjustmentBin) -> dict:
+    unit = _unit_name(ln.item.stock_unit)
+    draft = e.status == StockAdjustment.DRAFT
+    return {
+        "id": b.pk,
+        "location": b.location_id,
+        "location_name": b.location.name,
+        "batch": b.batch_id,
+        "batch_number": b.batch.number if b.batch else b.batch_number,
+        "new_batch": (b.batch_id is None and bool(b.batch_number)) or b.made_batch,
+        "mfg_date": b.batch.mfg_date if b.batch else b.mfg_date,
+        "expiry_date": b.batch.expiry_date if b.batch else b.expiry_date,
+        "in_books": _plain(in_books(ln.item, b.location, b.batch, e.entry_date))
+        if draft and (b.batch or not ln.item.batch_tracked)
+        else None,
+        "packages": b.packages,
+        "package_type": b.package_type,
+        "package_type_label": PACKAGE_LABELS.get(b.package_type, ""),
+        "package_qty": _plain(b.package_qty) if b.package_qty is not None else None,
+        "package": b.package_id,
+        "package_number": b.package.number if b.package else "",
+        "package_text": bag_out(b.package, unit)["text"] if b.package else "",
+        "qty": _plain(b.qty),
+        "rate": _plain(b.rate),
+        "amount": str(b.amount),
+    }
+
+
 def _line_out(e: StockAdjustment, ln: StockAdjustmentLine) -> dict:
     return {
         "id": ln.pk,
@@ -151,26 +217,51 @@ def _line_out(e: StockAdjustment, ln: StockAdjustmentLine) -> dict:
         "hsn": ln.item.hsn,
         "batch_tracked": ln.item.batch_tracked,
         "unit_name": _unit_name(ln.item.stock_unit),
-        "location": ln.location_id,
-        "location_name": ln.location.name,
-        "batch": ln.batch_id,
-        "batch_number": ln.batch.number if ln.batch else ln.batch_number,
-        "new_batch": ln.batch_id is None and bool(ln.batch_number),
-        "mfg_date": ln.batch.mfg_date if ln.batch else ln.mfg_date,
-        "expiry_date": ln.batch.expiry_date if ln.batch else ln.expiry_date,
-        "in_books": _plain(in_books(ln.item, ln.location, ln.batch, e.entry_date))
-        if e.status == StockAdjustment.DRAFT and (ln.batch or not ln.item.batch_tracked)
-        else None,
         "qty": _plain(ln.qty),
         "rate": _plain(ln.rate),
         "amount": str(ln.amount),
+        "bins": [_bin_out(e, ln, b) for b in ln.bins.all()],
     }
+
+
+def packages_of(e: StockAdjustment) -> list[dict]:
+    """The bags a submitted adjustment numbered, for the Packages box and labels
+    (the Goods Receipt's columns, GoodsReceipts.tsx PackageRow)."""
+    rows = Package.objects.filter(voucher_type=KIND, voucher_id=e.pk).select_related(
+        "item__stock_unit", "batch", "location__parent"
+    )
+    return [
+        {
+            "id": k.id,
+            "seq": k.seq,
+            "number": k.number,
+            "kind": k.kind,
+            "kind_label": k.get_kind_display(),
+            "item_name": k.item.name,
+            "item_number": k.item.item_number,
+            "batch": k.batch.number if k.batch_id else "",
+            "expiry_date": k.batch.expiry_date if k.batch_id else None,
+            "location": k.location_id,
+            "location_name": str(k.location),
+            "qty": _plain(k.qty),
+            "left_qty": _plain(k.left_qty),
+            "unit_name": _unit_name(k.item.stock_unit),
+            "status": k.status,
+            "status_label": k.get_status_display(),
+            "position": k.position,
+            "of_count": k.of_count,
+        }
+        for k in rows
+    ]
 
 
 def entry_out(e: StockAdjustment, lines: bool = True) -> dict:
     data = {
         "id": e.pk,
         "company": e.company_id,
+        "company_name": e.company.name,
+        # Sample labels name the company and branch, "Company (Branch)", as on the GRN.
+        "branch_title": branch_title(e.company.name, e.branch.name if e.branch_id else ""),
         "number": e.number,
         "status": e.status,
         "status_label": e.get_status_display(),
@@ -187,12 +278,15 @@ def entry_out(e: StockAdjustment, lines: bool = True) -> dict:
         "submitted_by_name": e.submitted_by.display_name if e.submitted_by else "",
     }
     if lines:
-        rows = e.lines.select_related("item__stock_unit", "location", "batch").order_by(
-            "position", "id"
+        rows = (
+            e.lines.select_related("item__stock_unit")
+            .prefetch_related("bins__location", "bins__batch", "bins__package")
+            .order_by("position", "id")
         )
         data["lines"] = [_line_out(e, ln) for ln in rows]
         data["gain"] = str(sum((ln.amount for ln in rows if ln.direction == GAIN), ZERO))
         data["short"] = str(sum((ln.amount for ln in rows if ln.direction == SHORT), ZERO))
+        data["packages"] = packages_of(e) if e.status != StockAdjustment.DRAFT else []
     else:
         data["line_count"] = getattr(e, "line_count", None)
     return data
@@ -205,9 +299,7 @@ def _fresh(e: StockAdjustment) -> dict:
 # Saving a draft ----------------------------------------------------------------
 
 
-class LineSerializer(serializers.Serializer):
-    direction = serializers.ChoiceField(choices=[GAIN, SHORT], default=GAIN)
-    item = serializers.IntegerField()
+class BinSerializer(serializers.Serializer):
     location = serializers.IntegerField(required=False, allow_null=True)
     batch = serializers.IntegerField(required=False, allow_null=True)
     batch_number = serializers.CharField(
@@ -215,10 +307,24 @@ class LineSerializer(serializers.Serializer):
     )
     mfg_date = serializers.DateField(required=False, allow_null=True)
     expiry_date = serializers.DateField(required=False, allow_null=True)
-    qty = serializers.DecimalField(max_digits=18, decimal_places=6)
+    packages = serializers.IntegerField(required=False, allow_null=True, min_value=0)
+    package_type = serializers.CharField(
+        max_length=10, required=False, allow_blank=True, default=""
+    )
+    package_qty = serializers.DecimalField(
+        max_digits=18, decimal_places=6, required=False, allow_null=True
+    )
+    package = serializers.IntegerField(required=False, allow_null=True)
+    qty = serializers.DecimalField(max_digits=18, decimal_places=6, required=False, allow_null=True)
+
+
+class LineSerializer(serializers.Serializer):
+    direction = serializers.ChoiceField(choices=[GAIN, SHORT], default=GAIN)
+    item = serializers.IntegerField()
     rate = serializers.DecimalField(
         max_digits=18, decimal_places=6, required=False, allow_null=True
     )
+    bins = BinSerializer(many=True)
 
 
 class EntrySerializer(serializers.Serializer):
@@ -230,29 +336,9 @@ class EntrySerializer(serializers.Serializer):
     submit = serializers.BooleanField(required=False, default=False)
 
 
-def check_line(
-    k: int, row: dict, places: dict, e: StockAdjustment
-) -> tuple[list[str], dict | None]:
-    """The checks for one line. Returns its errors, or the fields to save."""
-    errors, on = [], e.entry_date
-    item = Item.objects.filter(pk=row.get("item") or 0, is_active=True).first()
-    if item is None:
-        return [f"Line {k}: pick an item from the list."], None
-    if not item.maintain_stock:
-        return [f"Line {k}: {item.name} does not keep stock."], None
-    if customer_goods(item):
-        return [
-            f"Line {k}: {item.name} is a customer's own goods; its quantity is set on "
-            "Stock Receipt or Stock Delivery."
-        ], None
-    short = row.get("direction") == SHORT
-    place = places.get(row.get("location") or 0)
-    if place is None:
-        errors.append(f"Line {k}: pick the bin or area of {item.name} in this store.")
-    qty = row.get("qty")
-    if qty is None or qty <= 0:
-        errors.append(f"Line {k}: give the quantity of {item.name}.")
-    batch, number = None, (row.get("batch_number") or "").strip()
+def _batch(k: int, item: Item, row: dict, short: bool, errors: list):
+    """The bin row's batch: (existing batch or None, new batch number)."""
+    batch, number = None, " ".join((row.get("batch_number") or "").split())
     if item.batch_tracked:
         if row.get("batch"):
             batch = Batch.objects.filter(pk=row["batch"], item=item).first()
@@ -263,43 +349,146 @@ def check_line(
             if batch is None and short:
                 errors.append(f"Line {k}: a shortage is taken from a batch that is there.")
         else:
-            errors.append(f"Line {k}: {item.name} keeps batches: give the Batch No.")
+            errors.append(f"Line {k}: {item.name} keeps batches: give the Batch No of each bin.")
     elif row.get("batch") or number:
         errors.append(f"Line {k}: {item.name} does not keep batches: leave Batch No blank.")
-    mfg, expiry = row.get("mfg_date"), row.get("expiry_date")
-    if batch is None and mfg and expiry and expiry < mfg:
-        errors.append(f"Line {k}: the Expiry Date of {item.name} is before its Mfg Date.")
-    rate = row.get("rate")
-    if short:
-        rate = ZERO  # its cost comes from the stock itself
-        if place is not None and qty and qty > 0 and (batch or not item.batch_tracked):
-            held, can, _ = service.available(item, place, batch, on)
-            if can < qty:
-                where = place.name + (f", batch {batch.number}" if batch else "")
-                errors.append(
-                    f"Line {k}: only {_plain(max(can, ZERO))} of {item.name} can leave "
-                    f"{where} on {on:%d-%m-%Y}; {_plain(qty)} is short."
+    return batch, ("" if batch else number)
+
+
+def check_line(
+    k: int, row: dict, places: dict, e: StockAdjustment, taken: dict
+) -> tuple[list[str], dict | None]:
+    """The checks for one line and its bins. Returns its errors, or the fields
+    to save: the line's and a list of its bins'. `taken` counts what earlier
+    shortage rows already take from each bag and bin, across the entry."""
+    errors, on = [], e.entry_date
+    item = (
+        Item.objects.filter(pk=row.get("item") or 0, is_active=True)
+        .select_related("stock_unit")
+        .first()
+    )
+    if item is None:
+        return [f"Line {k}: pick an item from the list."], None
+    if not item.maintain_stock:
+        return [f"Line {k}: {item.name} does not keep stock."], None
+    if customer_goods(item):
+        return [
+            f"Line {k}: {item.name} is a customer's own goods; its quantity is set on "
+            "Stock Receipt or Stock Delivery."
+        ], None
+    unit = _unit_name(item.stock_unit)
+    short = row.get("direction") == SHORT
+    rows = row.get("bins") or []
+    if not rows:
+        errors.append(f"Line {k}: give the bins of {item.name} (Edit bins).")
+    if len(rows) > MAX_BINS:
+        errors.append(f"Line {k}: at most {MAX_BINS} bin rows a line.")
+    line_rate = row.get("rate")
+    bins = []
+    for row_b in rows[:MAX_BINS]:
+        found: list[str] = []
+        place = places.get(row_b.get("location") or 0)
+        if place is None:
+            found.append(f"Line {k}: pick the bin or area of each row of {item.name}.")
+        batch, number = _batch(k, item, row_b, short, found)
+        mfg, expiry = row_b.get("mfg_date"), row_b.get("expiry_date")
+        if batch is None and mfg and expiry and expiry < mfg:
+            found.append(f"Line {k}: the Expiry Date of {item.name} is before its Mfg Date.")
+        fields = {
+            "location": place,
+            "batch": batch,
+            "batch_number": number,
+            "mfg_date": None if batch or short else mfg,
+            "expiry_date": None if batch or short else expiry,
+            "packages": None,
+            "package_type": "",
+            "package_qty": None,
+            "package": None,
+        }
+        if short:
+            qty = row_b.get("qty")
+            if qty is None or qty <= 0:
+                found.append(f"Line {k}: give what is missing in each row of {item.name}.")
+            if place is not None and not found:
+                held = bags_at(e.company, item, place, batch)
+                if row_b.get("package"):
+                    bag = held.filter(pk=row_b["package"]).first()
+                    if bag is None:
+                        found.append(
+                            f"Line {k}: that bag is not in {place.name}"
+                            + (f", batch {batch.number}" if batch else "")
+                            + "."
+                        )
+                    else:
+                        left = bag.left_qty - taken.get(("bag", bag.pk), ZERO)
+                        if qty > left:
+                            found.append(
+                                f"Line {k}: {bag.number} holds {_q(max(left, ZERO))} {unit}; "
+                                f"{_q(qty)} {unit} cannot be missing from it."
+                            )
+                        taken[("bag", bag.pk)] = taken.get(("bag", bag.pk), ZERO) + qty
+                        fields["package"] = bag
+                elif held.exists():
+                    found.append(
+                        f"Line {k}: {place.name}"
+                        + (f", batch {batch.number}" if batch else "")
+                        + " holds bags: tick the bag the goods are missing from."
+                    )
+                if not found:
+                    key = ("bin", place.pk, batch.pk if batch else None)
+                    want = taken.get(key, ZERO) + qty
+                    _, can, _ = service.available(item, place, batch, on)
+                    if can < want:
+                        where = place.name + (f", batch {batch.number}" if batch else "")
+                        found.append(
+                            f"Line {k}: only {_q(max(can, ZERO))} {unit} of {item.name} can "
+                            f"leave {where} on {on:%d-%m-%Y}; {_q(want)} {unit} is short."
+                        )
+                    taken[key] = want
+            rate = ZERO  # its cost comes from the stock itself, on Submit
+        else:
+            count, kind, each = (
+                row_b.get("packages"),
+                row_b.get("package_type") or "",
+                row_b.get("package_qty"),
+            )
+            if not (count and kind in PACKAGE_LABELS and each and each > 0):
+                found.append(
+                    f"Line {k}: give the Packages, Package Type and Qty per Package of each "
+                    f"bin row of {item.name}."
                 )
-    else:
-        found, _ = gain_rate(e.company, e.branch, item, batch)
-        if rate_fixed(item, batch, found):
-            rate = found  # the stock's own cost, never typed over
-        elif rate is None or rate < 0:
-            errors.append(f"Line {k}: give the rate of {item.name}.")
+                qty = ZERO
+            else:
+                qty = count * each
+                fields.update(packages=count, package_type=kind, package_qty=each)
+            given, _ = gain_rate(e.company, e.branch, item, batch)
+            if rate_fixed(item, batch, given):
+                rate = given  # the stock's own cost, never typed over
+            elif line_rate is None or line_rate < 0:
+                found.append(f"Line {k}: give the rate of {item.name}'s new batch.")
+                rate = ZERO
+            else:
+                rate = line_rate
+        errors += found
+        if not found:
+            bins.append({**fields, "qty": qty, "rate": rate, "amount": money(qty * rate)})
     if errors:
         return errors, None
     return [], {
-        "direction": SHORT if short else GAIN,
-        "item": item,
-        "location": place,
-        "batch": batch,
-        "batch_number": "" if batch else number,
-        "mfg_date": None if batch or short else mfg,
-        "expiry_date": None if batch or short else expiry,
-        "qty": qty,
-        "rate": rate,
-        "amount": ZERO if short else money(qty * rate),
+        "line": {
+            "direction": SHORT if short else GAIN,
+            "item": item,
+            "rate": line_rate if not short and line_rate is not None else ZERO,
+        },
+        "bins": bins,
     }
+
+
+def _totals(ln: StockAdjustmentLine, bins: list[StockAdjustmentBin]) -> None:
+    ln.qty = sum((b.qty for b in bins), ZERO)
+    ln.amount = sum((b.amount for b in bins), ZERO)
+    if ln.direction == SHORT or not ln.rate:
+        ln.rate = (ln.amount / ln.qty).quantize(RATE) if ln.qty else ZERO
 
 
 def _save(e: StockAdjustment, data: dict) -> None:
@@ -321,8 +510,9 @@ def _save(e: StockAdjustment, data: dict) -> None:
     if len(data["lines"]) > MAX_LINES:
         errors.append(f"One entry takes at most {MAX_LINES} lines; make another for the rest.")
     places = _places(e.branch)
+    taken: dict = {}
     for k, row in enumerate(data["lines"][:MAX_LINES], start=1):
-        found, fields = check_line(k, row, places, e)
+        found, fields = check_line(k, row, places, e, taken)
         errors += found
         if fields:
             rows.append((k, fields))
@@ -330,17 +520,19 @@ def _save(e: StockAdjustment, data: dict) -> None:
         raise ValidationError({"lines": errors[:50]})
     e.save()
     e.lines.all().delete()
-    made = StockAdjustmentLine.objects.bulk_create(
-        [StockAdjustmentLine(entry=e, position=k, **fields) for k, fields in rows]
-    )
-    for ln in made:
-        if ln.direction == SHORT:
-            ln.amount = short_cost(e, ln)
-            ln.rate = (ln.amount / ln.qty).quantize(RATE)
-    StockAdjustmentLine.objects.bulk_update(
-        [x for x in made if x.direction == SHORT], ["amount", "rate"]
-    )
-    e.value = sum((x.amount if x.direction == GAIN else -x.amount for x in made), ZERO)
+    total = ZERO
+    for k, fields in rows:
+        ln = StockAdjustmentLine.objects.create(entry=e, position=k, qty=ZERO, **fields["line"])
+        bins = [StockAdjustmentBin(line=ln, **b) for b in fields["bins"]]
+        for b in bins:
+            if ln.direction == SHORT:
+                b.amount = short_cost(e, ln.item, b)
+                b.rate = (b.amount / b.qty).quantize(RATE)
+        StockAdjustmentBin.objects.bulk_create(bins)
+        _totals(ln, bins)
+        ln.save(update_fields=["qty", "rate", "amount"])
+        total += ln.amount if ln.direction == GAIN else -ln.amount
+    e.value = total
     e.save(update_fields=["value"])
 
 
@@ -348,7 +540,11 @@ def _save(e: StockAdjustment, data: dict) -> None:
 
 
 def _lines(e: StockAdjustment) -> list[StockAdjustmentLine]:
-    return list(e.lines.select_related("item__item_group", "item__stock_unit", "location", "batch"))
+    return list(
+        e.lines.select_related("item__item_group", "item__stock_unit").prefetch_related(
+            "bins__location", "bins__batch", "bins__package"
+        )
+    )
 
 
 def _stock_needs(lines) -> list[tuple[int, Item]]:
@@ -364,6 +560,59 @@ def refused(e: StockAdjustment, user) -> Response | None:
     return None
 
 
+def _new_batch(item: Item, b: StockAdjustmentBin) -> tuple[Batch, bool]:
+    """The batch typed as new, and whether this Submit made it."""
+    found = Batch.objects.filter(item=item, number__iexact=b.batch_number).first()
+    if found is not None:
+        return found, False
+    made = save_batch(
+        Batch(),
+        {
+            "item": item,
+            "number": b.batch_number,
+            "mfg_date": b.mfg_date,
+            "expiry_date": b.expiry_date,
+            "status": Batch.RELEASED,
+            "notes": "Made by stock adjustment",
+        },
+    )
+    return made, True
+
+
+def _make_bags(e: StockAdjustment, pairs: list[tuple[StockAdjustmentLine, StockAdjustmentBin]]):
+    """Each bag found gets its own number, PK-000241 and on, from the one series
+    of the whole group, as on the Goods Receipt."""
+    puts = [(ln, b) for ln, b in pairs if ln.direction == GAIN and b.packages]
+    if not puts:
+        return
+    seq = package_numbers.last_used()  # one series for the group, one numberer at a time
+    total = sum(b.packages for _, b in puts)
+    made, n = [], 0
+    for ln, b in puts:
+        for _ in range(b.packages):
+            seq += 1
+            n += 1
+            made.append(
+                Package(
+                    company=e.company,
+                    seq=seq,
+                    number=package_numbers.label(seq),
+                    kind=b.package_type,
+                    item=ln.item,
+                    batch=b.batch,
+                    location=b.location,
+                    qty=b.package_qty,
+                    left_qty=b.package_qty,
+                    voucher_type=KIND,
+                    voucher_id=e.pk,
+                    voucher_number=e.number,
+                    position=n,
+                    of_count=total,
+                )
+            )
+    Package.objects.bulk_create(made)
+
+
 def _submit(e: StockAdjustment, user) -> None:
     attachments.require_file(e, KIND)
     lines = _lines(e)
@@ -371,24 +620,33 @@ def _submit(e: StockAdjustment, user) -> None:
         raise ValidationError({"detail": "Add at least one line."})
     accounts.require_accounts(e.company, user, _stock_needs(lines), needs=(accounts.STOCK,))
     e.number = numbering.next_document_number(e.company, KIND, e.entry_date, e.branch)
+    pairs: list[tuple[StockAdjustmentLine, StockAdjustmentBin]] = []
     stock = []
+    made_here: set[int] = set()  # a new batch on two rows is made by the first
     for ln in lines:
-        if ln.direction == GAIN and ln.item.batch_tracked and ln.batch_id is None:
-            ln.batch = _new_batch(ln)
-            ln.batch_number, ln.mfg_date, ln.expiry_date = "", None, None
-            ln.save(update_fields=["batch", "batch_number", "mfg_date", "expiry_date"])
-        if ln.direction == GAIN:
-            stock.append(
-                StockLine(ln.item, ln.location, ln.qty, ln.rate, batch=ln.batch, value=ln.amount)
-            )
-        else:
-            stock.append(StockLine(ln.item, ln.location, -ln.qty, batch=ln.batch))
+        for b in ln.bins.all():
+            if ln.direction == GAIN and ln.item.batch_tracked and b.batch_id is None:
+                b.batch, made = _new_batch(ln.item, b)
+                if made:
+                    made_here.add(b.batch.pk)
+                b.made_batch = b.batch.pk in made_here
+                b.batch_number, b.mfg_date, b.expiry_date = "", None, None
+                b.save(
+                    update_fields=["batch", "made_batch", "batch_number", "mfg_date", "expiry_date"]
+                )
+            if ln.direction == GAIN:
+                stock.append(
+                    StockLine(ln.item, b.location, b.qty, b.rate, batch=b.batch, value=b.amount)
+                )
+            else:
+                stock.append(StockLine(ln.item, b.location, -b.qty, batch=b.batch))
+            pairs.append((ln, b))
     note = f"Stock adjustment {e.number}: {e.reason}"
 
     def gl(values):
         net: dict[int, Decimal] = defaultdict(lambda: ZERO)
         ledgers = {}
-        for ln, value in zip(lines, values, strict=True):
+        for (ln, _), value in zip(pairs, values, strict=True):
             led = accounts.stock_ledger(e.company, ln.item)
             ledgers[led.pk] = led
             net[led.pk] += value  # signed: + in, - out
@@ -410,12 +668,19 @@ def _submit(e: StockAdjustment, user) -> None:
     posted = service.post(
         Voucher(e.company, e.branch, e.entry_date, KIND, e.pk, e.number, user), stock, gl=gl
     )
-    for ln, value in zip(lines, posted.stock_values, strict=True):
+    for (ln, b), value in zip(pairs, posted.stock_values, strict=True):
         if ln.direction == SHORT:
-            ln.amount = -value
-            ln.rate = (ln.amount / ln.qty).quantize(RATE)
-            ln.save(update_fields=["amount", "rate"])
-    e.value = sum((v for v in posted.stock_values), ZERO)
+            b.amount = -value
+            b.rate = (b.amount / b.qty).quantize(RATE)
+            b.save(update_fields=["amount", "rate"])
+            if b.package_id:
+                _use_package(b.package_id, b.qty)
+    for ln in lines:
+        if ln.direction == SHORT:
+            _totals(ln, list(ln.bins.all()))
+            ln.save(update_fields=["qty", "rate", "amount"])
+    _make_bags(e, pairs)
+    e.value = sum(posted.stock_values, ZERO)
     e.status = StockAdjustment.SUBMITTED
     e.submitted_at = timezone.now()
     e.submitted_by = user
@@ -425,6 +690,13 @@ def _submit(e: StockAdjustment, user) -> None:
 def _cancel(e: StockAdjustment, user, reason: str) -> None:
     if e.status == StockAdjustment.SUBMITTED:
         service.cancel(KIND, e.pk, user)
+        Package.objects.filter(voucher_type=KIND, voucher_id=e.pk).update(
+            status=Package.CANCELLED, left_qty=ZERO
+        )
+        for b in StockAdjustmentBin.objects.filter(line__entry=e, line__direction=SHORT).exclude(
+            package=None
+        ):
+            _use_package(b.package_id, -b.qty)
     e.status = StockAdjustment.CANCELLED
     e.cancel_reason = reason[:200]
     e.save()
@@ -438,7 +710,8 @@ def ledger_posting(e: StockAdjustment) -> dict:
         return posting_api.posted(KIND, e.pk)
     net: dict = defaultdict(lambda: ZERO)
     names: dict = {}
-    for ln in _lines(e):
+    lines = _lines(e)
+    for ln in lines:
         value = ln.amount if ln.direction == GAIN else -ln.amount
         try:
             led = accounts.stock_ledger(e.company, ln.item)
@@ -469,7 +742,7 @@ def ledger_posting(e: StockAdjustment) -> dict:
     rows.sort(key=lambda r: r["debit"] == "0.00")
     note = (
         "Shortages at today's cost; the exact cost is fixed on Submit. "
-        if any(ln.direction == SHORT for ln in _lines(e))
+        if any(ln.direction == SHORT for ln in lines)
         else ""
     )
     return posting_api.preview(rows, note)
@@ -646,6 +919,7 @@ class StockAdjustmentFormView(APIView):
             {
                 "books_start": company.books_start,
                 "reasons": REASONS,
+                "package_types": [{"id": k, "name": v} for k, v in PACKAGE_TYPES],
                 "branches": [
                     {
                         "id": b.pk,
@@ -676,7 +950,8 @@ class StockAdjustmentFormView(APIView):
 
 class StockAdjustmentLookView(APIView):
     """GET ?branch=&item=&location=&batch=&date=: what the bin holds of that
-    batch on the day ("In Books") and the rate a gain fills in."""
+    batch on the day ("In Books"), the bags in it ("PK-000414 · 25.000 Kg"),
+    and the rate a gain takes."""
 
     permission_classes = [Signed]
 
@@ -685,7 +960,7 @@ class StockAdjustmentLookView(APIView):
         company = _company(request, pk)
         params = request.query_params
         branch = _branch(company, params.get("branch"), "branch")
-        item = Item.objects.filter(pk=params.get("item") or 0).first()
+        item = Item.objects.filter(pk=params.get("item") or 0).select_related("stock_unit").first()
         if item is None:
             raise ValidationError({"item": ["Pick an item."]})
         place = _places(branch).get(int(params.get("location") or 0))
@@ -697,12 +972,15 @@ class StockAdjustmentLookView(APIView):
         except ValueError:
             on = timezone.localdate()
         rate, source = gain_rate(company, branch, item, batch)
-        held = None
+        held, bags = None, []
         if place is not None and (batch is not None or not item.batch_tracked):
             held = _plain(in_books(item, place, batch, on))
+            unit = _unit_name(item.stock_unit)
+            bags = [bag_out(k, unit) for k in bags_at(company, item, place, batch)]
         return Response(
             {
                 "in_books": held,
+                "bags": bags,
                 "rate": _plain(rate) if rate is not None else None,
                 "rate_from": source,
                 "rate_fixed": rate_fixed(item, batch, rate),
@@ -733,20 +1011,29 @@ class StockAdjustmentPdfView(APIView):
             ]
             if x
         )
-        rows = [
-            [
-                str(ln["position"]),
-                f"{ln['item_name']} ({ln['item_number']})",
-                ln["batch_number"],
-                ln["location_name"],
-                "Gain" if ln["direction"] == GAIN else "Shortage",
-                f"{'' if ln['direction'] == GAIN else '-'}{ln['qty']} {ln['unit_name']}",
-                ln["rate"],
-                ("" if ln["direction"] == GAIN else "-") + ln["amount"],
-            ]
-            for ln in data["lines"]
-        ]
-        rows.append(["", "Net", "", "", "", "", "", data["value"]])
+        rows = []
+        for ln in data["lines"]:
+            sign = "" if ln["direction"] == GAIN else "-"
+            for b in ln["bins"]:
+                bags = (
+                    f"{b['packages']} × {b['package_type_label']} × {b['package_qty']}"
+                    if b["packages"]
+                    else b["package_number"]
+                )
+                rows.append(
+                    [
+                        str(ln["position"]),
+                        f"{ln['item_name']} ({ln['item_number']})",
+                        b["batch_number"],
+                        b["location_name"],
+                        bags,
+                        "Gain" if ln["direction"] == GAIN else "Shortage",
+                        f"{sign}{b['qty']} {ln['unit_name']}",
+                        b["rate"],
+                        sign + b["amount"],
+                    ]
+                )
+        rows.append(["", "Net", "", "", "", "", "", "", data["value"]])
         sheet = {
             "title": "",
             "columns": [
@@ -754,6 +1041,7 @@ class StockAdjustmentPdfView(APIView):
                 "Item",
                 "Batch No",
                 "Bin",
+                "Bags",
                 "Gain / Short",
                 "Qty",
                 "Rate ₹",

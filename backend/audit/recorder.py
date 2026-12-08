@@ -249,6 +249,7 @@ def _register() -> None:
         OwnUse,
         OwnUseBin,
         StockAdjustment,
+        StockAdjustmentBin,
         StockTransfer,
         StockTransferBin,
     )
@@ -1019,15 +1020,24 @@ def _register() -> None:
                     "items": (
                         "Lines",
                         lambda e: "; ".join(
-                            f"{ln.get_direction_display()} {ln.item} {_number(ln.qty)}"
-                            f" at {ln.location}"
+                            f"{b.line.get_direction_display()} {b.line.item} {_number(b.qty)}"
+                            f" at {b.location}"
                             + (
-                                f" batch {ln.batch or ln.batch_number}"
-                                if ln.batch_id or ln.batch_number
+                                f" batch {b.batch or b.batch_number}"
+                                if b.batch_id or b.batch_number
                                 else ""
                             )
-                            + f" @ {_number(ln.rate)}"
-                            for ln in e.lines.select_related("item", "location", "batch")
+                            + (
+                                f" ({b.packages} × {b.package_type} × {_number(b.package_qty)})"
+                                if b.packages
+                                else f" from {b.package}"
+                                if b.package_id
+                                else ""
+                            )
+                            + f" @ {_number(b.rate)}"
+                            for b in StockAdjustmentBin.objects.filter(line__entry=e)
+                            .select_related("line__item", "location", "batch", "package")
+                            .order_by("line__position", "id")
                         )
                         or None,
                     ),
