@@ -51,6 +51,7 @@ class Migration(migrations.Migration):
                 ("batch_number", models.CharField(blank=True, max_length=60)),
                 ("mfg_date", models.DateField(blank=True, null=True)),
                 ("expiry_date", models.DateField(blank=True, null=True)),
+                ("made_batch", models.BooleanField(default=False)),
                 ("packages", models.PositiveIntegerField(blank=True, null=True)),
                 (
                     "package_type",

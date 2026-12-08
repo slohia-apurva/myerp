@@ -41,7 +41,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from buying.api import _plain
+from buying.api import _plain, branch_title
 from core import attachments, numbering, package_numbers, paging
 from core.api import Signed
 from core.batches import save_batch
@@ -187,7 +187,7 @@ def _bin_out(e: StockAdjustment, ln: StockAdjustmentLine, b: StockAdjustmentBin)
         "location_name": b.location.name,
         "batch": b.batch_id,
         "batch_number": b.batch.number if b.batch else b.batch_number,
-        "new_batch": b.batch_id is None and bool(b.batch_number),
+        "new_batch": (b.batch_id is None and bool(b.batch_number)) or b.made_batch,
         "mfg_date": b.batch.mfg_date if b.batch else b.mfg_date,
         "expiry_date": b.batch.expiry_date if b.batch else b.expiry_date,
         "in_books": _plain(in_books(ln.item, b.location, b.batch, e.entry_date))
@@ -260,6 +260,8 @@ def entry_out(e: StockAdjustment, lines: bool = True) -> dict:
         "id": e.pk,
         "company": e.company_id,
         "company_name": e.company.name,
+        # Sample labels name the company and branch, "Company (Branch)", as on the GRN.
+        "branch_title": branch_title(e.company.name, e.branch.name if e.branch_id else ""),
         "number": e.number,
         "status": e.status,
         "status_label": e.get_status_display(),
@@ -558,11 +560,12 @@ def refused(e: StockAdjustment, user) -> Response | None:
     return None
 
 
-def _new_batch(item: Item, b: StockAdjustmentBin) -> Batch:
+def _new_batch(item: Item, b: StockAdjustmentBin) -> tuple[Batch, bool]:
+    """The batch typed as new, and whether this Submit made it."""
     found = Batch.objects.filter(item=item, number__iexact=b.batch_number).first()
     if found is not None:
-        return found
-    return save_batch(
+        return found, False
+    made = save_batch(
         Batch(),
         {
             "item": item,
@@ -573,6 +576,7 @@ def _new_batch(item: Item, b: StockAdjustmentBin) -> Batch:
             "notes": "Made by stock adjustment",
         },
     )
+    return made, True
 
 
 def _make_bags(e: StockAdjustment, pairs: list[tuple[StockAdjustmentLine, StockAdjustmentBin]]):
@@ -618,12 +622,18 @@ def _submit(e: StockAdjustment, user) -> None:
     e.number = numbering.next_document_number(e.company, KIND, e.entry_date, e.branch)
     pairs: list[tuple[StockAdjustmentLine, StockAdjustmentBin]] = []
     stock = []
+    made_here: set[int] = set()  # a new batch on two rows is made by the first
     for ln in lines:
         for b in ln.bins.all():
             if ln.direction == GAIN and ln.item.batch_tracked and b.batch_id is None:
-                b.batch = _new_batch(ln.item, b)
+                b.batch, made = _new_batch(ln.item, b)
+                if made:
+                    made_here.add(b.batch.pk)
+                b.made_batch = b.batch.pk in made_here
                 b.batch_number, b.mfg_date, b.expiry_date = "", None, None
-                b.save(update_fields=["batch", "batch_number", "mfg_date", "expiry_date"])
+                b.save(
+                    update_fields=["batch", "made_batch", "batch_number", "mfg_date", "expiry_date"]
+                )
             if ln.direction == GAIN:
                 stock.append(
                     StockLine(ln.item, b.location, b.qty, b.rate, batch=b.batch, value=b.amount)

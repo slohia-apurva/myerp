@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
 import { Barcode } from "./barcode";
 import { closeThisTab } from "./Create";
@@ -568,8 +568,8 @@ function LabelSheets({ number, bags }: { number: string; bags: PackageRow[] }) {
 // Retention sample labels ----------------------------------------------------------------
 
 /** One batch of one item on the receipt, as the sample labels list it. */
-type SampleRow = { key: string; item_name: string; item_number: string; batch: number | null; batch_number: string; mfg: string | null; expiry: string | null; order: string; tick: boolean; retain: string };
-const todayIso = () => {
+export type SampleRow = { key: string; item_name: string; item_number: string; batch: number | null; batch_number: string; mfg: string | null; expiry: string | null; order: string; tick: boolean; retain: string };
+export const todayIso = () => {
   const d = new Date();
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
@@ -597,10 +597,40 @@ export function sampleRows(r: GoodsReceipt, sampledOn: string): SampleRow[] {
 export const batchLink = (id: number) => `${window.location.origin}${window.location.pathname}#/batches/${id}/trace`;
 
 function SamplePrint({ r, sheet }: { r: Receipt; sheet: boolean }) {
+  return (
+    <RetentionSamplePrint
+      sheet={sheet}
+      co={r.branch_title || r.letterhead.name}
+      number={r.number}
+      from={r.supplier_name}
+      start={(on) => sampleRows(r, on)}
+      facts={(x) => [["Supplier", r.supplier_name], ["GRN", r.number], ...(x.order ? [["PO", x.order] as [string, string]] : [])]}
+    />
+  );
+}
+
+/** Retention sample labels, set up then printed: the same box and label for every entry
+ * that brings in a batch (Goods Receipt, Stock Adjustment). `facts` are the label's lines
+ * under Mfg / Exp; the A4 sheet shows `number` and `from`. */
+export function RetentionSamplePrint({
+  sheet,
+  co,
+  number,
+  from,
+  start,
+  facts,
+}: {
+  sheet: boolean;
+  co: string;
+  number: string;
+  from: string;
+  start: (sampledOn: string) => SampleRow[];
+  facts: (x: SampleRow) => [string, string][];
+}) {
   const [count, setCount] = useState("2");
   const [size, setSize] = useState("");
   const [sampledOn, setSampledOn] = useState(todayIso);
-  const [rows, setRows] = useState<SampleRow[]>(() => sampleRows(r, todayIso()));
+  const [rows, setRows] = useState<SampleRow[]>(() => start(todayIso()));
   const change = (key: string, patch: Partial<SampleRow>) => setRows((all) => all.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   const pickDate = (v: string) => {
     // Rows still on the default follow the new sampling date.
@@ -609,7 +639,6 @@ function SamplePrint({ r, sheet }: { r: Receipt; sheet: boolean }) {
   };
   const n = Math.max(0, Math.min(20, Math.floor(Number(count) || 0)));
   const labels = rows.filter((x) => x.tick).flatMap((x) => Array.from({ length: n }, (_, i) => ({ row: x, position: i + 1 })));
-  const co = r.branch_title || r.letterhead.name;
   return (
     <>
       <style>{PAGE_RULES[sheet ? "samplesheet" : "samples"]}</style>
@@ -676,7 +705,7 @@ function SamplePrint({ r, sheet }: { r: Receipt; sheet: boolean }) {
       {!labels.length ? (
         <p className="page no-print">Tick a batch and give the number of samples to see its labels.</p>
       ) : sheet ? (
-        <SampleSheets r={r} size={size} sampledOn={sampledOn} labels={labels} n={n} />
+        <SampleSheets number={number} from={from} size={size} sampledOn={sampledOn} labels={labels} n={n} />
       ) : (
         <div className="bag-labels">
           {labels.map(({ row: x, position }) => (
@@ -708,16 +737,12 @@ function SamplePrint({ r, sheet }: { r: Receipt; sheet: boolean }) {
                         </dd>
                       </>
                     )}
-                    <dt>Supplier</dt>
-                    <dd>{r.supplier_name}</dd>
-                    <dt>GRN</dt>
-                    <dd>{r.number}</dd>
-                    {x.order && (
-                      <>
-                        <dt>PO</dt>
-                        <dd>{x.order}</dd>
-                      </>
-                    )}
+                    {facts(x).map(([t, v]) => (
+                      <Fragment key={t}>
+                        <dt>{t}</dt>
+                        <dd>{v}</dd>
+                      </Fragment>
+                    ))}
                   </dl>
                 </div>
               </div>
@@ -735,7 +760,7 @@ function SamplePrint({ r, sheet }: { r: Receipt; sheet: boolean }) {
   );
 }
 
-function SampleSheets({ r, size, sampledOn, labels, n }: { r: Receipt; size: string; sampledOn: string; labels: { row: SampleRow; position: number }[]; n: number }) {
+function SampleSheets({ number, from, size, sampledOn, labels, n }: { number: string; from: string; size: string; sampledOn: string; labels: { row: SampleRow; position: number }[]; n: number }) {
   const pages: (typeof labels)[] = [];
   for (let i = 0; i < labels.length; i += 24) pages.push(labels.slice(i, i + 24));
   return (
@@ -755,8 +780,8 @@ function SampleSheets({ r, size, sampledOn, labels, n }: { r: Receipt; size: str
                 Batch <b>{x.batch_number || "—"}</b>
                 {x.expiry && ` · Exp ${dmy(x.expiry)}`}
               </div>
-              <div>{r.number}</div>
-              <div className="label-cell-item">{[r.supplier_name, size].filter(Boolean).join(" · ")}</div>
+              <div>{number}</div>
+              <div className="label-cell-item">{[from, size].filter(Boolean).join(" · ")}</div>
               <div>
                 Sampled {dmy(sampledOn)} · Retain Until <b>{dmy(x.retain)}</b>
               </div>

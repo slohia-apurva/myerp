@@ -127,6 +127,13 @@ def test_gains_and_shortages_post_stock_bags_and_books(owner, counted):  # noqa:
         ("bag", "2", 3, 4),
         ("chest", "1.5", 4, 4),
     ]
+    # Only the batch first made here gets retention sample labels; the label names the branch.
+    assert [[b["new_batch"] for b in ln["bins"]] for ln in e["lines"]] == [
+        [False],
+        [True, True],
+        [False],
+    ]
+    assert e["branch_title"]
     with use_tenant(w["tenant"]):
         moves = StockMove.objects.filter(voucher_type="stock_adjustment", voucher_id=e["id"])
         assert sorted((m.item_id, m.batch.number if m.batch else "", m.qty) for m in moves) == [

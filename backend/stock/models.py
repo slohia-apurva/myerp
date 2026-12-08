@@ -532,6 +532,8 @@ class StockAdjustmentBin(models.Model):
     batch_number = models.CharField(max_length=60, blank=True)  # a new batch, until Submit
     mfg_date = models.DateField(null=True, blank=True)
     expiry_date = models.DateField(null=True, blank=True)
+    # The batch was first made by this entry's Submit: it gets retention sample labels.
+    made_batch = models.BooleanField(default=False)
     packages = models.PositiveIntegerField(null=True, blank=True)
     package_type = models.CharField(max_length=10, choices=PACKAGE_TYPES, blank=True)
     package_qty = models.DecimalField(**QTY, null=True, blank=True)

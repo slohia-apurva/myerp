@@ -4500,9 +4500,14 @@ export const MANUAL: Chapter[] = [
         <h3>Print and cancel</h3>
         <p>
           "Print" lists "Stock Adjustment Sheet", "Bag Labels (label printer, 100 × 50
-          mm)", "Bag Labels (A4 sheet, 24 a page)" and "Download PDF". Gained bags get their
-          numbers on Submit, and the "Packages" box lists them; tick some to
-          reprint only their labels. "Cancel"
+          mm)", "Bag Labels (A4 sheet, 24 a page)", "Retention Sample Labels
+          (label printer, 100 × 50 mm)", "Retention Sample Labels (A4 sheet, 24
+          per page)" and "Download PDF". Gained bags get their numbers on
+          Submit, and the "Packages" box lists them; tick some to reprint only
+          their labels. Retention sample labels are for a new batch found: the
+          same set-up box and label as on the Goods Receipt ("Samples Per
+          Batch", "Sample Size", "Sampled On", "Retain Until"), with the
+          entry number and reason in place of the supplier and GRN. "Cancel"
           (with a reason) sets a draft aside, or reverses the goods and the
           ledger entries of a submitted one: gained bags are cancelled and
           bags marked short get their quantity back. This is refused once
