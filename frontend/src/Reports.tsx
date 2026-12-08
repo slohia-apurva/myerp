@@ -18,7 +18,7 @@ import { useScheduleEmail } from "./ReportSchedules";
 type Branch = { id: number; name: string };
 type ItemRow = { id: number; name: string; item_number: string; maintain_stock?: boolean };
 
-type SummaryLine = { item: number; item_number: string; item_name: string; item_group: string; brand: string; batch: string; batch_id: number | null; warehouse: string; bin: string; unit: string; qty: string; rate: string; value: string };
+type SummaryLine = { item: number; item_number: string; item_name: string; item_group: string; brand: string; batch: string; batch_id: number | null; warehouse: string; bin: string; branch_id: number; location_id: number; unit: string; qty: string; rate: string; value: string };
 type Summary = { company_name: string; as_on: string; lines: SummaryLine[]; total_value: string };
 
 type Entry = { type: string; type_label: string; id: number; number: string; page: string };
@@ -129,6 +129,12 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
     setError("");
     api<Summary>(`v1/companies/${companyId}/stock-summary/?${params}`).then(setData, setError);
   }, [companyId, asOn, item]);
+  // The Quantity link: this line's item, batch, warehouse and bin, up to the As On date.
+  const ledgerHref = (r: SummaryLine) => {
+    const p = new URLSearchParams({ item: String(r.item), to: asOn, branch: String(r.branch_id), location: String(r.location_id) });
+    if (r.batch_id) p.set("batch", String(r.batch_id));
+    return `#/companies/${companyId}/stock-ledger?${p}`;
+  };
   const cells = (r: SummaryLine) => [r.item_number, r.item_name, r.item_group, r.brand, r.batch, r.warehouse, r.bin, r.unit, qty(r.qty), r.rate ? rupees(r.rate) : "", rupees(r.value)];
   const shown = useMemo(
     () => (data?.lines ?? []).filter((r) => cells(r).every((text, i) => !search[i]?.trim() || matches(text, search[i]))),
@@ -265,11 +271,11 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
               <tr key={n}>
                 <td>
                   <a
-                    href={`#/companies/${companyId}/stock-ledger?item=${r.item}`}
-                    title="Open the Stock Ledger of this item"
+                    href={`#/items?open=${r.item}`}
+                    title="Open this item in the Items master"
                     onClick={(e) => {
                       e.preventDefault();
-                      openTab(`#/companies/${companyId}/stock-ledger?${new URLSearchParams({ item: String(r.item), to: asOn })}`);
+                      openTab(`#/items?open=${r.item}`);
                     }}
                   >
                     {r.item_number}
@@ -284,7 +290,18 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                 <td>{r.warehouse}</td>
                 <td>{r.bin}</td>
                 <td>{r.unit}</td>
-                <td className="num">{qty(r.qty)}</td>
+                <td className="num">
+                  <a
+                    href={ledgerHref(r)}
+                    title="Open the Stock Ledger of this item, batch and bin up to the As On date"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      openTab(ledgerHref(r));
+                    }}
+                  >
+                    {qty(r.qty)}
+                  </a>
+                </td>
                 <td className="num">{r.rate ? rupees(r.rate) : ""}</td>
                 <td className="num">{rupees(r.value)}</td>
               </tr>
@@ -309,7 +326,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
       )}
       {data && data.lines.length > 0 && (
         <p className="small no-print">
-          Click an item number to open its Stock Ledger. The totals add up the lines shown; the quantity total shows when they are all in one unit.
+          Click an item number to open the item, or a quantity to open its Stock Ledger for that batch and bin. The totals add up the lines shown; the quantity total shows when they are all in one unit.
         </p>
       )}
     </section>
@@ -324,8 +341,8 @@ export function StockLedgerPage({ companyId }: { companyId: number }) {
   const [to, setTo] = useKept("Reports.243.to", hashParam("to") || today());
   const [from, setFrom] = useKept("Reports.244.from", hashParam("from") || yearStart(hashParam("to") || today()));
   const [branch, setBranch] = useKept("Reports.245.branch", hashParam("branch"));
-  const [batch, setBatch] = useKept("Reports.246.batch", "");
-  const [place, setPlace] = useKept("Reports.247.place", "");
+  const [batch, setBatch] = useKept("Reports.246.batch", hashParam("batch"));
+  const [place, setPlace] = useKept("Reports.247.place", hashParam("location"));
   const [data, setData] = useState<StockLedger | null>(null);
   const [error, setError] = useState<unknown>("");
   useEffect(() => {

@@ -187,6 +187,9 @@ class StockSummaryView(APIView):
                     "batch_id": bt or None,
                     "warehouse": place.branch.name,
                     "bin": short_bin(place),
+                    # So the Quantity link opens the Stock Ledger for this batch and bin.
+                    "branch_id": place.branch_id,
+                    "location_id": loc,
                     "unit": item_obj.stock_unit.short_name,
                     "qty": str(q),
                     "rate": str((v / q).quantize(Decimal("0.01"))) if q else "",

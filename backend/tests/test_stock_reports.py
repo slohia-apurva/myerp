@@ -155,3 +155,16 @@ def test_summary_lines_carry_item_group_and_brand(store, grn, received, alpha): 
     got = {(r["item_name"], r["item_group"], r["brand"]) for r in lines}
     assert ("CTC Tea", group, "Apurvam") in got
     assert all("item_group" in r and "brand" in r for r in lines)
+
+
+def test_summary_quantity_opens_the_ledger_of_its_batch_and_bin(store, grn, received):  # noqa: F811
+    # The Quantity link (Sidharth, 2026-12-08) opens the Stock Ledger for the line's item,
+    # batch, warehouse and bin up to As On; its closing balance is the line's quantity.
+    lines = summary(store, grn).json()["lines"]
+    for r in lines:
+        params = {"item": r["item"], "to": TODAY.isoformat()}
+        params.update(branch=r["branch_id"], location=r["location_id"])
+        if r["batch_id"]:
+            params["batch"] = r["batch_id"]
+        body = ledger(store, grn, **params).json()
+        assert body["closing_qty"] == r["qty"], (r, body)
