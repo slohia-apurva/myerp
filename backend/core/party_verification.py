@@ -26,7 +26,7 @@ import json
 import secrets as pysecrets
 from datetime import timedelta
 
-from django.db.models import Count, Q, Value
+from django.db.models import Count, Exists, OuterRef, Q, Value
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.utils import timezone
@@ -106,11 +106,10 @@ def _state_name(code: str) -> str:
     return s.name if s else code
 
 
-def _bank_ledger(party: Party, company: Company | None) -> Ledger | None:
-    ledgers = party.ledgers.all()
-    if company is not None:
-        ledgers = ledgers.filter(company=company)
-    return ledgers.order_by("-party_side", "pk").first()  # the supplier ledger first
+def main_bank_account(party: Party):
+    """The party's Main bank account, else its first (None when it has none)."""
+    accounts = list(party.bank_accounts.all())
+    return next((a for a in accounts if a.is_main), accounts[0] if accounts else None)
 
 
 def details(party: Party, company: Company | None) -> list[tuple[str, str, str, str]]:
@@ -124,7 +123,7 @@ def details(party: Party, company: Company | None) -> list[tuple[str, str, str, 
         next((c for c in contacts if c.is_primary), contacts[0] if contacts else None),
     )
     udyam = party.documents.filter(kind="udyam", is_active=True).exclude(number="").first()
-    bank = _bank_ledger(party, company)
+    bank = main_bank_account(party)
     out = [
         ("Business", "", "", ""),
         ("", "name", "Name", party.name),
@@ -468,8 +467,18 @@ def _parties(company: Company):
     ids = Ledger.objects.filter(company=company, is_active=True, party__isnull=False).values(
         "party_id"
     )
+    from core.models import PartyBankAccount, PartyContact
+
+    supplier = Ledger.objects.filter(
+        company=company, is_active=True, party=OuterRef("pk"), party_side="supplier"
+    )
     return Party.objects.filter(pk__in=ids).annotate(
-        st=Coalesce("verification__status", Value(PV.NOT_SENT))
+        st=Coalesce("verification__status", Value(PV.NOT_SENT)),
+        # Every supplier has an email and a bank account (Sidharth, 2026-12-08):
+        # it may be saved without them, and this list shows what is missing.
+        has_email=Exists(PartyContact.objects.filter(party=OuterRef("pk")).exclude(email="")),
+        has_bank=Exists(PartyBankAccount.objects.filter(party=OuterRef("pk"))),
+        is_supplier=Exists(supplier),
     )
 
 
@@ -516,6 +525,9 @@ def _row(p: Party, company: Company) -> dict:
         "replied_at": v.replied_at if v else None,
         "failed": v.failed if v else "",
         "last_note": v.last_note if v else "",
+        "has_email": p.has_email,
+        # Only suppliers need a bank account: None for a customer.
+        "has_bank": p.has_bank if p.is_supplier else None,
     }
 
 
@@ -540,6 +552,8 @@ class VerificationListView(APIView):
         rows = paging.search(base, request.query_params, SEARCH)
         if request.query_params.get("show") in LABELS:
             rows = rows.filter(st=request.query_params["show"])
+        if request.query_params.get("missing") == "1":
+            rows = rows.filter(Q(has_email=False) | Q(is_supplier=True, has_bank=False))
         key = request.query_params.get("sort", "")
         field = SORTS.get(key.removeprefix("-"))
         rows = rows.distinct()
@@ -717,9 +731,8 @@ class VerificationPartyView(APIView):
         _check(request, VIEW)
         company = _company(request, pk)
         party = _party(company, party_id)
-        return Response({**_rows(Party.objects.filter(pk=party.pk).annotate(
-            st=Coalesce("verification__status", Value(PV.NOT_SENT))), company)[0],
-            "notes": _history(party)})  # fmt: skip
+        return Response({**_rows(_parties(company).filter(pk=party.pk), company)[0],
+                         "notes": _history(party)})  # fmt: skip
 
     @tenant_atomic()
     def post(self, request, pk: int, party_id: int):

@@ -934,7 +934,7 @@ function LedgerForm(props: {
   );
   const dis = props.readOnly;
   // Folding sections, one open at a time, in the order shown (Sidharth, 2026-11-14).
-  const ORDER: Record<string, number> = { general: 1, bank: 2, extra: 3, details: 4, addresses: 5, contacts: 6, documents: 7, products: 8, prices: 9, labels: 10 };
+  const ORDER: Record<string, number> = { general: 1, bank: 2, extra: 3, details: 4, addresses: 5, contacts: 6, banks: 7, documents: 8, products: 9, prices: 10, labels: 11 };
   const TITLE: Record<string, string> = {
     general: "Ledger",
     bank: "Bank Details",
@@ -942,6 +942,7 @@ function LedgerForm(props: {
     details: "GST And Credit",
     addresses: "Addresses",
     contacts: "Contacts",
+    banks: "Bank Details",
     documents: "Documents",
     products: "Products",
     prices: "Item Prices",
@@ -962,7 +963,12 @@ function LedgerForm(props: {
     extra: openingText,
     details: party.gstin || "",
     addresses: `${party.addresses.length} ${party.addresses.length === 1 ? "address" : "addresses"}`,
-    contacts: `${party.contacts.length} ${party.contacts.length === 1 ? "contact" : "contacts"}`,
+    contacts:
+      `${party.contacts.length} ${party.contacts.length === 1 ? "contact" : "contacts"}` +
+      (party.contacts.some((c) => c.email) ? "" : " · no email"),
+    banks: (party.bank_accounts ?? []).length
+      ? `${(party.bank_accounts ?? []).length} ${(party.bank_accounts ?? []).length === 1 ? "account" : "accounts"}`
+      : "Missing",
     documents: `${party.document_count ?? 0} documents`,
     products: (party.products ?? []).length ? `${(party.products ?? []).length} items` : "Any item",
     prices: (party.item_prices ?? []).length ? `${(party.item_prices ?? []).length} prices` : "",

@@ -18,6 +18,7 @@ def _ledgers(ctx):
             "opening_bills",
             "party__addresses",
             "party__contacts",
+            "party__bank_accounts",
             "party__products__item",
             "party__ledgers__company",
         )
@@ -78,6 +79,7 @@ exchange.register(
             "is_active",
         ),
         exclude=("party_id", "also_in"),
+        show=("party.bank_accounts.bank_name", "party.bank_accounts.branch"),
         codecs={
             "party.state_code": STATE,
             "party.addresses.state_code": STATE,
@@ -110,6 +112,12 @@ exchange.register(
             "party.contacts.is_primary": "Main",
             "party.contacts.kinds": "Types",
             "party.products": "Products",
+            "party.bank_accounts": "Bank accounts",
+            "party.bank_accounts.holder_name": "Account holder name",
+            "party.bank_accounts.ifsc": "IFSC",
+            "party.bank_accounts.bank_name": "Bank (from IFSC)",
+            "party.bank_accounts.branch": "Branch (from IFSC)",
+            "party.bank_accounts.is_main": "Main",
         },
         hints={
             "group": "The group's name in this company",
@@ -119,6 +127,8 @@ exchange.register(
             "party.vendor_number": "Leave empty and MyERP gives the next number",
             "opening_bills.amount": "In foreign currency ledgers, give the foreign amount "
             "and rate instead",
+            "party.bank_accounts.ifsc": "Bank and branch are filled from the IFSC",
+            "party.bank_accounts.holder_name": "Empty takes the supplier's name",
         },
     )
 )

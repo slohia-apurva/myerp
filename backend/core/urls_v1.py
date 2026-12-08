@@ -54,6 +54,7 @@ urlpatterns = [
     path("people/", api.PeopleView.as_view(), name="people"),
     path("parties/", api.PartyListView.as_view(), name="parties"),
     path("gstin-lookup/", gstin_lookup.GstinLookupView.as_view(), name="gstin_lookup"),
+    path("ifsc/<str:code>/", gstin_lookup.IfscView.as_view(), name="ifsc"),
     path(
         "credit-terms/",
         credit_terms.CreditTermListView.as_view(),

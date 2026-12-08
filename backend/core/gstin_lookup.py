@@ -90,3 +90,15 @@ class GstinLookupView(APIView):
     def get(self, request):
         _check(request, VIEW)
         return Response(look_up(request.query_params.get("gstin", "").strip().upper()))
+
+
+class IfscView(APIView):
+    """GET /ifsc/<code>/: the bank and branch of an IFSC for a supplier's Bank
+    Details box (core.ifsc; free, no key)."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, code: str):
+        from core import ifsc
+
+        return Response(ifsc.details_or_refuse(code))

@@ -457,6 +457,7 @@ def test_ledgers_with_customers_contacts_and_opening_bills(owner, company, alpha
         "Opening bills",
         "Addresses",
         "Contacts",
+        "Bank accounts",
         "Products",
         "How to fill",
     ]
