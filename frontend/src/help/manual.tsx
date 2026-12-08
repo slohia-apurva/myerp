@@ -7303,6 +7303,13 @@ export const MANUAL: Chapter[] = [
             The quantity total shows when all those lines are in one unit.
           </li>
           <li>
+            Click an "Item No" to open that item in the Items master. Click a
+            "Quantity" to open the "Stock Ledger" of that item, already set to
+            the line's batch, warehouse and bin, up to the "As On" day. Both
+            open in the same tab; "Close" or Back returns to the Stock Summary
+            as you left it. Ctrl+click opens a new tab.
+          </li>
+          <li>
             "Actions ▾" offers each of print, PDF and Excel twice. "Print All",
             "Download PDF All" and "Export All to Excel" take every line on the
             day. "Print Filtered", "Download PDF Filtered" and "Export Filtered
