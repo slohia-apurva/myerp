@@ -1275,7 +1275,13 @@ class OrderItemsView(APIView):
         day = _day(request.query_params.get("date"))
         branch, area = _place(company, request.query_params)
         items = list(
-            picked(items_for_party(customer.party, "customer"), request.query_params)
+            # The customer's own goods are never sold, so never offered (Sidharth, 2026-12-08).
+            picked(
+                items_for_party(customer.party, "customer").exclude(
+                    default_request_type=Item.CUSTOMER_PROVIDED
+                ),
+                request.query_params,
+            )
             .select_related("sales_unit", "stock_unit")
             .prefetch_related("units__unit", "gst_rates")
         )

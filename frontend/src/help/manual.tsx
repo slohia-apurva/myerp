@@ -6809,7 +6809,7 @@ export const MANUAL: Chapter[] = [
           No part pick list is made by itself; if the customer agrees to a part
           despatch, "Create ▾" › "Pick List" asks "n of m items in stock. Make
           a pick list for what is in stock?" and the rest goes on waiting.
-          "Customer Provided" items cannot be put on a sales order: they are
+          "Customer Provided" items are not offered in the order's item picker and cannot be put on a sales order: they are
           the customer's own goods. Once there is a pick list, a note at the
           top says whether every item was found in stock, with "Open Pick List", and
           the boxes under it count the pick lists, delivery notes and

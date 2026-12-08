@@ -332,9 +332,14 @@ def test_goods_coming_in_pick_the_earliest_delivery_first(seller, world):  # noq
 
 
 def test_customer_provided_items_cannot_be_sold(seller, world):  # noqa: F811
+    offered = call(seller, "get", url(world) + f"items/?customer={world['local']}").json()
+    assert world["tea"] in [i["id"] for i in offered]
     with use_tenant(world["tenant"]):
         Item.objects.filter(pk=world["tea"]).update(default_request_type=Item.CUSTOMER_PROVIDED)
     lines = [{"item": world["tea"], "unit": world["case"], "qty": "1", "rate": "2280"}]
     res = call(seller, "post", url(world), order(world, lines=lines))
     assert res.status_code == 400
     assert "is a Customer Provided item and cannot be sold" in str(res.json())
+    # Nor offered in the order's item picker (Sidharth, 2026-12-08).
+    offered = call(seller, "get", url(world) + f"items/?customer={world['local']}").json()
+    assert world["tea"] not in [i["id"] for i in offered]
