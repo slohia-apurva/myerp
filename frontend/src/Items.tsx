@@ -1170,13 +1170,18 @@ function ItemForm(props: {
   const it = props.item;
   const locked = (field: string) => isLocked(it?.lock, field);
   const from = it ?? props.copyOf; // a duplicate starts as a copy but is saved as a new record
-  // GST rates of an item in use (Sidharth, 2026-12-08): a saved row already in force is locked;
-  // the server refuses a change to it, and only an Owner may add or change the rows still to come.
+  // GST rates of an item in use (Sidharth, 2026-12-08): only an Owner changes them, and only from a day
+  // after the item's last entry; a saved row that entries have taken is locked (the server refuses it too).
   const rateInUse = !!it?.lock?.in_use.length;
+  const entriesUntil = (it?.lock as { entries_until?: string | null } | undefined)?.entries_until ?? "";
   const todayIso = new Date().toLocaleDateString("en-CA");
+  const nextFree = entriesUntil
+    ? new Date(new Date(`${entriesUntil}T00:00:00`).getTime() + 86400000).toLocaleDateString("en-CA")
+    : undefined;
   const rateFixed = (r: GstRate) =>
     rateInUse &&
-    (!props.owner || (r.valid_from !== "" && r.valid_from <= todayIso && (it?.gst_rates ?? []).some((o) => o.valid_from === r.valid_from && Number(o.rate) === Number(r.rate))));
+    (!props.owner ||
+      (!!entriesUntil && r.valid_from !== "" && r.valid_from <= entriesUntil && (it?.gst_rates ?? []).some((o) => o.valid_from === r.valid_from && Number(o.rate) === Number(r.rate))));
   const { units, refresh: refreshUnits } = useUnits();
   const newUnit = creatable("unit", "units", refreshUnits);
   const [name, setName] = useState(props.copyOf ? `${props.copyOf.name} (copy)` : (it?.name ?? ""));
@@ -1953,8 +1958,8 @@ function ItemForm(props: {
             </p>
             {rateInUse && (
               <p className="small">
-                The item is in use, so a rate already in force is locked: bills have used it. A new rate starts today or later
-                {props.owner ? "." : ", and only an Owner can add it."}
+                The item is in use{entriesUntil ? `, with entries up to ${showDate(entriesUntil)}` : ""}, so only an Owner can change its rates
+                {entriesUntil ? `, and only from ${showDate(nextFree ?? entriesUntil)} on: rates those entries took are locked. A new rate may be backdated to any day after the last entry.` : "."}
               </p>
             )}
             {rates.length > 0 && (
@@ -1972,12 +1977,12 @@ function ItemForm(props: {
                       <tr key={i} className="locked-row">
                         <td>{showDate(r.valid_from)} 🔒</td>
                         <td className="num">{plain(r.rate)} 🔒</td>
-                        <td className="small">{r.valid_from > todayIso ? "Starts later" : r.valid_from === rateToday(rates)?.valid_from ? "In force today" : "Used on bills"}</td>
+                        <td className="small">{r.valid_from > todayIso ? "Starts later" : r.valid_from === rateToday(rates)?.valid_from ? "In force today" : "Used on entries"}</td>
                       </tr>
                     ) : (
                     <tr key={i}>
                       <td>
-                        <input required type="date" aria-label="From" min={rateInUse ? todayIso : undefined} value={r.valid_from} onChange={(e) => setRate(i, { valid_from: e.target.value })} />
+                        <input required type="date" aria-label="From" min={rateInUse ? nextFree : undefined} value={r.valid_from} onChange={(e) => setRate(i, { valid_from: e.target.value })} />
                       </td>
                       <td>
                         <Combobox

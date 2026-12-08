@@ -1228,11 +1228,11 @@ export const MANUAL: Chapter[] = [
             not change the old row: click "Add rate" again and give the new rate
             with its start date. A bill takes the rate in force on the bill
             date, and the item's details mark today's rate "In force". Once
-            the item is used in any entry, a rate already in force is locked
-            (grey, with a padlock): bills have used it, so it can be neither
-            changed nor removed. Only an Owner can then add a new rate, and it
-            must start today or later; a rate that has not started yet can
-            still be changed or removed by the Owner.
+            the item is used in any entry, only an Owner can change its rates,
+            and only from the day after its last entry: a rate that entries
+            have taken is locked (grey, with a padlock) and can be neither
+            changed nor removed. A new rate may be backdated, as long as no
+            entry of the item falls on or after its "From" date.
           </li>
           <li>
             The "Stock Planning" section says, for each branch, how much stock

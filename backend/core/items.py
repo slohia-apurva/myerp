@@ -27,7 +27,6 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import CharField, F, OuterRef, Q, Subquery
 from django.db.models.functions import Cast
 from django.http import HttpResponse
-from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
@@ -310,7 +309,12 @@ class ItemSerializer(serializers.ModelSerializer):
         # The form and view read one item from items/<id>/, which has it.
         if self.context.get("list"):
             return None
-        return lock_status("item", item)
+        status = lock_status("item", item)
+        if status["in_use"]:
+            # GST rates up to this day are fixed (refuse_rate_changes).
+            last = last_entry_date(item)
+            status["entries_until"] = last.isoformat() if last else None
+        return status
 
     def get_warnings(self, item) -> list[str]:
         missing = [
@@ -386,12 +390,57 @@ def _check_rates(rates: list[dict]) -> list[dict]:
     return sorted(rates, key=lambda r: r["valid_from"])
 
 
+# The entries that carry an item, with the date that takes its GST rate (or
+# dates the entry). Drafts and cancelled entries count too: they hold a rate.
+ENTRY_DATES: list[tuple[str, str]] = [
+    ("buying.PurchaseOrderLine", "order__order_date"),
+    ("buying.PurchaseOrderCharge", "order__order_date"),
+    ("buying.GoodsReceiptLine", "receipt__receipt_date"),
+    ("buying.PurchaseInvoiceLine", "invoice__bill_date"),
+    ("buying.PurchaseInvoiceLine", "invoice__posting_date"),
+    ("buying.PurchaseInvoiceRateLine", "invoice__posting_date"),
+    ("buying.PurchaseInvoiceExpenseLine", "invoice__posting_date"),
+    ("buying.PurchaseInvoiceCharge", "invoice__posting_date"),
+    ("buying.PurchaseReturnLine", "ret__return_date"),
+    ("buying.DebitNoteLine", "note__note_date"),
+    ("buying.DebitNoteCharge", "note__note_date"),
+    ("buying.BillOfEntryLine", "entry__boe_date"),
+    ("selling.SalesOrderLine", "order__order_date"),
+    ("selling.SalesOrderCharge", "order__order_date"),
+    ("selling.DeliveryNoteLine", "note__note_date"),
+    ("selling.SalesInvoiceLine", "invoice__invoice_date"),
+    ("selling.SalesInvoiceCharge", "invoice__invoice_date"),
+    ("selling.CreditNoteLine", "note__note_date"),
+    ("stock.StockTransferLine", "transfer__transfer_date"),
+    ("stock.CustomerStockLine", "entry__entry_date"),
+    ("stock.OwnUseLine", "entry__entry_date"),
+    ("stock.OpeningStockLine", "entry__entry_date"),
+    ("stock.StockAdjustmentLine", "entry__entry_date"),
+    ("manufacturing.ManufacturingOrderLine", "order__order_date"),
+    ("core.ErpnextEntryItem", "entry__posting_date"),
+    ("posting.StockMove", "date"),
+]
+
+
+def last_entry_date(item: Item) -> date | None:
+    """The latest date of any entry that carries the item, or None."""
+    from django.apps import apps
+    from django.db.models import Max
+
+    last = None
+    for label, path in ENTRY_DATES:
+        day = apps.get_model(label).objects.filter(item=item).aggregate(d=Max(path))["d"]
+        if day is not None and (last is None or day > last):
+            last = day
+    return last
+
+
 def refuse_rate_changes(item: Item, rates: list[dict], user) -> None:
-    """GST rates of an item in use (Sidharth, 2026-12-08). Bills have used every
-    row already in force, so such a row cannot be changed or removed; a change in
-    the law is a new row from today or later. Only an Owner may change the rates
-    of an item in use. Rows still to come stay open to the Owner. Imports run
-    the same check. An item no entry has used yet keeps its rates open."""
+    """GST rates of an item in use (Sidharth, 2026-12-08). Only an Owner may
+    change them, and only from a date after the item's last entry: a rate that
+    entries have taken can be neither changed nor removed, and a new rate may be
+    backdated only to a day with no entries on or after it. Imports run the same
+    check. An item no entry has used yet keeps its rates open."""
     if not item.pk:
         return
     two = Decimal("0.01")
@@ -411,29 +460,22 @@ def refuse_rate_changes(item: Item, rates: list[dict], user) -> None:
                 ]
             }
         )
-    today = timezone.localdate()
-    for day, rate in sorted(old - new):
-        if day <= today:
-            raise ValidationError(
-                {
-                    "gst_rates": [
-                        f"The rate of {rate.normalize():f}% from {day:%d-%m-%Y} is already "
-                        "in force "
-                        "and used on entries; it cannot be changed or removed. Add a new rate "
-                        "from today or a later date instead."
-                    ]
-                }
-            )
-    for day, _rate in sorted(new - old):
-        if day < today:
-            raise ValidationError(
-                {
-                    "gst_rates": [
-                        "A new rate on an item in use must start today or later, "
-                        f"not {day:%d-%m-%Y}."
-                    ]
-                }
-            )
+    last = last_entry_date(item)
+    if last is None:
+        return
+    # A row removed or changed matters from its own date on; so does a row added.
+    day, rate = min(old ^ new)
+    if day <= last:
+        what = "changed or removed" if (day, rate) in old else "added"
+        raise ValidationError(
+            {
+                "gst_rates": [
+                    f"The rate of {rate.normalize():f}% from {day:%d-%m-%Y} cannot be {what}: "
+                    f"entries use this item up to {last:%d-%m-%Y}. A rate change must start "
+                    f"after {last:%d-%m-%Y}."
+                ]
+            }
+        )
 
 
 ITEM_NUMBER = re.compile(r"[A-Za-z0-9/._-]+")

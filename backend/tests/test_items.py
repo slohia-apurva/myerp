@@ -300,70 +300,72 @@ def test_gst_rates_are_dated(accountant, unit, alpha):
     assert over.status_code == 400
 
 
-def test_gst_rates_of_an_item_in_use_lock(accountant, unit, alpha):
-    """Sidharth, 2026-12-08: once entries use an item, rates in force cannot be
-    changed or removed; only an Owner adds a new rate, from today or later."""
-    from datetime import timedelta
+def test_gst_rates_of_an_item_in_use_lock(accountant, unit, alpha, monkeypatch):
+    """Sidharth, 2026-12-08: once entries use an item, only an Owner changes its
+    GST rates, and only from a day after its last entry (backdating is fine
+    where no entry falls on or after the new date)."""
+    from datetime import date
 
-    from django.utils import timezone
-
-    from core import locks
+    from core import items, locks
 
     with use_tenant(alpha):
         boss = User.objects.create_user("boss@x.in", full_name="Boss")
         boss.roles.set(Role.objects.filter(code="owner"))
         owner = Client()
         owner.force_login(boss)
-    today = timezone.localdate()
-    soon = (today + timedelta(days=30)).isoformat()
     item = make(accountant, unit, gst_rates=[{"valid_from": "2022-04-01", "rate": "5"}]).json()
     url = f"items/{item['id']}/"
     old = [{"valid_from": "2022-04-01", "rate": "5"}]
 
     # not in use yet: still open to anyone who may edit items
-    assert (
-        call(
-            accountant, "patch", url, {"gst_rates": [{"valid_from": "2022-04-01", "rate": "18"}]}
-        ).status_code
-        == 200
-    )
+    changed = {"gst_rates": [{"valid_from": "2022-04-01", "rate": "18"}]}
+    assert call(accountant, "patch", url, changed).status_code == 200
     assert call(accountant, "patch", url, {"gst_rates": old}).status_code == 200
 
     fn = lambda record: "2 purchase invoices"  # noqa: E731
     locks.register("item", fn)
+    monkeypatch.setattr(items, "last_entry_date", lambda item: date(2026, 6, 30))
     try:
+        assert call(accountant, "get", url).json()["lock"]["entries_until"] == "2026-06-30"
         # the same rows sent back (any save of the form) are fine
         assert call(accountant, "patch", url, {"gst_rates": old, "notes": "x"}).status_code == 200
         # only an Owner changes the rates
-        added = old + [{"valid_from": soon, "rate": "18"}]
+        added = old + [{"valid_from": "2026-07-01", "rate": "18"}]
         refused = call(accountant, "patch", url, {"gst_rates": added})
         assert refused.status_code == 400
         assert "Only an Owner" in refused.json()["gst_rates"][0]
         assert "2 purchase invoices" in refused.json()["gst_rates"][0]
-        # a rate in force can be neither changed nor removed, even by the Owner
-        changed = call(
-            owner, "patch", url, {"gst_rates": [{"valid_from": "2022-04-01", "rate": "18"}]}
+        # a rate entries have taken can be neither changed nor removed, even by the Owner
+        res = call(owner, "patch", url, changed)
+        assert res.status_code == 400
+        assert "entries use this item up to 30-06-2026" in res.json()["gst_rates"][0]
+        gone = call(
+            owner, "patch", url, {"gst_rates": [{"valid_from": "2026-07-01", "rate": "18"}]}
         )
-        assert changed.status_code == 400
-        assert "already in force" in changed.json()["gst_rates"][0]
-        gone = call(owner, "patch", url, {"gst_rates": [{"valid_from": soon, "rate": "18"}]})
         assert gone.status_code == 400
-        # a new rate may not start in the past
+        # a new rate may not start on or before the last entry
         back = call(
-            owner, "patch", url, {"gst_rates": old + [{"valid_from": "2024-01-01", "rate": "18"}]}
+            owner, "patch", url, {"gst_rates": old + [{"valid_from": "2026-06-30", "rate": "18"}]}
         )
         assert back.status_code == 400
-        assert "today or later" in back.json()["gst_rates"][0]
-        # the Owner adds a rate from a later date, and may still change it before it starts
+        assert "cannot be added" in back.json()["gst_rates"][0]
+        # backdated, but after the last entry: fine; and it may still change
         assert call(owner, "patch", url, {"gst_rates": added}).status_code == 200
-        moved = old + [{"valid_from": soon, "rate": "3"}]
+        moved = old + [{"valid_from": "2026-07-01", "rate": "3"}]
         res = call(owner, "patch", url, {"gst_rates": moved})
         assert res.status_code == 200, res.json()
         assert [r["rate"] for r in res.json()["gst_rates"]] == ["5.00", "3.00"]
-        today_row = old + [{"valid_from": today.isoformat(), "rate": "18"}]
-        assert call(owner, "patch", url, {"gst_rates": today_row}).status_code == 200
     finally:
         locks._USES["item"].remove(fn)
+
+
+def test_last_entry_date_reads_the_entries(accountant, unit, alpha):
+    from core.items import last_entry_date
+    from core.models import Item
+
+    item = make(accountant, unit).json()
+    with use_tenant(alpha):
+        assert last_entry_date(Item.objects.get(pk=item["id"])) is None
 
 
 def test_item_gst_rates_come_from_the_central_list(accountant, unit):
