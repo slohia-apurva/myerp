@@ -1227,7 +1227,12 @@ export const MANUAL: Chapter[] = [
             that is not in the list cannot be saved. When the law changes, do
             not change the old row: click "Add rate" again and give the new rate
             with its start date. A bill takes the rate in force on the bill
-            date, and the item's details mark today's rate "In force".
+            date, and the item's details mark today's rate "In force". Once
+            the item is used in any entry, a rate already in force is locked
+            (grey, with a padlock): bills have used it, so it can be neither
+            changed nor removed. Only an Owner can then add a new rate, and it
+            must start today or later; a rate that has not started yet can
+            still be changed or removed by the Owner.
           </li>
           <li>
             The "Stock Planning" section says, for each branch, how much stock

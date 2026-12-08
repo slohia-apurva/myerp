@@ -226,7 +226,7 @@ function openItemForm(form: string) {
 }
 
 /** The form alone, in its own tab: Save and Cancel close the tab and the list refreshes. */
-function ItemFormTab({ form }: { form: string }) {
+function ItemFormTab({ form, owner }: { form: string; owner: boolean }) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -259,6 +259,7 @@ function ItemFormTab({ form }: { form: string }) {
           title={title}
           item={copy ? null : target}
           copyOf={copy ? target : null}
+          owner={owner}
           onDone={(id, name) => finish(id ? { id, name: name ?? "" } : undefined)}
           onCancel={() => finish()}
         />
@@ -271,7 +272,7 @@ function ItemFormTab({ form }: { form: string }) {
 export function ItemsPage({ session, company }: { session: SignedIn; company?: Company }) {
   const form = formParam();
   const view = viewParam();
-  if (form && session.permissions.includes("masters.edit")) return <ItemFormTab form={form} />;
+  if (form && session.permissions.includes("masters.edit")) return <ItemFormTab form={form} owner={session.user.is_owner} />;
   if (view) return <ItemViewPage id={view} session={session} company={company} />;
   return <ItemList session={session} company={session.permissions.includes("stock.view") ? company : undefined} />;
 }
@@ -1162,12 +1163,20 @@ function ItemForm(props: {
   title: string;
   item: Item | null;
   copyOf: Item | null;
+  owner: boolean;
   onDone: (savedId?: number, savedName?: string) => void;
   onCancel: () => void;
 }) {
   const it = props.item;
   const locked = (field: string) => isLocked(it?.lock, field);
   const from = it ?? props.copyOf; // a duplicate starts as a copy but is saved as a new record
+  // GST rates of an item in use (Sidharth, 2026-12-08): a saved row already in force is locked;
+  // the server refuses a change to it, and only an Owner may add or change the rows still to come.
+  const rateInUse = !!it?.lock?.in_use.length;
+  const todayIso = new Date().toLocaleDateString("en-CA");
+  const rateFixed = (r: GstRate) =>
+    rateInUse &&
+    (!props.owner || (r.valid_from !== "" && r.valid_from <= todayIso && (it?.gst_rates ?? []).some((o) => o.valid_from === r.valid_from && Number(o.rate) === Number(r.rate))));
   const { units, refresh: refreshUnits } = useUnits();
   const newUnit = creatable("unit", "units", refreshUnits);
   const [name, setName] = useState(props.copyOf ? `${props.copyOf.name} (copy)` : (it?.name ?? ""));
@@ -1942,6 +1951,12 @@ function ItemForm(props: {
               When the law changes, click "Add rate" and give the new rate and the date it starts. Keep the old rows: bills
               take the rate in force on the bill date.
             </p>
+            {rateInUse && (
+              <p className="small">
+                The item is in use, so a rate already in force is locked: bills have used it. A new rate starts today or later
+                {props.owner ? "." : ", and only an Owner can add it."}
+              </p>
+            )}
             {rates.length > 0 && (
               <table className="grid">
                 <thead>
@@ -1952,10 +1967,17 @@ function ItemForm(props: {
                   </tr>
                 </thead>
                 <tbody>
-                  {rates.map((r, i) => (
+                  {rates.map((r, i) =>
+                    rateFixed(r) ? (
+                      <tr key={i} className="locked-row">
+                        <td>{showDate(r.valid_from)} 🔒</td>
+                        <td className="num">{plain(r.rate)} 🔒</td>
+                        <td className="small">{r.valid_from > todayIso ? "Starts later" : r.valid_from === rateToday(rates)?.valid_from ? "In force today" : "Used on bills"}</td>
+                      </tr>
+                    ) : (
                     <tr key={i}>
                       <td>
-                        <input required type="date" aria-label="From" value={r.valid_from} onChange={(e) => setRate(i, { valid_from: e.target.value })} />
+                        <input required type="date" aria-label="From" min={rateInUse ? todayIso : undefined} value={r.valid_from} onChange={(e) => setRate(i, { valid_from: e.target.value })} />
                       </td>
                       <td>
                         <Combobox
@@ -1973,14 +1995,17 @@ function ItemForm(props: {
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    ),
+                  )}
                 </tbody>
               </table>
             )}
             <div>
-              <button type="button" className="link" onClick={() => setRates([...rates, { valid_from: "", rate: "" }])}>
-                Add rate
-              </button>{" "}
+              {(!rateInUse || props.owner) && (
+                <button type="button" className="link" onClick={() => setRates([...rates, { valid_from: "", rate: "" }])}>
+                  Add rate
+                </button>
+              )}{" "}
               <RequestAdditionLink kind="gst_rate" label="Rate not in the list? Request Addition" />
             </div>
           </Section>

@@ -300,6 +300,72 @@ def test_gst_rates_are_dated(accountant, unit, alpha):
     assert over.status_code == 400
 
 
+def test_gst_rates_of_an_item_in_use_lock(accountant, unit, alpha):
+    """Sidharth, 2026-12-08: once entries use an item, rates in force cannot be
+    changed or removed; only an Owner adds a new rate, from today or later."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from core import locks
+
+    with use_tenant(alpha):
+        boss = User.objects.create_user("boss@x.in", full_name="Boss")
+        boss.roles.set(Role.objects.filter(code="owner"))
+        owner = Client()
+        owner.force_login(boss)
+    today = timezone.localdate()
+    soon = (today + timedelta(days=30)).isoformat()
+    item = make(accountant, unit, gst_rates=[{"valid_from": "2022-04-01", "rate": "5"}]).json()
+    url = f"items/{item['id']}/"
+    old = [{"valid_from": "2022-04-01", "rate": "5"}]
+
+    # not in use yet: still open to anyone who may edit items
+    assert (
+        call(
+            accountant, "patch", url, {"gst_rates": [{"valid_from": "2022-04-01", "rate": "18"}]}
+        ).status_code
+        == 200
+    )
+    assert call(accountant, "patch", url, {"gst_rates": old}).status_code == 200
+
+    fn = lambda record: "2 purchase invoices"  # noqa: E731
+    locks.register("item", fn)
+    try:
+        # the same rows sent back (any save of the form) are fine
+        assert call(accountant, "patch", url, {"gst_rates": old, "notes": "x"}).status_code == 200
+        # only an Owner changes the rates
+        added = old + [{"valid_from": soon, "rate": "18"}]
+        refused = call(accountant, "patch", url, {"gst_rates": added})
+        assert refused.status_code == 400
+        assert "Only an Owner" in refused.json()["gst_rates"][0]
+        assert "2 purchase invoices" in refused.json()["gst_rates"][0]
+        # a rate in force can be neither changed nor removed, even by the Owner
+        changed = call(
+            owner, "patch", url, {"gst_rates": [{"valid_from": "2022-04-01", "rate": "18"}]}
+        )
+        assert changed.status_code == 400
+        assert "already in force" in changed.json()["gst_rates"][0]
+        gone = call(owner, "patch", url, {"gst_rates": [{"valid_from": soon, "rate": "18"}]})
+        assert gone.status_code == 400
+        # a new rate may not start in the past
+        back = call(
+            owner, "patch", url, {"gst_rates": old + [{"valid_from": "2024-01-01", "rate": "18"}]}
+        )
+        assert back.status_code == 400
+        assert "today or later" in back.json()["gst_rates"][0]
+        # the Owner adds a rate from a later date, and may still change it before it starts
+        assert call(owner, "patch", url, {"gst_rates": added}).status_code == 200
+        moved = old + [{"valid_from": soon, "rate": "3"}]
+        res = call(owner, "patch", url, {"gst_rates": moved})
+        assert res.status_code == 200, res.json()
+        assert [r["rate"] for r in res.json()["gst_rates"]] == ["5.00", "3.00"]
+        today_row = old + [{"valid_from": today.isoformat(), "rate": "18"}]
+        assert call(owner, "patch", url, {"gst_rates": today_row}).status_code == 200
+    finally:
+        locks._USES["item"].remove(fn)
+
+
 def test_item_gst_rates_come_from_the_central_list(accountant, unit):
     item = make(accountant, unit).json()
     url = f"items/{item['id']}/"
