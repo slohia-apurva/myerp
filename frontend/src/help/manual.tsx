@@ -3596,7 +3596,7 @@ export const MANUAL: Chapter[] = [
           <li>
             "Bought On", "Put To Use On" and "Status" ("Being Installed", "In Use", "Sold", "Scrapped"). An asset
             "In Use" needs its "Put To Use On" day, which cannot be before "Bought On". "Opening Cost ₹" is only
-            for an asset bought before the books began in MyERP.
+            for an asset bought before the books began in MyERP; the cost of a newer asset comes from its bills.
           </li>
           <li>
             Once saved, add the installation certificate, the invoice copy or photos under "Attachments". The
@@ -3604,8 +3604,12 @@ export const MANUAL: Chapter[] = [
           </li>
         </ul>
         <p>
-          Nothing is posted to the books from this screen. Buying an asset on a purchase bill or a bill of entry,
-          and its depreciation, come in the next steps. "Actions ▾" holds "Import from Excel…", "Export All to
+          Nothing is posted to the books from this screen. An asset is bought on a purchase bill without goods
+          receipt: a line that picks the asset (the machine, its freight, erection or any other cost) is booked
+          straight to its "Asset Group" ledger. The "Cost Built Up" box on the asset lists every submitted bill
+          that added to it, with the "Opening Cost" if any, and "Cost ₹" is their total; a cancelled bill drops
+          out. Once a bill names the asset, its "Asset Group" is locked. Importing an asset with its bill of entry,
+          and depreciation, come in the next steps. "Actions ▾" holds "Import from Excel…", "Export All to
           Excel", "Export Filtered to Excel", "Print" and "Download PDF" (see "Import, export and print").
         </p>
       </>
@@ -5410,8 +5414,13 @@ export const MANUAL: Chapter[] = [
             such as "Courier Charges". An item brings its HSN or SAC code, unit
             and GST rate, and is booked to the "Expense Account" on its item
             master (shown in "Booked To"); a ledger is booked to itself, and you
-            type its SAC code. Only expense ledgers are offered: fixed assets are
-            not bought on this bill, and items kept in stock need a goods receipt
+            type its SAC code. A line can also pick a fixed asset (shown with
+            "· fixed asset"): the machine itself, or its freight, erection,
+            installation or any other cost. It is booked straight to the asset's
+            "Asset Group" ledger, such as "Plant &amp; Machinery", also while the
+            asset is being installed, and adds to the asset's cost; its GST is
+            taken as input credit as usual. Make the asset first under Masters ›
+            Accounts › Fixed assets. Items kept in stock need a goods receipt
             first. "Add line" adds another. Submit debits each line's ledger and
             the input GST and credits the supplier, with the due dates. No stock
             moves. The list shows these bills with a "No GRN" tag.

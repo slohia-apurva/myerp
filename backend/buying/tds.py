@@ -162,14 +162,27 @@ def _default(inv: PurchaseInvoice, item: Item | None, ledger: Ledger | None, day
     return "", ""
 
 
+def _asset_default(inv: PurchaseInvoice, hsn: str, day) -> tuple:
+    """A fixed asset line: goods (the machine) as goods are; a service code
+    (SAC 99..., such as freight or erection) has no section of its own."""
+    if hsn.startswith("99"):
+        return "", "A service for a fixed asset: pick its TDS section if any."
+    goods = goods_section(day)
+    if goods is not None and inv.company.deduct_194q:
+        return goods.code, "Goods: the company deducts TDS on purchase of goods."
+    return "", "Goods: no TDS (the company does not deduct on purchase of goods)."
+
+
 def _lines(inv: PurchaseInvoice) -> list[Line]:
     day = bill_day(inv)
     out = []
     if inv.kind == PurchaseInvoice.DIRECT:
-        for ln in inv.expense_lines.select_related("item", "ledger"):
-            code, why = _default(inv, ln.item, ln.ledger, day)
-            label = ln.item.name if ln.item_id else ln.ledger.name
-            out.append(Line("expense", ln.position, label, ln.taxable, code, why))
+        for ln in inv.expense_lines.select_related("item", "ledger", "asset"):
+            if ln.asset_id:
+                code, why = _asset_default(inv, ln.hsn, day)
+            else:
+                code, why = _default(inv, ln.item, ln.ledger, day)
+            out.append(Line("expense", ln.position, ln.label, ln.taxable, code, why))
     elif inv.kind == PurchaseInvoice.SUPPLEMENTARY:
         for ln in inv.rate_lines.select_related("item"):
             code, why = _default(inv, ln.item, None, day)

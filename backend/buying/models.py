@@ -642,6 +642,16 @@ class PurchaseInvoiceExpenseLine(models.Model):
     ledger = models.ForeignKey(
         Ledger, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # A fixed asset bought or added to (the machine, its freight, erection...),
+    # booked to the asset's Asset Group ledger (Sidharth, 2026-12-07, preview
+    # mockups/fixed-assets/2-buying-an-asset-preview).
+    asset = models.ForeignKey(
+        "fixed_assets.FixedAsset",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="bill_lines",
+    )
     description = models.CharField(max_length=200, blank=True)
     hsn = models.CharField(max_length=8, blank=True)  # HSN or SAC
     unit = models.ForeignKey(
@@ -665,14 +675,24 @@ class PurchaseInvoiceExpenseLine(models.Model):
         ordering = ["position"]
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(item__isnull=False, ledger__isnull=True)
-                | models.Q(item__isnull=True, ledger__isnull=False),
-                name="expense_line_item_or_ledger",
+                condition=models.Q(item__isnull=False, ledger__isnull=True, asset__isnull=True)
+                | models.Q(item__isnull=True, ledger__isnull=False, asset__isnull=True)
+                | models.Q(item__isnull=True, ledger__isnull=True, asset__isnull=False),
+                name="expense_line_item_ledger_or_asset",
             )
         ]
 
     def __str__(self) -> str:
-        return f"{self.item_id or self.ledger_id}: {self.taxable}"
+        return f"{self.item_id or self.ledger_id or self.asset_id}: {self.taxable}"
+
+    @property
+    def label(self) -> str:
+        """What the line is for: the item, the ledger or the asset."""
+        if self.item_id:
+            return self.item.name
+        if self.asset_id:
+            return f"{self.asset.number} {self.asset.name}"
+        return self.ledger.name
 
 
 class ExpenseAgainst(models.Model):

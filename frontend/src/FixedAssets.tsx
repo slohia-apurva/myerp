@@ -46,7 +46,14 @@ export type FixedAsset = {
   notes: string;
   is_active: boolean;
   lock: LockInfo | null;
+  /** Opening cost plus what submitted bills booked to the asset. */
+  cost: string;
+  bills_cost: string;
+  /** Only when one asset is fetched: the bills that built up its cost. */
+  cost_lines?: CostLine[];
 };
+
+type CostLine = { invoice: number; number: string; date: string; supplier: string; bill_no: string; what: string; added: string };
 
 type Pick = { id: number; name: string; is_active: boolean };
 type Setup = { groups: Pick[]; branches: Pick[]; can_edit: boolean; asset_group: number | null; supplier_group: number | null };
@@ -118,6 +125,7 @@ function AssetList(props: { companyId: number; session: SignedIn; canEdit: boole
     { key: "place", label: "Branch · Place", standard: true, search: "place", cell: (a) => [a.branch_name, a.place].filter(Boolean).join(" · ") },
     { key: "put_to_use_on", label: "Put To Use", standard: true, search: "put_to_use_on", cell: (a) => day(a.put_to_use_on) || <span className="small">not yet</span> },
     { key: "status", label: "Status", standard: true, search: "status", cell: (a) => a.status_label },
+    { key: "cost", label: "Cost ₹", standard: true, num: true, cell: (a) => money(a.cost) },
     { key: "supplier", label: "Supplier", search: "supplier", cell: (a) => a.supplier_name },
     { key: "bought_on", label: "Bought On", search: "bought_on", cell: (a) => day(a.bought_on) },
     { key: "opening_cost", label: "Opening Cost ₹", num: true, search: "opening_cost", cell: (a) => (a.opening_cost ? money(a.opening_cost) : "") },
@@ -271,6 +279,7 @@ function AssetList(props: { companyId: number; session: SignedIn; canEdit: boole
                   ["Custodian", current.custodian],
                   ["Bought On", day(current.bought_on)],
                   ["Opening Cost ₹", current.opening_cost ? money(current.opening_cost) : ""],
+                  ["Cost ₹", money(current.cost)],
                   ["Put To Use On", day(current.put_to_use_on)],
                   ["Status", current.status_label],
                   ["Disabled", current.is_active ? "No" : "Yes"],
@@ -516,6 +525,7 @@ function AssetForm(props: {
           </label>
         </div>
       </Section>
+      {a && <CostBuiltUp asset={a} companyId={companyId} />}
       {a ? (
         <Attachments type="fixed_asset" id={a.id} onChange={() => setFiles((n) => n + 1)} />
       ) : (
@@ -524,5 +534,65 @@ function AssetForm(props: {
         </Section>
       )}
     </FormPage>
+  );
+}
+
+/** The bills that built up the asset's cost (Sidharth, 2026-12-07, mockups/fixed-assets/2). */
+function CostBuiltUp({ asset, companyId }: { asset: FixedAsset; companyId: number }) {
+  const lines = asset.cost_lines ?? [];
+  const bill = (id: number) => `#/companies/${companyId}/purchase-invoices?view=${id}`;
+  return (
+    <Section title="Cost Built Up">
+      <table className="pick">
+        <thead>
+          <tr>
+            <th>Bill</th>
+            <th>Date</th>
+            <th>Supplier</th>
+            <th>What</th>
+            <th className="num">Added To Cost ₹</th>
+          </tr>
+        </thead>
+        <tbody>
+          {asset.opening_cost && (
+            <tr>
+              <td colSpan={4}>Opening cost (bought before the books began in MyERP)</td>
+              <td className="num">{money(asset.opening_cost)}</td>
+            </tr>
+          )}
+          {lines.map((l, i) => (
+            <tr key={i}>
+              <td>
+                <a
+                  href={bill(l.invoice)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openTab(bill(l.invoice));
+                  }}
+                >
+                  {l.number}
+                </a>
+                {l.bill_no && <span className="small"> · {l.bill_no}</span>}
+              </td>
+              <td>{day(l.date)}</td>
+              <td>{l.supplier}</td>
+              <td>{l.what}</td>
+              <td className="num">{money(l.added)}</td>
+            </tr>
+          ))}
+          {lines.length === 0 && !asset.opening_cost && (
+            <tr>
+              <td colSpan={5} className="small">
+                No bills yet. A purchase bill line that picks this asset (the machine, its freight, erection and other costs) adds to its cost here.
+              </td>
+            </tr>
+          )}
+          <tr className="total">
+            <td colSpan={4}>Cost of {asset.number}</td>
+            <td className="num">{money(asset.cost)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </Section>
   );
 }
