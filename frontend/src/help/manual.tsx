@@ -5523,7 +5523,10 @@ export const MANUAL: Chapter[] = [
             asset is being installed, and adds to the asset's cost; its GST is
             taken as input credit as usual. Make the asset first under Masters ›
             Accounts › Fixed assets. Items kept in stock need a goods receipt
-            first. "Add line" adds another. Submit debits each line's ledger and
+            first. An Indian machine bought under an EPCG licence picks its
+            "EPCG Licence · S.No" under the fixed asset line, with the "Duty
+            Saved ₹" from the invalidation letter (see "EPCG licences"); GST
+            is charged as usual. "Add line" adds another. Submit debits each line's ledger and
             the input GST and credits the supplier, with the due dates. No stock
             moves. The list shows these bills with a "No GRN" tag.
           </li>
@@ -5871,6 +5874,9 @@ export const MANUAL: Chapter[] = [
           duty (BCD, SWS, other) is debited to the asset's "Asset Group" ledger
           and added to the asset's cost; the IGST is input credit as for goods.
           The import bill cannot be cancelled while its bill of entry stands.
+          A machine under an EPCG licence picks its "EPCG Licence · S.No"
+          under the line: no duty is paid or posted, and the duty worked out
+          is shown as saved and goes on the licence (see "EPCG licences").
         </p>
         <ul>
           <li>
@@ -6138,9 +6144,23 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             "Export Obligation" shows Block 1 and Block 2, what is counted so far and the time left; "Year By Year" shows each licensing year with
-            the average to keep and what counts above it. Until a bill of entry is made under the licence the obligation is the licence's own
-            figure; after that it is 6 times the duty actually saved. Exports count once export invoices are in Sales; until then the
+            the average to keep and what counts above it. Until a machine is bought under the licence the obligation is the licence's own
+            figure; after that it follows the duty actually saved (6 times it, or 6 × 75% for an Indian machine). Exports count once export invoices are in Sales; until then the
             "Exports Against This Licence" box is empty, and nothing is typed on this page.
+          </li>
+          <li>
+            An imported machine comes in under the licence on its bill of entry: under the fixed asset line, pick "EPCG Licence · S.No" (empty is
+            "None, pay duty"). Type the "BCD %" and "IGST %" as on the bill of entry: the duty is worked out and shown as saved, but not paid or
+            posted. Submit is refused after "Import Valid Till", at another port than the licence's, for more than the S.No has left, or for a
+            licence of another company. An Indian machine is bought under the licence on its purchase bill without goods receipt: under the fixed
+            asset line pick "EPCG Licence · S.No" and type the "Duty Saved ₹" from the invalidation letter. GST is charged as usual; its obligation
+            is 75% of the usual, 6 × 75% × the duty saved. Cancelling the bill of entry or bill puts it all back on the licence.
+          </li>
+          <li>
+            "Machines Bought Under This Licence" fills in by itself from those submitted bills of entry and bills: each machine with its fixed
+            asset, "Imported" or "Indian", the duty saved and the obligation it makes. "Installation Certificate" has a row for each, due 6 months
+            from its bill of entry or bill: an Owner types "Extended Till" (if DGFT extends it), "Certificate From", "Certificate Date" and "Sent
+            To DGFT" and clicks "Save Certificates". The bell reminds the Owners 30 and 7 days before a certificate is due while its date is blank.
           </li>
           <li>
             "Extensions and Closing": "+ Add Extension" records a DGFT letter that moves "Import Valid Till", the end of Block 1 or the end of the

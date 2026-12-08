@@ -85,6 +85,32 @@ type Licence = {
   products?: Product[];
   years?: Year[];
   extensions?: Extension[];
+  machines?: Machine[];
+};
+/** One machine bought under the licence: a bill of entry line (imported) or an Indian bill line (preview 5). */
+type Machine = {
+  key: "boe_line" | "bill_line";
+  line: number;
+  serial: number;
+  kind: "imported" | "indian";
+  kind_label: string;
+  times: string;
+  date: string | null;
+  number: string;
+  ref: string;
+  link: string;
+  asset: number | null;
+  asset_label: string;
+  qty: string;
+  unit_name: string;
+  duty_saved: string;
+  obligation: string;
+  install_due: string | null;
+  install_till: string | null;
+  extended_till: string | null;
+  certificate_from: string;
+  certificate_date: string | null;
+  sent_on: string | null;
 };
 type Listing = { rows: Licence[]; totals: { open: number; obligation: string; still_due: string; at_risk: string; next_block_end: string | null } };
 
@@ -594,14 +620,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           </p>
         )}
       </Section>
-      {l && (
-        <Section title="Machines Bought Under This Licence">
-          <p className="small">
-            None yet. Each bill of entry line (an imported machine) or Indian purchase bill line picked under "EPCG Licence · S.No" will show here with its fixed asset and the duty
-            actually saved; the obligation then follows that duty (6 × it, or 6 × 75% for an Indian machine) instead of the licence's figure.
-          </p>
-        </Section>
-      )}
+      {l && <MachinesBox companyId={props.companyId} rows={l.machines ?? []} />}
       {l && (
         <Section title="Export Obligation">
           <table className="grid">
@@ -731,14 +750,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           </p>
         </Section>
       )}
-      {l && (
-        <Section title="Installation Certificate">
-          <p className="small">
-            Due 6 months from each import (DGFT may give 12 months more). Each machine's bill of entry will show here with its due date, once bills of entry are tagged to the
-            licence.
-          </p>
-        </Section>
-      )}
+      {l && <InstallBox lic={l} readOnly={props.readOnly} onSaved={props.onSaved} />}
       <Section title="Extensions and Closing">
         {extensions.length > 0 && (
           <table className="grid">
@@ -840,5 +852,180 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
         </Section>
       )}
     </FormPage>
+  );
+}
+
+/** "Machines Bought Under This Licence" (preview 5): filled by itself from the submitted bills of entry
+ * and Indian purchase bills picked under "EPCG Licence · S.No". */
+function MachinesBox({ companyId, rows }: { companyId: number; rows: Machine[] }) {
+  const total = (key: "duty_saved" | "obligation") => rows.reduce((n, m) => n + Number(m[key]), 0);
+  return (
+    <Section title="Machines Bought Under This Licence">
+      {rows.length === 0 ? (
+        <p className="small">
+          None yet. Each bill of entry line (an imported machine) or Indian purchase bill line picked under "EPCG Licence · S.No" will show here with its fixed asset and the
+          duty actually saved; the obligation then follows that duty (6 × it, or 6 × 75% for an Indian machine) instead of the licence's figure.
+        </p>
+      ) : (
+        <table className="grid">
+          <thead>
+            <tr>
+              <th>Entry</th>
+              <th>Date</th>
+              <th>S.No</th>
+              <th className="num">Qty</th>
+              <th>Fixed Asset</th>
+              <th>Bought</th>
+              <th className="num">Duty Saved ₹</th>
+              <th className="num">Obligation ₹</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((m) => (
+              <tr key={`${m.key}-${m.line}`}>
+                <td>
+                  <a href={`#/companies/${companyId}/${m.link}`}>
+                    {m.number}
+                  </a>
+                  <span className="small"> {m.ref}</span>
+                </td>
+                <td>{dmy(m.date)}</td>
+                <td>{m.serial}</td>
+                <td className="num nowrap">
+                  {trim(m.qty)} {m.unit_name}
+                </td>
+                <td>{m.asset ? <a href={`#/companies/${companyId}/fixed-assets?form=${m.asset}`}>{m.asset_label}</a> : ""}</td>
+                <td>{m.kind_label}</td>
+                <td className="num">{money(m.duty_saved)}</td>
+                <td className="num">
+                  {money(m.obligation)}
+                  <span className="small"> {m.times}</span>
+                </td>
+              </tr>
+            ))}
+            <tr className="total">
+              <td colSpan={6}>Total</td>
+              <td className="num">{money(String(total("duty_saved")))}</td>
+              <td className="num">{money(String(total("obligation")))}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
+    </Section>
+  );
+}
+
+type Cert = { extended_till: string; certificate_from: string; certificate_date: string; sent_on: string };
+const certOf = (m: Machine): Cert => ({
+  extended_till: m.extended_till ?? "",
+  certificate_from: m.certificate_from,
+  certificate_date: m.certificate_date ?? "",
+  sent_on: m.sent_on ?? "",
+});
+
+/** "Installation Certificate" (preview 5): one row per machine, due 6 months from its bill of entry or
+ * bill; an Owner types the rest and saves them with "Save Certificates". */
+function InstallBox({ lic, readOnly, onSaved }: { lic: Licence; readOnly: boolean; onSaved: (l: Licence) => void }) {
+  const rows = lic.machines ?? [];
+  const [certs, setCerts] = useState<Cert[]>(rows.map(certOf));
+  const [error, setError] = useState<unknown>("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  useEffect(() => setCerts((lic.machines ?? []).map(certOf)), [lic]);
+  const change = (i: number, patch: Partial<Cert>) => {
+    setDone(false);
+    setCerts((all) => all.map((c, n) => (n === i ? { ...c, ...patch } : c)));
+  };
+  const save = async () => {
+    setError("");
+    setBusy(true);
+    try {
+      const body = rows.map((m, i) => ({
+        key: m.key,
+        line: m.line,
+        extended_till: certs[i].extended_till || null,
+        certificate_from: certs[i].certificate_from,
+        certificate_date: certs[i].certificate_date || null,
+        sent_on: certs[i].sent_on || null,
+      }));
+      onSaved(await api<Licence>(`v1/epcg-licences/${lic.id}/installations/`, body, "PATCH"));
+      setDone(true);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <Section title="Installation Certificate">
+      {rows.length === 0 ? (
+        <p className="small">Due 6 months from each import (DGFT may give 12 months more). Each machine will show here with its due date once it is bought under the licence.</p>
+      ) : (
+        <>
+          <p className="small">One row per machine, due 6 months from its bill of entry or bill (DGFT may extend it). The bell reminds the Owners 30 and 7 days before it is due while the certificate date is blank.</p>
+          <table className="grid">
+            <thead>
+              <tr>
+                <th>Entry · Fixed Asset</th>
+                <th>Bought On</th>
+                <th>Due By</th>
+                <th>Extended Till</th>
+                <th>Certificate From</th>
+                <th>Certificate Date</th>
+                <th>Sent To DGFT</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((m, i) => {
+                const c = certs[i] ?? certOf(m);
+                const late = !c.certificate_date && m.install_till && m.install_till < today;
+                return (
+                  <tr key={`${m.key}-${m.line}`}>
+                    <td>
+                      {m.number} · {m.asset_label}
+                    </td>
+                    <td>{dmy(m.date)}</td>
+                    <td className={late ? "error" : undefined}>{dmy(m.install_due)}</td>
+                    {readOnly ? (
+                      <>
+                        <td>{dmy(c.extended_till)}</td>
+                        <td>{c.certificate_from}</td>
+                        <td>{dmy(c.certificate_date)}</td>
+                        <td>{dmy(c.sent_on)}</td>
+                      </>
+                    ) : (
+                      <>
+                        <td>
+                          <input type="date" value={c.extended_till} onChange={(e) => change(i, { extended_till: e.target.value })} aria-label="Extended till" />
+                        </td>
+                        <td>
+                          <input value={c.certificate_from} maxLength={120} placeholder="Chartered Engineer" onChange={(e) => change(i, { certificate_from: e.target.value })} aria-label="Certificate from" />
+                        </td>
+                        <td>
+                          <input type="date" value={c.certificate_date} onChange={(e) => change(i, { certificate_date: e.target.value })} aria-label="Certificate date" />
+                        </td>
+                        <td>
+                          <input type="date" value={c.sent_on} onChange={(e) => change(i, { sent_on: e.target.value })} aria-label="Sent to DGFT" />
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <ErrorNote error={error} />
+          {!readOnly && (
+            <p>
+              <button type="button" disabled={busy} onClick={save}>
+                Save Certificates
+              </button>{" "}
+              {done && <span className="small ok-note">Saved</span>}
+            </p>
+          )}
+        </>
+      )}
+    </Section>
   );
 }

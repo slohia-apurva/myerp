@@ -67,7 +67,12 @@ type Line = {
   /** The advance licence import line it is debited to: no duty paid (preview 9). */
   licence_line?: number | null;
   licence_label?: string;
+  /** A fixed asset line's EPCG licence S.No: no duty paid (epcg preview 5). */
+  epcg_line?: number | null;
+  epcg_label?: string;
 };
+/** Under an advance or EPCG licence: no duty is paid on the line. */
+const exempt = (l: { licence_line?: number | null; epcg_line?: number | null }) => !!(l.licence_line || l.epcg_line);
 /** What the bill takes from each advance licence item it uses (preview 9). */
 type LicenceUse = {
   licence: number;
@@ -85,6 +90,7 @@ type LicenceUse = {
   after_fc: string;
   duty_saved: string;
 };
+type EpcgPick = { id: number; label: string; hint: string; port_code: string };
 type LicencePick = { id: number; number: string; serial: number; description: string; label: string; items: number[]; currency: string; import_valid_till: string };
 type Entry = {
   id: number;
@@ -503,6 +509,11 @@ function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string;
                     <b className="fact-label">Advance Licence · S.No</b> {l.licence_label}
                   </span>
                 )}
+                {l.epcg_label && (
+                  <span className="small">
+                    <b className="fact-label">EPCG Licence · S.No</b> {l.epcg_label}
+                  </span>
+                )}
               </td>
               <td className="num nowrap">
                 {Number(l.qty)} {l.unit_name}
@@ -519,7 +530,7 @@ function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string;
               <td className="num">{money(l.igst ?? "0")}</td>
               <td className="num">
                 {money(String(r2(num(l.bcd) + num(l.sws) + num(l.other_duty) + num(l.igst))))}
-                {l.licence_line && <span className="small ok-note">saved</span>}
+                {exempt(l) && <span className="small ok-note">saved</span>}
               </td>
             </tr>
           ))}
@@ -583,7 +594,7 @@ function TotalsTable({ t, reference, saved }: { t: Totals; reference?: boolean; 
         </tr>
         {!reference && saved ? (
           <tr>
-            <td>Duty Saved (advance licence lines, not paid)</td>
+            <td>Duty Saved (licence lines, not paid)</td>
             <td className="num ok-note">{money(String(saved))}</td>
           </tr>
         ) : null}
@@ -744,6 +755,11 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
   useEffect(() => {
     api<LicencePick[]>(`v1/companies/${companyId}/advance-licences/lines/`).then(setPicks, () => setPicks([]));
   }, [companyId]);
+  // The open EPCG licences' lines, for a fixed asset line's "EPCG Licence · S.No" (epcg preview 5).
+  const [epcgPicks, setEpcgPicks] = useState<EpcgPick[]>([]);
+  useEffect(() => {
+    api<EpcgPick[]>(`v1/companies/${companyId}/epcg-licences/lines/`).then(setEpcgPicks, () => setEpcgPicks([]));
+  }, [companyId]);
   const [licenceUse, setLicenceUse] = useState<LicenceUse[]>(entry?.licences ?? []);
   const [draftId, setDraftId] = useState<number | null>(entry?.id ?? null);
   const [saved, setSaved] = useState(0);
@@ -759,8 +775,8 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
     setLines((ls) => ls.map((l) => ({ ...l, fixed: freed(l.fixed, AMOUNTS) })));
   };
   // Lines under an advance licence pay nothing: their duty is saved (preview 9).
-  const paying = calc.filter((_, i) => into || !lines[i].licence_line);
-  const savedDuty = into ? 0 : r2(calc.reduce((n, c, i) => n + (lines[i].licence_line ? c.bcd + c.sws + c.other + c.igst : 0), 0));
+  const paying = calc.filter((_, i) => into || !exempt(lines[i]));
+  const savedDuty = into ? 0 : r2(calc.reduce((n, c, i) => n + (exempt(lines[i]) ? c.bcd + c.sws + c.other + c.igst : 0), 0));
   const duty = r2(paying.reduce((n, c) => n + c.bcd + c.sws + c.other, 0));
   const igst = r2(paying.reduce((n, c) => n + c.igst, 0));
   // A new quantity or rate works the amounts after it out again.
@@ -805,6 +821,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
         bill_line: l.bill_line ?? null,
         source: l.source ?? null,
         licence_line: l.licence_line || null,
+        epcg_line: l.epcg_line || null,
         move_to: l.move_to ?? null,
         qty: l.qty || "0",
         assessable: l.fixed.assessable ? l.assessable || "0" : null,
@@ -1058,27 +1075,36 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                       ) : null;
                     const options = into
                       ? []
-                      : picks
-                          .filter((p) => p.currency === currency && (p.items.includes(l.item ?? 0) || p.id === l.licence_line))
-                          .map((p) => ({ value: String(p.id), label: p.label, hint: `till ${dmy(p.import_valid_till)}` }));
-                    if (l.licence_line && !options.some((o) => o.value === String(l.licence_line))) options.push({ value: String(l.licence_line), label: l.licence_label ?? "", hint: "" });
+                      : l.bill_line
+                        ? epcgPicks.map((p) => ({ value: String(p.id), label: p.label, hint: `${p.hint} · port ${p.port_code}` }))
+                        : picks
+                            .filter((p) => p.currency === currency && (p.items.includes(l.item ?? 0) || p.id === l.licence_line))
+                            .map((p) => ({ value: String(p.id), label: p.label, hint: `till ${dmy(p.import_valid_till)}` }));
+                    const current = l.bill_line ? l.epcg_line : l.licence_line;
+                    if (current && !options.some((o) => o.value === String(current)))
+                      options.push({ value: String(current), label: (l.bill_line ? l.epcg_label : l.licence_label) ?? "", hint: "" });
+                    const what = l.bill_line ? "EPCG Licence · S.No" : "Advance Licence · S.No";
+                    const pick = (v: string) =>
+                      l.bill_line
+                        ? change(i, { epcg_line: v ? Number(v) : null, epcg_label: epcgPicks.find((p) => String(p.id) === v)?.label ?? "" })
+                        : change(i, { licence_line: v ? Number(v) : null, licence_label: picks.find((p) => String(p.id) === v)?.label ?? "" });
                     const picker =
                       options.length > 0 ? (
                         <tr key={`${l.source ?? l.receipt_line ?? `b${l.bill_line}`}-licence`} className="sub-row">
                           <td />
                           <td colSpan={15}>
                             <span className="licence-line-extra">
-                              <span className="fact-label">Advance Licence · S.No</span>
+                              <span className="fact-label">{what}</span>
                               <span style={{ display: "inline-block", width: "28em", verticalAlign: "middle" }}>
-                                <Combobox
-                                  value={l.licence_line ? String(l.licence_line) : ""}
-                                  onChange={(v) => change(i, { licence_line: v ? Number(v) : null, licence_label: picks.find((p) => String(p.id) === v)?.label ?? "" })}
-                                  empty="None, pay duty"
-                                  options={options}
-                                  ariaLabel={`Advance Licence ${i + 1}`}
-                                />
+                                <Combobox value={current ? String(current) : ""} onChange={pick} empty="None, pay duty" options={options} ariaLabel={`${what} ${i + 1}`} />
                               </span>
-                              <span className="small">{l.licence_line ? "No duty paid: worked out and shown as saved; taken off the licence on Submit" : "Duty is paid on this line"}</span>
+                              <span className="small">
+                                {!current
+                                  ? "Duty is paid on this line"
+                                  : l.bill_line
+                                    ? "No duty paid: worked out from the BCD % and IGST % and shown as saved; on Submit the licence takes it, with 6 × it as export obligation"
+                                    : "No duty paid: worked out and shown as saved; taken off the licence on Submit"}
+                              </span>
                             </span>
                           </td>
                         </tr>
@@ -1143,7 +1169,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                         </td>
                         <td className="num">
                           {money(String(r2(c.bcd + c.sws + c.other + c.igst)))}
-                          {l.licence_line && !into && <span className="small ok-note">saved, not paid</span>}
+                          {exempt(l) && !into && <span className="small ok-note">saved, not paid</span>}
                         </td>
                         <td className="no-print nowrap">
                           {(l.fixed.bcd || l.fixed.sws || l.fixed.igst) && (
@@ -1407,7 +1433,7 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
                 <DutiesTable lines={entry.lines ?? []} currency={entry.currency} ex={ex} />
               </Fold>
               <Fold title="Totals" open summary={`₹${money(entry.total)}`}>
-                <TotalsTable t={totalsOf((entry.lines ?? []).filter((l) => !l.licence_line))} saved={num(entry.duty_saved)} />
+                <TotalsTable t={totalsOf((entry.lines ?? []).filter((l) => !exempt(l)))} saved={num(entry.duty_saved)} />
               </Fold>
               <LicenceBox companyId={companyId} rows={entry.licences ?? []} submitted={entry.status === "submitted"} />
             </>

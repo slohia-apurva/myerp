@@ -675,16 +675,32 @@ class PurchaseInvoiceExpenseLine(models.Model):
     booked_to = models.ForeignKey(
         Ledger, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # An Indian machine bought under an EPCG licence (Sidharth, 2026-12-07,
+    # preview mockups/epcg-licence/5): the licence S.No it is bought against and
+    # the notional customs duty saved, as typed from the invalidation letter.
+    # GST is charged as usual; the licence only records it.
+    epcg_line = models.ForeignKey(
+        "EpcgLicenceImport",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="bill_lines",
+    )
+    epcg_duty_saved = models.DecimalField(**MONEY, null=True, blank=True)
 
     class Meta:
         ordering = ["position"]
         constraints = [
             models.CheckConstraint(
+                condition=models.Q(epcg_line__isnull=True) | models.Q(asset__isnull=False),
+                name="expense_line_epcg_needs_asset",
+            ),
+            models.CheckConstraint(
                 condition=models.Q(item__isnull=False, ledger__isnull=True, asset__isnull=True)
                 | models.Q(item__isnull=True, ledger__isnull=False, asset__isnull=True)
                 | models.Q(item__isnull=True, ledger__isnull=True, asset__isnull=False),
                 name="expense_line_item_ledger_or_asset",
-            )
+            ),
         ]
 
     def __str__(self) -> str:
@@ -1569,17 +1585,35 @@ class BillOfEntryLine(models.Model):
         on_delete=models.PROTECT,
         related_name="boe_lines",
     )
+    # Or the EPCG licence S.No a fixed asset line is imported against (preview
+    # mockups/epcg-licence/5): no duty is paid; the duty saved (BCD, SWS, IGST)
+    # goes on the licence and its export obligation on Submit.
+    epcg_line = models.ForeignKey(
+        "EpcgLicenceImport",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="boe_lines",
+    )
 
     class Meta:
         ordering = ["position"]
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(licence_line__isnull=True) | models.Q(epcg_line__isnull=True),
+                name="boe_line_one_licence",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(epcg_line__isnull=True) | models.Q(bill_line__isnull=False),
+                name="boe_line_epcg_is_asset",
+            ),
             models.CheckConstraint(
                 condition=(
                     models.Q(receipt_line__isnull=False, bill_line__isnull=True, item__isnull=False)
                     | models.Q(receipt_line__isnull=True, bill_line__isnull=False)
                 ),
                 name="boe_line_receipt_or_bill",
-            )
+            ),
         ]
 
     def __str__(self) -> str:
@@ -1592,6 +1626,11 @@ class BillOfEntryLine(models.Model):
     @property
     def duty(self) -> Decimal:
         return self.bcd + self.sws + self.other_duty
+
+    @property
+    def exempt(self) -> bool:
+        """Under an advance or EPCG licence: no duty is paid on it."""
+        return bool(self.licence_line_id or self.epcg_line_id)
 
 
 class SupplierComplaint(models.Model):
@@ -2019,3 +2058,44 @@ class EpcgLicenceExtension(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_what_display()} to {self.new_date}"
+
+
+class EpcgInstallation(models.Model):
+    """The installation certificate of one machine bought under an EPCG
+    licence (preview mockups/epcg-licence/5): due 6 months from its bill of
+    entry (imported) or bill (Indian), unless DGFT extends it; typed on the
+    licence page. One per bill of entry line or bill line."""
+
+    boe_line = models.OneToOneField(
+        BillOfEntryLine,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="epcg_installation",
+    )
+    bill_line = models.OneToOneField(
+        PurchaseInvoiceExpenseLine,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="epcg_installation",
+    )
+    extended_till = models.DateField(null=True, blank=True)
+    certificate_from = models.CharField(max_length=120, blank=True)  # Chartered Engineer, ...
+    certificate_date = models.DateField(null=True, blank=True)
+    sent_on = models.DateField(null=True, blank=True)  # sent to DGFT
+    # The smallest number of days before it was due the Owners were last told
+    # (30 or 7), so each reminder rings once.
+    reminded = models.PositiveSmallIntegerField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(boe_line__isnull=False, bill_line__isnull=True)
+                | models.Q(boe_line__isnull=True, bill_line__isnull=False),
+                name="epcg_installation_boe_or_bill",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Installation {self.boe_line_id or self.bill_line_id}"

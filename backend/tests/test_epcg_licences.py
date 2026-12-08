@@ -125,3 +125,131 @@ def test_owners_are_reminded_once_at_180_90_and_30_days(owner, world, alpha):
         row = EpcgLicence.objects.get(pk=lic.json()["id"])
         assert row.import_reminded == 180
         assert row.duty_saved_limit == D("15254250")
+
+
+# Machines under the licence (preview mockups/epcg-licence/5, approved
+# 2026-12-08): an imported one on its bill of entry, an Indian one on its bill.
+
+
+def _lines(client, w):
+    return call(client, "get", _url(w) + "lines/").json()
+
+
+def test_an_imported_machine_under_the_licence_pays_no_duty(owner, buyer, world, alpha):
+    from tests.test_fixed_assets import add, add_ledger, asset_line, usd_supplier
+
+    plant = add_ledger(owner, world["company"], "Plant & Machinery", "Fixed Assets")
+    lic = call(owner, "post", _url(world), licence(world)).json()
+    sno = _lines(buyer, world)[0]
+    assert (sno["serial"], sno["left"], sno["port_code"]) == (1, "2", "INCCU1")
+    ima = usd_supplier(owner, world, alpha)
+    a = add(owner, world, plant, supplier=ima).json()
+    bill = call(buyer, "post", f"companies/{world['company']}/direct-bills/", {
+        "supplier": ima, "branch": world["branch"], "bill_no": "IMA/2026/88",
+        "bill_date": "2026-09-12", "exchange_rate": "88.5", "bill_total": "275000",
+        "lines": [asset_line(a["id"], "275000", hsn="84223000", what="PT 221B")], "submit": True,
+    }).json()  # fmt: skip
+    base = f"companies/{world['company']}/bills-of-entry/"
+    row = call(buyer, "get", f"{base}draft-from/?bill={bill['id']}").json()["lines"][0]
+    entry = {"supplier": ima, "branch": world["branch"], "boe_no": "4870211",
+             "boe_date": "2026-09-20", "port_code": "INMAA1", "customs_rate": "88",
+             "paid_by": "us",
+             "lines": [{"bill_line": row["bill_line"], "qty": "1", "bcd_rate": "7.5",
+                        "other_duty": "0", "igst_rate": "18", "epcg_line": sno["id"]}]}  # fmt: skip
+    # Another port than the licence's, or more sets than are left, is refused.
+    wrong = call(buyer, "post", base, entry)
+    assert wrong.status_code == 400 and "port INCCU1" in str(wrong.json())
+    entry["port_code"] = "INCCU1"
+    too_many = call(buyer, "post", base, {**entry, "lines": [{**entry["lines"][0], "qty": "3"}]})
+    assert too_many.status_code == 400
+    done = call(buyer, "post", base, {**entry, "submit": True})
+    assert done.status_code == 201, done.json()
+    e = done.json()
+    # Nothing is paid or posted; BCD + SWS + IGST is saved.
+    assert (e["total"], e["duty_saved"]) == ("0.00", "6711870.00")
+    assert e["lines"][0]["epcg_label"].startswith("0231010599 · S.No 1")
+    assert e["lines"][0]["asset_cost"] == "0.00"
+    assert call(owner, "get", f"fixed-assets/{a['id']}/").json()["cost"] == "24337500.00"
+    got = call(owner, "get", f"epcg-licences/{lic['id']}/").json()
+    # The obligation now follows the duty actually saved: 6 times it.
+    assert (got["duty_saved"], got["obligation"], got["obligation_basis"]) == (
+        "6711870.00", "40271220.00", "actual",
+    )  # fmt: skip
+    assert got["imports"][0]["used_qty"] == "1.000000"
+    m = got["machines"][0]
+    assert (m["kind_label"], m["number"], m["asset_label"], m["times"]) == (
+        "Imported", e["number"], f"{a['number']} {a['name']}", "6 ×",
+    )  # fmt: skip
+    # The installation certificate is due 6 months from the bill of entry.
+    assert m["install_due"] == "2027-03-19"
+    assert _lines(buyer, world)[0]["left"] == "1"
+    # The S.No cannot leave the licence while a bill of entry is on it.
+    gone = call(owner, "patch", f"epcg-licences/{lic['id']}/", licence(world, imports=[
+        {"serial": 2, "description": "Other", "qty": "1", "unit": world["pack"]}]))  # fmt: skip
+    assert gone.status_code == 400 and "S.No 1 is on a bill of entry" in str(gone.json())
+    # Cancelling the bill of entry puts it all back.
+    back = call(owner, "post", f"bills-of-entry/{e['id']}/cancel/", {"reason": "Wrong"})
+    assert back.status_code == 200, back.json()
+    got = call(owner, "get", f"epcg-licences/{lic['id']}/").json()
+    assert (got["duty_saved"], got["obligation_basis"], got["machines"]) == ("0", "licence", [])
+
+
+def test_an_indian_machine_under_the_licence_and_its_certificate(owner, buyer, world, alpha):
+    from tests.test_fixed_assets import add, add_ledger, asset_line, bill
+
+    plant = add_ledger(owner, world["company"], "Plant & Machinery", "Fixed Assets")
+    lic = call(owner, "post", _url(world), licence(world)).json()
+    sno = _lines(buyer, world)[0]["id"]
+    a = add(owner, world, plant, name="Carton Erector CE-40", serial_no="CE-1").json()
+    url = f"companies/{world['company']}/direct-bills/"
+    line = asset_line(a["id"], "4000000", hsn="84224000", what="Carton erector")
+    # The duty saved must be typed.
+    res = call(buyer, "post", url, bill(world, [{**line, "epcg_line": sno}]))
+    assert res.status_code == 400 and "duty saved" in str(res.json())
+    line |= {"epcg_line": sno, "epcg_duty_saved": "1040000"}
+    made = call(buyer, "post", url, bill(world, [line], bill_no="KE/889", total="4720000",
+                                         submit=True))  # fmt: skip
+    assert made.status_code == 201, made.json()
+    b = made.json()
+    # GST is charged as usual; the licence records the duty saved.
+    assert b["total"] == "4720000.00"
+    el = b["expense_lines"][0]
+    assert (el["epcg_duty_saved"], el["epcg_obligation"]) == ("1040000.00", "4680000.00")
+    got = call(owner, "get", f"epcg-licences/{lic['id']}/").json()
+    m = got["machines"][0]
+    # An Indian machine's obligation is 6 x 75% of the duty saved.
+    assert (m["kind_label"], m["times"], m["obligation"]) == ("Indian", "6 × 75%", "4680000.00")
+    assert (got["obligation"], m["install_due"]) == ("4680000.00", "2027-03-21")
+    # An Owner types the certificate; others cannot.
+    rows = [{"key": m["key"], "line": m["line"], "certificate_from": "Chartered Engineer",
+             "certificate_date": "2027-01-10", "sent_on": "2027-01-15"}]  # fmt: skip
+    url_i = f"epcg-licences/{lic['id']}/installations/"
+    assert call(buyer, "patch", url_i, rows).status_code == 403
+    saved = call(owner, "patch", url_i, rows)
+    assert saved.status_code == 200, saved.json()
+    assert saved.json()["machines"][0]["certificate_from"] == "Chartered Engineer"
+
+
+def test_owners_are_reminded_of_a_certificate_due(owner, buyer, world, alpha):
+    from tests.test_fixed_assets import add, add_ledger, asset_line, bill
+
+    today = timezone.localdate()
+    plant = add_ledger(owner, world["company"], "Plant & Machinery", "Fixed Assets")
+    start = today - datetime.timedelta(days=200)
+    lic = call(owner, "post", _url(world), licence(world, licence_date=start.isoformat())).json()
+    sno = _lines(buyer, world)[0]["id"]
+    a = add(owner, world, plant, name="Carton Erector CE-40", serial_no="CE-1").json()
+    day = epcg_licences.months_on(today, -6) + datetime.timedelta(days=21)  # due in about 20 days
+    body = bill(world, [asset_line(a["id"], "100000", hsn="84224000") |
+                        {"epcg_line": sno, "epcg_duty_saved": "26000"}],
+                total="118000", submit=True) | {"bill_date": day.isoformat()}  # fmt: skip
+    made = call(buyer, "post", f"companies/{world['company']}/direct-bills/", body)
+    assert made.status_code == 201, made.json()
+    with use_tenant(alpha):
+        assert epcg_licences.remind(timezone.now()) >= 1
+        bells = Notification.objects.filter(title__contains="installation certificate")
+        assert bells.count() == 1
+        epcg_licences.remind(timezone.now())
+        assert bells.count() == 1  # once only
+    m = call(owner, "get", f"epcg-licences/{lic['id']}/").json()["machines"][0]
+    assert 0 <= (datetime.date.fromisoformat(m["install_till"]) - today).days <= 30

@@ -34,7 +34,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from audit import recorder
-from buying import expense_against, reverse_charge, tds
+from buying import epcg_licences, expense_against, reverse_charge, tds
 from buying.api import CREATE, SUBMIT, VIEW, _check, _company, _plain
 from buying.invoices import (
     _due_rows,
@@ -48,7 +48,12 @@ from buying.invoices import (
     is_import,
     system_ledger,
 )
-from buying.models import PurchaseInvoice, PurchaseInvoiceDue, PurchaseInvoiceExpenseLine
+from buying.models import (
+    EpcgLicenceImport,
+    PurchaseInvoice,
+    PurchaseInvoiceDue,
+    PurchaseInvoiceExpenseLine,
+)
 from core import attachments, numbering
 from core.api import Signed
 from core.items import gst_rate_on
@@ -124,13 +129,23 @@ def line_out(ln: PurchaseInvoiceExpenseLine) -> dict:
         "amount": ln.amount,
         "booked_to": ln.booked_to_id,
         "booked_to_name": ln.booked_to.name if ln.booked_to_id else "",
+        "epcg_line": ln.epcg_line_id,
+        "epcg_label": epcg_licences.label(ln.epcg_line),
+        "epcg_duty_saved": ln.epcg_duty_saved,
+        "epcg_obligation": (
+            money(ln.epcg_duty_saved * epcg_licences.TIMES * epcg_licences.INDIAN_SHARE)
+            if ln.epcg_line_id and ln.epcg_duty_saved is not None
+            else None
+        ),
     }
 
 
 def lines_of(inv: PurchaseInvoice) -> list[dict]:
     return [
         line_out(ln)
-        for ln in inv.expense_lines.select_related("item", "ledger", "asset", "unit", "booked_to")
+        for ln in inv.expense_lines.select_related(
+            "item", "ledger", "asset", "unit", "booked_to", "epcg_line__licence"
+        )
     ]
 
 
@@ -147,6 +162,12 @@ class LineSerializer(serializers.Serializer):
     rate = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal("0"))
     gst_rate = serializers.DecimalField(
         max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("100")
+    )
+    # An Indian machine bought under an EPCG licence (epcg preview 5): the
+    # licence S.No and the notional customs duty saved.
+    epcg_line = serializers.IntegerField(required=False, allow_null=True)
+    epcg_duty_saved = serializers.DecimalField(
+        max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
     )
 
 
@@ -205,7 +226,7 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
         party and party.state_code and party.state_code != branch.state_code
     )
 
-    rows, errors = [], []
+    rows, errors, epcg_checks = [], [], []
     for n, line in enumerate(data.get("lines") or [], start=1):
         item = ledger = asset = unit = None
         if foreign and (line.get("item") or line.get("ledger")):
@@ -241,6 +262,30 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
         if line["qty"] <= 0:
             errors.append(f"Line {n}: give the quantity.")
             continue
+        epcg = None
+        if line.get("epcg_line"):
+            epcg = (
+                EpcgLicenceImport.objects.select_related("licence", "unit")
+                .filter(pk=line["epcg_line"])
+                .first()
+            )
+            if asset is None or foreign:
+                errors.append(
+                    f"Line {n}: only an Indian machine (a fixed asset line) is bought under "
+                    "an EPCG licence here; an imported one goes on its bill of entry."
+                )
+                continue
+            if epcg is None:
+                errors.append(f"Line {n}: pick an EPCG licence S.No from the list.")
+                continue
+            if not line.get("epcg_duty_saved"):
+                errors.append(
+                    f"Line {n}: type the duty saved under the EPCG licence, as on the "
+                    "invalidation letter."
+                )
+                continue
+            # Checked against the licence once the bill date is known (below).
+            epcg_checks.append((n, epcg, line["qty"]))
         taxable = money(line["qty"] * line["rate"])
         cgst, sgst, igst = _gst(taxable, line["gst_rate"], interstate)
         if foreign:  # no GST: IGST is paid at customs
@@ -263,8 +308,15 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
                 igst=igst,
                 amount=taxable + cgst + sgst + igst,
                 booked_to=_booked_to(company, item, ledger, asset),
+                epcg_line=epcg,
+                epcg_duty_saved=line.get("epcg_duty_saved") if epcg else None,
             )
         )
+    for n, epcg, qty in epcg_checks:
+        if why := epcg_licences.check_line(
+            company, epcg, data.get("bill_date"), qty, but_bill=inv.pk
+        ):
+            errors.append(f"Line {n}: {why}")
     if errors:
         raise ValidationError({"lines": errors})
     items = [r.item for r in rows]
@@ -449,6 +501,17 @@ def submit(inv: PurchaseInvoice, user) -> None:
             }
         )
     bill_clash(inv)
+    # Indian machines under EPCG: together they fit what the licence has left.
+    epcg = [ln for ln in inv.expense_lines.select_related("epcg_line__licence", "epcg_line__unit")
+            if ln.epcg_line_id]  # fmt: skip
+    epcg_licences.lock({ln.epcg_line_id for ln in epcg})
+    taking: dict = {}
+    for ln in epcg:
+        taking[ln.epcg_line_id] = taking.get(ln.epcg_line_id, ZERO) + ln.qty
+        if why := epcg_licences.check_line(
+            inv.company, ln.epcg_line, inv.bill_date, taking[ln.epcg_line_id], but_bill=inv.pk
+        ):
+            raise ValidationError({"lines": [f"Line {ln.position}: {why}"]})
     # Fix where each line is booked, as posted.
     for ln in lines:
         if ln.asset_id and not ln.asset.is_active:

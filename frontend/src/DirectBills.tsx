@@ -48,6 +48,11 @@ export type DirectLine = {
   igst: string;
   amount: string;
   booked_to_name: string;
+  /** An Indian machine bought under an EPCG licence (epcg preview 5). */
+  epcg_line?: number | null;
+  epcg_label?: string;
+  epcg_duty_saved?: string | null;
+  epcg_obligation?: string | null;
 };
 export type DirectBill = {
   id: number;
@@ -88,7 +93,8 @@ type Lists = {
   units: { id: number; name: string }[];
   assets?: { id: number; name: string; booked_to_name: string }[];
 };
-type Row = { key: number; pick: string; description: string; hsn: string; unit: string; qty: string; rate: string; gst_rate: string };
+type Row = { key: number; pick: string; description: string; hsn: string; unit: string; qty: string; rate: string; gst_rate: string; epcg?: string; epcgLabel?: string; epcgSaved?: string };
+type EpcgPick = { id: number; label: string; hint: string };
 
 const base = (companyId: number) => `#/companies/${companyId}/purchase-invoices`;
 const num = (v: string | null | undefined) => Number(v) || 0;
@@ -177,6 +183,9 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
           qty: l.qty,
           rate: l.fc_rate ?? l.rate,
           gst_rate: l.gst_rate,
+          epcg: l.epcg_line ? String(l.epcg_line) : "",
+          epcgLabel: l.epcg_label ?? "",
+          epcgSaved: l.epcg_duty_saved ?? "",
         }))
       : [blank()],
   );
@@ -187,6 +196,11 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
   const [busy, setBusy] = useState(false);
   const [savedAt, setSavedAt] = useState("");
 
+  // The open EPCG licences' lines: an Indian machine may be bought under one (epcg preview 5).
+  const [epcgPicks, setEpcgPicks] = useState<EpcgPick[]>([]);
+  useEffect(() => {
+    api<EpcgPick[]>(`v1/companies/${companyId}/epcg-licences/lines/`).then(setEpcgPicks, () => setEpcgPicks([]));
+  }, [companyId]);
   useEffect(() => {
     // One branch: pick it.
     if (!branch && setup?.branches.length === 1) setBranch(String(setup.branches[0].id));
@@ -298,6 +312,8 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
             qty: r.qty || "0",
             rate: r.rate || "0",
             gst_rate: r.gst_rate || "0",
+            epcg_line: kind === "asset" && !fc && r.epcg ? Number(r.epcg) : null,
+            epcg_duty_saved: kind === "asset" && !fc && r.epcg ? r.epcgSaved || null : null,
           };
         }),
       against: againstBody(against),
@@ -505,7 +521,40 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                 <tbody>
                   {rows.map((r, i) => {
                     const isItem = r.pick.startsWith("item:");
-                    return (
+                    const epcgOptions = epcgPicks.map((p) => ({ value: String(p.id), label: p.label, hint: p.hint }));
+                    if (r.epcg && !epcgOptions.some((o) => o.value === r.epcg)) epcgOptions.push({ value: r.epcg, label: r.epcgLabel ?? "", hint: "" });
+                    // An Indian machine's obligation is 75% of the usual (FTP 5.07): 6 × 75% × the duty saved.
+                    const epcgRow =
+                      r.pick.startsWith("asset:") && !fc && epcgOptions.length > 0 ? (
+                        <tr key={`${r.key}-epcg`} className="sub-row">
+                          <td />
+                          <td colSpan={11}>
+                            <span className="licence-line-extra">
+                              <span className="fact-label">EPCG Licence · S.No</span>
+                              <span style={{ display: "inline-block", width: "26em", verticalAlign: "middle" }}>
+                                <Combobox
+                                  value={r.epcg ?? ""}
+                                  onChange={(v) => change(r.key, { epcg: v, epcgLabel: epcgPicks.find((p) => String(p.id) === v)?.label ?? "" })}
+                                  empty="None"
+                                  options={epcgOptions}
+                                  ariaLabel={`EPCG Licence ${i + 1}`}
+                                />
+                              </span>
+                              {r.epcg && (
+                                <>
+                                  <span className="fact-label req">Duty Saved ₹</span>
+                                  <input className="num-in" inputMode="decimal" value={r.epcgSaved ?? ""} onChange={(e) => change(r.key, { epcgSaved: e.target.value })} aria-label="Duty saved" />
+                                  <span className="small">
+                                    The notional customs duty saved, as on the invalidation letter. Obligation 6 × 75% = ₹{money(String(r2(num(r.epcgSaved ?? "") * 4.5)))}; GST is
+                                    charged as usual.
+                                  </span>
+                                </>
+                              )}
+                            </span>
+                          </td>
+                        </tr>
+                      ) : null;
+                    return [
                       <tr key={r.key}>
                         <td>{i + 1}</td>
                         <td className="po-item">
@@ -549,8 +598,9 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                             Remove
                           </button>
                         </td>
-                      </tr>
-                    );
+                      </tr>,
+                      epcgRow,
+                    ];
                   })}
                 </tbody>
               </table>
