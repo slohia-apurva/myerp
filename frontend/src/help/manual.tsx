@@ -7303,7 +7303,7 @@ export const MANUAL: Chapter[] = [
             The quantity total shows when all those lines are in one unit.
           </li>
           <li>
-            Click an "Item No" to open that item in the Items master. Click a
+            Click an "Item No" to open that item's own page in the Items master. Click a
             "Quantity" to open the "Stock Ledger" of that item, already set to
             the line's batch, warehouse and bin, up to the "As On" day. Both
             open in the same tab; "Close" or Back returns to the Stock Summary
