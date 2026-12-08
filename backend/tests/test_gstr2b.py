@@ -154,6 +154,8 @@ def test_upload_matches_and_accepts_exact_bills(buyer, ours, alpha):
     assert recon(buyer, w, tab="accepted")["count"] == 1
     assert recon(buyer, w, match="differs")["count"] == 2
     assert recon(buyer, w, supplier="assam")["count"] == 1
+    # The Match column search is text, apart from the Match filter (a code).
+    assert recon(buyer, w, match_text="nothing-like-this")["count"] == 0
     sup = recon(buyer, w, view="suppliers")["results"]
     assert {s["supplier"] for s in sup} == {"Darjeeling Tea Traders", "Assam Leaf Estates"}
 

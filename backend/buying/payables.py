@@ -354,7 +354,12 @@ def _supplier_out(r: dict) -> dict:
 
 # --- searching, sorting, paging ---------------------------------------------
 
-SUPPLIER_SEARCH = {"supplier": "supplier", "code": "code", "term": "term", "purchaser": "purchaser"}
+SUPPLIER_SEARCH = {
+    "supplier": "supplier",
+    "code": "code",
+    "term": "term",
+    "purchaser_text": "purchaser",
+}
 BILL_SEARCH = {
     "supplier": "supplier",
     "bill_no": "bill_no",

@@ -133,7 +133,7 @@ export function ReceivablesPage({ companyId, canMail }: { companyId: number; can
       },
       { key: "code", label: "Code", standard: true, search: "code", cell: (r) => r.code, text: (r) => r.code },
       { key: "term", label: "Credit Term", standard: true, search: "term", cell: (r) => r.term, text: (r) => r.term },
-      { key: "salesman", label: "Salesman", search: "salesman", cell: (r) => r.salesman, text: (r) => r.salesman },
+      { key: "salesman", label: "Salesman", search: "salesman_text", cell: (r) => r.salesman, text: (r) => r.salesman },
       {
         key: "limit",
         label: "Credit Limit ₹",

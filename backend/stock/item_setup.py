@@ -14,8 +14,8 @@ may say a mark is not needed for an item ("Mark Not Needed", ItemSetupSkip);
 it is then hidden unless ?skipped=1.
 
 GET companies/<id>/item-setup-check/?items=in_use|all&branch=&check=&area=
-&group=&fulfilment=&skipped=1&page=&sort= and a search per column (code, name,
-group, fulfilment, missing). ?all=1 gives every row, for Print, PDF and Excel.
+&group=&fulfilment=&skipped=1&page=&sort= and a search per column (q_code, q_name,
+q_group, q_fulfilment, q_missing). ?all=1 gives every row, for Print, PDF and Excel.
 """
 
 from __future__ import annotations
@@ -130,12 +130,13 @@ SORTS = {
     "missing": lambda r: " ".join(m["label"] for m in r["marks"]).lower(),
     "count": lambda r: r["count"],
 }
+# Column searches, named apart from the filters ("group", "fulfilment"), which take ids and codes.
 SEARCHES = {
-    "code": lambda r: r["item_number"],
-    "name": lambda r: r["name"],
-    "group": lambda r: r["group"],
-    "fulfilment": lambda r: r["fulfilment"],
-    "missing": lambda r: " ".join(m["label"] for m in r["marks"]),
+    "q_code": lambda r: r["item_number"],
+    "q_name": lambda r: r["name"],
+    "q_group": lambda r: r["group"],
+    "q_fulfilment": lambda r: r["fulfilment"],
+    "q_missing": lambda r: " ".join(m["label"] for m in r["marks"]),
 }
 
 

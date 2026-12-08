@@ -327,7 +327,7 @@ def _finish(lines: list[dict], filed: dict, today: datetime.date) -> None:
 SEARCHES = {
     "number": ["number", "kind"],
     "supplier": ["supplier", "pan", "deductee_type"],
-    "section": ["section", "new_section", "section_name"],
+    "section_text": ["section", "new_section", "section_name"],
     "reason": ["reason_label"],
     "note": ["note"],
     "status": ["status_label"],

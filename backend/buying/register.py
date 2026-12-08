@@ -103,7 +103,7 @@ BILL_SEARCHES = {
     "bill_no": ["bill_no"],
     "bill_date": [paging.date_search("bill_date")],
     "type": [_type_search],
-    "branch": ["branch__name"],
+    "branch_name": ["branch__name"],
     "term": ["credit_term__name"],
 }
 
@@ -123,7 +123,7 @@ NOTE_SEARCHES = {
     "bill_no": ["supplier_note_no", "invoice__bill_no"],
     "bill_date": [paging.date_search("supplier_note_date"), paging.date_search("note_date")],
     "type": [_note_type],
-    "branch": ["branch__name"],
+    "branch_name": ["branch__name"],
     "term": [lambda w: paging.NOTHING],
 }
 SORTS = {

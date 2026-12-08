@@ -128,7 +128,7 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
       },
       { key: "code", label: "Code", standard: true, search: "code", cell: (r) => r.code, text: (r) => r.code },
       { key: "term", label: "Credit Term", standard: true, search: "term", cell: (r) => r.term, text: (r) => r.term },
-      { key: "purchaser", label: "Purchaser", search: "purchaser", cell: (r) => r.purchaser, text: (r) => r.purchaser },
+      { key: "purchaser", label: "Purchaser", search: "purchaser_text", cell: (r) => r.purchaser, text: (r) => r.purchaser },
       { key: "bills", label: "Bills", standard: true, num: true, cell: (r) => r.bills, text: (r) => String(r.bills) },
       ...labels.map(
         (lab, i): ReportColumn<SupplierRow> => ({

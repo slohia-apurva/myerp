@@ -168,7 +168,7 @@ export function Gstr2bPage({ companyId }: { companyId: number }) {
         key: "match",
         label: "Match",
         fixed: true,
-        search: "match",
+        search: "match_text",
         cell: (r) => (
           <>
             <span className={`pill ${PILL[r.match] ?? ""}`}>{r.match_label}</span>

@@ -332,7 +332,7 @@ def _agreed_today(items: list[Item]) -> tuple[Decimal | None, Decimal | None, st
 
 SEARCHES = {
     "invoice": ("number", "bill_no"),
-    "supplier": ("supplier",),
+    "supplier_text": ("supplier",),
     "item_text": ("code", "item"),
     "order": ("order", "source"),
     "batch": ("batch_text",),

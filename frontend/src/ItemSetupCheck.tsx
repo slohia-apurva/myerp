@@ -98,7 +98,7 @@ export function ItemSetupCheckPage({ companyId, canEdit }: { companyId: number; 
         key: "code",
         label: "Item Code",
         fixed: true,
-        search: "code",
+        search: "q_code",
         cell: (r) => (
           <a href={`#/items?view=${r.id}`} onClick={(e) => go(e, `#/items?view=${r.id}`)}>
             {r.item_number}
@@ -106,13 +106,13 @@ export function ItemSetupCheckPage({ companyId, canEdit }: { companyId: number; 
         ),
         text: (r) => r.item_number,
       },
-      { key: "name", label: "Item Name", standard: true, search: "name", cell: (r) => r.name, text: (r) => r.name },
-      { key: "group", label: "Item Group", standard: true, search: "group", cell: (r) => r.group, text: (r) => r.group },
+      { key: "name", label: "Item Name", standard: true, search: "q_name", cell: (r) => r.name, text: (r) => r.name },
+      { key: "group", label: "Item Group", standard: true, search: "q_group", cell: (r) => r.group, text: (r) => r.group },
       {
         key: "fulfilment",
         label: "Main Fulfilment",
         standard: true,
-        search: "fulfilment",
+        search: "q_fulfilment",
         cell: (r) => (r.fulfilment_code ? r.fulfilment : <span className="small">Not Set</span>),
         text: (r) => r.fulfilment,
       },
@@ -120,7 +120,7 @@ export function ItemSetupCheckPage({ companyId, canEdit }: { companyId: number; 
         key: "missing",
         label: "Missing",
         standard: true,
-        search: "missing",
+        search: "q_missing",
         cell: (r) => (
           <span className="setup-marks">
             {r.marks.map((m) => {
@@ -152,7 +152,7 @@ export function ItemSetupCheckPage({ companyId, canEdit }: { companyId: number; 
   );
   const columns = useColumns<Row>("item-setup-check", all);
   const shown = columns.shown as ReportColumn<Row>[];
-  const { searches, onSearch } = useServerSearch("ItemSetup", shown, setPage);
+  const { searches, onSearch } = useServerSearch("ItemSetup.columns", shown, setPage);
 
   const query = useCallback(
     (more: Record<string, string>) => {
@@ -172,7 +172,11 @@ export function ItemSetupCheckPage({ companyId, canEdit }: { companyId: number; 
   );
   useEffect(() => {
     setError("");
-    api<Data>(query({ page: String(page) })).then(setData, setError);
+    api<Data>(query({ page: String(page) })).then(setData, (e) => {
+      // Never leave the last answer on screen under a search it does not match.
+      setData(null);
+      setError(e);
+    });
   }, [query, page, again]);
 
   const title = "Item Setup Check";

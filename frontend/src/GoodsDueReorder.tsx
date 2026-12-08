@@ -240,7 +240,7 @@ export function GoodsDueReorderPage({ companyId }: { companyId: number }) {
         key: "order",
         label: "PO · Purchaser",
         standard: true,
-        search: "order",
+        search: "order_text",
         cell: (r) => (
           <>
             <Link href={doc("purchase-orders", D(r).order_id)}>{D(r).number}</Link>
@@ -249,12 +249,12 @@ export function GoodsDueReorderPage({ companyId }: { companyId: number }) {
         ),
         text: (r) => [D(r).number, D(r).purchaser].filter(Boolean).join(" · "),
       },
-      { key: "supplier", label: "Supplier", standard: true, search: "supplier", cell: (r) => D(r).supplier, text: (r) => D(r).supplier },
+      { key: "supplier", label: "Supplier", standard: true, search: "supplier_text", cell: (r) => D(r).supplier, text: (r) => D(r).supplier },
       {
         key: "item",
         label: "Item",
         standard: true,
-        search: "item",
+        search: "item_text",
         cell: (r) => (
           <>
             <Link href={`#/items?view=${D(r).item_id}`}>{D(r).code}</Link> {D(r).item}
@@ -298,7 +298,7 @@ export function GoodsDueReorderPage({ companyId }: { companyId: number }) {
         key: "status",
         label: "Status",
         standard: true,
-        search: "status",
+        search: "status_text",
         cell: (r) => (
           <>
             <span className={`pill ${STATUS_PILL[D(r).status] ?? ""}`}>{D(r).status_label}</span>
@@ -323,7 +323,7 @@ export function GoodsDueReorderPage({ companyId }: { companyId: number }) {
         key: "item",
         label: "Item · Group",
         fixed: true,
-        search: "item",
+        search: "item_text",
         cell: (r) => (
           <>
             <Link href={`#/items?view=${R(r).item_id}`}>{R(r).code}</Link> {R(r).item}
@@ -414,7 +414,7 @@ export function GoodsDueReorderPage({ companyId }: { companyId: number }) {
         key: "supplier",
         label: "Preferred Supplier · Rate",
         standard: true,
-        search: "supplier",
+        search: "supplier_text",
         cell: (r) => (
           <>
             {R(r).supplier ? R(r).supplier : <span className="rate-short">no preferred supplier</span>}

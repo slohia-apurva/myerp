@@ -228,7 +228,7 @@ export function PurchasePriceHistoryPage({ companyId }: { companyId: number }) {
         ),
         text: (r) => [r.number, r.bill_no && `Bill ${r.bill_no}`].filter(Boolean).join(" · "),
       },
-      { key: "supplier", label: "Supplier", standard: true, search: "supplier", cell: (r) => r.supplier, text: (r) => r.supplier },
+      { key: "supplier", label: "Supplier", standard: true, search: "supplier_text", cell: (r) => r.supplier, text: (r) => r.supplier },
       {
         key: "item",
         label: "Item",

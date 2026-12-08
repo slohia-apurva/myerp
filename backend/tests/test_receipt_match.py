@@ -118,6 +118,8 @@ def test_rate_qty_gst_and_over_ordered_gaps(buyer, received, alpha):
     assert report(buyer, g, match="ordered")["count"] == 1
     assert report(buyer, g, billed=inv.number)["count"] == 2
     assert report(buyer, g, receipt="nothing-like-this")["count"] == 0
+    # The Supplier column search is text, apart from the Supplier filter (an id).
+    assert report(buyer, g, supplier_text="nobody-like-this")["count"] == 0
     trail = call(
         buyer, "get", f"companies/{g['company']}/order-receipt-bill-match/?trail={t['line_id']}"
     ).json()

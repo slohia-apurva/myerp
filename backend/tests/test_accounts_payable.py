@@ -48,6 +48,8 @@ def test_a_bill_less_its_debit_note_is_what_the_supplier_ledger_owes(store, buye
     assert bills["count"] == 1 and bills["labels"][0] == "Not Due"
     row = bills["results"][0]
     assert row["our_no"] == inv["number"] and row["bill_no"] == "DTT/1201"
+    # The Purchaser column search is text, apart from the Purchaser filter (an id).
+    assert _report(buyer, g, purchaser_text="nobody-like-this")["count"] == 0
     assert row["amount"] == inv["total"]
     assert row["dn"] == note["total"] and row["dn_note"] == note["number"]
     with use_tenant(alpha):

@@ -255,12 +255,12 @@ export function PaymentDueCashOutflowPage({ companyId }: { companyId: number }) 
         ),
         text: (r) => `${dmy(L(r).due)}${L(r).late ? ` (${days(L(r).late)} late)` : ""}`,
       },
-      { key: "kind", label: "Kind", standard: true, search: "kind", nowrap: true, cell: (r) => <span className={`pill ${PILL[L(r).kind_label] ?? ""}`}>{L(r).kind_label}</span>, text: (r) => L(r).kind_label },
+      { key: "kind", label: "Kind", standard: true, search: "kind_text", nowrap: true, cell: (r) => <span className={`pill ${PILL[L(r).kind_label] ?? ""}`}>{L(r).kind_label}</span>, text: (r) => L(r).kind_label },
       {
         key: "pay_to",
         label: "Pay To",
         standard: true,
-        search: "pay_to",
+        search: "pay_to_text",
         cell: (r) => (
           <>
             {L(r).pay_to} {L(r).msme && <Msme />}
@@ -272,7 +272,7 @@ export function PaymentDueCashOutflowPage({ companyId }: { companyId: number }) 
         key: "against",
         label: "Against",
         standard: true,
-        search: "against",
+        search: "against_text",
         cell: (r) => {
           const x = L(r);
           const kind = DOC[x.against_kind];
@@ -317,7 +317,7 @@ export function PaymentDueCashOutflowPage({ companyId }: { companyId: number }) 
         key: "supplier",
         label: "Supplier",
         fixed: true,
-        search: "supplier",
+        search: "supplier_text",
         cell: (r) =>
           S(r).id ? (
             <>

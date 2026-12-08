@@ -69,6 +69,8 @@ def test_one_line_per_section_with_the_deductee_and_when_to_pay(buyer, office, a
     assert report(buyer, office, view="deductees")["results"][0]["tds"] == "830.00"
     assert report(buyer, office, supplier="darjeel")["count"] == 1
     assert report(buyer, office, section="194J(b)")["count"] == 0
+    # The Section column search is text, apart from the Section filter.
+    assert report(buyer, office, section_text="nothing-like-this")["count"] == 0
 
 
 def test_past_due_interest_return_filed_and_no_pan(buyer, office, alpha):
