@@ -14,7 +14,7 @@ import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { useOnReturn } from "./Refresh";
 import { unitLabel, useUnits } from "./Units";
 
-/** Entry › Purchase › Advance Licences (Sidharth, 2026-12-07, previews
+/** Masters › ImExp › Advance Licences (Sidharth, 2026-12-07, previews
  * mockups/advance-licence/1 and 3): each licence with the imports it allows duty free,
  * the export obligation it carries and their dates. Only an Owner adds or changes one.
  * Bills of entry use up its imports; export invoices (when Sales has them) meet its
@@ -811,7 +811,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
   return (
     <FormPage
       title={l ? `Advance Licence ${l.number}` : "New Advance Licence"}
-      sub={l ? `Entry › Purchase › Advance Licences · ${l.stage_label}` : "Type it in from the DGFT copy"}
+      sub={l ? `Masters › ImExp › Advance Licences · ${l.stage_label}` : "Type it in from the DGFT copy"}
       formId="licence-form"
       onSubmit={save}
       onCancel={props.onDone}
