@@ -43,14 +43,22 @@ from buying.api import _branch_address, _letterhead, _money, _plain
 from core import attachments, india, numbering, paging, words
 from core.api import Signed
 from core.companies import visible_companies
-from core.models import Ledger, Party, WarehouseLocation
+from core.models import Ledger, Package, Party, WarehouseLocation
 from posting import accounts, service
 from posting import api as posting_api
 from posting.service import GLLine, StockLine, Voucher
 from selling import invoices as inv_api
 from selling.api import _company, _split
-from selling.models import CreditNote, CreditNoteLine, DeliveryNoteBin, SalesInvoice
+from selling.delivery import _use_package
+from selling.models import (
+    CreditNote,
+    CreditNoteBag,
+    CreditNoteLine,
+    DeliveryNoteBin,
+    SalesInvoice,
+)
 from selling.picking import factor as unit_factor
+from selling.picking import package_label
 from tenancy.context import tenant_atomic
 
 KIND = "credit_note"
@@ -117,6 +125,67 @@ def batches_sent(il) -> list[dict]:
 
 def _sent_of(ln: CreditNoteLine) -> dict | None:
     return next((b for b in batches_sent(ln.invoice_line) if b["batch"] == ln.batch), None)
+
+
+def bags_sent(il, batch) -> dict[int, dict]:
+    """The bags this invoice line's goods went out in, of one batch: only they
+    can come back (Sidharth, 2026-12-08, GST: goods come back against the
+    invoice they went on). Quantities in the line's unit."""
+    f = unit_factor(il.note_line.order_line)
+    found: dict[int, dict] = {}
+    bins = DeliveryNoteBin.objects.filter(
+        line=il.note_line, batch=batch, qty__gt=0, package__isnull=False
+    ).select_related("package")
+    for b in bins.order_by("package__seq"):
+        row = found.setdefault(b.package_id, {"package": b.package, "sent": ZERO})
+        row["sent"] += b.qty / f
+    return found
+
+
+def loose_sent(il, batch) -> Decimal:
+    """What went out of this batch not in a numbered bag, in the line's unit."""
+    f = unit_factor(il.note_line.order_line)
+    q = DeliveryNoteBin.objects.filter(
+        line=il.note_line, batch=batch, qty__gt=0, package__isnull=True
+    ).aggregate(q=Sum("qty"))["q"]
+    return (q or ZERO) / f
+
+
+def bag_back(il, package_id: int, note: CreditNote | None = None) -> Decimal:
+    """What earlier submitted notes brought back in this bag."""
+    rows = CreditNoteBag.objects.filter(
+        package_id=package_id,
+        line__invoice_line=il,
+        line__note__status=CreditNote.SUBMITTED,
+    )
+    if note is not None and note.pk:
+        rows = rows.exclude(line__note=note)
+    return rows.aggregate(q=Sum("qty"))["q"] or ZERO
+
+
+def _q3(v: Decimal) -> str:
+    return f"{v:,.3f}"
+
+
+def bag_choices(ln: CreditNoteLine) -> list[dict]:
+    """The bags this line can bring back: "PK-000418 · 25.000 Kg"."""
+    unit = inv_api._unit_name(ln.unit)
+    out = []
+    for pk, row in bags_sent(ln.invoice_line, ln.batch).items():
+        left = row["sent"] - bag_back(ln.invoice_line, pk, ln.note)
+        if left <= 0:
+            continue
+        out.append(
+            {
+                "id": pk,
+                "number": row["package"].number,
+                "label": package_label(row["package"]),
+                "sent": _plain(row["sent"]),
+                "left": _plain(left),
+                "text": f"{row['package'].number} · {_q3(left)} {unit}",
+            }
+        )
+    return out
 
 
 def back_of_batch(il, batch, note: CreditNote | None = None) -> Decimal:
@@ -186,6 +255,10 @@ def _line_out(ln: CreditNoteLine) -> dict:
         "igst": str(ln.igst),
         "amount": str(ln.amount),
         "cost": str(ln.cost),
+        "bags": [
+            {"package": b.package_id, "number": b.package.number, "qty": _plain(b.qty)}
+            for b in ln.bags.all()
+        ],
     }
     if note.status == CreditNote.DRAFT:
         row["returned"] = _plain(returned(il, note))
@@ -195,6 +268,8 @@ def _line_out(ln: CreditNoteLine) -> dict:
             sent = _sent_of(ln)
             row["sent"] = _plain(sent["qty"]) if sent else "0"
             row["sent_from"] = str(sent["location"]) if sent else ""
+            row["bags_sent"] = bag_choices(ln)
+            row["loose_sent"] = _plain(loose_sent(il, ln.batch))
             row["cost_rate"] = (
                 _plain((sent["cost"] / sent["qty"]).quantize(Decimal("0.01")))
                 if sent and sent["qty"]
@@ -295,7 +370,7 @@ def note_out(note: CreditNote, lines: bool = True) -> dict:
     if lines:
         rows = note.lines.select_related(
             "item", "unit", "batch", "location__parent__parent", "invoice_line__note_line"
-        )
+        ).prefetch_related("bags__package")
         data["lines"] = [_line_out(ln) for ln in rows]
         data["dues_after"] = _dues_after(note)
         if note.status == CreditNote.DRAFT and note.kind == CreditNote.GOODS_BACK:
@@ -405,8 +480,14 @@ def _totals(note: CreditNote, lines) -> None:
     note.round_off = note.total - exact
 
 
+class BagSerializer(serializers.Serializer):
+    package = serializers.IntegerField()
+    qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal("0"))
+
+
 class LineSerializer(serializers.Serializer):
     id = serializers.IntegerField()
+    bags = BagSerializer(many=True, required=False)
     qty = serializers.DecimalField(max_digits=18, decimal_places=6, required=False, min_value=0)
     location = serializers.IntegerField(required=False, allow_null=True)
     new_rate = serializers.DecimalField(
@@ -424,6 +505,38 @@ class NoteSerializer(serializers.Serializer):
     remarks = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
     lines = LineSerializer(many=True, required=False, default=list)
     submit = serializers.BooleanField(required=False, default=False)
+
+
+def _bags_of(ln: CreditNoteLine, given: list[dict], label: str) -> tuple[list[CreditNoteBag], str]:
+    """The bags a goods-back line brings back, checked: only bags that went out
+    on this invoice, each up to what went out in it; the rest of the line's
+    quantity must have gone out loose."""
+    sent = bags_sent(ln.invoice_line, ln.batch)
+    rows, seen = [], set()
+    unit = inv_api._unit_name(ln.unit)
+    for b in given:
+        if not b["qty"]:
+            continue
+        if b["package"] not in sent or b["package"] in seen:
+            return [], (
+                f"{label}: only bags that went to {ln.note.customer.name} on this invoice can "
+                "come back; pick one of them."
+            )
+        seen.add(b["package"])
+        left = sent[b["package"]]["sent"] - bag_back(ln.invoice_line, b["package"], ln.note)
+        if b["qty"] > left:
+            number = sent[b["package"]]["package"].number
+            return [], f"{label}: {number} went out with {_q3(left)} {unit} left to come back."
+        rows.append(CreditNoteBag(line=ln, package_id=b["package"], qty=b["qty"]))
+    in_bags = sum((r.qty for r in rows), ZERO)
+    if ln.qty < in_bags:
+        return [], f"{label}: the bags hold more than the quantity coming back."
+    if ln.qty - in_bags > loose_sent(ln.invoice_line, ln.batch):
+        return [], (
+            f"{label}: pick the bags coming back (only bags that went out on this invoice); "
+            f"{_q3(ln.qty - in_bags)} {unit} is not in a bag."
+        )
+    return rows, ""
 
 
 def _set_line(ln: CreditNoteLine, given: dict, note: CreditNote, places: dict) -> list[str]:
@@ -496,12 +609,22 @@ def _save(note: CreditNote, data: dict) -> None:
     )
     by_id = {ln.pk: ln for ln in lines}
     errors: list[str] = []
+    bags: dict[int, list[CreditNoteBag]] = {}
     for given in data.get("lines", []):
         ln = by_id.get(given["id"])
         if ln is None:
             errors.append("A line is not on this credit note: open it again.")
             continue
-        errors += _set_line(ln, given, note, places)
+        found = _set_line(ln, given, note, places)
+        errors += found
+        if not found and note.kind == CreditNote.GOODS_BACK and _stock_item(ln):
+            if "bags" in given or ln.qty:
+                label = f"Line {ln.position} ({ln.item.name})"
+                rows, problem = _bags_of(ln, given.get("bags") or [], label)
+                if problem:
+                    errors.append(problem)
+                else:
+                    bags[ln.pk] = rows
     if errors:
         raise ValidationError({"lines": errors})
     CreditNoteLine.objects.bulk_update(
@@ -518,6 +641,9 @@ def _save(note: CreditNote, data: dict) -> None:
             "amount",
         ],
     )
+    if bags:
+        CreditNoteBag.objects.filter(line_id__in=bags).delete()
+        CreditNoteBag.objects.bulk_create([b for rows in bags.values() for b in rows])
     _totals(note, lines)
     note.save()
 
@@ -617,6 +743,11 @@ def _check_left(note: CreditNote, lines: list[CreditNoteLine]) -> None:
             )
         if _comes_back(note, ln) and ln.location_id is None:
             errors.append(f"Line {ln.position} ({ln.item.name}): pick the bin it comes back into.")
+        if _comes_back(note, ln):
+            given = [{"package": b.package_id, "qty": b.qty} for b in ln.bags.all()]
+            _, problem = _bags_of(ln, given, f"Line {ln.position} ({ln.item.name})")
+            if problem:
+                errors.append(problem)
     if errors:
         raise ValidationError({"detail": "This credit note cannot be submitted.", "lines": errors})
 
@@ -693,6 +824,11 @@ def _submit(note: CreditNote, user) -> None:
     voucher = Voucher(company, note.branch, note.note_date, KIND, note.pk, note.number, user)
     service.post(voucher, stock=moves, gl=gl)
     CreditNoteLine.objects.bulk_update(lines, ["position", "cost"])
+    for ln in back:  # the bags are back, keeping their numbers, in the line's bin
+        f = unit_factor(ln.invoice_line.note_line.order_line)
+        for b in ln.bags.all():
+            _use_package(b.package_id, -b.qty * f)
+            Package.objects.filter(pk=b.package_id).update(location=ln.location)
     note.cost_total = sum((ln.cost for ln in back), ZERO)
     note.status = CreditNote.SUBMITTED
     note.submitted_at = timezone.now()
@@ -703,6 +839,12 @@ def _submit(note: CreditNote, user) -> None:
 def _cancel(note: CreditNote, user, reason: str) -> None:
     if note.status == CreditNote.SUBMITTED:
         service.cancel(KIND, note.pk, user)
+        for b in CreditNoteBag.objects.filter(line__note=note).select_related(
+            "line__invoice_line__note_line__order_line"
+        ):
+            _use_package(
+                b.package_id, b.qty * unit_factor(b.line.invoice_line.note_line.order_line)
+            )
     note.status = CreditNote.CANCELLED
     note.cancel_reason = reason[:200]
     note.save()

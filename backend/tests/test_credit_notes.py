@@ -231,3 +231,84 @@ def test_type_change_refills_and_bin_must_be_of_the_branch(seller, books):  # no
         assert bad.status_code == 400 and "pick a bin" in str(bad.json())
     early = call(seller, "patch", url, body(changed, note_date="2020-01-01"))
     assert early.status_code == 400 and "on or after" in str(early.json())
+
+
+def bagged(w, note):
+    """The note's 10 cartons went out as numbered cartons PK-000201 to PK-000210
+    (24 packets each); PK-000299 stayed with us."""
+    from core.models import Package
+    from selling.models import DeliveryNoteBin
+
+    def carton(seq, left="0"):
+        return Package.objects.create(
+            company_id=w["company"], seq=seq, number=f"PK-{seq:06d}", kind="carton",
+            item_id=w["tea"], batch=b.batch, location=b.location, qty=Decimal("24"),
+            left_qty=Decimal(left), status="used_up" if left == "0" else "in_stock",
+            voucher_type="test", voucher_id=1, voucher_number="T-1", position=1, of_count=1,
+        )  # fmt: skip
+
+    with use_tenant(w["tenant"]):
+        [b] = DeliveryNoteBin.objects.filter(line__note_id=note["id"])
+        b.qty, b.package = Decimal("24"), carton(201)
+        b.save(update_fields=["qty", "package"])
+        for seq in range(202, 211):
+            DeliveryNoteBin.objects.create(
+                line=b.line, location=b.location, batch=b.batch, package=carton(seq),
+                qty=Decimal("24"),
+            )  # fmt: skip
+        return carton(299, left="24").pk
+
+
+def test_only_bags_that_went_out_on_the_invoice_come_back(seller, owner, books):  # noqa: F811
+    """Sidharth, 2026-12-08 (mockups/bags-everywhere/2, GST): a sales return takes
+    back only bags that went to the customer on that invoice, keeping their
+    numbers; a part-used bag comes back with less in it."""
+    from core.models import Package
+
+    w = books
+    sales_ledger(w)
+    sent = sent_note(seller, w)
+    ours = bagged(w, sent)
+    inv = call(seller, "post", f"delivery-notes/{sent['id']}/invoice/", {}).json()
+    assert call(seller, "post", f"sales-invoices/{inv['id']}/submit/", {}).status_code == 200
+    note = call(seller, "post", f"sales-invoices/{inv['id']}/credit-note/", {"kind": "goods_back"})
+    note = note.json()
+    [line] = note["lines"]
+    offered = line["bags_sent"]
+    assert [b["number"] for b in offered] == [f"PK-{n:06d}" for n in range(201, 211)]
+    assert offered[0]["text"].startswith("PK-000201 · 1.000 ")  # 24 packets = 1 carton
+    first, second = offered[0]["id"], offered[1]["id"]
+    url = f"credit-notes/{note['id']}/"
+
+    def lines(qty, *bags):
+        return [{"id": line["id"], "qty": qty, "bags": [{"package": k, "qty": q} for k, q in bags]}]
+
+    refused = call(seller, "patch", url, body(note, lines=lines("1", (ours, "1"))))
+    assert refused.status_code == 400 and "only bags that went to" in str(refused.json())
+    refused = call(seller, "patch", url, body(note, lines=lines("2")))
+    assert refused.status_code == 400 and "pick the bags coming back" in str(refused.json())
+    refused = call(seller, "patch", url, body(note, lines=lines("1.5", (first, "1.5"))))
+    assert refused.status_code == 400 and "left to come back" in str(refused.json())
+    saved = call(
+        seller, "patch", url, body(note, lines=lines("1.5", (first, "1"), (second, "0.5")))
+    )
+    assert saved.status_code == 200, saved.json()
+    assert [(b["number"], b["qty"]) for b in saved.json()["lines"][0]["bags"]] == [
+        ("PK-000201", "1"),
+        ("PK-000202", "0.5"),
+    ]
+    done = call(seller, "post", f"{url}submit/", {})
+    assert done.status_code == 200, done.json()
+    with use_tenant(w["tenant"]):
+        back = {
+            k.number: (k.left_qty, k.status) for k in Package.objects.filter(pk__in=[first, second])
+        }
+        assert back == {
+            "PK-000201": (Decimal("24"), "in_stock"),
+            "PK-000202": (Decimal("12"), "part_used"),
+        }
+    # Cancel takes the bags out again.
+    gone = call(owner, "post", f"{url}cancel/", {"reason": "Wrong"})
+    assert gone.status_code == 200, gone.json()
+    with use_tenant(w["tenant"]):
+        assert {k.status for k in Package.objects.filter(pk__in=[first, second])} == {"used_up"}

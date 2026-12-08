@@ -1144,6 +1144,10 @@ def _register() -> None:
                             f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
                             + (f" less {_number(ln.rate)}" if n.kind == "rate" else "")
                             + (f" into {ln.location}" if ln.location_id else "")
+                            + "".join(
+                                f", bag {b.package.number} {_number(b.qty)}"
+                                for b in ln.bags.select_related("package")
+                            )
                             for ln in n.lines.select_related("item", "unit", "location")
                             if ln.qty and ln.taxable
                         )

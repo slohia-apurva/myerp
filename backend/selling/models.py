@@ -748,6 +748,23 @@ class CreditNoteLine(models.Model):
         return f"{self.item} × {self.qty}"
 
 
+class CreditNoteBag(models.Model):
+    """A bag coming back on a "goods come back" line (Sidharth, 2026-12-08,
+    mockups/bags-everywhere/2): only a bag that went to this customer on this
+    invoice, keeping its number; `qty` in the line's unit, up to what went out
+    in it. Submit puts the qty back in the bag, in the line's bin."""
+
+    line = models.ForeignKey(CreditNoteLine, on_delete=models.CASCADE, related_name="bags")
+    package = models.ForeignKey(Package, on_delete=models.PROTECT, related_name="+")
+    qty = models.DecimalField(**QTY)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return f"{self.package} × {self.qty}"
+
+
 class InPlaceTransfer(models.Model):
     """What a Goods Stay in Place invoice made in the buying company, made and
     submitted with the invoice and cancelled only with it (selling/in_place.py)."""
