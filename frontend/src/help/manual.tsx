@@ -3406,6 +3406,20 @@ export const MANUAL: Chapter[] = [
           cheque under "Documents".
         </p>
         <p>
+          Once the supplier is saved, each account line shows "Verify Account"
+          under "Check". Clicking it sends ₹1 to the account through the GST
+          portal connection (each check is paid for, so it runs only when
+          clicked) and brings back the name the bank holds for the account.
+          That name replaces "Account Holder Name" and cannot be changed after;
+          the line shows "✓ Verified" with the date and the name that had been
+          typed. If the bank's name does not look like the supplier's, it also
+          shows "Name differs": check with the supplier before paying. If the
+          bank cannot confirm the account, MyERP says why and nothing changes.
+          Changing the account number or IFSC makes it a new, unchecked
+          account. Checks are counted with the other portal calls on "Admin" ›
+          "GST Portal Access" as "Bank account check".
+        </p>
+        <p>
           In the "Documents" section, keep the papers of the customer or supplier:
           its GST certificate, PAN card, FSSAI licence, MSME / Udyam
           registration, agreements and a cancelled cheque. The section works once

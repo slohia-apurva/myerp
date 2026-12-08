@@ -1618,6 +1618,14 @@ class PartyBankAccount(models.Model):
     bank_name = models.CharField(max_length=100, blank=True)
     branch = models.CharField(max_length=200, blank=True)
     is_main = models.BooleanField(default=False)
+    # "Verify Account" (Sandbox, paid per check): the bank's name for the
+    # account replaces the holder name and locks it; the name typed before is
+    # kept to show. A changed number or IFSC is a new, unverified account.
+    verified_at = models.DateTimeField(null=True, blank=True)
+    verified_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    typed_name = models.CharField(max_length=150, blank=True)
 
     class Meta:
         ordering = ["id"]
@@ -1970,6 +1978,7 @@ class GstApiCall(models.Model):
         ("cancel_eway", "Cancel e-way bill"),
         ("cancel_einvoice", "Cancel e-invoice"),
         ("gstin_lookup", "GSTIN lookup"),
+        ("bank_verify", "Bank account check"),
     ]
 
     company = models.ForeignKey(
