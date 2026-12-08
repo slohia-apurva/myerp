@@ -54,7 +54,7 @@ from core.price_lists import TYPED, check_rate, find_price, find_rate, is_locked
 from core.price_lists import source_words as price_source_words
 from core.terms import terms_for
 from posting.models import GLEntry
-from selling import stock
+from selling import closing, stock
 from selling.models import PickList, SalesOrder, SalesOrderCharge, SalesOrderLine
 from shipping.models import CourierAccount
 from tenancy.context import tenant_atomic
@@ -1016,52 +1016,103 @@ class OrderCancelView(APIView):
 
 
 class OrderLineCloseView(APIView):
-    """POST {reason} closes a line whose balance will not be sent; POST
-    {"reopen": true} opens it again."""
+    """GET shows what closing the line would do (selling/closing.py); POST
+    {reason} closes a line whose balance will not be sent; POST {"reopen": true}
+    opens it again."""
 
     permission_classes = [Signed]
 
-    @tenant_atomic()
-    def post(self, request, pk: int, line: int):
-        _check(request, SUBMIT)
-        o = _order(request, pk, lock=True)
+    def _line(self, o: SalesOrder, line: int) -> SalesOrderLine:
         ln = o.lines.select_related("item", "unit").filter(pk=line).first()
         if ln is None:
             raise NotFound("No such line on this order.")
         if o.status not in (*SalesOrder.OPEN, SalesOrder.DELIVERED, SalesOrder.CLOSED):
             raise ValidationError({"detail": "Only a submitted order's lines can be closed."})
+        return ln
+
+    def get(self, request, pk: int, line: int):
+        _check(request, SUBMIT)
+        o = _order(request, pk)
+        return Response(closing.effects(o, [self._line(o, line)]))
+
+    @tenant_atomic()
+    def post(self, request, pk: int, line: int):
+        _check(request, SUBMIT)
+        o = _order(request, pk, lock=True)
+        ln = self._line(o, line)
         if request.data.get("reopen"):
             if not ln.closed_at:
                 raise ValidationError({"detail": "This line is not closed."})
-            change = f"Line {ln.position} {ln.item.name} reopened"
+            said = [f"Line {ln.position} {ln.item.name} reopened"]
             ln.closed_at, ln.closed_by, ln.close_reason = None, None, ""
+            ln.save(update_fields=["closed_at", "closed_by", "close_reason"])
         else:
             if ln.closed_at:
                 raise ValidationError({"detail": "This line is already closed."})
-            if not ln.item.maintain_stock or ln.delivered_qty >= ln.qty:
+            if not closing.closable(ln):
                 raise ValidationError({"detail": "Nothing is pending on this line."})
-            reason = str(request.data.get("reason", "")).strip()
-            if not reason:
-                raise ValidationError({"reason": ["Say why the rest will not be sent."]})
-            change = (
-                f"Line {ln.position} {ln.item.name} closed, "
-                f"{_plain(ln.qty - ln.delivered_qty)} {ln.unit.short_name} not going: "
-                f"{reason[:200]}"
-            )
-            ln.closed_at, ln.closed_by, ln.close_reason = timezone.now(), request.user, reason[:200]
-        ln.save(update_fields=["closed_at", "closed_by", "close_reason"])
+            reason = _close_reason(request)
+            said = closing.close(o, [ln], request.user, reason)
+            said[0] += f": {reason[:200]}"
         order_status(o)
-        AuditEntry.objects.create(
-            user=request.user,
-            user_name=request.user.display_name[:150],
-            company=o.company,
-            record_type="sales_order",
-            record_id=o.pk,
-            record_name=str(o)[:200],
-            action=AuditEntry.UPDATE,
-            changes=[{"field": "line_closed", "label": "Line", "old": None, "new": change}],
-        )
+        _close_audit(request, o, said)
         return Response(_fresh(o))
+
+
+class OrderCloseView(APIView):
+    """ "Close Order…" (Sidharth, 2026-12-08): GET shows what closing every line
+    still pending would do; POST {reason} closes them all with one reason."""
+
+    permission_classes = [Signed]
+
+    def _pending(self, o: SalesOrder) -> list[SalesOrderLine]:
+        if o.status not in SalesOrder.OPEN:
+            raise ValidationError({"detail": "Only an order with goods still to go can be closed."})
+        lines = [
+            ln
+            for ln in o.lines.select_related("item", "unit").order_by("position")
+            if closing.closable(ln)
+        ]
+        if not lines:
+            raise ValidationError({"detail": "Nothing is pending on this order."})
+        return lines
+
+    def get(self, request, pk: int):
+        _check(request, SUBMIT)
+        o = _order(request, pk)
+        return Response(closing.effects(o, self._pending(o)))
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, SUBMIT)
+        o = _order(request, pk, lock=True)
+        lines = self._pending(o)
+        reason = _close_reason(request)
+        said = closing.close(o, lines, request.user, reason)
+        said.insert(0, f"Order closed: {reason[:200]}")
+        order_status(o)
+        _close_audit(request, o, said)
+        return Response(_fresh(o))
+
+
+def _close_reason(request) -> str:
+    reason = str(request.data.get("reason", "")).strip()
+    if not reason:
+        raise ValidationError({"reason": ["Say why the rest will not be sent."]})
+    return reason
+
+
+def _close_audit(request, o: SalesOrder, said: list[str]) -> None:
+    AuditEntry.objects.create(
+        user=request.user,
+        user_name=request.user.display_name[:150],
+        company=o.company,
+        record_type="sales_order",
+        record_id=o.pk,
+        record_name=str(o)[:200],
+        action=AuditEntry.UPDATE,
+        changes=[{"field": "line_closed", "label": "Line", "old": None, "new": "; ".join(said)}],
+    )
 
 
 # What the form needs ----------------------------------------------------------------

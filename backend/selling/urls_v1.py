@@ -72,6 +72,7 @@ urlpatterns = [
         name="sales-order-bill-and-hold",
     ),
     path("sales-orders/<int:pk>/cancel/", api.OrderCancelView.as_view(), name="sales-order-cancel"),
+    path("sales-orders/<int:pk>/close/", api.OrderCloseView.as_view(), name="sales-order-close"),
     path(
         "sales-orders/<int:pk>/lines/<int:line>/close/",
         api.OrderLineCloseView.as_view(),

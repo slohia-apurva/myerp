@@ -6804,7 +6804,20 @@ export const MANUAL: Chapter[] = [
           Note" (once the pick list is submitted; see "Delivery notes"); the
           Sales Invoice joins it when it is built. The "Delivered" box shows, per item, what was ordered, sent
           and still to go; "Close Line" (with a reason) closes a balance that
-          will not be sent, and "Reopen Line" opens it again. "Cancel order"
+          will not be sent, and "Reopen Line" opens it again. "Close Order…"
+          at the top closes every line still to go at once, with one reason.
+          Before you confirm, a yellow "What closing does" box shows what
+          will happen: the balance stops counting as wanted (Stock Check,
+          reorder and picking leave it out); a pick list that kept stock aside
+          for the line lets go of it, and a pick list left with nothing to
+          pick is cancelled; draft purchase orders, manufacturing orders and
+          stock transfers made from the order for that item are listed with
+          links, but are not changed, so cut or cancel them yourself.
+          Submitted ones are never touched. Reopening a line does not bring
+          back its pick list rows: make a new pick list from "Create ▾". A
+          closed line shows "Closed" beside its item in the Items table.
+          Anyone who may submit sales orders may close and reopen lines.
+          "Cancel order"
           (with a reason) works on a draft or an order nothing has gone
           against, and cancels its pick list too. "Duplicate" makes a new
           draft from the order.
