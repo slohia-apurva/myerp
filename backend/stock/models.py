@@ -492,9 +492,11 @@ class StockAdjustment(models.Model):
 
 
 class StockAdjustmentLine(models.Model):
-    """One batch in one bin (or area), in the item's stock unit. A gain may
-    name a batch not yet in the Batches master (made on Submit); a shortage
-    takes an existing batch, and its rate and amount are fixed on Submit."""
+    """One item found more (Gain) or less (Shortage), in its stock unit. Its
+    bins say where: which bin, batch and bags (Sidharth, 2026-12-08, preview
+    mockups/stock-adjustment/4: the Goods Receipt's "Put away into bins").
+    `rate` is what a new batch comes in at (the item's last batch cost to start
+    with); qty and amount are the bins' totals."""
 
     GAIN, SHORT = "gain", "short"
     DIRECTIONS = [(GAIN, "Gain"), (SHORT, "Shortage")]
@@ -503,13 +505,6 @@ class StockAdjustmentLine(models.Model):
     position = models.PositiveSmallIntegerField()
     direction = models.CharField(max_length=5, choices=DIRECTIONS, default=GAIN)
     item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
-    location = models.ForeignKey(WarehouseLocation, on_delete=models.PROTECT, related_name="+")
-    batch = models.ForeignKey(
-        Batch, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
-    )
-    batch_number = models.CharField(max_length=60, blank=True)  # a new batch, until Submit
-    mfg_date = models.DateField(null=True, blank=True)
-    expiry_date = models.DateField(null=True, blank=True)
     qty = models.DecimalField(**QTY)  # always positive; the direction says which way
     rate = models.DecimalField(**QTY, default=Decimal("0"))
     amount = models.DecimalField(**MONEY, default=Decimal("0"))
@@ -518,7 +513,40 @@ class StockAdjustmentLine(models.Model):
         ordering = ["position", "id"]
 
     def __str__(self) -> str:
-        return f"{self.get_direction_display()} {self.item} × {self.qty} at {self.location}"
+        return f"{self.get_direction_display()} {self.item} × {self.qty}"
+
+
+class StockAdjustmentBin(models.Model):
+    """Where a line's goods are found or missing: one bin (or area) and batch.
+    A gain gives its bags (Packages × Package Type × Qty per Package, all
+    required), numbered on Submit; a new batch is typed here and made on
+    Submit. A shortage names the bag it is missing from (when that bin holds
+    bags of the batch), all of it or part. Rate and amount: the stock's own
+    cost (a shortage's fixed on Submit), or the line's rate for a new batch."""
+
+    line = models.ForeignKey(StockAdjustmentLine, on_delete=models.CASCADE, related_name="bins")
+    location = models.ForeignKey(WarehouseLocation, on_delete=models.PROTECT, related_name="+")
+    batch = models.ForeignKey(
+        Batch, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    batch_number = models.CharField(max_length=60, blank=True)  # a new batch, until Submit
+    mfg_date = models.DateField(null=True, blank=True)
+    expiry_date = models.DateField(null=True, blank=True)
+    packages = models.PositiveIntegerField(null=True, blank=True)
+    package_type = models.CharField(max_length=10, choices=PACKAGE_TYPES, blank=True)
+    package_qty = models.DecimalField(**QTY, null=True, blank=True)
+    package = models.ForeignKey(
+        Package, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    qty = models.DecimalField(**QTY)
+    rate = models.DecimalField(**QTY, default=Decimal("0"))
+    amount = models.DecimalField(**MONEY, default=Decimal("0"))
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return f"{self.line.item} {self.qty} at {self.location}"
 
 
 class ItemSetupSkip(models.Model):

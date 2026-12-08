@@ -1,13 +1,14 @@
-"""Stock Adjustment (Sidharth, 2026-12-08, mockups/stock-adjustment/2): our own
-goods counted more (Gain, in at its own rate) or less (Shortage, out at the
-batch's own cost) than the books show; Dr/Cr the item group's Stock Ledger
-against the company's "Stock Adjustment" ledger, netted per ledger; Owner only."""
+"""Stock Adjustment (Sidharth, 2026-12-08, mockups/stock-adjustment/2 and 4): our
+own goods counted more (Gain, in at its own rate, in numbered bags) or less
+(Shortage, out at the batch's own cost, from a bag when the bin holds bags)
+than the books show; Dr/Cr the item group's Stock Ledger against the company's
+"Stock Adjustment" ledger, netted per ledger; Owner only."""
 
 from decimal import Decimal
 
 import pytest
 
-from core.models import Batch, Company, Item, Ledger
+from core.models import Batch, Company, Item, Ledger, Package
 from posting import accounts
 from posting.models import GLEntry, StockMove
 from posting.service import StockLine, Voucher, post
@@ -63,75 +64,124 @@ def body(w, lines, **more):
     }
 
 
-def test_gains_and_shortages_post_stock_and_books(owner, counted):  # noqa: F811
+def bags(where, n, each, kind="bag", **more):
+    return {"location": where, "packages": n, "package_type": kind, "package_qty": each, **more}
+
+
+def gain(w, item, rows, rate=None):
+    return {"direction": "gain", "item": w[item], "rate": rate, "bins": rows}
+
+
+def short(w, item, rows):
+    return {"direction": "short", "item": w[item], "bins": rows}
+
+
+def gl_of(w, pk):
+    with use_tenant(w["tenant"]):
+        return {
+            g.ledger.name: (g.debit, g.credit)
+            for g in GLEntry.objects.filter(
+                voucher_type="stock_adjustment", voucher_id=pk, is_reversal=False
+            ).select_related("ledger")
+        }
+
+
+def test_gains_and_shortages_post_stock_bags_and_books(owner, counted):  # noqa: F811
     w = counted
     lines = [
-        # 5 more of batch L-1 found: its own cost, 200, whatever is typed.
-        {"direction": "gain", "item": w["loose"], "location": w["bin"], "batch": w["l1"],
-         "qty": "5", "rate": "999"},
-        # A new batch found, at a typed rate.
-        {"direction": "gain", "item": w["loose"], "location": w["bin"], "batch_number": "L-7",
-         "mfg_date": "2026-10-01", "expiry_date": "2028-09-30", "qty": "2", "rate": "150"},
-        # 8 Green Tea short: leaves at its cost, 10.
-        {"direction": "short", "item": w["tea"], "location": w["bin"], "qty": "8"},
-    ]  # fmt: skip
+        # 5 more of batch L-1 found in 2 bags: its own cost, 200, whatever is typed.
+        gain(w, "loose", [bags(w["bin"], 2, "2.5", batch=w["l1"])], rate="999"),
+        # A new batch found, at the typed rate; a chest of another weight is another row.
+        gain(
+            w,
+            "loose",
+            [
+                bags(w["bin"], 1, "2", batch_number="L-7", mfg_date="2026-10-01"),
+                bags(w["bin"], 1, "1.5", kind="chest", batch_number="L-7"),
+            ],
+            rate="150",
+        ),
+        # 8 Green Tea short from a bin without bags: leaves at its cost, 10.
+        short(w, "tea", [{"location": w["bin"], "qty": "8"}]),
+    ]
     made = call(owner, "post", url(w), body(w, lines))
     assert made.status_code == 201, made.json()
     e = made.json()
-    assert (e["gain"], e["short"], e["value"]) == ("1300.00", "80.00", "1220.00")
-    assert [x["in_books"] for x in e["lines"]] == ["100", None, "50"]
+    assert (e["gain"], e["short"], e["value"]) == ("1525.00", "80.00", "1445.00")
+    assert [ln["qty"] for ln in e["lines"]] == ["5", "3.5", "8"]
+    assert (
+        e["lines"][0]["bins"][0]["in_books"] == "100" and e["lines"][0]["bins"][0]["rate"] == "200"
+    )
     shown = call(owner, "get", f"stock-adjustments/{e['id']}/ledger-posting/").json()
     assert [(r["ledger_name"], r["debit"], r["credit"]) for r in shown["rows"]] == [
-        ("Stock", "1220.00", "0.00"),
-        ("Stock Adjustment", "0.00", "1220.00"),
+        ("Stock", "1445.00", "0.00"),
+        ("Stock Adjustment", "0.00", "1445.00"),
     ]
     done = call(owner, "post", f"stock-adjustments/{e['id']}/submit/", {})
     assert done.status_code == 200, done.json()
     e = done.json()
-    assert e["status"] == "submitted" and "/SA/" in e["number"] and e["value"] == "1220.00"
+    assert e["status"] == "submitted" and "/SA/" in e["number"] and e["value"] == "1445.00"
+    assert [(k["kind"], k["qty"], k["position"], k["of_count"]) for k in e["packages"]] == [
+        ("bag", "2.5", 1, 4),
+        ("bag", "2.5", 2, 4),
+        ("bag", "2", 3, 4),
+        ("chest", "1.5", 4, 4),
+    ]
     with use_tenant(w["tenant"]):
         moves = StockMove.objects.filter(voucher_type="stock_adjustment", voucher_id=e["id"])
         assert sorted((m.item_id, m.batch.number if m.batch else "", m.qty) for m in moves) == [
             (w["tea"], "", Decimal("-8")),
             (w["loose"], "L-1", Decimal("5")),
+            (w["loose"], "L-7", Decimal("1.5")),
             (w["loose"], "L-7", Decimal("2")),
         ]
         assert Batch.objects.filter(item_id=w["loose"], number="L-7").exists()
-        gl = {
-            g.ledger.name: (g.debit, g.credit)
-            for g in GLEntry.objects.filter(voucher_type="stock_adjustment").select_related(
-                "ledger"
-            )
-        }
-        assert gl == {
-            "Stock": (Decimal("1220.00"), Decimal("0")),
-            "Stock Adjustment": (Decimal("0"), Decimal("1220.00")),
-        }
         adj = Ledger.objects.get(company_id=w["company"], name="Stock Adjustment")
         assert adj.system_code == accounts.STOCK_ADJUSTMENT
+    assert gl_of(w, e["id"]) == {
+        "Stock": (Decimal("1445.00"), Decimal("0")),
+        "Stock Adjustment": (Decimal("0"), Decimal("1445.00")),
+    }
 
 
-def test_a_net_shortage_is_debited_to_stock_adjustment(owner, counted):  # noqa: F811
+def test_a_shortage_comes_out_of_a_bag(owner, counted):  # noqa: F811
     w = counted
-    lines = [
-        {"direction": "short", "item": w["loose"], "location": w["bin"], "batch": w["l1"],
-         "qty": "3"},
-    ]  # fmt: skip
-    made = call(owner, "post", url(w), body(w, lines, submit=True))
+    found = call(
+        owner, "post", url(w), body(w, [gain(w, "tea", [bags(w["bin"], 2, "5")])], submit=True)
+    ).json()
+    first, second = found["packages"]
+    look = call(
+        owner,
+        "get",
+        url(w) + f"look/?branch={w['branch']}&item={w['tea']}&location={w['bin']}&date={w['day']}",
+    ).json()
+    texts = [b["text"] for b in look["bags"]]
+    assert [t.split(" · ")[0] for t in texts] == [first["number"], second["number"]]
+    assert all(" · 5.000 " in t for t in texts)  # number, quantity and unit
+    loose = call(
+        owner, "post", url(w), body(w, [short(w, "tea", [{"location": w["bin"], "qty": "3"}])])
+    )
+    assert loose.status_code == 400 and "holds bags: tick the bag" in str(loose.json())
+    too_much = [{"location": w["bin"], "package": first["id"], "qty": "6"}]
+    refused = call(owner, "post", url(w), body(w, [short(w, "tea", too_much)]))
+    assert refused.status_code == 400 and "cannot be missing from it" in str(refused.json())
+    part = [{"location": w["bin"], "package": first["id"], "qty": "3"}]
+    made = call(owner, "post", url(w), body(w, [short(w, "tea", part)], submit=True))
     assert made.status_code == 201, made.json()
     e = made.json()
-    assert e["value"] == "-600.00" and e["lines"][0]["rate"] == "200"
+    assert e["value"] == "-30.00" and e["lines"][0]["bins"][0]["package_number"] == first["number"]
     with use_tenant(w["tenant"]):
-        gl = {
-            g.ledger.name: (g.debit, g.credit)
-            for g in GLEntry.objects.filter(voucher_type="stock_adjustment").select_related(
-                "ledger"
-            )
-        }
-        assert gl == {
-            "Stock Adjustment": (Decimal("600.00"), Decimal("0")),
-            "Stock": (Decimal("0"), Decimal("600.00")),
-        }
+        bag = Package.objects.get(pk=first["id"])
+        assert (bag.left_qty, bag.status) == (Decimal("2"), Package.PART_USED)
+    assert gl_of(w, e["id"]) == {
+        "Stock Adjustment": (Decimal("30.00"), Decimal("0")),
+        "Stock": (Decimal("0"), Decimal("30.00")),
+    }
+    gone = call(owner, "post", f"stock-adjustments/{e['id']}/cancel/", {"reason": "Found it"})
+    assert gone.status_code == 200, gone.json()
+    with use_tenant(w["tenant"]):
+        bag = Package.objects.get(pk=first["id"])
+        assert (bag.left_qty, bag.status) == (Decimal("5"), Package.IN_STOCK)
 
 
 def test_line_checks(owner, counted):  # noqa: F811
@@ -142,30 +192,29 @@ def test_line_checks(owner, counted):  # noqa: F811
             default_request_type=Item.CUSTOMER_PROVIDED, customer=party
         )
     bad = [
-        {"direction": "short", "item": w["loose"], "location": w["bin"], "batch": w["l1"],
-         "qty": "101"},
-        {"direction": "short", "item": w["loose"], "location": w["bin"], "batch_number": "NEW",
-         "qty": "1"},
-        {"direction": "gain", "item": w["loose"], "location": w["bin"], "batch_number": "L-8",
-         "qty": "1"},
-        {"direction": "gain", "item": w["tea"], "location": w["bin"], "qty": "1", "rate": "1"},
-    ]  # fmt: skip
+        short(w, "loose", [{"location": w["bin"], "batch": w["l1"], "qty": "101"}]),
+        short(w, "loose", [{"location": w["bin"], "batch_number": "NEW", "qty": "1"}]),
+        gain(w, "loose", [bags(w["bin"], 1, "1", batch_number="L-8")]),
+        gain(w, "loose", [{"location": w["bin"], "batch": w["l1"], "packages": 2}]),
+        gain(w, "tea", [bags(w["bin"], 1, "1")], rate="1"),
+    ]
     refused = call(owner, "post", url(w), body(w, bad, reason=""))
     assert refused.status_code == 400
     text = " ".join(refused.json()["lines"])
     for words in (
         "Give the reason",
-        "Line 1: only 100 of Loose Leaf can leave",
+        "Line 1: only 100.000 kg of Loose Leaf can leave",
         "Line 2: a shortage is taken from a batch that is there",
-        "Line 3: give the rate",
-        "Line 4: Green Tea 100 g is a customer's own goods",
+        "Line 3: give the rate of Loose Leaf's new batch",
+        "Line 4: give the Packages, Package Type and Qty per Package",
+        "Line 5: Green Tea 100 g is a customer's own goods",
     ):
         assert words in text, text
 
 
 def test_only_an_owner_adjusts(stores, owner, counted):  # noqa: F811
     w = counted
-    one = [{"item": w["tea"], "location": w["bin"], "qty": "1", "rate": "10"}]
+    one = [gain(w, "tea", [bags(w["bin"], 1, "1")])]
     refused = call(stores, "post", url(w), body(w, one))
     assert refused.status_code == 403 and "Only an Owner" in str(refused.json())
     made = call(owner, "post", url(w), body(w, one)).json()
@@ -184,6 +233,7 @@ def test_look_fills_in_books_and_rate(owner, counted):  # noqa: F811
     ).json()
     assert look == {
         "in_books": "100",
+        "bags": [],
         "rate": "200",
         "rate_from": "batch's own cost",
         "rate_fixed": True,
@@ -195,16 +245,13 @@ def test_look_fills_in_books_and_rate(owner, counted):  # noqa: F811
     tea = call(
         owner, "get", url(w) + f"look/?branch={w['branch']}&item={w['tea']}&location={w['bin']}"
     ).json()
-    assert (tea["rate"], tea["rate_from"], tea["rate_fixed"]) == (
-        "10",
-        "latest cost in store",
-        True,
-    )
+    got = (tea["rate"], tea["rate_from"], tea["rate_fixed"])
+    assert got == ("10", "latest cost in store", True)
 
 
-def test_cancel_reverses_goods_and_books(owner, counted):  # noqa: F811
+def test_cancel_reverses_goods_bags_and_books(owner, counted):  # noqa: F811
     w = counted
-    one = [{"item": w["tea"], "location": w["bin"], "qty": "4", "rate": "10"}]
+    one = [gain(w, "tea", [bags(w["bin"], 2, "2")])]
     e = call(owner, "post", url(w), body(w, one, submit=True)).json()
     gone = call(owner, "post", f"stock-adjustments/{e['id']}/cancel/", {"reason": "Recounted"})
     assert gone.status_code == 200, gone.json()
@@ -213,11 +260,13 @@ def test_cancel_reverses_goods_and_books(owner, counted):  # noqa: F811
         assert sum(m.qty for m in moves) == 0
         gl = GLEntry.objects.filter(voucher_type="stock_adjustment", voucher_id=e["id"])
         assert sum(g.debit - g.credit for g in gl) == 0 and gl.filter(is_reversal=True).exists()
+        made = Package.objects.filter(voucher_type="stock_adjustment", voucher_id=e["id"])
+        assert {k.status for k in made} == {Package.CANCELLED}
 
 
 def test_cancel_is_refused_once_gained_goods_are_used(owner, counted):  # noqa: F811
     w = counted
-    one = [{"item": w["tea"], "location": w["bin"], "qty": "4", "rate": "10"}]
+    one = [gain(w, "tea", [bags(w["bin"], 1, "4")])]
     e = call(owner, "post", url(w), body(w, one, submit=True)).json()
     with use_tenant(w["tenant"]), tenant_atomic():
         company = Company.objects.get(pk=w["company"])
@@ -236,7 +285,7 @@ def test_cancel_is_refused_once_gained_goods_are_used(owner, counted):  # noqa: 
 
 def test_stock_adjustment_prints(owner, counted):  # noqa: F811
     w = counted
-    one = [{"item": w["tea"], "location": w["bin"], "qty": "1", "rate": "10"}]
+    one = [gain(w, "tea", [bags(w["bin"], 1, "1")])]
     made = call(owner, "post", url(w), body(w, one)).json()
     slip = call(owner, "get", f"stock-adjustments/{made['id']}/pdf/")
     assert slip.status_code == 200 and slip["Content-Type"] == "application/pdf"
