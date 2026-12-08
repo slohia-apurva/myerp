@@ -179,7 +179,9 @@ def test_daily_round_asks_only_connected_transporters(seller, books, monkeypatch
     def fake(account, shipments):
         seen.append((account.name, [s.awb for s in shipments]))
         s = shipments[0]
-        at = timezone.now() - datetime.timedelta(hours=1)
+        # Now, not an hour ago: in the first hour after midnight IST an hour ago is
+        # before the start of the booking day, where the "Booked" event sits.
+        at = timezone.now()
         event = {"shipment": s, "at": at, "status": "in_transit", "place": "Nagpur Hub"}
         return [
             event,
