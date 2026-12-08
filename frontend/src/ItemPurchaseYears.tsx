@@ -135,7 +135,7 @@ export function ItemYearsBody(props: {
           </>
         ),
     },
-    ...(props.by === "item" ? [{ label: "Item Group", search: "group", sort: "group", cell: (r: YearRow) => r.group }] : []),
+    ...(props.by === "item" ? [{ label: "Item Group", search: "group_text", sort: "group", cell: (r: YearRow) => r.group }] : []),
     { label: "Unit", search: "unit", cell: (r) => r.unit || <span className="small">mixed</span> },
   ];
   const fold = (r: YearRow) => {

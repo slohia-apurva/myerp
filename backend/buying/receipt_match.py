@@ -328,7 +328,7 @@ def _shown(x: dict, show: str) -> bool:
 
 SEARCHES = {
     "receipt": ("receipt", "challan", "order"),
-    "supplier": ("supplier",),
+    "supplier_text": ("supplier",),
     "item": ("code", "item"),
     "billed": ("bill_text",),
     "match": ("match",),

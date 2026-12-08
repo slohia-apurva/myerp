@@ -193,7 +193,7 @@ export function TdsRegisterPage({ companyId }: { companyId: number }) {
         key: "section",
         label: "Section",
         standard: true,
-        search: "section",
+        search: "section_text",
         nowrap: true,
         cell: (r) => <SectionCell s={{ section: r.section, new_section: r.new_section }} />,
         text: (r) => (r.new_section ? `${r.new_section} (old ${r.section})` : r.section),

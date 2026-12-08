@@ -76,6 +76,8 @@ def test_one_line_per_item_with_rates_value_and_share(buyer, received):
     ]
     # Searches and sort on the server.
     assert [r["name"] for r in report(buyer, g, item="box")["results"]] == ["Tea Box"]
+    # The Item Group column search is text, apart from the Item Group filter (an id).
+    assert report(buyer, g, group_text="nothing-like-this")["results"] == []
     assert [r["name"] for r in report(buyer, g, sort="value")["results"]] == ["Tea Box", "CTC Tea"]
 
 

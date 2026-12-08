@@ -43,6 +43,8 @@ def test_an_invoice_less_its_credit_note_is_what_the_customer_ledger_owes(seller
 
     bills = _report(seller, w, view="bills")
     assert bills["count"] == 1 and bills["labels"][0] == "Not Due"
+    # The Salesman column search is text, apart from the Salesman filter (an id).
+    assert _report(seller, w, salesman_text="nobody-like-this")["count"] == 0
     row = bills["results"][0]
     assert row["invoice_no"] == inv["number"] and row["invoice"] == inv["id"]
     assert row["amount"] == inv["total"]

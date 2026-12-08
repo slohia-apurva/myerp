@@ -187,6 +187,8 @@ def test_search_sort_dates_and_pages_on_the_server(buyer, world, alpha):
         old = DAY - datetime.timedelta(days=40)
         bill(world, number="PI-0", day=old)
     assert [r["number"] for r in report(buyer, world, supplier="assam")["results"]] == ["PI-2"]
+    # The Branch column search is text, apart from the Branch filter (an id).
+    assert report(buyer, world, branch_name="nothing-like-this")["count"] == 0
     assert report(buyer, world, bill_no="dt")["count"] == 1
     assert report(buyer, world, kind="direct")["count"] == 1
     assert [r["number"] for r in report(buyer, world, sort="-number")["results"]][0] == "PI-2"

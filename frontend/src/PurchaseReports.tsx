@@ -64,7 +64,11 @@ export function useServerSearch<T>(name: string, shown: ReportColumn<T>[], setPa
     },
     [shown],
   );
-  return { searches, onSearch };
+  // Only this screen's own search names go to the server: a search kept from before a column's
+  // search was renamed must never land on a filter of the same name.
+  const names = useMemo(() => new Set(shown.map((c) => c.search).filter(Boolean)), [shown]);
+  const current = useMemo(() => Object.fromEntries(Object.entries(searches).filter(([k]) => names.has(k))), [searches, names]);
+  return { searches: current, onSearch };
 }
 
 /** "Export to Excel": the same sheets as Print and PDF, as an Excel file. */
@@ -579,7 +583,7 @@ export function PurchaseRegisterPage({ companyId }: { companyId: number }) {
         cell: (r) => (r.reverse_charge ? <span className="pill warn" title="The GST columns are the tax we pay ourselves">RCM</span> : ""),
         text: (r) => (r.reverse_charge ? "Yes" : ""),
       },
-      { key: "branch", label: "Branch", search: "branch", cell: (r) => r.branch, text: (r) => r.branch },
+      { key: "branch", label: "Branch", search: "branch_name", cell: (r) => r.branch, text: (r) => r.branch },
       { key: "term", label: "Credit Term", search: "term", cell: (r) => r.term, text: (r) => r.term },
       { key: "due", label: "Due Date", nowrap: true, cell: (r) => dmy(r.due), text: (r) => dmy(r.due) },
       { key: "rate", label: "GST %", standard: true, num: true, cell: (r) => (r.rate === null ? "" : `${r.rate}%`), text: (r) => (r.rate === null ? "" : `${r.rate}%`) },

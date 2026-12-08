@@ -244,7 +244,7 @@ export function PurchaseReturnsDebitNotesPage({ companyId }: { companyId: number
         key: "number",
         label: "Debit Note",
         standard: true,
-        search: "number",
+        search: "number_text",
         cell: (r) => (
           <>
             <Link href={doc("debit-notes", N(r).id)}>{N(r).number}</Link>
@@ -258,7 +258,7 @@ export function PurchaseReturnsDebitNotesPage({ companyId }: { companyId: number
         key: "supplier",
         label: "Supplier · GSTIN",
         standard: true,
-        search: "supplier",
+        search: "supplier_text",
         cell: (r) => (
           <>
             {N(r).supplier}
@@ -271,7 +271,7 @@ export function PurchaseReturnsDebitNotesPage({ companyId }: { companyId: number
         key: "bill",
         label: "Against Bill",
         standard: true,
-        search: "bill",
+        search: "bill_text",
         cell: (r) => (
           <>
             <Link href={doc("purchase-invoices", N(r).invoice_id)}>{N(r).invoice}</Link>
@@ -289,7 +289,7 @@ export function PurchaseReturnsDebitNotesPage({ companyId }: { companyId: number
         key: "kind",
         label: "Kind · Reason",
         standard: true,
-        search: "kind",
+        search: "kind_text",
         cell: (r) => (
           <>
             {N(r).kind_name}
@@ -319,7 +319,7 @@ export function PurchaseReturnsDebitNotesPage({ companyId }: { companyId: number
         key: "b2",
         label: "GSTR-2B",
         standard: true,
-        search: "b2",
+        search: "b2_text",
         cell: (r) =>
           N(r).b2 ? (
             <span className={`pill ${B2_PILL[N(r).b2] ?? ""}`} title={N(r).b2 === "differs" && N(r).b2_taxable ? `2B taxable ₹${rupees(N(r).b2_taxable as string)}` : undefined}>
@@ -352,7 +352,7 @@ export function PurchaseReturnsDebitNotesPage({ companyId }: { companyId: number
         key: "number",
         label: "Return · Transport",
         standard: true,
-        search: "number",
+        search: "number_text",
         cell: (r) => (
           <>
             <Link href={doc("purchase-returns", R(r).id)}>{R(r).number}</Link>
@@ -361,12 +361,12 @@ export function PurchaseReturnsDebitNotesPage({ companyId }: { companyId: number
         ),
         text: (r) => [R(r).number, R(r).transporter, R(r).lr_no && `LR ${R(r).lr_no}`, R(r).eway && `e-way ${R(r).eway}`].filter(Boolean).join(" · "),
       },
-      { key: "supplier", label: "Supplier", standard: true, search: "supplier", cell: (r) => R(r).supplier, text: (r) => R(r).supplier },
+      { key: "supplier", label: "Supplier", standard: true, search: "supplier_text", cell: (r) => R(r).supplier, text: (r) => R(r).supplier },
       {
         key: "receipt",
         label: "From Receipt · Items",
         standard: true,
-        search: "receipt",
+        search: "receipt_text",
         cell: (r) => (
           <>
             <Link href={doc("goods-receipts", R(r).receipt_id)}>{R(r).receipt}</Link>
@@ -375,14 +375,14 @@ export function PurchaseReturnsDebitNotesPage({ companyId }: { companyId: number
         ),
         text: (r) => `${R(r).receipt} · ${R(r).items}`,
       },
-      { key: "reason", label: "Reason", standard: true, search: "reason", cell: (r) => R(r).reason_name, text: (r) => R(r).reason_name },
+      { key: "reason", label: "Reason", standard: true, search: "reason_text", cell: (r) => R(r).reason_name, text: (r) => R(r).reason_name },
       { key: "qty", label: "Qty", standard: true, num: true, sort: false, cell: (r) => (R(r).qty === null ? "mixed" : `${num(R(r).qty as string)} ${R(r).unit}`), text: (r) => (R(r).qty === null ? "mixed" : `${num(R(r).qty as string)} ${R(r).unit}`) },
       { key: "value", label: "Value ₹", standard: true, num: true, cell: (r) => rupees(R(r).value), text: (r) => rupees(R(r).value) },
       {
         key: "debit",
         label: "Debit Notes",
         standard: true,
-        search: "debit",
+        search: "debit_text",
         cell: (r) => (
           <>
             <span className={`pill ${DEBIT_PILL[R(r).debit_state] ?? ""}`}>{R(r).debit_label}</span>

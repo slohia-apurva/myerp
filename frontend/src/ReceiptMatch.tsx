@@ -239,7 +239,7 @@ export function ReceiptMatchPage({ companyId }: { companyId: number }) {
         ),
         text: (r) => [L(r).receipt, L(r).challan && `Challan ${L(r).challan}`, `Order ${L(r).order}`].filter(Boolean).join(" · "),
       },
-      { key: "supplier", label: "Supplier", standard: true, search: "supplier", cell: (r) => L(r).supplier, text: (r) => L(r).supplier },
+      { key: "supplier", label: "Supplier", standard: true, search: "supplier_text", cell: (r) => L(r).supplier, text: (r) => L(r).supplier },
       {
         key: "item",
         label: "Item",
@@ -360,7 +360,7 @@ export function ReceiptMatchPage({ companyId }: { companyId: number }) {
         cell: (r) => (kind ? <Link href={doc(kind, G(r).id)}>{G(r).name}</Link> : G(r).name),
         text: (r) => G(r).name,
       },
-      ...(by !== "supplier" ? [{ key: "supplier", label: "Supplier", standard: true, search: "supplier", cell: (r: Row) => G(r).supplier, text: (r: Row) => G(r).supplier } as ReportColumn<Row>] : []),
+      ...(by !== "supplier" ? [{ key: "supplier", label: "Supplier", standard: true, search: "supplier_text", cell: (r: Row) => G(r).supplier, text: (r: Row) => G(r).supplier } as ReportColumn<Row>] : []),
       { key: "lines", label: "Lines", standard: true, num: true, cell: (r) => G(r).lines, text: (r) => String(G(r).lines) },
       { key: "open", label: "Not Matched", standard: true, num: true, cell: (r) => G(r).open || "", text: (r) => (G(r).open ? String(G(r).open) : "") },
       { key: "unbilled", label: "Not Billed ₹", standard: true, num: true, cell: (r) => <span className="rate-short">{blank(G(r).unbilled)}</span>, text: (r) => blank(G(r).unbilled) },

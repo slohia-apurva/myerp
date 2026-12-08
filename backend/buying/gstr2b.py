@@ -717,7 +717,7 @@ def _has(r: dict, keys, word: str) -> bool:
 
 
 SEARCHES = {
-    "match": ["match_label", "earlier"],
+    "match_text": ["match_label", "earlier"],
     "supplier": ["supplier", "gstin"],
     "bill_no": ["bill_no", "bill_no_2b", "date", "date_2b"],
     "entry": ["doc"],

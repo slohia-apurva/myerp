@@ -144,8 +144,15 @@ def test_check_filter_and_search(owner, setup):  # noqa: F811
     w = setup
     data = call(owner, "get", url(w, check="M1")).json()
     assert [r["id"] for r in data["results"]] == [w["loose"]]
-    data = call(owner, "get", url(w, missing="lead time")).json()
+    data = call(owner, "get", url(w, q_missing="lead time")).json()
     assert [r["id"] for r in data["results"]] == [w["tea"]]
+    # The Item Group column search is text, apart from the Item Group filter (an id).
+    data = call(owner, "get", url(w, q_group="general", q_name="loose")).json()
+    assert [r["id"] for r in data["results"]] == [w["loose"]]
+    data = call(owner, "get", url(w, q_group="nothing like this")).json()
+    assert data["results"] == []
+    data = call(owner, "get", url(w, q_fulfilment="manufacture")).json()
+    assert [r["id"] for r in data["results"]] == [w["loose"]]
     data = call(owner, "get", url(w, area="manufacturing")).json()
     assert [r["id"] for r in data["results"]] == [w["loose"]]
     assert call(owner, "get", url(w, check="Z9")).status_code == 400

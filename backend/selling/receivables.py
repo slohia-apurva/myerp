@@ -246,7 +246,12 @@ def _customer_out(r: dict) -> dict:
 
 # --- searching, sorting, paging ---------------------------------------------
 
-CUSTOMER_SEARCH = {"customer": "customer", "code": "code", "term": "term", "salesman": "salesman"}
+CUSTOMER_SEARCH = {
+    "customer": "customer",
+    "code": "code",
+    "term": "term",
+    "salesman_text": "salesman",
+}
 BILL_SEARCH = {
     "customer": "customer",
     "invoice_no": "invoice_no",

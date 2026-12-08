@@ -210,7 +210,7 @@ export function ItemPurchaseAnalysisPage({ companyId }: { companyId: number }) {
           ),
         text: (r) => (r.code ? `${r.code} ${r.name}` : r.name || "None"),
       },
-      ...(by === "item" ? [{ key: "group", label: "Item Group", standard: true, search: "group", cell: (r: Row) => r.group, text: (r: Row) => r.group } as ReportColumn<Row>] : []),
+      ...(by === "item" ? [{ key: "group", label: "Item Group", standard: true, search: "group_text", cell: (r: Row) => r.group, text: (r: Row) => r.group } as ReportColumn<Row>] : []),
       { key: "unit", label: "Unit", standard: true, search: "unit", cell: (r) => r.unit || <span className="small">mixed</span>, text: (r) => r.unit || "mixed" },
       { key: "bills", label: "Bills", standard: true, num: true, cell: (r) => r.bills, text: (r) => String(r.bills) },
       { key: "suppliers", label: "Suppliers", standard: true, num: true, cell: (r) => r.suppliers, text: (r) => String(r.suppliers) },

@@ -103,6 +103,8 @@ def test_one_item_over_time_with_its_agreed_price(buyer, history):
     # The picked item's id is not a column search.
     assert report(buyer, g, item=g["tea"], item_text="box")["count"] == 0
     assert report(buyer, g, item=g["tea"], item_text="ctc")["count"] == 2
+    # The Supplier column search is text, apart from the Supplier filter (an id).
+    assert report(buyer, g, item=g["tea"], supplier_text="nobody-like-this")["count"] == 0
     assert (
         report(buyer, g, item=g["tea"], to=(START - datetime.timedelta(days=1)).isoformat())[
             "count"

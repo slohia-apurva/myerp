@@ -267,7 +267,7 @@ def _change(now, then) -> Decimal | None:
     return ((now - then) * 100 / then).quantize(Decimal("0.1"))
 
 
-SEARCHES = {"item": ("code", "name"), "group": ("group",), "unit": ("unit",)}
+SEARCHES = {"item": ("code", "name"), "group_text": ("group",), "unit": ("unit",)}
 SORTS = {
     "item": "name",
     "group": "group",
