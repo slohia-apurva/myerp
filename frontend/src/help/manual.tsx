@@ -4113,7 +4113,9 @@ export const MANUAL: Chapter[] = [
         <ol>
           <li>Click "New Stock Receipt".</li>
           <li>
-            Pick the "Branch" and, if you like, the "Area"
+            Pick the "Customer" first: whose goods are coming in. Only
+            customers who have "Customer Provided" items are listed, with how
+            many they have. Then pick the "Branch" and, if you like, the "Area"
             where the goods go ("Receiving area or default store" otherwise).
             Give the "Date", the "Customer's Challan No" and "Challan Date",
             the "Transporter" ("By Customer" if they brought it), "Vehicle No",
@@ -4121,10 +4123,11 @@ export const MANUAL: Chapter[] = [
             work order.
           </li>
           <li>
-            Add the items with "Qty" and "Unit". Only items marked "Customer
-            Provided" are listed. The "Customer" is not picked: it comes from
-            the first item (each item names its customer in Masters › Items),
-            and after that only that customer's items are offered. For each line pick where it is "Put In" (a
+            Add the items with "Qty" and "Unit". Only that customer's
+            "Customer Provided" items are listed (each item names its customer
+            in Masters › Items); until a customer is picked the item box reads
+            "Pick the customer first". Changing the "Customer" after adding
+            items asks before it removes those lines. For each line pick where it is "Put In" (a
             bin or area; empty means the Area above), the "Batch" for an item
             that keeps batches (the customer's lot number will do), and how
             many "Bags" and of what "Bag Type".
@@ -4146,14 +4149,14 @@ export const MANUAL: Chapter[] = [
         <ol>
           <li>Click "New Stock Delivery".</li>
           <li>
-            Pick the "Branch" and, if the goods should come from
+            Pick the "Customer" first, as on the receipt. Then pick the "Branch" and, if the goods should come from
             one area only, the "Area" ("Whole branch" otherwise). Give the
             "Date", "Transporter", "Vehicle No", "E-way Bill No", who "Handed
             Over By" and the "Reason".
           </li>
           <li>
-            Add the items. The "Customer" comes from the first item, as on
-            the receipt. "Customer's Stock" shows what that customer has at
+            Add the items: only that customer's items are listed.
+            "Customer's Stock" shows what that customer has at
             the branch, in red when it is less than the quantity.
           </li>
           <li>

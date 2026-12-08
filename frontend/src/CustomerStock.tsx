@@ -115,7 +115,7 @@ type FormItem = {
 };
 type Setup = {
   customer_group: number | null;
-  customers: { id: number; name: string; is_active: boolean }[];
+  customers: { id: number; name: string; is_active: boolean; items: number }[];
   branches: {
     id: number;
     name: string;
@@ -539,12 +539,16 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
     setProblems(null);
     if (position) window.setTimeout(() => document.getElementById(`cs-line-${position}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
   };
-  // Whose goods: the customer of the first item chosen (one entry, one customer's goods).
-  const owner = lines.map((l) => items.find((i) => String(i.id) === l.item)).find((i) => i?.owner_name);
-  const ownerLedger = owner?.customer ? String(owner.customer) : "";
-  useEffect(() => {
-    if (mayEdit && setup && ownerLedger !== fields.customer) setFields((f) => ({ ...f, customer: ownerLedger }));
-  }, [mayEdit, setup, ownerLedger, fields.customer]);
+  // Whose goods: the customer is picked first, and only their items are offered
+  // (Sidharth 2026-12-08: one entry, one customer's goods).
+  const customerName = setup?.customers.find((c) => String(c.id) === fields.customer)?.name ?? e?.customer_name ?? "";
+  const pickCustomer = (v: string) => {
+    if (v === fields.customer) return;
+    const filled = lines.filter((l) => l.item).length;
+    if (filled && !window.confirm(`Remove the ${filled === 1 ? "line" : `${filled} lines`} of ${customerName}?`)) return;
+    setFields((f) => ({ ...f, customer: v }));
+    if (filled) setLines([emptyLine()]);
+  };
   if (id && !e)
     return (
       <section className="page">
@@ -671,10 +675,18 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
           <Fold title={receipt ? "Customer and Challan" : "Customer and Despatch"} open summary={e ? `${e.customer_name} · ${shortDate(e.entry_date)}` : ""}>
             {mayEdit ? (
               <div className="item-fields">
-<div>
-                  <Facts rows={[["Customer", owner?.owner_name || "Comes from the items"]]} />
-                  <span className="small">{owner && !owner.customer ? `${owner.owner_name} has no customer ledger in this company yet` : "Set on each item (Masters › Items, \"Customer Provided\")"}</span>
-                </div>
+<label>
+                  <span className="req">Customer</span>
+                  <Combobox
+                    value={fields.customer}
+                    onChange={pickCustomer}
+                    required
+                    options={(setup?.customers ?? [])
+                      .filter((c) => c.is_active || String(c.id) === fields.customer)
+                      .map((c) => ({ value: String(c.id), label: c.name, hint: `${c.items} ${c.items === 1 ? "item" : "items"}` }))}
+                  />
+                  <span className="small">Only customers with "Customer Provided" items are listed</span>
+                </label>
                 <label>
                   <span className="req">Branch</span>
                   <Combobox
@@ -814,7 +826,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                               <Combobox
                                 value={l.item}
                                 ariaLabel={`Item on line ${k + 1}`}
-                                placeholder="Type to search items…"
+                                placeholder={fields.customer ? "Type to search items…" : "Pick the customer first"}
                                 create={newItem}
                                 onChange={(v) =>
                                   setLine({
@@ -822,7 +834,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                                     unit: String(itemOf(v)?.stock_unit ?? ""),
                                   })
                                 }
-                                options={items.filter((i) => !owner || i.owner_name === owner.owner_name || String(i.id) === l.item).map((i) => ({
+                                options={items.filter((i) => (fields.customer && String(i.customer) === fields.customer) || String(i.id) === l.item).map((i) => ({
                                   value: String(i.id),
                                   label: i.name,
                                   hint: [i.item_number, i.owner_name].filter(Boolean).join(" · "),
@@ -924,7 +936,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                   </button>
                 </div>
                 <p className="small">
-                  Only items marked "Customer Provided" are listed.{" "}
+                  {customerName ? `Only ${whose(customerName)} "Customer Provided" items are listed.` : "Pick the customer first; then only their \"Customer Provided\" items are listed."}{" "}
                   {receipt
                     ? 'Each bag gets its own number (PK-…) on Submit, with the line\'s quantity shared equally; print their labels from "Print ▾".'
                     : "Bins and batches are picked from this customer's own stock each time the draft is saved, and again on Submit."}
