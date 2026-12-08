@@ -4452,20 +4452,27 @@ export const MANUAL: Chapter[] = [
             can say who counted and where.
           </li>
           <li>
-            Add one line per batch per bin: "Item", "Batch No", "Bin", "Gain /
-            Short" and "Qty". "In Books" shows what that bin holds of that
-            batch on the date, so you can see the difference against your
-            count.
+            Add one line per item: "Item", "Gain / Short" and, for a gain
+            of a new batch, "Rate ₹". The line looks like a Goods Receipt line:
+            its bins fold into one row with a green ✓ or a red mark, and "Edit
+            bins" opens them.
           </li>
           <li>
-            "Gain" adds stock found. "Batch No" lists the item's batches; to
-            add stock as a new batch, type its number and pick 'New batch "…"',
-            then give its "Mfg Date" and "Expiry Date". The new batch joins
-            Masters › Batches on Submit.
+            "Gain" adds stock found, under "Put away into bins". Each row
+            gives "Bin", "Batch No" (with "Mfg Date" and "Expiry Date" for a
+            new one), "Packages", "Package Type" and "Qty per Package"; "Qty"
+            is worked out. Bag numbers are a must, as on a Goods Receipt: bags
+            of different weights go on separate rows. "In Books" shows what
+            that bin holds of that batch on the date. To add stock as a new
+            batch, type its number in "Batch No" and pick 'New batch "…"'; it
+            joins Masters › Batches on Submit.
           </li>
           <li>
-            "Shortage" takes out stock that is missing, from a batch that is
-            in that bin. It cannot take out more than the bin holds.
+            "Shortage" takes out stock that is missing, under "Take from
+            bins". Pick the "Bin" and "Batch No", then the bag ("PK-000414 ·
+            25.000 Kg" shows what is left in it) and the "Qty" missing. A part
+            of a bag may be missing; the row then says how much stays in it. It
+            cannot take out more than the bag or the bin holds.
           </li>
           <li>
             "Rate ₹" fills itself and is greyed out: an existing batch takes its
@@ -4492,10 +4499,14 @@ export const MANUAL: Chapter[] = [
         </p>
         <h3>Print and cancel</h3>
         <p>
-          "Print" lists "Stock Adjustment Sheet" and "Download PDF". "Cancel"
+          "Print" lists "Stock Adjustment Sheet", "Bag Labels (label printer, 100 × 50
+          mm)", "Bag Labels (A4 sheet, 24 a page)" and "Download PDF". Gained bags get their
+          numbers on Submit, and the "Packages" box lists them; tick some to
+          reprint only their labels. "Cancel"
           (with a reason) sets a draft aside, or reverses the goods and the
-          ledger entries of a submitted one; this is refused once gained goods
-          have been used. Keep the signed count sheet in the "Attachments" box.
+          ledger entries of a submitted one: gained bags are cancelled and
+          bags marked short get their quantity back. This is refused once
+          gained goods have been used. Keep the signed count sheet in the "Attachments" box.
         </p>
       </>
     ),

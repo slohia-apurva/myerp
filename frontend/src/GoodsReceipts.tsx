@@ -1458,7 +1458,7 @@ function BinCheckPopup(props: { lines: LineDraft[]; all: LineDraft[]; onGo: (l: 
 }
 
 /** After Submit every bag or box has its own number, for stickers and tracing (Sidharth, 2026-11-15). */
-function PackagesBox({ rows, ticked, onTick }: { rows: PackageRow[]; ticked: number[]; onTick: (ids: number[]) => void }) {
+export function PackagesBox({ rows, ticked, onTick }: { rows: PackageRow[]; ticked: number[]; onTick: (ids: number[]) => void }) {
   const kinds = new Set(rows.map((k) => k.kind_label));
   const name = kinds.size === 1 ? [...kinds][0].toLowerCase() : "package";
   const units = new Set(rows.map((k) => k.unit_name));
