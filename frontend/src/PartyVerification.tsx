@@ -33,6 +33,10 @@ type Row = {
   replied_at: string | null;
   failed: string;
   last_note: string;
+  /** Some contact has an email. */
+  has_email: boolean;
+  /** A supplier has a bank account (null for a customer, who needs none). */
+  has_bank: boolean | null;
 };
 type Settings = {
   remind_first: number;
@@ -106,6 +110,8 @@ function StatusPill({ row }: { row: Row }) {
 export function PartyVerificationPage({ companyId }: { companyId: number }) {
   const [page, setPage] = useKept("PartyVerification.page", 1);
   const [show, setShow] = useKept("PartyVerification.show", "");
+  // Every supplier has an email and a bank account (Sidharth, 2026-12-08): those missing either.
+  const [missing, setMissing] = useKept("PartyVerification.missing", false);
   const [data, setData] = useState<Listing | null>(null);
   const [error, setError] = useState<unknown>("");
   const [ticked, setTicked] = useState<Set<number>>(new Set());
@@ -154,6 +160,22 @@ export function PartyVerificationPage({ companyId }: { companyId: number }) {
         sort: false,
         cell: (r) => (r.send_to.length ? r.send_to.join(", ") : <span className="small">No email</span>),
         text: (r) => r.send_to.join(", ") || "No email",
+      },
+      {
+        key: "has_email",
+        label: "Email",
+        standard: true,
+        sort: false,
+        cell: (r) => (r.has_email ? <span className="pill on">✓</span> : <span className="pill warn">Missing</span>),
+        text: (r) => (r.has_email ? "Yes" : "Missing"),
+      },
+      {
+        key: "has_bank",
+        label: "Bank Details",
+        standard: true,
+        sort: false,
+        cell: (r) => (r.has_bank === null ? "" : r.has_bank ? <span className="pill on">✓</span> : <span className="pill bad">Missing</span>),
+        text: (r) => (r.has_bank === null ? "" : r.has_bank ? "Yes" : "Missing"),
       },
       {
         key: "status",
@@ -210,10 +232,11 @@ export function PartyVerificationPage({ companyId }: { companyId: number }) {
   const filters = useMemo(() => {
     const q = new URLSearchParams();
     if (show) q.set("show", show);
+    if (missing) q.set("missing", "1");
     if (columns.sort) q.set("sort", columns.sort);
     Object.entries(searches).forEach(([k, v]) => v && q.set(k, v));
     return q.toString();
-  }, [show, columns.sort, searches]);
+  }, [show, missing, columns.sort, searches]);
   const base = `v1/companies/${companyId}/party-verification/`;
   useEffect(() => {
     setError("");
@@ -406,6 +429,17 @@ export function PartyVerificationPage({ companyId }: { companyId: number }) {
               }}
             />
           </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={missing}
+              onChange={(e) => {
+                setMissing(e.target.checked);
+                setPage(1);
+              }}
+            />
+            Missing Bank Or Email Only
+          </label>
         </div>
       </Section>
       <div className="report-scroll">
@@ -428,7 +462,7 @@ export function PartyVerificationPage({ companyId }: { companyId: number }) {
             {data && rows.length === 0 && (
               <tr>
                 <td colSpan={shown.length + 2} className="small">
-                  {Object.values(searches).some(Boolean) || show ? "Nothing matches." : "This company has no customers or suppliers yet."}
+                  {Object.values(searches).some(Boolean) || show || missing ? "Nothing matches." : "This company has no customers or suppliers yet."}
                 </td>
               </tr>
             )}

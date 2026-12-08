@@ -8,7 +8,7 @@ import { PartyProducts, type PartyProduct } from "./PartyProducts";
 import { Combobox } from "./Combobox";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
 import { useEffect, useState, type ReactNode } from "react";
-import { api } from "./api";
+import { api, type ApiError } from "./api";
 import { useTransporterSearch } from "./Shipments";
 import { creatable } from "./Create";
 import { useCreditTerms } from "./CreditTerms";
@@ -40,6 +40,17 @@ export type PartyContact = {
   is_primary: boolean;
   /** The other types: automated emails go to the contacts of the right type. */
   kinds: string[];
+};
+
+/** A supplier's bank account (Sidharth, 2026-12-08). Bank and branch come from the IFSC, never typed. */
+export type PartyBankAccount = {
+  holder_name: string;
+  account_number: string;
+  ifsc: string;
+  /** Filled from the IFSC (read only). */
+  bank_name: string;
+  branch: string;
+  is_main: boolean;
 };
 
 /** What a contact is for, besides Main. Keep in step with CONTACT_KINDS in core/models.py. */
@@ -93,6 +104,8 @@ export type Party = {
   no_auto_reminders?: boolean;
   addresses: PartyAddress[];
   contacts: PartyContact[];
+  /** Suppliers' bank accounts; a supplier may be saved without any (listed as missing on Party Verification). */
+  bank_accounts?: PartyBankAccount[];
   products: PartyProduct[];
   lock?: LockInfo;
   /** Documents kept for the party (read only; the Documents tab saves its own). */
@@ -131,6 +144,7 @@ export const blankParty = (stateCode: string): Party => ({
   preferred_transporter: null,
   addresses: [],
   contacts: [],
+  bank_accounts: [],
   products: [],
 });
 
@@ -148,7 +162,7 @@ const blankAddress = (stateCode: string): PartyAddress => ({
 
 const blankContact = (): PartyContact => ({ name: "", designation: "", phone: "", email: "", is_primary: false, kinds: [] });
 
-export type PartyTab = "none" | "general" | "details" | "addresses" | "contacts" | "documents" | "products" | "prices" | "labels" | "extra";
+export type PartyTab = "none" | "general" | "details" | "addresses" | "contacts" | "banks" | "documents" | "products" | "prices" | "labels" | "extra";
 
 /** The tab strip at the top of a customer/supplier ledger form. */
 export function PartyTabBar(props: {
@@ -164,6 +178,7 @@ export function PartyTabBar(props: {
     ["details", "GST and credit"],
     ["addresses", `Addresses (${props.party.addresses.length})`],
     ["contacts", `Contacts (${props.party.contacts.length})`],
+    ...(props.supplier ? ([["banks", `Bank Details (${(props.party.bank_accounts ?? []).length})`]] as [PartyTab, string][]) : []),
     ["documents", `Documents (${props.party.document_count ?? 0})`],
     ["products", `Products (${(props.party.products ?? []).length})`],
     ...(props.supplier ? [] : ([["labels", "Labels"]] as [PartyTab, string][])),
@@ -263,6 +278,180 @@ function foldIfFilled(button: HTMLElement, fold: () => void) {
   const empty = button.closest(".address-card")?.querySelector<HTMLInputElement>(":invalid");
   if (empty) empty.reportValidity();
   else fold();
+}
+
+type IfscFound = { ifsc: string; bank: string; branch: string; address: string };
+
+/** "Bank Details" of a supplier (Sidharth, 2026-12-08, preview mockups/supplier-bank/3): one line per account
+ * with Edit; the IFSC fills Bank and Branch (they cannot be typed) and the account number is typed twice. */
+function BankAccounts(props: { value: PartyBankAccount[]; onChange: (rows: PartyBankAccount[]) => void; partyName: string; resetKey: unknown }) {
+  const rows = props.value;
+  const open = useOpenRows(props.resetKey);
+  // What was typed in "Confirm Account Number", per open row (never saved).
+  const [confirm, setConfirm] = useState<Record<number, string>>({});
+  const [ifscNote, setIfscNote] = useState<Record<number, string>>({});
+  const setRow = (i: number, change: Partial<PartyBankAccount>) =>
+    props.onChange(rows.map((r, j) => (j === i ? { ...r, ...change } : change.is_main ? { ...r, is_main: false } : r)));
+  const lookUp = (i: number, code: string) => {
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(code)) {
+      setIfscNote((n) => ({ ...n, [i]: code.length >= 11 ? "An IFSC is 11 characters like HDFC0001234." : "" }));
+      return;
+    }
+    setIfscNote((n) => ({ ...n, [i]: "Looking up…" }));
+    api<IfscFound>(`v1/ifsc/${code}/`).then(
+      (found) => {
+        setIfscNote((n) => ({ ...n, [i]: "" }));
+        props.onChange(rows.map((r, j) => (j === i ? { ...r, ifsc: code, bank_name: found.bank, branch: found.branch } : r)));
+      },
+      (e: ApiError) => {
+        setIfscNote((n) => ({ ...n, [i]: e.message }));
+        props.onChange(rows.map((r, j) => (j === i ? { ...r, ifsc: code, bank_name: "", branch: "" } : r)));
+      },
+    );
+  };
+  const done = (button: HTMLElement, i: number) => {
+    const r = rows[i];
+    if (confirm[i] !== undefined && confirm[i] !== r.account_number) {
+      const box = button.closest(".address-card")?.querySelector<HTMLInputElement>("input[name=confirm-account]");
+      box?.setCustomValidity("The two account numbers differ.");
+      box?.reportValidity();
+      return;
+    }
+    if (!r.bank_name) {
+      setIfscNote((n) => ({ ...n, [i]: n[i] || "Enter an IFSC that a bank branch has." }));
+      return;
+    }
+    foldIfFilled(button, () => open.hide(i));
+  };
+  return (
+    <>
+      {rows.length === 0 && <p className="small">No bank account yet. Party Verification lists suppliers without one, and its mail asks for it.</p>}
+      {rows.length > 0 && (
+        <table className="row-list">
+          <thead>
+            <tr>
+              <th>Main</th>
+              <th>Account Holder Name</th>
+              <th>Bank</th>
+              <th>Account Number</th>
+              <th>IFSC</th>
+              <th>Branch</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) =>
+              !open.isOpen(i) ? (
+                <tr key={i}>
+                  <td>{r.is_main && <span className="tag">Main</span>}</td>
+                  <td>{r.holder_name || props.partyName}</td>
+                  <td>{r.bank_name}</td>
+                  <td>{r.account_number}</td>
+                  <td>{r.ifsc}</td>
+                  <td>{r.branch}</td>
+                  <td className="row-edit">
+                    <button type="button" className="link" onClick={() => { setConfirm((c) => ({ ...c, [i]: r.account_number })); open.show(i); }}>
+                      Edit
+                    </button>
+                  </td>
+                </tr>
+              ) : (
+                <tr key={i}>
+                  <td colSpan={7} className="row-open">
+                    <div className="address-card">
+                      <div className="row">
+                        <label>
+                          Account Holder Name
+                          <input value={r.holder_name} placeholder={props.partyName} onChange={(e) => setRow(i, { holder_name: e.target.value })} />
+                        </label>
+                        <label>
+                          IFSC
+                          <input
+                            required
+                            value={r.ifsc}
+                            maxLength={11}
+                            placeholder="e.g. HDFC0001234"
+                            onChange={(e) => {
+                              const code = e.target.value.toUpperCase().replace(/\s/g, "");
+                              setRow(i, { ifsc: code, bank_name: "", branch: "" });
+                              if (code.length === 11) lookUp(i, code);
+                              else setIfscNote((n) => ({ ...n, [i]: "" }));
+                            }}
+                          />
+                          <span className={ifscNote[i] && ifscNote[i] !== "Looking up…" ? "small error" : "small"}>
+                            {ifscNote[i] || "Bank and branch fill from the IFSC."}
+                          </span>
+                        </label>
+                      </div>
+                      <div className="row">
+                        <label>
+                          Account Number
+                          <input required value={r.account_number} onChange={(e) => setRow(i, { account_number: e.target.value.replace(/\s/g, "") })} />
+                        </label>
+                        <label>
+                          Confirm Account Number
+                          <input
+                            name="confirm-account"
+                            required
+                            value={confirm[i] ?? ""}
+                            onPaste={(e) => e.preventDefault()}
+                            onChange={(e) => {
+                              e.target.setCustomValidity("");
+                              setConfirm((c) => ({ ...c, [i]: e.target.value.replace(/\s/g, "") }));
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <div className="row">
+                        <label>
+                          Bank
+                          <input value={r.bank_name} disabled placeholder="From the IFSC" />
+                        </label>
+                        <label>
+                          Branch
+                          <input value={r.branch} disabled placeholder="From the IFSC" />
+                        </label>
+                      </div>
+                      <div className="address-flags">
+                        <label className="check">
+                          <input type="checkbox" checked={r.is_main} onChange={(e) => setRow(i, { is_main: e.target.checked })} />
+                          Main
+                        </label>
+                        <button
+                          type="button"
+                          className="link danger"
+                          onClick={() => {
+                            props.onChange(rows.filter((_, j) => j !== i));
+                            open.removed(i);
+                            setConfirm({});
+                          }}
+                        >
+                          Remove
+                        </button>
+                        <button type="button" onClick={(e) => done(e.currentTarget, i)}>
+                          Done
+                        </button>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
+      )}
+      <button
+        type="button"
+        className="link"
+        onClick={() => {
+          open.show(rows.length);
+          props.onChange([...rows, { holder_name: props.partyName, account_number: "", ifsc: "", bank_name: "", branch: "", is_main: rows.length === 0 }]);
+        }}
+      >
+        + Add Bank Account
+      </button>
+    </>
+  );
 }
 
 /** The "Party details" part of the ledger form. */
@@ -903,6 +1092,9 @@ export function PartyFields({
         + Add contact
       </button>
       </PanelBox>
+      <PanelBox ctx={ctx} code="banks" off={!supplier}>
+        <BankAccounts value={p.bank_accounts ?? []} onChange={(bank_accounts) => set({ bank_accounts })} partyName={p.name ?? ""} resetKey={p.id} />
+      </PanelBox>
       {extraTab && (
         <PanelBox ctx={ctx} code="extra">
           {extraTab.content}
@@ -968,6 +1160,28 @@ export function PartySummary({ party: p, states, supplier }: { party: Party; sta
               </li>
             ))}
           </ul>
+        </SidePanel>
+      )}
+      {supplier && (
+        <SidePanel title="Bank Details">
+          {(p.bank_accounts ?? []).length === 0 ? (
+            <p className="small">
+              <span className="pill warn">Missing</span> No bank account yet.
+            </p>
+          ) : (
+            <ul className="address-list cards-2">
+              {(p.bank_accounts ?? []).map((b) => (
+                <li key={b.account_number} className="address-card">
+                  <div>
+                    <strong>{b.bank_name}</strong>
+                    {b.is_main && <span className="pill on">Main</span>}
+                  </div>
+                  <div>{b.account_number}</div>
+                  <div className="small">{[b.holder_name, b.ifsc, b.branch].filter(Boolean).join(" · ")}</div>
+                </li>
+              ))}
+            </ul>
+          )}
         </SidePanel>
       )}
       {p.contacts.length > 0 && (

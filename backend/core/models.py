@@ -1605,6 +1605,43 @@ class PartyContact(models.Model):
         return self.name
 
 
+class PartyBankAccount(models.Model):
+    """A supplier's bank account, for paying it (Sidharth, 2026-12-08, preview
+    mockups/supplier-bank/3). One may be the Main one. Bank and branch come
+    only from the IFSC (core.ifsc), never typed. A party saves without any;
+    Party Verification lists those missing and its mail asks for them."""
+
+    party = models.ForeignKey(Party, on_delete=models.CASCADE, related_name="bank_accounts")
+    holder_name = models.CharField(max_length=150)
+    account_number = models.CharField(max_length=34)
+    ifsc = models.CharField(max_length=11)
+    bank_name = models.CharField(max_length=100, blank=True)
+    branch = models.CharField(max_length=200, blank=True)
+    is_main = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                "party", Lower("account_number"), name="party_bank_account_unique"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.bank_name} …{self.account_number[-4:]}"
+
+    def clean(self):
+        self.holder_name = " ".join(self.holder_name.split())
+        self.account_number = "".join(self.account_number.split())
+        self.ifsc = self.ifsc.strip().upper()
+        if self.account_number and not re.fullmatch(r"[0-9A-Za-z]{6,34}", self.account_number):
+            raise ValidationError(
+                {"account_number": "An account number is 6 to 34 letters and digits."}
+            )
+        if self.ifsc and not re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", self.ifsc):
+            raise ValidationError({"ifsc": "An IFSC is 11 characters like HDFC0001234."})
+
+
 class PartyProduct(models.Model):
     """An item a customer may be sold, or a supplier may be bought from. A
     party with no rows can deal in any item; with rows, only these (plus

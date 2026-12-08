@@ -25,7 +25,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core import duplicates, india
+from core import duplicates, ifsc, india
 from core.api import EDIT, VIEW, Signed, _check, _company, _unique_ledger_name
 from core.locks import lock_status
 from core.models import (
@@ -35,7 +35,7 @@ from core.models import (
     PartyVerification,
     PartyVerificationReply,
 )
-from core.parties import save_party
+from core.parties import save_bank_accounts, save_party
 from core.party_verification import (
     ADDRESS_COLUMNS,
     CONTACT_COLUMNS,
@@ -46,11 +46,11 @@ from core.party_verification import (
     SHEET_CONTACTS,
     SHEET_DETAILS,
     XLSX,
-    _bank_ledger,
     _parties,
     _party,
     _state_name,
     details,
+    main_bank_account,
     note,
     row_for,
 )
@@ -316,8 +316,19 @@ def check(ch: dict, party: Party) -> dict:
     elif key in BANK:
         tone = "warn"
         words = "Bank details are not ticked by default: confirm by phone before using them."
+        if key == "bank_name":
+            words = "The bank and branch are taken from the IFSC, not from this line."
         if key == "ifsc" and not re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", new.upper()):
             words, tone, blocked = "An IFSC is 11 characters like HDFC0001234.", "bad", True
+        elif key == "ifsc":
+            try:
+                found = ifsc.look_up(new)
+            except ifsc.NotAnswering:
+                found = {"bank": "", "branch": ""}
+            if found is None:
+                words, tone, blocked = "No bank branch has this IFSC.", "bad", True
+            elif found["bank"]:
+                words = f"{found['bank']}, {found['branch']}. {words}"
     elif ch.get("area") in ("address", "contact"):
         words, tone, blocked = _row_check(ch, party)
     return {
@@ -529,14 +540,32 @@ def apply(reply: Reply, company, keys: list[str], user) -> list[str]:
             data["contacts"] = contacts
         if data:
             save_party(ledger, data)
-        # Bank details live on the party's ledger in this company.
-        if set(BANK) & set(by_key):
-            bank = _bank_ledger(party, company)
-            for f in BANK:
-                if f in by_key:
-                    setattr(bank, f, by_key[f].upper() if f == "ifsc" else by_key[f])
-            bank.full_clean(validate_constraints=False)
-            bank.save(update_fields=list(BANK))
+        # The reply changes the party's Main bank account (or adds one); the
+        # bank and branch come from the IFSC.
+        if {"account_number", "ifsc"} & set(by_key):
+            accounts = [
+                {
+                    "holder_name": a.holder_name,
+                    "account_number": a.account_number,
+                    "ifsc": a.ifsc,
+                    "is_main": a.is_main,
+                }
+                for a in party.bank_accounts.all()
+            ]
+            main = main_bank_account(party)
+            target = next(
+                (a for a in accounts if main and a["account_number"] == main.account_number),
+                None,
+            )
+            if target is None:
+                target = {"holder_name": party.name, "account_number": "", "ifsc": ""}
+                target["is_main"] = True
+                accounts.append(target)
+            if "account_number" in by_key:
+                target["account_number"] = by_key["account_number"]
+            if "ifsc" in by_key:
+                target["ifsc"] = by_key["ifsc"].upper()
+            save_bank_accounts(party, accounts)
         if "udyam" in by_key:
             doc = party.documents.filter(kind="udyam", is_active=True).first()
             doc = doc or PartyDocument(party=party, kind="udyam")

@@ -105,7 +105,7 @@ def test_changes_are_checked_then_applied(accountant, company, parties, alpha): 
         assert emails == ["ap@darjleaf.in", "owner@darjleaf.in", "priya@darjleaf.in"]
         assert p.contacts.get(email="owner@darjleaf.in").phone == "9830099999"
         assert PartyDocument.objects.get(party=p, kind="udyam").number == "UDYAM-WB-10-0012345"
-        assert Ledger.objects.get(party=p).bank_name == ""  # left unticked
+        assert not p.bank_accounts.exists()  # left unticked
     # Nothing left to check.
     assert call(accountant, "get", url).status_code == 404
 

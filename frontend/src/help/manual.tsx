@@ -809,6 +809,14 @@ export const MANUAL: Chapter[] = [
             just those.
           </li>
           <li>
+            Every supplier should have an email and a bank account, and every
+            customer an email. The "Email" and "Bank Details" columns show
+            "Missing" where one is not there yet (customers need no bank
+            account). Tick "Missing Bank Or Email Only" to list just those. A
+            supplier can still be saved without them; the verification mail
+            asks for them.
+          </li>
+          <li>
             Tick parties and click "Send Verification Email ▾" › "Send To
             Ticked Parties", or pick "Send To All Not Sent Yet". The first 25
             go at once; the rest are queued and go out with the hourly run, at
@@ -2726,8 +2734,12 @@ export const MANUAL: Chapter[] = [
           are ledgers too: their details ("GST type", "GSTIN", "State", "Credit
           terms", "Salesman or purchaser" and so on) are columns on the same
           sheet, left empty for other ledgers such as cash or expenses. Their
-          "Opening bills", "Addresses" and "Contacts" have sheets of their own,
-          each row starting with the ledger's name. Opening balances must add up
+          "Opening bills", "Addresses", "Contacts" and "Bank accounts" have
+          sheets of their own, each row starting with the ledger's name. On the
+          "Bank accounts" sheet, "Bank (from IFSC)" and "Branch (from IFSC)"
+          are filled from the IFSC and anything typed in them is ignored; an
+          IFSC no bank branch has is refused. An empty "Account holder name"
+          takes the supplier's name. Opening balances must add up
           with their bills, as on the form.
         </p>
         <p>
@@ -3257,7 +3269,8 @@ export const MANUAL: Chapter[] = [
         <p>
           A customer or supplier form has folding sections, one open at a time:
           "Ledger", "Opening Balance", "GST And Credit", "Addresses",
-          "Contacts", "Documents", "Products" and "Labels" (customers only).
+          "Contacts", "Bank Details" (suppliers only), "Documents", "Products"
+          and "Labels" (customers only).
           Click a section's title to open it; the closed ones show a short
           summary. "Save" and "Cancel" are in the green band at the top, "Disabled" and
           "Bill-Wise" under "Switches" at the right. In the "Ledger" section,
@@ -3379,6 +3392,18 @@ export const MANUAL: Chapter[] = [
           section titles show how many addresses and contacts the party has. If you
           click "Save" while a required field in a closed section is empty, MyERP
           opens that section and points to the field.
+        </p>
+        <p>
+          In a supplier's "Bank Details" section, click "+ Add Bank Account" for
+          each account you pay it into. Type the "IFSC": MyERP fills "Bank" and
+          "Branch" from it (they cannot be typed), and says so if no bank branch
+          has that IFSC. Type the "Account Number", then again in "Confirm
+          Account Number" (it cannot be pasted). "Account Holder Name" starts
+          as the supplier's name. Tick "Main" on the account to pay into; with
+          one account it is the main one. Click "Done" to fold the line. A
+          supplier can be saved without a bank account: its section title then
+          says "Missing", and "Party verification" lists it. Keep the cancelled
+          cheque under "Documents".
         </p>
         <p>
           In the "Documents" section, keep the papers of the customer or supplier:

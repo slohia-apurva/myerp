@@ -18,7 +18,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
 from audit import recorder
-from core import duplicates
+from core import duplicates, ifsc
 from core.locks import lock_status, refuse_key_changes
 from core.models import (
     BILL_WISE_GROUP_CODES,
@@ -28,6 +28,7 @@ from core.models import (
     Ledger,
     Party,
     PartyAddress,
+    PartyBankAccount,
     PartyContact,
     PartyItemName,
     PartyProduct,
@@ -72,6 +73,18 @@ class PartyContactSerializer(serializers.ModelSerializer):
     class Meta:
         model = PartyContact
         fields = ["name", "designation", "phone", "email", "is_primary", "kinds"]
+
+
+class PartyBankAccountSerializer(serializers.ModelSerializer):
+    # Bank and branch come from the IFSC on save (core.ifsc), never typed.
+    bank_name = serializers.CharField(read_only=True)
+    branch = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = PartyBankAccount
+        fields = ["holder_name", "account_number", "ifsc", "bank_name", "branch", "is_main"]
+        # Empty takes the supplier's name.
+        extra_kwargs = {"holder_name": {"allow_blank": True, "required": False}}
 
 
 class PartyProductSerializer(serializers.ModelSerializer):
@@ -166,6 +179,7 @@ class PartySerializer(serializers.ModelSerializer):
     validate_customer_number = validate_vendor_number = staticmethod(_upper)
     addresses = PartyAddressSerializer(many=True, required=False)
     contacts = PartyContactSerializer(many=True, required=False)
+    bank_accounts = PartyBankAccountSerializer(many=True, required=False)
     products = PartyProductSerializer(many=True, required=False)
     document_count = serializers.SerializerMethodField()
     lock = serializers.SerializerMethodField()
@@ -208,6 +222,7 @@ class PartySerializer(serializers.ModelSerializer):
             "no_auto_reminders",
             "addresses",
             "contacts",
+            "bank_accounts",
             "products",
             "document_count",
             "lock",
@@ -255,6 +270,7 @@ _NOT_PARTY_FIELDS = (
     "sales_terms_name",
     "addresses",
     "contacts",
+    "bank_accounts",
     "products",
     "lock",
 )
@@ -360,6 +376,7 @@ def save_party(
         party.name = ledger.name
     addresses = data.pop("addresses", None)
     contacts = data.pop("contacts", None)
+    bank_accounts = data.pop("bank_accounts", None)
     products = data.pop("products", None)
     for field in ("customer_number", "vendor_number"):
         if not data.get(field):
@@ -430,6 +447,8 @@ def save_party(
         _save_addresses(party, addresses)
     if contacts is not None:
         _save_contacts(party, contacts)
+    if bank_accounts is not None:
+        save_bank_accounts(party, bank_accounts)
     if products is not None:
         _save_products(party, products)
     if ledger.party_id != party.pk or ledger.party_side != side:
@@ -612,6 +631,49 @@ def _save_contacts(party: Party, contacts: list[dict]) -> None:
         contact.save()
 
 
+def save_bank_accounts(party: Party, accounts: list[dict]) -> None:
+    """Replace the party's bank accounts. Bank and branch are taken from the
+    IFSC (an account kept with the same IFSC keeps what it had, so a save does
+    not ask the IFSC list again). With accounts and none ticked Main, the
+    first is Main."""
+    if sum(1 for a in accounts if a.get("is_main")) > 1:
+        raise ValidationError({"party": {"bank_accounts": ["Tick only one main bank account."]}})
+    kept = {(a.ifsc, a.account_number.lower()): a for a in party.bank_accounts.all()}
+    rows: list[PartyBankAccount] = []
+    seen: set[str] = set()
+    for i, a in enumerate(accounts):
+        row = PartyBankAccount(
+            party=party,
+            holder_name=a.get("holder_name") or party.name,
+            account_number=a.get("account_number") or "",
+            ifsc=a.get("ifsc") or "",
+            is_main=bool(a.get("is_main")),
+        )
+        try:
+            row.full_clean(exclude=["party"], validate_constraints=False)
+        except DjangoValidationError as exc:
+            raise ValidationError({"party": {"bank_accounts": {i: exc.message_dict}}}) from exc
+        if row.account_number.lower() in seen:
+            raise ValidationError(
+                {"party": {"bank_accounts": [f"Account {row.account_number} is listed twice."]}}
+            )
+        seen.add(row.account_number.lower())
+        old = kept.get((row.ifsc, row.account_number.lower()))
+        if old is not None and old.bank_name:
+            row.bank_name, row.branch = old.bank_name, old.branch
+        else:
+            try:
+                found = ifsc.details_or_refuse(row.ifsc)
+            except ValidationError as exc:
+                raise ValidationError({"party": {"bank_accounts": {i: exc.detail}}}) from exc
+            row.bank_name, row.branch = found["bank"], found["branch"]
+        rows.append(row)
+    if rows and not any(r.is_main for r in rows):
+        rows[0].is_main = True
+    party.bank_accounts.all().delete()
+    PartyBankAccount.objects.bulk_create(rows)
+
+
 def _save_products(party: Party, products: list[dict]) -> None:
     items = [p["item"] for p in products]
     if len({i.pk for i in items}) != len(items):
@@ -706,6 +768,14 @@ def party_extras() -> dict:
             rows.append(text + (f" ({', '.join(types)})" if types else ""))
         return "; ".join(rows) or None
 
+    def bank_text(party):
+        rows = [
+            f"{b.holder_name}, {b.bank_name}, {b.account_number}, {b.ifsc}"
+            + (" (main)" if b.is_main else "")
+            for b in party.bank_accounts.all()
+        ]
+        return "; ".join(rows) or None
+
     def product_text(party):
         names = [
             f"{p.item.item_number} {p.item.name}" for p in party.products.select_related("item")
@@ -747,5 +817,6 @@ def party_extras() -> dict:
         ),
         "party_addresses": ("Addresses", read(address_text)),
         "party_contacts": ("Contacts", read(contact_text)),
+        "party_bank_accounts": ("Bank details", read(bank_text)),
         "party_products": ("Products", read(product_text)),
     }

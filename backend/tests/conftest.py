@@ -156,3 +156,30 @@ def _items_get_a_default_group(monkeypatch):
         return real_post(self, path, data, *args, **kwargs)
 
     monkeypatch.setattr(Client, "post", post)
+
+
+@pytest.fixture(autouse=True)
+def _ifsc_list_offline(monkeypatch):
+    """The IFSC list (core.ifsc) is never asked over the internet in tests: any
+    well-formed IFSC is a branch of a bank named after its first four letters,
+    except those starting ZZZZ, which no bank has. Returns the calls made."""
+    from core import ifsc
+
+    banks = {"HDFC": "HDFC Bank", "SBIN": "State Bank of India", "ICIC": "ICICI Bank"}
+    calls: list[str] = []
+
+    def fetch(code):
+        calls.append(code)
+        if code.startswith("ZZZZ"):
+            return None
+        return {
+            "BANK": banks.get(code[:4], f"{code[:4]} Bank"),
+            "BRANCH": "HOWRAH",
+            "CITY": "HOWRAH",
+            "STATE": "WEST BENGAL",
+            "ADDRESS": "12 G T ROAD, HOWRAH",
+        }
+
+    monkeypatch.setattr(ifsc, "_fetch", fetch)
+    monkeypatch.setattr(ifsc, "_cache", {})
+    return calls
