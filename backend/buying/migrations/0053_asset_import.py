@@ -9,6 +9,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("buying", "0052_bill_line_fixed_asset"),
+        ("buying", "0052_boe_licence_line"),
         ("core", "0097_report_schedules"),
     ]
 

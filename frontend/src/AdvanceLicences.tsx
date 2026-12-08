@@ -84,6 +84,22 @@ type Licence = {
   imports: Line[];
   exports: Line[];
   extensions: Extension[];
+  /** Bills of entry that took goods off the licence (preview 9). */
+  bills?: {
+    entry: number;
+    number: string;
+    boe_no: string;
+    boe_date: string | null;
+    port_code: string;
+    boe_type_label: string;
+    serial: number;
+    item_name: string;
+    qty: string;
+    unit_name: string;
+    value_fc: string;
+    value_inr: string;
+    duty_saved: string;
+  }[];
   allowed_fc: string;
   used_fc: string;
   left_fc: string;
@@ -934,6 +950,52 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
         </p>
         {normsTable()}
       </Section>
+      {l && (
+        <Section title="Bills Of Entry Under This Licence">
+          {(l.bills ?? []).length === 0 ? (
+            <p className="small">None yet. A bill of entry line picked under "Advance Licence · S.No" takes its quantity and CIF value off the licence on Submit.</p>
+          ) : (
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th>Our No</th>
+                  <th>BOE No · Date</th>
+                  <th>Port</th>
+                  <th>S.No</th>
+                  <th>Item</th>
+                  <th className="num">Qty Taken</th>
+                  <th className="num">CIF Taken</th>
+                  <th className="num">Duty Saved ₹</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(l.bills ?? []).map((b, i) => (
+                  <tr key={i}>
+                    <td>
+                      <a href={`#/companies/${props.companyId}/bills-of-entry?view=${b.entry}`}>{b.number}</a>
+                      <div className="small">{b.boe_type_label}</div>
+                    </td>
+                    <td>
+                      {b.boe_no} · {dmy(b.boe_date)}
+                    </td>
+                    <td>{b.port_code}</td>
+                    <td>{b.serial}</td>
+                    <td>{b.item_name}</td>
+                    <td className="num">
+                      {qty(b.qty)} {b.unit_name}
+                    </td>
+                    <td className="num">
+                      {l.currency} {money(b.value_fc)}
+                      <div className="small">₹{money(b.value_inr)}</div>
+                    </td>
+                    <td className="num">{money(b.duty_saved)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Section>
+      )}
       <Section title="Extensions and Closing">
         {extensions.length > 0 && (
           <table className="grid">
