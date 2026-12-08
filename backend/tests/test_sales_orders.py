@@ -301,6 +301,52 @@ def test_a_rate_from_the_customers_prices_is_locked(seller, world):
     ]
 
 
+def test_an_expired_price_gives_rate_0_and_stops_submit(seller, world):
+    """Sidharth, 2026-12-08: past a price's Valid Upto the order's rate is 0,
+    locked, never another price; the draft saves, Submit stops."""
+    day = datetime.timedelta(days=1)
+    with use_tenant(world["tenant"]):
+        plist = PriceList.objects.create(name="KB Tea", kind=PriceList.SELLING)
+        PriceListLine.objects.create(
+            price_list=plist, item_id=world["tea"], unit_id=world["case"], rate=2200,
+            from_date=TODAY - 30 * day, valid_upto=TODAY - day,
+        )  # fmt: skip
+        party = Ledger.objects.get(pk=world["local"]).party
+        party.price_list = plist
+        party.save()
+    q = f"customer={world['local']}&item={world['tea']}&unit={world['case']}&qty=1&date={TODAY}"
+    got = call(seller, "get", f"{url(world)}rate/?{q}").json()
+    assert got["rate"] == "0" and got["locked"]
+    assert got["source_label"] == (f"Price list: KB Tea · price expired {TODAY - day:%d-%m-%Y}")
+    # A typed rate is refused; 0 saves as a draft.
+    refused = call(seller, "post", url(world), order(world)).json()["lines"]
+    assert "expired on" in refused[0] and "its rate is 0" in refused[0]
+    lines = [{"item": world["tea"], "unit": world["case"], "qty": "25", "rate": "0"}]
+    saved = call(seller, "post", url(world), order(world, lines=lines))
+    assert saved.status_code == 201, saved.json()
+    assert saved.json()["lines"][0]["rate_locked"]
+    stopped = call(seller, "post", url(world), order(world, lines=lines, submit=True))
+    assert stopped.status_code == 400
+    assert stopped.json()["lines"] == [
+        f'Line 1: The price of Green Tea 100 g in price list "KB Tea" expired on '
+        f"{TODAY - day:%d-%m-%Y}. Add a new price, then come back to this order: its rate is "
+        "read again."
+    ]
+    # Its link opens the list in a new tab, keeping the unsaved order here.
+    assert stopped.json()["existing"] == {
+        "kind": "price_list", "id": str(plist.pk), "name": "KB Tea", "new_tab": "True",
+    }  # fmt: skip
+    # A newer line takes over; the old one need not be ended by hand.
+    with use_tenant(world["tenant"]):
+        PriceListLine.objects.create(
+            price_list=plist, item_id=world["tea"], unit_id=world["case"], rate=2300,
+            from_date=TODAY, valid_upto=TODAY + 30 * day,
+        )  # fmt: skip
+    got = call(seller, "get", f"{url(world)}rate/?{q}").json()
+    assert got["rate"] == "2300" and got["expired"] is None
+    assert got["source_label"].endswith(f"valid upto {TODAY + 30 * day:%d-%m-%Y}")
+
+
 def test_stock_is_counted_in_the_area_or_the_whole_branch(seller, world):
     stock_in(world, "bin", "420", n=1)  # a bin on a rack in Finished Goods
     stock_in(world, "store", "100", n=2)  # the default store, outside it

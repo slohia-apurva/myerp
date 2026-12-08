@@ -50,7 +50,7 @@ from core.models import (
     WarehouseLocation,
 )
 from core.parties import items_for_party, picked_ledgers
-from core.price_lists import TYPED, check_rate, find_rate, is_locked
+from core.price_lists import TYPED, check_rate, find_price, find_rate, is_locked, refuse_expired
 from core.price_lists import source_words as price_source_words
 from core.terms import terms_for
 from posting.models import GLEntry
@@ -747,6 +747,12 @@ def _submit(o: SalesOrder, user) -> None:
         in_place.check_submit(o, user)
     if not o.delivery_date:
         raise ValidationError({"delivery_date": ["Give the date the customer wants the goods by."]})
+    # A price past its Valid Upto gives rate 0; such an order waits for a new
+    # price (Sidharth, 2026-12-08).
+    refuse_expired(
+        o.customer.party, o.lines.select_related("item", "unit").order_by("position"),
+        o.order_date, PriceList.SELLING, o.customer,
+    )  # fmt: skip
     fiscal.assert_open(o.company, o.order_date)
     was_held = o.status == SalesOrder.ON_HOLD
     if not o.number:  # a held order keeps the number it was given
@@ -1322,15 +1328,18 @@ class OrderRateView(APIView):
             qty = Decimal(params.get("qty") or "1")
         except ArithmeticError:
             raise ValidationError({"qty": ["Give a number."]}) from None
-        rate, source = find_sale_rate(
-            customer.party, item, unit_row, max(qty, ZERO), _day(params.get("date"))
-        )
+        price = find_price(
+            customer.party, item, unit_row.unit, max(qty, ZERO), _day(params.get("date")),
+            PriceList.SELLING,
+        )  # fmt: skip
+        rate, source = price.rate, price.source
         return Response(
             {
                 "rate": _plain(rate) if rate is not None else None,
                 "source": source,
-                "source_label": source_words(source),
+                "source_label": price_source_words(source, PriceList.SELLING, price),
                 "locked": rate is not None,
+                "expired": price.expired,
             }
         )
 

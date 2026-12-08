@@ -25,7 +25,7 @@ import { type PickBrief } from "./PickLists";
 import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
-import { RateBox, RateSource } from "./RateLock";
+import { priceExpired, RateBox, RateSource } from "./RateLock";
 
 /** Entry > Sales > Sales Order: what a customer asked the company for. A draft can be
  * changed; Submit gives it its number and fixes it. Nothing here posts to the books.
@@ -685,6 +685,9 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
     lines.forEach((l) => l.item && fetchRate(l));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customer, orderDate]);
+  // Back from adding a new price in another tab: lines whose price had expired read
+  // their rate again (Sidharth, 2026-12-08).
+  useOnReturn(() => lines.forEach((l) => l.item && l.locked && priceExpired(l.source) && fetchRate(l)));
   const change = (key: number, patch: Partial<Draft>) => {
     setLines((ls) => {
       let next = ls.map((l) => (l.key === key ? { ...l, ...patch } : l));
@@ -1083,6 +1086,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                             label={`Rate ${i + 1}`}
                             value={l.rate}
                             locked={l.locked}
+                            expired={l.locked && priceExpired(l.source)}
                             onChange={(v) => change(l.key, { rate: v, rateTyped: true, source: "" })}
                             why="This rate comes from the customer's own price or its price list. To change it, change the price list (Masters › Price Lists) or the customer's Item Prices."
                           />
@@ -1703,7 +1707,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                         <td>{l.unit_name}</td>
                         <td className="num">
                           {money(l.rate)}
-                          {l.rate_source && <div className="small">{l.rate_source}</div>}
+                          {l.rate_source && <div className={priceExpired(l.rate_source) ? "small rate-from expired" : "small"}>{l.rate_source}</div>}
                         </td>
                         <td className="num">{money(l.taxable)}</td>
                         <td className="num">{l.gst_rate}</td>

@@ -28,7 +28,7 @@ import { OrderRemindersBox } from "./ReminderSchedule";
 import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts, type SavedDraft } from "./Connections";
-import { RateBox, RateSource } from "./RateLock";
+import { priceExpired, RateBox, RateSource } from "./RateLock";
 
 /** Entry > Purchase > Purchase Order: what the company asked a supplier for. A draft can
  * be changed; Submit gives it its number and fixes it. Nothing here posts to the books. */
@@ -875,6 +875,9 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
     lines.forEach((l) => l.item && fetchRate(l));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supplier, orderDate]);
+  // Back from adding a new price in another tab: lines whose price had expired read
+  // their rate again (Sidharth, 2026-12-08).
+  useOnReturn(() => lines.forEach((l) => l.item && l.locked && priceExpired(l.source) && fetchRate(l)));
   const change = (key: number, patch: Partial<Draft>) => {
     setLines((ls) => {
       let next = ls.map((l) => (l.key === key ? { ...l, ...patch } : l));
@@ -1357,6 +1360,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                             label={`Rate ${i + 1}`}
                             value={l.rate}
                             locked={l.locked}
+                            expired={l.locked && priceExpired(l.source)}
                             onChange={(v) => change(l.key, { rate: v, rateTyped: true, source: "" })}
                             why="This rate comes from the supplier's own price or its price list. To change it, change the price list (Masters › Price Lists) or the supplier's Item Prices."
                           />

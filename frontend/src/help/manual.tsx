@@ -947,6 +947,29 @@ export const MANUAL: Chapter[] = [
           above the quantity ordered. The same item, unit, quantity and date
           cannot appear twice.
         </p>
+        <h3>Valid Upto</h3>
+        <p>
+          A price line can also have a "Valid Upto" date: the last day the rate
+          holds. Leave it blank for no end. It cannot be before the "From
+          Date". The "Status" column says where each line stands today: "In
+          force", "Starts" a later date, "Replaced" by a newer line, or
+          "Expired" in red.
+        </p>
+        <p>
+          When the price in force for an order's date is past its "Valid
+          Upto", the order's rate shows 0.00, locked, and the line under it
+          reads "price expired" with the date in red. It never falls back to
+          another price: an expired customer's own price does not drop to the
+          price list. The order can be saved as a draft, but "Submit" stops
+          and names the line, with an "Open" link that opens the price list
+          (or the party's ledger) in a new tab. Add a new line there with a
+          later "From Date", save, and come back to the order: the new rate
+          comes in by itself. A new line takes
+          over by itself, so an old line need not be ended by hand. "Valid
+          Upto" works the same on a party's own "Item Prices", on "Buying"
+          lists and Purchase Orders, and is a column of its own in "Import from
+          Excel…" and "Export to Excel".
+        </p>
         <h3>A customer's own prices</h3>
         <p>
           When one customer pays a different rate for one item and everything

@@ -2,7 +2,7 @@
 // the "csrftoken" cookie (GET /api/auth/session/ makes sure it exists).
 
 /** The record a duplicate clashed with (core/duplicates.py on the server). */
-export type Existing = { kind: string; id: string; name: string; company?: string };
+export type Existing = { kind: string; id: string; name: string; company?: string; new_tab?: boolean };
 
 export class ApiError extends Error {
   constructor(

@@ -759,6 +759,7 @@ function PricesView({ item, side }: { item: Item; side: "customer" | "supplier" 
               <th className="num">From Qty</th>
               <th className="num">Rate</th>
               <th>From Date</th>
+              <th>Valid Upto</th>
             </tr>
           </thead>
           <tbody>
@@ -769,6 +770,7 @@ function PricesView({ item, side }: { item: Item; side: "customer" | "supplier" 
                 <td className="num">{Number(r.min_qty)}</td>
                 <td className="num">{Number(r.rate).toFixed(2)}</td>
                 <td>{longDate(r.from_date)}</td>
+                <td>{r.valid_upto ? longDate(r.valid_upto) : ""}</td>
               </tr>
             ))}
           </tbody>

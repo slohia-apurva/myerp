@@ -301,7 +301,8 @@ function ListForm(props: {
       tips={
         <p className="small">
           Rates are before GST. A new rate is a new line with a later date: old lines stay as history. A customer's own
-          Item Prices win over its price list.
+          Item Prices win over its price list. After a line's "Valid Upto" date, orders get rate 0 and cannot be
+          submitted until a new price is added.
         </p>
       }
       activity={l ? <ChangeLog type="price_list" id={l.id} stamp={JSON.stringify(l)} /> : undefined}
@@ -352,7 +353,8 @@ function ListForm(props: {
         <p className="small">
           Rates are before GST, as GST is added from the item's own rate on the bill date. The rate in force is the latest
           one that has started, for the biggest "From Qty" not above the quantity ordered. A rate is for the unit shown;
-          there is no conversion between units.
+          there is no conversion between units. "Valid Upto" is the last day a rate holds (blank for no end): after it an
+          order gets rate 0, never another price, and cannot be submitted until a new line is added.
         </p>
       </Section>
     </FormPage>
