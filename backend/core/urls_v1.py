@@ -3,6 +3,7 @@ from django.urls import path
 from core import (
     api,
     attachments,
+    bank_verify,
     batches,
     brands,
     central,
@@ -55,6 +56,11 @@ urlpatterns = [
     path("parties/", api.PartyListView.as_view(), name="parties"),
     path("gstin-lookup/", gstin_lookup.GstinLookupView.as_view(), name="gstin_lookup"),
     path("ifsc/<str:code>/", gstin_lookup.IfscView.as_view(), name="ifsc"),
+    path(
+        "companies/<int:pk>/bank-accounts/<int:account_id>/verify/",
+        bank_verify.VerifyBankAccountView.as_view(),
+        name="bank-account-verify",
+    ),
     path(
         "credit-terms/",
         credit_terms.CreditTermListView.as_view(),

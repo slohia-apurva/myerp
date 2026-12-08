@@ -597,3 +597,32 @@ def search_gstin(gstin: str) -> dict:
         raise PortalError(message)
     _count("gstin_lookup", None, True, gstin=gstin)
     return found
+
+
+# Bank account check (penny drop) ----------------------------------------------
+
+
+def verify_bank_account(ifsc: str, account_number: str, company_id: int | None = None) -> dict:
+    """Sandbox sends ₹1 to the account and gives back the name the bank holds
+    for it: {"account_exists", "name_at_bank", "message", ...}. Paid per call,
+    so it runs only when someone presses "Verify Account". Needs only MyERP's
+    own Sandbox login."""
+    try:
+        data = _send(
+            "GET", f"/bank/{ifsc}/accounts/{account_number}/verify", token=_platform_token()
+        )
+    except PortalError as exc:
+        _count_bank(company_id, False, str(exc))
+        raise
+    ok = bool(data.get("account_exists")) and bool(str(data.get("name_at_bank") or "").strip())
+    _count_bank(company_id, ok, "" if ok else str(data.get("message") or "Not found"))
+    return data
+
+
+def _count_bank(company_id: int | None, ok: bool, message: str) -> None:
+    if current_tenant() is None:
+        return
+    GstApiCall.objects.create(
+        company_id=company_id, kind="bank_verify", ok=ok, message=message[:300],
+        record=_record.get()[:60],
+    )  # fmt: skip

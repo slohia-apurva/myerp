@@ -44,6 +44,8 @@ export type PartyContact = {
 
 /** A supplier's bank account (Sidharth, 2026-12-08). Bank and branch come from the IFSC, never typed. */
 export type PartyBankAccount = {
+  /** Set once saved; "Verify Account" needs a saved account. */
+  id?: number;
   holder_name: string;
   account_number: string;
   ifsc: string;
@@ -51,6 +53,12 @@ export type PartyBankAccount = {
   bank_name: string;
   branch: string;
   is_main: boolean;
+  /** "Verify Account" (paid Sandbox check): the holder name is then the bank's and locked. */
+  verified_at?: string | null;
+  /** The name typed before the check. */
+  typed_name?: string;
+  /** The bank's name does not look like the supplier's. */
+  name_differs?: boolean;
 };
 
 /** What a contact is for, besides Main. Keep in step with CONTACT_KINDS in core/models.py. */
@@ -284,8 +292,36 @@ type IfscFound = { ifsc: string; bank: string; branch: string; address: string }
 
 /** "Bank Details" of a supplier (Sidharth, 2026-12-08, preview mockups/supplier-bank/3): one line per account
  * with Edit; the IFSC fills Bank and Branch (they cannot be typed) and the account number is typed twice. */
-function BankAccounts(props: { value: PartyBankAccount[]; onChange: (rows: PartyBankAccount[]) => void; partyName: string; resetKey: unknown }) {
+function BankAccounts(props: {
+  value: PartyBankAccount[];
+  onChange: (rows: PartyBankAccount[]) => void;
+  partyName: string;
+  resetKey: unknown;
+  companyId: number;
+  canEdit: boolean;
+}) {
   const rows = props.value;
+  const [checking, setChecking] = useState<number | null>(null);
+  const [checkError, setCheckError] = useState<Record<number, string>>({});
+  // A changed number or IFSC is a new account: not verified, not saved.
+  const unverify = (r: PartyBankAccount): Partial<PartyBankAccount> =>
+    r.verified_at ? { id: undefined, verified_at: null, name_differs: false, holder_name: r.typed_name || props.partyName } : { id: undefined };
+  const verify = (i: number) => {
+    const r = rows[i];
+    if (!r.id) return;
+    setChecking(i);
+    setCheckError((e) => ({ ...e, [i]: "" }));
+    api<PartyBankAccount>(`v1/companies/${props.companyId}/bank-accounts/${r.id}/verify/`, {}, "POST").then(
+      (done) => {
+        setChecking(null);
+        props.onChange(rows.map((x, j) => (j === i ? { ...x, ...done } : x)));
+      },
+      (e: ApiError) => {
+        setChecking(null);
+        setCheckError((x) => ({ ...x, [i]: e.message }));
+      },
+    );
+  };
   const open = useOpenRows(props.resetKey);
   // What was typed in "Confirm Account Number", per open row (never saved).
   const [confirm, setConfirm] = useState<Record<number, string>>({});
@@ -336,6 +372,7 @@ function BankAccounts(props: { value: PartyBankAccount[]; onChange: (rows: Party
               <th>Account Number</th>
               <th>IFSC</th>
               <th>Branch</th>
+              <th>Check</th>
               <th />
             </tr>
           </thead>
@@ -349,6 +386,26 @@ function BankAccounts(props: { value: PartyBankAccount[]; onChange: (rows: Party
                   <td>{r.account_number}</td>
                   <td>{r.ifsc}</td>
                   <td>{r.branch}</td>
+                  <td>
+                    {r.verified_at ? (
+                      <>
+                        <span className="pill on">✓ Verified {new Date(r.verified_at).toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit" })}</span>
+                        {r.name_differs && (
+                          <div>
+                            <span className="pill warn">Name differs</span>
+                          </div>
+                        )}
+                        {r.typed_name && r.typed_name !== r.holder_name && <div className="small">Was typed: {r.typed_name}</div>}
+                      </>
+                    ) : r.id && props.canEdit ? (
+                      <button type="button" className="link" disabled={checking !== null} onClick={() => verify(i)}>
+                        {checking === i ? "Checking…" : "Verify Account"}
+                      </button>
+                    ) : (
+                      <span className="small">{r.id ? "Not checked" : "Save, then verify"}</span>
+                    )}
+                    {checkError[i] && <div className="small error">{checkError[i]}</div>}
+                  </td>
                   <td className="row-edit">
                     <button type="button" className="link" onClick={() => { setConfirm((c) => ({ ...c, [i]: r.account_number })); open.show(i); }}>
                       Edit
@@ -357,12 +414,18 @@ function BankAccounts(props: { value: PartyBankAccount[]; onChange: (rows: Party
                 </tr>
               ) : (
                 <tr key={i}>
-                  <td colSpan={7} className="row-open">
+                  <td colSpan={8} className="row-open">
                     <div className="address-card">
                       <div className="row">
                         <label>
                           Account Holder Name
-                          <input value={r.holder_name} placeholder={props.partyName} onChange={(e) => setRow(i, { holder_name: e.target.value })} />
+                          <input
+                            value={r.holder_name}
+                            placeholder={props.partyName}
+                            disabled={!!r.verified_at}
+                            onChange={(e) => setRow(i, { holder_name: e.target.value })}
+                          />
+                          <span className="small">{r.verified_at ? "The name at the bank, from \"Verify Account\"" : "Typed until \"Verify Account\"; then the name at the bank, locked"}</span>
                         </label>
                         <label>
                           IFSC
@@ -373,7 +436,7 @@ function BankAccounts(props: { value: PartyBankAccount[]; onChange: (rows: Party
                             placeholder="e.g. HDFC0001234"
                             onChange={(e) => {
                               const code = e.target.value.toUpperCase().replace(/\s/g, "");
-                              setRow(i, { ifsc: code, bank_name: "", branch: "" });
+                              setRow(i, { ...unverify(r), ifsc: code, bank_name: "", branch: "" });
                               if (code.length === 11) lookUp(i, code);
                               else setIfscNote((n) => ({ ...n, [i]: "" }));
                             }}
@@ -386,7 +449,7 @@ function BankAccounts(props: { value: PartyBankAccount[]; onChange: (rows: Party
                       <div className="row">
                         <label>
                           Account Number
-                          <input required value={r.account_number} onChange={(e) => setRow(i, { account_number: e.target.value.replace(/\s/g, "") })} />
+                          <input required value={r.account_number} onChange={(e) => setRow(i, { ...unverify(r), account_number: e.target.value.replace(/\s/g, "") })} />
                         </label>
                         <label>
                           Confirm Account Number
@@ -1093,7 +1156,14 @@ export function PartyFields({
       </button>
       </PanelBox>
       <PanelBox ctx={ctx} code="banks" off={!supplier}>
-        <BankAccounts value={p.bank_accounts ?? []} onChange={(bank_accounts) => set({ bank_accounts })} partyName={p.name ?? ""} resetKey={p.id} />
+        <BankAccounts
+          value={p.bank_accounts ?? []}
+          onChange={(bank_accounts) => set({ bank_accounts })}
+          partyName={p.name ?? ""}
+          resetKey={p.id}
+          companyId={companyId}
+          canEdit={canEdit ?? true}
+        />
       </PanelBox>
       {extraTab && (
         <PanelBox ctx={ctx} code="extra">
@@ -1175,6 +1245,8 @@ export function PartySummary({ party: p, states, supplier }: { party: Party; sta
                   <div>
                     <strong>{b.bank_name}</strong>
                     {b.is_main && <span className="pill on">Main</span>}
+                    {b.verified_at && <span className="pill on">✓ Verified</span>}
+                    {b.name_differs && <span className="pill warn">Name differs</span>}
                   </div>
                   <div>{b.account_number}</div>
                   <div className="small">{[b.holder_name, b.ifsc, b.branch].filter(Boolean).join(" · ")}</div>

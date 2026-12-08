@@ -138,3 +138,90 @@ def test_a_reply_fills_the_main_bank_account(accountant, company, parties, alpha
         sheet.cell(row=r, column=4).value: sheet.cell(row=r, column=2).value for r in range(5, 40)
     }
     assert values["account_number"] == "50200099998888" and values["bank_name"] == "HDFC Bank"
+
+
+def _verify(client, company, account, answer, monkeypatch, calls=None):  # noqa: F811
+    from core import gst_portal
+
+    def fake(ifsc, number, company_id=None):
+        if calls is not None:
+            calls.append((ifsc, number))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(gst_portal, "verify_bank_account", fake)
+    return call(client, "post", f"companies/{company}/bank-accounts/{account}/verify/", {})
+
+
+def test_verify_account_takes_the_bank_name_and_locks_it(accountant, company, monkeypatch):  # noqa: F811
+    got = _supplier(accountant, company, [HDFC, SBI])
+    ledger, account = got.json()["id"], got.json()["party"]["bank_accounts"][0]["id"]
+    calls = []
+    answer = {"account_exists": True, "name_at_bank": "SHREE  PACKAGING IND", "message": "ok"}
+    done = _verify(accountant, company, account, answer, monkeypatch, calls)
+    assert done.status_code == 200, done.json()
+    row = done.json()
+    assert (row["holder_name"], row["typed_name"]) == ("SHREE PACKAGING IND", "Shree Packaging")
+    assert row["verified_at"] and not row["name_differs"]
+    # Pressing again does not pay for a second check.
+    assert _verify(accountant, company, account, answer, monkeypatch, calls).status_code == 200
+    assert len(calls) == 1
+    # A save cannot change a verified holder name...
+    party = got.json()["party"]
+    rows = [{**a, "holder_name": "Someone Else"} for a in party["bank_accounts"]]
+    kept = call(
+        accountant, "patch", f"ledgers/{ledger}/", {"party": {**party, "bank_accounts": rows}}
+    )
+    first = kept.json()["party"]["bank_accounts"][0]
+    assert first["holder_name"] == "SHREE PACKAGING IND" and first["verified_at"]
+    # ...but a changed account number is a new, unverified account.
+    rows[0] = {**rows[0], "account_number": "50200012349999", "holder_name": "Shree Packaging"}
+    changed = call(
+        accountant, "patch", f"ledgers/{ledger}/", {"party": {**party, "bank_accounts": rows}}
+    )
+    first = changed.json()["party"]["bank_accounts"][0]
+    assert first["verified_at"] is None and first["holder_name"] == "Shree Packaging"
+
+
+def test_verify_account_refusals_and_a_differing_name(accountant, company, monkeypatch):  # noqa: F811
+    from core.gst_portal import PortalError
+
+    got = _supplier(accountant, company, [HDFC])
+    account = got.json()["party"]["bank_accounts"][0]["id"]
+    gone = {"account_exists": False, "name_at_bank": "", "message": "Invalid account number"}
+    refused = _verify(accountant, company, account, gone, monkeypatch)
+    assert refused.status_code == 400
+    assert "could not confirm this account: Invalid account number" in refused.json()["detail"]
+    down = _verify(accountant, company, account, PortalError("Not answering"), monkeypatch)
+    assert down.status_code == 400 and down.json()["detail"] == "Not answering"
+    other = {"account_exists": True, "name_at_bank": "RAMESH KUMAR", "message": "ok"}
+    differs = _verify(accountant, company, account, other, monkeypatch)
+    assert differs.status_code == 200 and differs.json()["name_differs"]
+
+
+def test_names_match():
+    from core.parties import names_match
+
+    assert names_match("Shree Packaging Industries Pvt Ltd", "SHREE PACKAGING IND")
+    assert names_match("M/s Darjeeling Leaf Co", "DARJEELING LEAF COMPANY")
+    assert not names_match("Shree Packaging Industries", "RAMESH KUMAR")
+
+
+def test_the_sandbox_bank_call(monkeypatch, alpha):
+    from core import gst_portal
+    from core.models import GstApiCall
+
+    seen = {}
+
+    def send(method, path, *, token, **more):
+        seen.update(method=method, path=path)
+        return {"account_exists": True, "name_at_bank": "JOHN DOE", "amount_deposited": 1}
+
+    monkeypatch.setattr(gst_portal, "_send", send)
+    monkeypatch.setattr(gst_portal, "_platform_token", lambda: "t")
+    with use_tenant(alpha):
+        found = gst_portal.verify_bank_account("HDFC0001234", "50200012345678")
+        assert found["name_at_bank"] == "JOHN DOE"
+        assert seen == {"method": "GET", "path": "/bank/HDFC0001234/accounts/50200012345678/verify"}
+        assert GstApiCall.objects.filter(kind="bank_verify", ok=True).count() == 1

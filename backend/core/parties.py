@@ -76,13 +76,32 @@ class PartyContactSerializer(serializers.ModelSerializer):
 
 
 class PartyBankAccountSerializer(serializers.ModelSerializer):
+    id = serializers.IntegerField(read_only=True)
     # Bank and branch come from the IFSC on save (core.ifsc), never typed.
     bank_name = serializers.CharField(read_only=True)
     branch = serializers.CharField(read_only=True)
+    # Set by "Verify Account" (core.bank_verify); a verified holder name is the bank's.
+    verified_at = serializers.DateTimeField(read_only=True)
+    typed_name = serializers.CharField(read_only=True)
+    name_differs = serializers.SerializerMethodField()
+
+    def get_name_differs(self, row) -> bool:
+        return bool(row.verified_at) and not names_match(row.party.name, row.holder_name)
 
     class Meta:
         model = PartyBankAccount
-        fields = ["holder_name", "account_number", "ifsc", "bank_name", "branch", "is_main"]
+        fields = [
+            "id",
+            "holder_name",
+            "account_number",
+            "ifsc",
+            "bank_name",
+            "branch",
+            "is_main",
+            "verified_at",
+            "typed_name",
+            "name_differs",
+        ]
         # Empty takes the supplier's name.
         extra_kwargs = {"holder_name": {"allow_blank": True, "required": False}}
 
@@ -631,6 +650,29 @@ def _save_contacts(party: Party, contacts: list[dict]) -> None:
         contact.save()
 
 
+# Words that say what kind of firm it is, not which one.
+_FIRM_WORDS = {
+    "m", "s", "ms", "messrs", "pvt", "private", "ltd", "limited", "llp", "co", "company",
+    "and", "the", "of", "india", "inc", "corp", "corporation", "enterprise", "enterprises",
+}  # fmt: skip
+
+
+def names_match(party_name: str, bank_name: str) -> bool:
+    """Whether the bank's name for an account is plausibly the party: the words
+    that name the firm (not "Pvt", "Ltd"...) mostly appear in the bank's name,
+    which banks often cut short ("SHREE PACKAGING IND")."""
+    import re
+
+    def words(text: str) -> list[str]:
+        return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in _FIRM_WORDS]
+
+    ours, theirs = words(party_name), words(bank_name)
+    if not ours or not theirs:
+        return False
+    hits = sum(1 for w in ours if any(t.startswith(w[:3]) and w.startswith(t[:3]) for t in theirs))
+    return hits >= max(1, (len(ours) + 1) // 2)
+
+
 def save_bank_accounts(party: Party, accounts: list[dict]) -> None:
     """Replace the party's bank accounts. Bank and branch are taken from the
     IFSC (an account kept with the same IFSC keeps what it had, so a save does
@@ -659,6 +701,10 @@ def save_bank_accounts(party: Party, accounts: list[dict]) -> None:
             )
         seen.add(row.account_number.lower())
         old = kept.get((row.ifsc, row.account_number.lower()))
+        if old is not None and old.verified_at:
+            # Verified: the bank's name stays, locked, until the number or IFSC changes.
+            row.holder_name, row.typed_name = old.holder_name, old.typed_name
+            row.verified_at, row.verified_by_id = old.verified_at, old.verified_by_id
         if old is not None and old.bank_name:
             row.bank_name, row.branch = old.bank_name, old.branch
         else:
