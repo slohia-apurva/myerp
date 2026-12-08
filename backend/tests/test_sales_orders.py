@@ -332,6 +332,7 @@ def test_an_expired_price_gives_rate_0_and_stops_submit(seller, world):
         f"{TODAY - day:%d-%m-%Y}. Add a new price, then come back to this order: its rate is "
         "read again."
     ]
+    assert stopped.json()["expired_prices"][0]["line"] == "1"
     # Its link opens the list in a new tab, keeping the unsaved order here.
     assert stopped.json()["existing"] == {
         "kind": "price_list", "id": str(plist.pk), "name": "KB Tea", "new_tab": "True",

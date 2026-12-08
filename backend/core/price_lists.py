@@ -548,12 +548,13 @@ def expired_problem(
 def refuse_expired(party: Party | None, lines, on: datetime.date, side: str, ledger=None) -> None:
     """Stop a Submit while any order line has an expired price, as "Line n: …",
     linking to the price list (or the party's ledger, for its own prices)."""
-    problems, link = [], None
+    problems, lines_out, link = [], [], None
     for n, ln in enumerate(lines, start=1):
         problem, price = expired_problem(party, ln.item, ln.unit, ln.qty, on, side)
         if not problem:
             continue
         problems.append(f"Line {n}: {problem[0].upper()}{problem[1:]}")
+        lines_out.append({"line": n, "text": f"{problem[0].upper()}{problem[1:]}"})
         if link is None and price.list_id:
             link = {
                 "kind": "price_list",
@@ -570,4 +571,11 @@ def refuse_expired(party: Party | None, lines, on: datetime.date, side: str, led
                 "new_tab": True,
             }
     if problems:
-        raise ValidationError({"lines": problems, **({"existing": link} if link else {})})
+        # "expired_prices" lets the order screens show the popup with "Go to line".
+        raise ValidationError(
+            {
+                "lines": problems,
+                "expired_prices": lines_out,
+                **({"existing": link} if link else {}),
+            }
+        )

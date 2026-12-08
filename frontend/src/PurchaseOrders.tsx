@@ -28,7 +28,7 @@ import { OrderRemindersBox } from "./ReminderSchedule";
 import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts, type SavedDraft } from "./Connections";
-import { priceExpired, RateBox, RateSource } from "./RateLock";
+import { priceExpired, RateBox, RateSource, useExpiredPrices } from "./RateLock";
 
 /** Entry > Purchase > Purchase Order: what the company asked a supplier for. A draft can
  * be changed; Submit gives it its number and fixes it. Nothing here posts to the books. */
@@ -963,6 +963,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
   // after the first save of a new order the form edits that draft.
   const [draftId, setDraftId] = useState<number | null>(order?.id ?? null);
   const [savedAt, setSavedAt] = useState("");
+  const expired = useExpiredPrices(); // Submit stopped by a price past its Valid Upto
   const save = async (submit: boolean) => {
     setError("");
     setBusy(true);
@@ -1024,7 +1025,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
         setDraftId(kept);
         window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${base(companyId)}?form=${kept}`);
       }
-      setError(err);
+      if (!expired.caught(err)) setError(err);
       window.scrollTo({ top: 0, behavior: "smooth" });
       setBusy(false);
     }
@@ -1037,6 +1038,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
 
   return (
     <section className="page item-edit">
+      {expired.popup}
       <PageHeader
         title={draftId && !order ? "Edit Purchase Order" : props.title}
         sub={savedAt ? `Saved as a draft at ${savedAt}. Carry on, or click "Close" and finish it later.` : undefined}
@@ -2020,6 +2022,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
     closeThisTab(() => {
       window.location.hash = base(companyId);
     });
+  const expired = useExpiredPrices();
   const act = async (path: string, body: object = {}) => {
     setError("");
     try {
@@ -2028,7 +2031,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
       setCancelling(false);
       announceSaved("purchase_order_saved", { id, name: done.number || "Draft" });
     } catch (err) {
-      setError(err);
+      if (!expired.caught(err)) setError(err);
     }
   };
   if (!order)
@@ -2046,6 +2049,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const changedLine = order.revised_at ? `Changed on ${at(order.revised_at)} by ${order.revised_by_name} (Revised ${order.revision})` : "";
   return (
     <section className="page">
+      {expired.popup}
       <PageHeader
         title={order.number ? `Purchase Order ${order.number}` : "Purchase Order (draft)"}
         sub={

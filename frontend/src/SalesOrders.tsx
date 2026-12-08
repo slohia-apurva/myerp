@@ -25,7 +25,7 @@ import { type PickBrief } from "./PickLists";
 import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
-import { priceExpired, RateBox, RateSource } from "./RateLock";
+import { priceExpired, RateBox, RateSource, useExpiredPrices } from "./RateLock";
 
 /** Entry > Sales > Sales Order: what a customer asked the company for. A draft can be
  * changed; Submit gives it its number and fixes it. Nothing here posts to the books.
@@ -757,6 +757,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   const [draftId, setDraftId] = useState<number | null>(order?.id ?? null);
   const [savedAt, setSavedAt] = useState("");
   const keepAt = (id: number) => window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${base(companyId)}?form=${id}`);
+  const expired = useExpiredPrices(); // Submit stopped by a price past its Valid Upto
   const save = async (submit: boolean) => {
     setError("");
     setBusy(true);
@@ -811,7 +812,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
         setDraftId(kept);
         keepAt(kept);
       }
-      setError(err);
+      if (!expired.caught(err)) setError(err);
       window.scrollTo({ top: 0, behavior: "smooth" });
       setBusy(false);
     }
@@ -825,6 +826,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
 
   return (
     <section className="page item-edit">
+      {expired.popup}
       <PageHeader
         title={draftId && !order ? "Edit Sales Order" : props.title}
         sub={savedAt ? `Saved as a draft at ${savedAt}. Carry on, or click "Close" and finish it later.` : undefined}
@@ -1314,6 +1316,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
     closeThisTab(() => {
       window.location.hash = base(companyId);
     });
+  const expired = useExpiredPrices();
   const act = async (path: string, body: object = {}) => {
     setError("");
     try {
@@ -1322,7 +1325,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
       setCancelling(false);
       announceSaved("sales_order_saved", { id, name: done.number || "Draft" });
     } catch (err) {
-      setError(err);
+      if (!expired.caught(err)) setError(err);
     }
   };
   if (!order)
@@ -1390,6 +1393,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   ];
   return (
     <section className="page">
+      {expired.popup}
       <PageHeader
         title={order.number ? `Sales Order ${order.number}` : "Sales Order (draft)"}
         sub={

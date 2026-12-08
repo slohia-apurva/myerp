@@ -961,10 +961,11 @@ export const MANUAL: Chapter[] = [
           reads "price expired" with the date in red. It never falls back to
           another price: an expired customer's own price does not drop to the
           price list. The order can be saved as a draft, but "Submit" stops
-          and names the line, with an "Open" link that opens the price list
-          (or the party's ledger) in a new tab. Add a new line there with a
-          later "From Date", save, and come back to the order: the new rate
-          comes in by itself. A new line takes
+          with a popup, "Cannot submit: price expired", listing each line with
+          "Go to line". Its "Open Price List" button (or "Open Item Prices",
+          for the party's own prices) opens it in a new tab, so the order
+          stays as it is. Add a new line there with a later "From Date", save,
+          and come back to the order: the new rate comes in by itself. A new line takes
           over by itself, so an old line need not be ended by hand. "Valid
           Upto" works the same on a party's own "Item Prices", on "Buying"
           lists and Purchase Orders, and is a column of its own in "Import from
