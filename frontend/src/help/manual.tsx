@@ -4429,6 +4429,78 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "stock-adjustment",
+    title: "Stock adjustment",
+    summary: "Our own goods counted more (Gain) or less (Shortage) than the books show, put right in stock and in the books. Owner only.",
+    body: (
+      <>
+        <p>
+          A Stock Adjustment puts right our own goods when a count finds more or
+          less than the books show: a physical count, a bag found or lost, a
+          wrong entry. Only an Owner sees it in the menu and can make, submit or
+          cancel it. Open "Entry", then "Stock", then "Stock Adjustment". The
+          list shows each entry with "Date", "Store", "Reason", "Lines", "Net ₹"
+          and "Status". Goods used inside the company go on "Own Use" instead,
+          and the stock on the day the books begin on "Opening Stock".
+        </p>
+        <h3>Make one</h3>
+        <ol>
+          <li>
+            Click "New Stock Adjustment", pick the "Store" and the "Date", and
+            give the "Reason" (pick "Physical Count", "Found in Store",
+            "Damaged" or "Wrong Entry Put Right", or type your own). "Notes"
+            can say who counted and where.
+          </li>
+          <li>
+            Add one line per batch per bin: "Item", "Batch No", "Bin", "Gain /
+            Short" and "Qty". "In Books" shows what that bin holds of that
+            batch on the date, so you can see the difference against your
+            count.
+          </li>
+          <li>
+            "Gain" adds stock found. "Batch No" lists the item's batches; to
+            add stock as a new batch, type its number and pick 'New batch "…"',
+            then give its "Mfg Date" and "Expiry Date". The new batch joins
+            Masters › Batches on Submit.
+          </li>
+          <li>
+            "Shortage" takes out stock that is missing, from a batch that is
+            in that bin. It cannot take out more than the bin holds.
+          </li>
+          <li>
+            "Rate ₹" fills itself and is greyed out: an existing batch takes its
+            own cost (the rate it came in at), and an item without batches its
+            latest cost in the store. Only a new batch takes a typed rate; it
+            starts from the cost of the item's last batch. A shortage's exact
+            cost is fixed on Submit, batch first, then the oldest stock.
+          </li>
+          <li>
+            Customer Provided items cannot be adjusted here; their quantity is
+            set on "Stock Receipt" and "Stock Delivery".
+          </li>
+          <li>"Save" keeps a draft; "Submit" moves the stock and posts the books.</li>
+        </ol>
+        <h3>In the books</h3>
+        <p>
+          Gains less shortages are posted for each stock ledger (from the
+          item's main item group, Masters › Item Groups) against the company's
+          "Stock Adjustment" ledger (under Direct Expenses): a net gain is
+          debited to the stock ledger and credited to "Stock Adjustment"; a net
+          shortage the other way. The "Ledger Posting" box shows this before
+          and after Submit, and "Stock Entries" each batch and bin moved, with
+          its value.
+        </p>
+        <h3>Print and cancel</h3>
+        <p>
+          "Print" lists "Stock Adjustment Sheet" and "Download PDF". "Cancel"
+          (with a reason) sets a draft aside, or reverses the goods and the
+          ledger entries of a submitted one; this is refused once gained goods
+          have been used. Keep the signed count sheet in the "Attachments" box.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "manufacturing-orders",
     title: "Manufacturing orders",
     summary: "What to make, how much, by when and with which BOM version; its materials, Pack Details and batch sheet.",

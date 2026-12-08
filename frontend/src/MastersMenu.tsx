@@ -495,6 +495,11 @@ export function EntryMenu(props: { active: boolean; company: Company; orders: bo
                     Opening Stock
                   </a>
                 )}
+                {props.owner && (
+                  <a role="menuitem" href={`#/companies/${id}/stock-adjustments`} onClick={() => setOpen(false)}>
+                    Stock Adjustment
+                  </a>
+                )}
               </div>
             </div>
           )}
