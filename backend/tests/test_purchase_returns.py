@@ -250,3 +250,48 @@ def test_goods_sent_back_still_wait_for_their_bill_in_bills_pending(store, buyer
     assert D(box["pending_qty"]) == D("30")
     _bill(buyer, g)
     assert call(buyer, "get", f"{url(g)}?view=unbilled").json() == []
+
+
+def test_only_bags_of_that_receipt_go_back(store, owner, grn, alpha):
+    """Sidharth, 2026-12-08 (mockups/bags-everywhere/2): a return picks the bags
+    going back, only bags that came in on that receipt (GST: against that bill);
+    part of a bag may go back. Cancel puts them back."""
+    from core.models import Package
+
+    def bags(n, each):
+        return [{"location": grn["bin1"], "batch_number": "DTT-9", "qty": "0",
+                 "packages": n, "package_type": "bag", "package_qty": each}]  # fmt: skip
+
+    first = call(store, "post", url(grn), receipt(grn, [tea_line(grn, "100", puts=bags(4, "25"))],
+                                                   submit=True)).json()  # fmt: skip
+    other = call(store, "post", url(grn), receipt(grn, [tea_line(grn, "50", puts=bags(2, "25"))],
+                                                   submit=True)).json()  # fmt: skip
+    mine = [k["id"] for k in first["packages"]]
+    theirs = other["packages"][0]["id"]
+    draft = call(store, "get", f"{_ret_url(grn)}draft-from/?receipt={first['id']}").json()
+    [row] = [ln for ln in draft["lines"] if ln["item_name"] != "Tea Box"]
+    assert [b["id"] for b in row["bags"]] == mine  # the other receipt's bags are not offered
+    assert row["bags"][0]["text"].endswith(" · 25.000 kg")
+
+    def body(*picks, submit=False):
+        where = {k: row[k] for k in ("receipt_line", "location", "batch")}
+        lines = [{**where, "package": bag, "qty": qty} for bag, qty in picks]
+        return {"receipt": first["id"], "return_date": TODAY.isoformat(), "reason": "quality",
+                "lines": lines, "submit": submit}  # fmt: skip
+
+    refused = call(store, "post", _ret_url(grn), body((theirs, "25")))
+    assert refused.status_code == 400 and "only bags that came in on" in str(refused.json())
+    refused = call(store, "post", _ret_url(grn), body((None, "25")))
+    assert refused.status_code == 400 and "pick the bag going back" in str(refused.json())
+    refused = call(store, "post", _ret_url(grn), body((mine[0], "30")))
+    assert refused.status_code == 400 and "holds only 25.000" in str(refused.json())
+    done = call(store, "post", _ret_url(grn), body((mine[0], "25"), (mine[1], "10"), submit=True))
+    assert done.status_code == 201, done.json()
+    r = done.json()
+    with use_tenant(alpha):
+        left = {k.pk: (k.left_qty, k.status) for k in Package.objects.filter(pk__in=mine[:2])}
+        assert left == {mine[0]: (D("0"), "used_up"), mine[1]: (D("15"), "part_used")}
+    back = call(owner, "post", f"purchase-returns/{r['id']}/cancel/", {"reason": "Kept"})
+    assert back.status_code == 200, back.json()
+    with use_tenant(alpha):
+        assert {k.status for k in Package.objects.filter(pk__in=mine)} == {"in_stock"}

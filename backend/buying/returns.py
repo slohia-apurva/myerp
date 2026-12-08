@@ -1,7 +1,10 @@
 """Purchase returns (Sidharth, 2026-11-15, preview 74): goods sent back to the
 supplier from one goods receipt.
 
-Each line sends back a quantity of a receipt line from one bin (and batch).
+Each line sends back a quantity of a receipt line from one bin (and batch),
+and out of one bag. Only bags that came in on THIS receipt can go back
+(Sidharth, 2026-12-08, GST: goods go back to the supplier against their own
+bill); a bin holding this receipt's bags must name the bag.
 Submit posts (posting.service):
 * the goods out of stock, from the receipt's own lots first (FIFO for any
   rest): Cr the item's stock ledger;
@@ -37,10 +40,12 @@ from buying.receipts import _factor, can
 from core import attachments, numbering, paging
 from core.api import Signed
 from core.companies import visible_companies
-from core.models import Batch, WarehouseLocation
+from core.models import Batch, Package, WarehouseLocation
 from posting import accounts, service
 from posting.models import GLEntry
 from posting.service import GLLine, StockLine, Voucher, on_hand
+from selling.delivery import _use_package
+from selling.picking import package_label
 from shipping.models import CourierAccount
 from tenancy.context import tenant_atomic
 
@@ -69,6 +74,38 @@ def _returns(company):
     )
 
 
+def _q3(v: Decimal) -> str:
+    return f"{v:,.3f}"
+
+
+def receipt_bags(rl: GoodsReceiptLine, place=None, batch=None, keep=None):
+    """The bags of this receipt line's item that came in on its receipt and
+    still hold something (and `keep`, the bag a saved line names)."""
+    rows = Package.objects.filter(
+        voucher_type="goods_receipt", voucher_id=rl.receipt_id, item=rl.item_id
+    ).exclude(status=Package.CANCELLED)
+    rows = rows.filter(Q(left_qty__gt=0) | Q(pk=keep or 0))
+    if place is not None:
+        rows = rows.filter(location=place)
+    if batch is not None or place is not None:
+        rows = rows.filter(batch=batch)
+    return rows.order_by("seq")
+
+
+def _bag_out(k: Package, rl: GoodsReceiptLine) -> dict:
+    """A bag as the picker shows it, in the receipt line's unit: "PK-000731 · 25.000 Kg"."""
+    factor = _factor(rl.item, rl.unit_id) or Decimal("1")
+    left = k.left_qty / factor
+    unit = rl.unit.short_name or rl.unit.name
+    return {
+        "id": k.pk,
+        "number": k.number,
+        "label": package_label(k),
+        "left": _plain(left),
+        "text": f"{k.number} · {_q3(left)} {unit}",
+    }
+
+
 def _places(rl: GoodsReceiptLine) -> list[dict]:
     """Where the receipt line's goods were put, with what is there now."""
     factor = _factor(rl.item, rl.unit_id)
@@ -86,6 +123,7 @@ def _places(rl: GoodsReceiptLine) -> list[dict]:
                 "batch": p.batch_id,
                 "batch_number": p.batch.number if p.batch else "",
                 "on_hand": _plain(here),
+                "bags": [_bag_out(k, rl) for k in receipt_bags(rl, p.location, p.batch)],
             }
         )
     return out
@@ -105,6 +143,13 @@ def _line_out(ln: PurchaseReturnLine) -> dict:
         "location_name": str(ln.location),
         "batch": ln.batch_id,
         "batch_number": ln.batch.number if ln.batch else "",
+        "package": ln.package_id,
+        "package_number": ln.package.number if ln.package else "",
+        "bags": [
+            _bag_out(k, rl) for k in receipt_bags(rl, ln.location, ln.batch, keep=ln.package_id)
+        ]
+        if ln.ret.status == "draft"
+        else [],
         "received_qty": _plain(rl.accepted_qty),
         "returned_before": _plain(
             rl.returned_qty - (ln.qty if ln.ret.status == "submitted" else 0)
@@ -208,7 +253,7 @@ def _return_out(r: PurchaseReturn, lines: bool = True) -> dict:
     if lines:
         rows = list(
             r.lines.select_related(
-                "item", "unit", "location__parent", "batch", "receipt_line", "ret"
+                "item", "unit", "location__parent", "batch", "receipt_line", "ret", "package"
             )
         )
         data["lines"] = [_line_out(ln) for ln in rows]
@@ -272,6 +317,7 @@ class LineSerializer(serializers.Serializer):
     receipt_line = serializers.IntegerField()
     location = serializers.IntegerField()
     batch = serializers.IntegerField(required=False, allow_null=True)
+    package = serializers.IntegerField(required=False, allow_null=True)
     qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal("0"))
 
 
@@ -302,7 +348,7 @@ def _save(r: PurchaseReturn, data: dict) -> None:
         transporter = CourierAccount.objects.filter(pk=data["transporter"], company=company).first()
         if transporter is None:
             raise ValidationError({"transporter": ["Pick a transporter from the list."]})
-    rows, errors, wanted = [], [], {}
+    rows, errors, wanted, from_bag = [], [], {}, {}
     for n, line in enumerate(data.get("lines") or [], start=1):
         if not line["qty"]:
             continue  # lines left at 0 are not going back
@@ -320,6 +366,29 @@ def _save(r: PurchaseReturn, data: dict) -> None:
             if batch is None:
                 errors.append(f"Line {n}: pick a batch of {rl.item.name}.")
                 continue
+        bag = None
+        here = receipt_bags(rl, loc, batch)
+        if line.get("package"):
+            bag = here.filter(pk=line["package"]).first()
+            if bag is None:
+                errors.append(
+                    f"Line {n}: only bags that came in on {receipt.number} can go back to "
+                    f"{receipt.supplier.name}; pick one of them in {loc.name}."
+                )
+                continue
+            factor = _factor(rl.item, rl.unit_id) or Decimal("1")
+            from_bag[bag.pk] = from_bag.get(bag.pk, ZERO) + line["qty"] * factor
+            if from_bag[bag.pk] > bag.left_qty:
+                errors.append(
+                    f"Line {n}: {bag.number} holds only {_q3(bag.left_qty / factor)} "
+                    f"{rl.unit.short_name}."
+                )
+                continue
+        elif here.exists():
+            errors.append(
+                f"Line {n}: {loc.name} holds bags of {receipt.number}; pick the bag going back."
+            )
+            continue
         wanted[rl.pk] = wanted.get(rl.pk, ZERO) + line["qty"]
         if wanted[rl.pk] > returnable(rl):
             errors.append(
@@ -335,6 +404,7 @@ def _save(r: PurchaseReturn, data: dict) -> None:
                 unit=rl.unit,
                 location=loc,
                 batch=batch,
+                package=bag,
                 qty=line["qty"],
             )
         )
@@ -364,7 +434,7 @@ def _submit(r: PurchaseReturn, user) -> None:
 
         raise PermissionDenied("Your role may save drafts but not submit them.")
     attachments.require_file(r, KIND)
-    lines = list(r.lines.select_related("item", "unit", "location", "batch"))
+    lines = list(r.lines.select_related("item", "unit", "location", "batch", "package"))
     if not lines:
         raise ValidationError({"lines": ["Give the quantity going back on at least one line."]})
     if r.return_date < r.receipt.receipt_date:
@@ -390,6 +460,16 @@ def _submit(r: PurchaseReturn, user) -> None:
         grni[ln.pk] = value
         rl.returned_qty += ln.qty
         rl.returned_value += value
+    taken: dict[int, Decimal] = {}
+    for ln in lines:
+        if ln.package_id:
+            bag = Package.objects.select_for_update().get(pk=ln.package_id)
+            taken[bag.pk] = taken.get(bag.pk, ZERO) + ln.qty * _factor(ln.item, ln.unit_id)
+            if taken[bag.pk] > bag.left_qty or bag.location_id != ln.location_id:
+                raise ValidationError(
+                    {"lines": [f"{ln.item.name}: {bag.number} no longer holds that much in "
+                               f"{ln.location}. Open the return and pick the bag again."]}
+                )  # fmt: skip
     r.number = numbering.next_document_number(r.company, KIND, r.return_date, r.branch)
     r.save(update_fields=["number"])
 
@@ -436,6 +516,8 @@ def _submit(r: PurchaseReturn, user) -> None:
     for ln, v in zip(lines, done.stock_values, strict=True):
         ln.value, ln.stock_value = grni[ln.pk], -v
         ln.save(update_fields=["value", "stock_value"])
+        if ln.package_id:
+            _use_package(ln.package_id, ln.qty * _factor(ln.item, ln.unit_id))
     for rl in work.values():
         rl.save(update_fields=["returned_qty", "returned_value"])
     r.value = sum(grni.values(), ZERO)
@@ -458,6 +540,8 @@ def _cancel(r: PurchaseReturn, user, reason: str) -> None:
             rl.returned_qty -= ln.qty
             rl.returned_value -= ln.value
             rl.save(update_fields=["returned_qty", "returned_value"])
+            if ln.package_id:  # the bag is ours again
+                _use_package(ln.package_id, -ln.qty * _factor(ln.item, ln.unit_id))
     r.status = PurchaseReturn.CANCELLED
     r.cancel_reason = reason[:200]
     r.save()

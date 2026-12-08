@@ -940,6 +940,11 @@ class PurchaseReturnLine(models.Model):
     batch = models.ForeignKey(
         "core.Batch", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # The bag going back (Sidharth, 2026-12-08): only a bag that came in on this
+    # receipt; Submit takes the qty out of it, Cancel puts it back.
+    package = models.ForeignKey(
+        "core.Package", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     qty = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.000001"))])
     # Set on Submit: the receipt value out of "Goods Received but Bills not
     # Received", and the stock value taken out (they differ once a bill has
