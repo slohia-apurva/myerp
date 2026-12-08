@@ -6405,3 +6405,24 @@ table.grid tr.licence-norm-group td {
   gap: 6px 10px;
   margin-bottom: 8px;
 }
+
+/* Item Setup Check (Reports › Stock): the area boxes pick an area; marks are links. */
+.setup-tiles .stat.pick {
+  cursor: pointer;
+}
+.setup-tiles .stat.pick.on {
+  background: var(--mint);
+}
+.setup-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  white-space: normal;
+}
+.setup-marks .pill {
+  text-decoration: none;
+}
+.stats.setup-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 16px;
+}

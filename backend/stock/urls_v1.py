@@ -1,8 +1,18 @@
 from django.urls import path
 
-from stock import adjustment, customer, opening, own_use, transfers
+from stock import adjustment, customer, item_setup, opening, own_use, transfers
 
 urlpatterns = [
+    path(
+        "companies/<int:pk>/item-setup-check/",
+        item_setup.ItemSetupCheckView.as_view(),
+        name="item-setup-check",
+    ),
+    path(
+        "companies/<int:pk>/item-setup-check/skip/",
+        item_setup.ItemSetupSkipView.as_view(),
+        name="item-setup-skip",
+    ),
     path(
         "companies/<int:pk>/stock-transfers/",
         transfers.TransferListView.as_view(),

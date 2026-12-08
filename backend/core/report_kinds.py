@@ -410,6 +410,38 @@ register(
     )
 )
 register(Report("stock-summary", "Stock Summary", "stock-summary", _stock_summary, SEE_STOCK))
+
+
+def _item_setup(run: Run) -> Built:
+    from stock.item_setup import ItemSetupCheckView
+
+    keys = ("items", "branch", "check", "area", "group", "fulfilment", "skipped")
+    params = {k: run.params.get(k) for k in keys}
+    params["all"] = "1"
+    data = fetch(run.user, ItemSetupCheckView, params, pk=run.company.pk).data
+    lines = data["results"]
+    columns = ["Item Code", "Item Name", "Item Group", "Main Fulfilment", "Missing", "Count"]
+    rows = [
+        [
+            r["item_number"],
+            r["name"],
+            r["group"],
+            r["fulfilment"],
+            ", ".join(m["label"] for m in r["marks"] if not m["skipped"]),
+            str(r["count"]),
+        ]
+        for r in lines
+    ]
+    which = "Items in use" if data["items"] == "in_use" else "All active items"
+    return Built(
+        scope=f"{data['company_name']} · {which} · As on {dmy(run.end)}",
+        sheets=[_sheet("Item Setup Check", columns, rows, list(range(5)))],
+        rows=len(lines),
+        summary=f"{count(len(lines), 'item', 'items')} with setup missing",
+    )
+
+
+register(Report("item-setup-check", "Item Setup Check", "item-setup-check", _item_setup, SEE_STOCK))
 register(
     Report(
         "accounts-payable",

@@ -200,6 +200,7 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
         ["Stock Summary", `#/companies/${id}/stock-summary`, props.stock],
         ["Stock Ledger", `#/companies/${id}/stock-ledger`, props.stock],
         ["Batch Cost", `#/companies/${id}/batch-cost`, props.stock],
+        ["Item Setup Check", `#/companies/${id}/item-setup-check`, props.stock],
         ["Customer Item Stock Report", `#/companies/${id}/customer-item-stock`, props.stock],
         ["Customer Item Summary", `#/companies/${id}/customer-item-summary`, props.stock],
         // Opens Batches, where "Trace" on a batch opens its Batch Trace (Sidharth, 2026-11-26).
