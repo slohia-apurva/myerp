@@ -180,8 +180,7 @@ export function MastersMenu(props: { active: boolean; company?: Company; canSeeM
       "ImExp",
       [
         ["Advance Licences", at("advance-licences"), own && !!props.canSeePurchase],
-        // A blank link is shown greyed, as coming next, until the EPCG page is built.
-        ["EPCG Licences", "", own && !!props.canSeePurchase],
+        ["EPCG Licences", at("epcg-licences"), own && !!props.canSeePurchase],
       ],
     ],
   ];

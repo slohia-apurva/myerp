@@ -13,6 +13,7 @@ from buying import (
     complaints,
     debit_notes,
     direct_bills,
+    epcg_licences,
     expense_against,
     goods_due,
     gstr2b,
@@ -607,6 +608,12 @@ urlpatterns = [
         advance_licences.DetailView.as_view(),
         name="advance-licence",
     ),
+    path(
+        "companies/<int:pk>/epcg-licences/",
+        epcg_licences.ListView.as_view(),
+        name="epcg-licences",
+    ),
+    path("epcg-licences/<int:pk>/", epcg_licences.DetailView.as_view(), name="epcg-licence"),
     path(
         "bills-of-entry/<int:pk>/cancel/",
         bills_of_entry.CancelView.as_view(),
