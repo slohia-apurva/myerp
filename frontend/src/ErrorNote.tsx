@@ -50,6 +50,8 @@ export function existingHref(e: Existing): string | null {
       return company && `${company}/purchase-invoices?view=${e.id}`;
     case "advance_licence":
       return company && `${company}/advance-licences?open=${e.id}`;
+    case "epcg_licence":
+      return company && `${company}/epcg-licences?open=${e.id}`;
     case "fixed_asset":
       return company && `${company}/fixed-assets?open=${e.id}`;
     case "insurance_policy":

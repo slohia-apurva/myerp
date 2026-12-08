@@ -23,7 +23,9 @@ class Command(BaseCommand):
         "(buying/tds_certificates.py), and the reports mailed on a schedule "
         "(core/report_schedules.py), and the reminders on supplier complaints not "
         "answered by their reply date (buying/complaints.py), and the bell and mail"
-        " before an advance licence's import or export date ends (buying/advance_licences.py)."
+        " before an advance licence's import or export date ends (buying/advance_licences.py), "
+        "and before an EPCG licence's import date, Block 1 or obligation ends "
+        "(buying/epcg_licences.py)."
     )
 
     def handle(self, *args, **options):
@@ -32,6 +34,7 @@ class Command(BaseCommand):
             auto_reminders,
             bills_of_entry,
             complaints,
+            epcg_licences,
             planning,
             reverse_charge,
             tds_certificates,
@@ -117,6 +120,15 @@ class Command(BaseCommand):
                 else:
                     if licences:
                         self.stdout.write(f"{tenant.slug}: {licences} advance licence reminder(s)")
+                try:
+                    with tenant_atomic():
+                        epcg = epcg_licences.remind(now)
+                except Exception:
+                    failed += 1
+                    log.exception("EPCG licence reminders failed: %s", tenant.slug)
+                else:
+                    if epcg:
+                        self.stdout.write(f"{tenant.slug}: {epcg} EPCG licence reminder(s)")
                 try:
                     reminded, unsent = complaints.remind_due(now)
                 except Exception:

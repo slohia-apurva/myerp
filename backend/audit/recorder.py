@@ -165,6 +165,8 @@ SKIP = {
     "whatsapp_to",  # shown by name as "WhatsApp to"
     "import_reminded",  # an advance licence's reminders sent: the bell has them
     "export_reminded",
+    "block_reminded",  # an EPCG licence's reminders sent
+    "obligation_reminded",
 }
 
 Snapshot = dict[str, tuple[str, Any]]  # field -> (label, value as shown)
@@ -194,6 +196,7 @@ def _register() -> None:
         AdvanceLicence,
         BillOfEntry,
         DebitNote,
+        EpcgLicence,
         GoodsReceipt,
         PurchaseInvoice,
         PurchaseOrder,
@@ -349,6 +352,50 @@ def _register() -> None:
                             f"{x.net_per_unit.normalize():f} + {(x.wastage_pct or 0):f}%"
                             for x in a.imports.all()
                             if x.export_serial and x.net_per_unit is not None
+                        ),
+                    ),
+                    "extensions": (
+                        "Extensions",
+                        lambda a: "; ".join(
+                            f"{x.get_what_display()} to {x.new_date:%d-%m-%Y}"
+                            for x in a.extensions.all()
+                        ),
+                    ),
+                },
+            ),
+            EpcgLicence: Tracked(
+                "epcg_licence",
+                "EPCG licence",
+                by_company,
+                labels={
+                    "number": "Licence number",
+                    "import_till": "Import valid till (as issued)",
+                    "obligation_till": "Obligation ends (as issued)",
+                    "obligation_years": "Obligation period (years)",
+                    "block_years": "Block 1 (years)",
+                    "annual_average": "Annual average",
+                    "fob_inr": "FOB on licence",
+                    "fob_fc": "FOB on licence (currency)",
+                    "duty_saved_limit": "Duty saved on licence",
+                    "install_at": "Install at",
+                    "block_report_on": "Block 1 report on",
+                    "closing_applied_on": "Closing applied on",
+                    "closed_on": "Closed on",
+                },
+                extras={
+                    "licence_status": ("Status", lambda a: a.get_status_display()),
+                    "imports": (
+                        "Capital goods",
+                        lambda a: "; ".join(
+                            f"{x.serial} {x.description} {x.qty.normalize():f}"
+                            + (f" duty saved ₹{x.duty_saved_inr:,.2f}" if x.duty_saved_inr else "")
+                            for x in a.imports.all()
+                        ),
+                    ),
+                    "products": (
+                        "Export products",
+                        lambda a: "; ".join(
+                            f"{x.serial} {x.description} ({x.hsn})" for x in a.products.all()
                         ),
                     ),
                     "extensions": (

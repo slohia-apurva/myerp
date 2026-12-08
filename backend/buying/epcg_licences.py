@@ -1,0 +1,738 @@
+"""Masters › ImExp › EPCG Licences (Sidharth, 2026-12-07/08, previews
+mockups/epcg-licence/1-4, preview 4 approved 2026-12-08).
+
+An EPCG licence (the DGFT's Export Promotion Capital Goods authorisation) lets
+one company bring in the machines on it free of customs duty (BCD, SWS and
+IGST), until "Import Valid Till" (24 months), against an export obligation:
+6 times the duty saved, within 6 years from the licence date, half of it in
+years 1-4 ("Block 1") and half in years 5-6 ("Block 2"), over and above the
+licence's "Annual Average" of exports, which must be kept each year first.
+
+* Only an Owner adds or changes a licence; people who may see purchases see it.
+* The capital goods on it are typed with their S.No, quantity and the duty
+  saved the licence allows; the export products with their S.No and HSN. Our
+  items count for a product when their HSN is the same, all 8 digits
+  (Sidharth, 2026-12-08: "full matching").
+* The obligation follows the duty actually saved on the bills of entry (and
+  Indian purchase bills) under the licence; until there is one it follows the
+  licence's own figure. `usage` gives those; they are tagged in the next step,
+  so for now nothing is used.
+* Exports come from our own export sales invoices (Sidharth, 2026-12-07); until
+  Sales has them nothing counts (`exported`).
+* "Duty At Risk" is the duty saved times the share of the obligation not yet
+  met: what customs would ask back, with interest. Shown, never posted.
+* The hourly run rings the bell for the Owners, and mails them, 180, 90 and 30
+  days before "Import Valid Till", the end of Block 1 and the end of the
+  obligation of an open licence (`remind`).
+"""
+
+from __future__ import annotations
+
+import datetime
+import html as html_lib
+import re
+from decimal import Decimal
+
+from django.db.models import Count, Prefetch
+from django.utils import timezone
+from rest_framework import serializers, status
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from audit import recorder
+from buying.api import VIEW, _check, _company, _plain
+from buying.models import EpcgLicence, EpcgLicenceExtension, EpcgLicenceImport, EpcgLicenceProduct
+from core import duplicates
+from core.api import Signed
+from core.companies import visible_companies
+from core.models import Item, Unit
+from tenancy.context import tenant_atomic
+
+ZERO = Decimal("0")
+TIMES = Decimal("6")  # the obligation: 6 times the duty saved
+BLOCK_SHARE = Decimal("0.5")  # Block 1 takes half of it
+OWNER_ONLY = "Only an Owner can add or change an EPCG licence."
+REMIND_DAYS = (180, 90, 30)
+NUMBER = re.compile(r"^\d{10}$")
+PORT = re.compile(r"^[A-Z]{5}[A-Z0-9]$")
+HSN = re.compile(r"^\d{4,8}$")
+PRODUCT_HSN = re.compile(r"^\d{8}$")
+
+
+# Dates ---------------------------------------------------------------------------
+
+
+def years_on(day: datetime.date, years: int) -> datetime.date:
+    try:
+        return day.replace(year=day.year + years)
+    except ValueError:  # 29 February
+        return day.replace(year=day.year + years, month=3, day=1)
+
+
+def _last(lic: EpcgLicence, what: str, issued: datetime.date) -> datetime.date:
+    moved = [x.new_date for x in lic.extensions.all() if x.what == what]
+    return moved[-1] if moved else issued
+
+
+def import_valid_till(lic: EpcgLicence) -> datetime.date:
+    return _last(lic, EpcgLicenceExtension.IMPORT, lic.import_till)
+
+
+def block_ends(lic: EpcgLicence) -> datetime.date:
+    """The last day of Block 1: years 1-4 (05-03-2026 gives 04-03-2030)."""
+    issued = years_on(lic.licence_date, lic.block_years) - datetime.timedelta(days=1)
+    return _last(lic, EpcgLicenceExtension.BLOCK, issued)
+
+
+def obligation_ends(lic: EpcgLicence) -> datetime.date:
+    return _last(lic, EpcgLicenceExtension.OBLIGATION, lic.obligation_till)
+
+
+def _fy(day: datetime.date) -> int:
+    """The financial year a day falls in, by its first year (2026-27 is 2026)."""
+    return day.year if day.month >= 4 else day.year - 1
+
+
+# Use and figures -------------------------------------------------------------------
+
+
+def usage(lic: EpcgLicence) -> dict[int, dict]:
+    """By import line: what came in under the licence and the duty saved, and
+    the obligation it makes. Bills of entry and Indian purchase bills are
+    tagged to the licence in the next step; until then nothing is used."""
+    return {}
+
+
+def exported(lic: EpcgLicence) -> dict[int, Decimal]:
+    """By financial year: FOB in rupees of our own exports of the listed
+    products. They will come from export sales invoices (Sidharth, 2026-12-07);
+    until Sales has them nothing is exported."""
+    return {}
+
+
+def _share(done: Decimal, of: Decimal) -> Decimal:
+    if of <= 0:
+        return ZERO
+    return min(done / of, Decimal("1"))
+
+
+def figures(lic: EpcgLicence, today: datetime.date | None = None) -> dict:
+    """The licence with what came in, the obligation, and what is counted."""
+    today = today or timezone.localdate()
+    used = usage(lic)
+    none = {"qty": ZERO, "duty_saved": ZERO, "obligation": ZERO, "entries": 0}
+    imports = []
+    for ln in lic.imports.all():
+        u = used.get(ln.pk, none)
+        imports.append(
+            {
+                "id": ln.pk,
+                "used_qty": u["qty"],
+                "duty_saved": u["duty_saved"],
+                "obligation": u["obligation"],
+                "entries": u["entries"],
+                "left_qty": max(ln.qty - u["qty"], ZERO),
+            }
+        )
+    saved = sum((r["duty_saved"] for r in imports), ZERO)
+    licence_duty = lic.duty_saved_limit or ZERO
+    if saved:
+        obligation = sum((r["obligation"] for r in imports), ZERO)
+        basis = "actual"
+    else:
+        obligation = lic.fob_inr or licence_duty * TIMES
+        basis = "licence"
+    block1 = (obligation * BLOCK_SHARE).quantize(Decimal("0.01"))
+    block2 = obligation - block1
+
+    # Year by year: the average is kept first; only exports above it count.
+    by_year = exported(lic)
+    start, end = _fy(lic.licence_date), _fy(min(today, obligation_ends(lic)))
+    years, counted = [], ZERO
+    average = lic.annual_average or ZERO
+    for fy in range(start, end + 1):
+        part = fy == start and lic.licence_date != datetime.date(fy, 4, 1)
+        done = by_year.get(fy, ZERO)
+        keep = ZERO if part else average
+        counts = max(done - keep, ZERO)
+        counted += counts
+        years.append(
+            {
+                "year": f"{fy}-{str(fy + 1)[2:]}",
+                "from": max(lic.licence_date, datetime.date(fy, 4, 1)),
+                "part": part,
+                "so_far": fy == _fy(today),
+                "exported": done,
+                "average": None if part else average,
+                "counts": counts,
+                "kept": None if part or fy == _fy(today) and done < keep else done >= keep,
+            }
+        )
+    counted = min(counted, obligation)
+    block1_done = min(counted, block1)
+    block2_done = counted - block1_done
+    share = _share(counted, obligation)
+    import_till, block_till, eo_till = import_valid_till(lic), block_ends(lic), obligation_ends(lic)
+    met = obligation > 0 and counted >= obligation
+    imports_over = today > import_till or (
+        bool(imports) and all(r["left_qty"] <= 0 for r in imports)
+    )
+    stage = lic.status
+    if stage == EpcgLicence.OPEN:
+        stage = "export_done" if met else "imports_done" if imports_over else "open"
+    labels = {
+        **dict(EpcgLicence.STATUSES),
+        "export_done": "Export Done",
+        "imports_done": "Imports Done",
+    }
+    settled = lic.status in (EpcgLicence.CLOSING_APPLIED, EpcgLicence.CLOSED)
+    at_risk = ZERO if settled or met else saved * (1 - share)
+    return {
+        "imports": imports,
+        "duty_saved": saved,
+        "licence_duty": licence_duty,
+        "obligation": obligation,
+        "obligation_basis": basis,
+        "block1": block1,
+        "block2": block2,
+        "block1_done": block1_done,
+        "block2_done": block2_done,
+        "counted": counted,
+        "still_due": max(obligation - counted, ZERO),
+        "done_share": share,
+        "years": years,
+        "at_risk": at_risk.quantize(Decimal("0.01")),
+        "import_valid_till": import_till,
+        "block_ends": block_till,
+        "obligation_ends": eo_till,
+        "import_days_left": (import_till - today).days,
+        "block_days_left": (block_till - today).days,
+        "obligation_days_left": (eo_till - today).days,
+        "stage": stage,
+        "stage_label": labels[stage],
+    }
+
+
+# Saving ---------------------------------------------------------------------------
+
+
+class ImportSerializer(serializers.Serializer):
+    serial = serializers.IntegerField(min_value=1, max_value=999)
+    description = serializers.CharField(max_length=300)
+    hsn = serializers.CharField(max_length=8, required=False, allow_blank=True, default="")
+    qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal("0.000001"))
+    unit = serializers.PrimaryKeyRelatedField(queryset=Unit.objects.all())
+    duty_saved_inr = serializers.DecimalField(
+        max_digits=18, decimal_places=2, min_value=ZERO, required=False, allow_null=True,
+        default=None,
+    )  # fmt: skip
+
+
+class ProductSerializer(serializers.Serializer):
+    serial = serializers.IntegerField(min_value=1, max_value=999)
+    description = serializers.CharField(max_length=300)
+    hsn = serializers.CharField(max_length=8)
+
+
+class ExtensionSerializer(serializers.Serializer):
+    date = serializers.DateField()
+    what = serializers.ChoiceField(choices=EpcgLicenceExtension.WHAT)
+    letter_no = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
+    new_date = serializers.DateField()
+    notes = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+
+
+def _money(**more):
+    return serializers.DecimalField(
+        max_digits=18, decimal_places=2, min_value=ZERO, required=False, allow_null=True,
+        default=None, **more,
+    )  # fmt: skip
+
+
+def _text(n: int):
+    return serializers.CharField(max_length=n, required=False, allow_blank=True, default="")
+
+
+class LicenceSerializer(serializers.Serializer):
+    number = serializers.CharField(max_length=20)
+    licence_date = serializers.DateField()
+    issued_by = _text(80)
+    file_no = _text(60)
+    port_code = serializers.CharField(max_length=10)
+    customs_registration = _text(120)
+    notification = _text(80)
+    import_till = serializers.DateField(required=False, allow_null=True, default=None)
+    obligation_years = serializers.IntegerField(min_value=1, max_value=20, default=6)
+    obligation_till = serializers.DateField(required=False, allow_null=True, default=None)
+    block_years = serializers.IntegerField(min_value=1, max_value=20, default=4)
+    annual_average = _money()
+    currency = serializers.CharField(max_length=3, required=False, default="USD")
+    fob_inr = _money()
+    fob_fc = _money()
+    bond = _text(120)
+    install_at = _text(300)
+    status = serializers.ChoiceField(
+        choices=EpcgLicence.STATUSES, required=False, default=EpcgLicence.OPEN
+    )
+    block_report_on = serializers.DateField(required=False, allow_null=True, default=None)
+    closing_applied_on = serializers.DateField(required=False, allow_null=True, default=None)
+    closing_file_no = _text(60)
+    closed_on = serializers.DateField(required=False, allow_null=True, default=None)
+    closing_letter_no = _text(60)
+    notes = serializers.CharField(required=False, allow_blank=True, default="")
+    imports = ImportSerializer(many=True, required=False, default=list)
+    products = ProductSerializer(many=True, required=False, default=list)
+    extensions = ExtensionSerializer(many=True, required=False, default=list)
+
+
+def _serials(rows: list[dict], field: str, product: bool) -> None:
+    seen: dict[int, int] = {}
+    for n, r in enumerate(rows, start=1):
+        if r["serial"] in seen:
+            raise ValidationError(
+                {field: [f"Line {n}: S.No {r['serial']} is already on line {seen[r['serial']]}."]}
+            )
+        seen[r["serial"]] = n
+        r["description"] = duplicates.tidy(r["description"])
+        r["hsn"] = r["hsn"].strip()
+        if product and not PRODUCT_HSN.match(r["hsn"]):
+            raise ValidationError(
+                {field: [f"Line {n}: type the 8-digit HSN code as on the licence."]}
+            )
+        if not product and r["hsn"] and not HSN.match(r["hsn"]):
+            raise ValidationError({field: [f"Line {n}: the HSN code is 4 to 8 digits."]})
+
+
+def _save(lic: EpcgLicence, data: dict) -> EpcgLicence:
+    imports, products = data.pop("imports"), data.pop("products")
+    extensions = data.pop("extensions")
+    data["number"] = re.sub(r"\s+", "", data["number"])
+    if not NUMBER.match(data["number"]):
+        raise ValidationError({"number": ["The licence number is the 10 digits on the licence."]})
+    duplicates.check_name(
+        EpcgLicence.objects.filter(company=lic.company),
+        data["number"],
+        field="number",
+        exclude=lic.pk,
+        kind="epcg_licence",
+        message='This company already has EPCG licence "{name}".',
+    )
+    data["port_code"] = data["port_code"].strip().upper()
+    if not PORT.match(data["port_code"]):
+        raise ValidationError(
+            {"port_code": ["Type the 6-character port code on the licence, as INCCU1."]}
+        )
+    data["currency"] = data["currency"].strip().upper()
+    if not re.match(r"^[A-Z]{3}$", data["currency"]):
+        raise ValidationError({"currency": ["Type the 3-letter currency code, as USD."]})
+    for key in (
+        "issued_by",
+        "file_no",
+        "customs_registration",
+        "notification",
+        "bond",
+        "install_at",
+        "closing_file_no",
+        "closing_letter_no",
+    ):
+        data[key] = duplicates.tidy(data[key])
+    day = data["licence_date"]
+    # 24 months to import, and the obligation period from the licence date,
+    # unless the licence says otherwise.
+    data["import_till"] = data["import_till"] or years_on(day, 2)
+    data["obligation_till"] = data["obligation_till"] or years_on(day, data["obligation_years"])
+    if data["import_till"] < day:
+        raise ValidationError({"import_till": ["Import Valid Till is before the licence date."]})
+    if data["obligation_till"] < data["import_till"]:
+        raise ValidationError(
+            {"obligation_till": ["The obligation ends before Import Valid Till."]}
+        )
+    if data["block_years"] >= data["obligation_years"]:
+        raise ValidationError(
+            {"block_years": ["Block 1 is shorter than the whole obligation period."]}
+        )
+    if data["status"] == EpcgLicence.CLOSING_APPLIED and not data["closing_applied_on"]:
+        raise ValidationError(
+            {"closing_applied_on": ["Type the date the closing (EODC) was applied for."]}
+        )
+    if data["status"] == EpcgLicence.CLOSED and not data["closed_on"]:
+        raise ValidationError({"closed_on": ["Type the date of the closing letter (EODC)."]})
+    if not imports:
+        raise ValidationError({"imports": ["Add the capital goods on the licence."]})
+    if not products:
+        raise ValidationError({"products": ["Add the export products on the licence."]})
+    _serials(imports, "imports", product=False)
+    _serials(products, "products", product=True)
+    if any(r["duty_saved_inr"] is not None for r in imports):
+        # The licence prints the duty saved line by line; the limit is their total.
+        data["duty_saved_limit"] = sum((r["duty_saved_inr"] or ZERO for r in imports), ZERO)
+    else:
+        data["duty_saved_limit"] = None
+    issued = {
+        "import": data["import_till"],
+        "block": years_on(day, data["block_years"]) - datetime.timedelta(days=1),
+        "obligation": data["obligation_till"],
+    }
+    for n, x in enumerate(extensions, start=1):
+        if x["date"] < day:
+            raise ValidationError({"extensions": [f"Extension {n}: dated before the licence."]})
+        if x["new_date"] <= issued[x["what"]]:
+            raise ValidationError(
+                {"extensions": [f"Extension {n}: the new date is not after the date it extends."]}
+            )
+    before = (import_valid_till(lic), block_ends(lic), obligation_ends(lic)) if lic.pk else None
+    for key, value in data.items():
+        setattr(lic, key, value)
+    lic.save()
+    lic.extensions.all().delete()
+    EpcgLicenceExtension.objects.bulk_create(
+        [
+            EpcgLicenceExtension(
+                licence=lic,
+                date=x["date"],
+                what=x["what"],
+                letter_no=duplicates.tidy(x["letter_no"]),
+                new_date=x["new_date"],
+                notes=x["notes"].strip(),
+            )
+            for x in sorted(extensions, key=lambda x: (x["date"], x["new_date"]))
+        ]
+    )
+    _put_lines(lic, EpcgLicenceImport, lic.imports, imports, ("description", "hsn", "qty",
+               "unit", "duty_saved_inr"))  # fmt: skip
+    _put_lines(lic, EpcgLicenceProduct, lic.products, products, ("description", "hsn"))
+    lic = _licences().get(pk=lic.pk)
+    if before is not None:
+        # A date moved: its reminders start again.
+        now = (import_valid_till(lic), block_ends(lic), obligation_ends(lic))
+        fields = ("import_reminded", "block_reminded", "obligation_reminded")
+        moved = [f for f, a, b in zip(fields, before, now, strict=True) if a != b]
+        for f in moved:
+            setattr(lic, f, None)
+        if moved:
+            lic.save(update_fields=moved)
+    recorder.touch(lic)
+    return lic
+
+
+def _put_lines(lic, model, related, rows: list[dict], keys) -> None:
+    """Lines are kept by S.No, so a line keeps its id (and what is tagged to
+    it) while it is changed."""
+    old = {ln.serial: ln for ln in related.all()}
+    keep = set()
+    for r in rows:
+        ln = old.get(r["serial"]) or model(licence=lic, serial=r["serial"])
+        for key in keys:
+            setattr(ln, key, r[key])
+        ln.save()
+        keep.add(ln.pk)
+    related.exclude(pk__in=keep).delete()
+
+
+# Reading ----------------------------------------------------------------------------
+
+
+def _licences():
+    return EpcgLicence.objects.select_related("company").prefetch_related(
+        Prefetch("imports", queryset=EpcgLicenceImport.objects.select_related("unit")),
+        "products",
+        "extensions",
+    )
+
+
+def _s(value) -> str | None:
+    return None if value is None else str(value)
+
+
+def _our_items(company, products) -> dict[str, int]:
+    """How many of our active items have each product's HSN."""
+    hsns = {p.hsn for p in products}
+    rows = (
+        Item.objects.filter(hsn__in=hsns, is_active=True)
+        .values("hsn")
+        .annotate(n=Count("id"))
+        .values_list("hsn", "n")
+    )
+    return dict(rows)
+
+
+def licence_out(lic: EpcgLicence, today: datetime.date | None = None, full: bool = True) -> dict:
+    f = figures(lic, today)
+    imp = {r["id"]: r for r in f["imports"]}
+    data = {
+        "id": lic.pk,
+        "company": lic.company_id,
+        "number": lic.number,
+        "licence_date": lic.licence_date,
+        "issued_by": lic.issued_by,
+        "file_no": lic.file_no,
+        "port_code": lic.port_code,
+        "customs_registration": lic.customs_registration,
+        "notification": lic.notification,
+        "import_till": lic.import_till,
+        "obligation_years": lic.obligation_years,
+        "obligation_till": lic.obligation_till,
+        "block_years": lic.block_years,
+        "annual_average": _s(lic.annual_average),
+        "currency": lic.currency,
+        "fob_inr": _s(lic.fob_inr),
+        "fob_fc": _s(lic.fob_fc),
+        "duty_saved_limit": _s(lic.duty_saved_limit),
+        "bond": lic.bond,
+        "install_at": lic.install_at,
+        "status": lic.status,
+        "block_report_on": lic.block_report_on,
+        "closing_applied_on": lic.closing_applied_on,
+        "closing_file_no": lic.closing_file_no,
+        "closed_on": lic.closed_on,
+        "closing_letter_no": lic.closing_letter_no,
+        "notes": lic.notes,
+        **{
+            k: (str(v) if isinstance(v, Decimal) else v)
+            for k, v in f.items()
+            if k not in ("imports", "years")
+        },
+    }
+    if not full:
+        return data
+    counts = _our_items(lic.company, lic.products.all())
+    return data | {
+        "imports": [
+            {
+                "id": ln.pk,
+                "serial": ln.serial,
+                "description": ln.description,
+                "hsn": ln.hsn,
+                "qty": str(ln.qty),
+                "unit": ln.unit_id,
+                "unit_name": ln.unit.short_name or ln.unit.name,
+                "duty_saved_inr": _s(ln.duty_saved_inr),
+                **{k: str(v) for k, v in imp[ln.pk].items() if k != "id"},
+            }
+            for ln in lic.imports.all()
+        ],
+        "products": [
+            {
+                "id": p.pk,
+                "serial": p.serial,
+                "description": p.description,
+                "hsn": p.hsn,
+                "our_items": counts.get(p.hsn, 0),
+            }
+            for p in lic.products.all()
+        ],
+        "years": [
+            {
+                **y,
+                **{
+                    k: (str(y[k]) if y[k] is not None else None)
+                    for k in ("exported", "average", "counts")
+                },
+            }
+            for y in f["years"]
+        ],
+        "extensions": [
+            {
+                "date": x.date,
+                "what": x.what,
+                "what_label": x.get_what_display(),
+                "letter_no": x.letter_no,
+                "new_date": x.new_date,
+                "notes": x.notes,
+            }
+            for x in lic.extensions.all()
+        ],
+    }
+
+
+def _owner(request) -> None:
+    if not request.user.is_owner:
+        raise PermissionDenied(OWNER_ONLY)
+
+
+def _one(request, pk: int, lock: bool = False) -> EpcgLicence:
+    rows = EpcgLicence.objects.select_for_update() if lock else _licences()
+    lic = rows.filter(pk=pk, company__in=visible_companies(request.user)).first()
+    if lic is None or "purchase" not in lic.company.modules:
+        raise NotFound("No such EPCG licence.")
+    return lic
+
+
+# Views ------------------------------------------------------------------------------
+
+
+class ListView(APIView):
+    """GET ?view=open (the default: open, imports done or export done),
+    imports_done, export_done, closing_applied, closed, lapsed or all: the
+    company's licences, with the tiles' totals over every open licence. POST
+    (Owners): a new licence."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, VIEW)
+        company = _company(request, pk)
+        every = [licence_out(lic, full=False) for lic in _licences().filter(company=company)]
+        view = request.query_params.get("view", "open")
+        if view in ("imports_done", "export_done"):
+            out = [r for r in every if r["stage"] == view]
+        elif view in dict(EpcgLicence.STATUSES):
+            out = [r for r in every if r["status"] == view]
+        else:
+            out = every
+        live = [r for r in every if r["status"] == EpcgLicence.OPEN]
+        add = lambda key, of: str(sum((Decimal(r[key]) for r in of), ZERO))  # noqa: E731
+        soonest = min((r["block_ends"] for r in live if r["block_days_left"] >= 0), default=None)
+        return Response(
+            {
+                "rows": out,
+                "totals": {
+                    "open": len(live),
+                    "obligation": add("obligation", live),
+                    "still_due": add("still_due", live),
+                    "at_risk": add("at_risk", every),
+                    "next_block_end": soonest,
+                },
+            }
+        )
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, VIEW)
+        _owner(request)
+        company = _company(request, pk)
+        serializer = LicenceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        lic = _save(EpcgLicence(company=company), dict(serializer.validated_data))
+        return Response(licence_out(lic), status=status.HTTP_201_CREATED)
+
+
+class DetailView(APIView):
+    """GET one licence; PATCH it (Owners). Never deleted: a licence ends as
+    Closed or Lapsed."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, VIEW)
+        return Response(licence_out(_one(request, pk)))
+
+    @tenant_atomic()
+    def patch(self, request, pk: int):
+        _check(request, VIEW)
+        _owner(request)
+        _one(request, pk, lock=True)
+        lic = _licences().get(pk=pk)
+        serializer = LicenceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        lic = _save(lic, dict(serializer.validated_data))
+        return Response(licence_out(lic))
+
+
+# Reminders -----------------------------------------------------------------------------
+
+
+def _stage(days: int) -> int | None:
+    """The reminder due with `days` left: 180, 90 or 30, or None."""
+    if days < 0:
+        return None
+    due = [d for d in REMIND_DAYS if days <= d]
+    return min(due) if due else None
+
+
+def _message(lic: EpcgLicence, f: dict, field: str, day: datetime.date, days: int):
+    if field == "import_reminded":
+        return (
+            f"EPCG licence {lic.number}: imports end on {day:%d-%m-%Y}",
+            f'{days} day(s) left to bring in the machines under it ("Import Valid Till"). '
+            "Ask DGFT for an extension if more is coming.",
+        )
+    if field == "block_reminded":
+        return (
+            f"EPCG licence {lic.number}: Block 1 ends on {day:%d-%m-%Y}",
+            f"{days} day(s) left to export half the obligation: ₹{_plain(f['block1'])}, of "
+            f"which ₹{_plain(f['block1_done'])} is counted so far. Ask DGFT for an extension "
+            "(with the composition fee) if it will be short.",
+        )
+    return (
+        f"EPCG licence {lic.number}: the export obligation ends on {day:%d-%m-%Y}",
+        f"{days} day(s) left. Still to export: ₹{_plain(f['still_due'])}. Duty at risk: "
+        f"₹{_plain(f['at_risk'])} plus interest. The closing papers (EODC) go to DGFT within "
+        "3 months of the end.",
+    )
+
+
+def remind(now) -> int:
+    """Ring the bell for the company's Owners, and mail them, 180, 90 and 30
+    days before each end date of an open licence, each once. Run every hour
+    (run_scheduled)."""
+    from core import mail
+    from core.notifications import notify, people_with_roles
+
+    today = timezone.localdate(now)
+    sent = 0
+    for lic in _licences().filter(status=EpcgLicence.OPEN):
+        f = figures(lic, today)
+        due = []
+        if f["stage"] == "open" and (s := _stage(f["import_days_left"])) is not None:
+            if lic.import_reminded is None or s < lic.import_reminded:
+                due.append(("import_reminded", s, f["import_valid_till"]))
+        block_open = f["block1_done"] < f["block1"]
+        if block_open and (s := _stage(f["block_days_left"])) is not None:
+            if lic.block_reminded is None or s < lic.block_reminded:
+                due.append(("block_reminded", s, f["block_ends"]))
+        if f["stage"] != "export_done" and (s := _stage(f["obligation_days_left"])) is not None:
+            if lic.obligation_reminded is None or s < lic.obligation_reminded:
+                due.append(("obligation_reminded", s, f["obligation_ends"]))
+        for field, stage, day in due:
+            title, body = _message(lic, f, field, day, (day - today).days)
+            owners = people_with_roles(lic.company, "owner")
+            link = f"#/companies/{lic.company_id}/epcg-licences?form={lic.pk}"
+            to = sorted({u.email for u in owners if u.email})
+            said = ""
+            if to:
+                try:
+                    mail.send(
+                        lic.company,
+                        to=to,
+                        subject=title,
+                        text=body,
+                        html='<div style="font-family:Arial,Helvetica,sans-serif;'
+                        f'font-size:14px"><p>{html_lib.escape(body)}</p></div>',
+                    )
+                except mail.NotSetUp as exc:
+                    said = f"\n\nNot mailed: {exc}"
+                except ValidationError as exc:
+                    detail = exc.detail
+                    if isinstance(detail, dict):
+                        detail = detail.get("detail")
+                    said = f"\n\nNot mailed: {detail[0] if isinstance(detail, list) else detail}"
+            notify(owners, lic.company, title, body + said, link)
+            setattr(lic, field, stage)
+            lic.save(update_fields=[field])
+            sent += 1
+    return sent
+
+
+# The licence's own files: the licence copy, the bond, DGFT letters.
+
+
+def _licence_files(request, pk: int):
+    from core import attachments
+
+    if not request.user.can(VIEW):
+        raise attachments.NotFound("No such EPCG licence.")
+    lic = EpcgLicence.objects.filter(pk=pk, company__in=visible_companies(request.user)).first()
+    if lic is None:
+        raise attachments.NotFound("No such EPCG licence.")
+    return attachments.Found(lic, request.user.is_owner)
+
+
+def _register_files() -> None:
+    from core import attachments
+
+    attachments.register("epcg_licence", _licence_files, "EPCG Licence", entry=False)
+
+
+_register_files()
