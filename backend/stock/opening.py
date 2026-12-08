@@ -4,11 +4,15 @@ mockups/opening-stock/1-opening-stock-entry-preview.png).
 
 Draft   one store (branch) per entry; each line is one batch in one bin or area,
         in the item's stock unit, at its own rate ("batch wise bin wise rate
-        and amount"). Lines can be typed or read from an Excel sheet.
+        and amount"), and how it is packed: Packages × Package Type × Qty per
+        Package, a must (Sidharth, 2026-12-08, mockups/bags-everywhere/2; the
+        screen shows them as the Goods Receipt's "Put away into bins" rows,
+        one line per item). Lines can be typed or read from an Excel sheet.
 Submit  gives the number (series "opening_stock") and posts each line as a
         receipt (voucher "opening_stock") dated the company's "Books Beginning
         From", one FIFO lot per line, so each batch goes out later at its own
-        rate (posting/service._lot_order). New batches join the Batches master.
+        rate (posting/service._lot_order). New batches join the Batches master;
+        every package gets its number (PK-…) for its label.
         No GL entry: the Stock-in-Hand ledgers already carry their opening
         balances on the ledger (decision 0013); "Check Against Opening
         Balances" compares the two per stock ledger (decision 0017).
@@ -37,12 +41,21 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from buying.api import _plain
-from core import attachments, numbering, paging
+from core import attachments, numbering, package_numbers, paging
 from core.api import Signed
 from core.batches import save_batch
 from core.companies import visible_companies
 from core.items import picked
-from core.models import Batch, Company, Item, ItemGroupAccount, Ledger, WarehouseLocation
+from core.models import (
+    PACKAGE_TYPES,
+    Batch,
+    Company,
+    Item,
+    ItemGroupAccount,
+    Ledger,
+    Package,
+    WarehouseLocation,
+)
 from posting import accounts, service
 from posting.service import StockLine, Voucher, money
 from stock.customer import customer_goods
@@ -55,7 +68,19 @@ ZERO = Decimal("0")
 MAX_LINES = 1000
 OWNER_ONLY = "Only an Owner can make, submit or cancel opening stock."
 # The columns of the Excel sheet, in order (Download Blank Sheet, Import Lines).
-SHEET = ["Item No", "Item Name", "Batch No", "Mfg Date", "Expiry Date", "Bin", "Qty", "Rate"]
+SHEET = [
+    "Item No",
+    "Item Name",
+    "Batch No",
+    "Mfg Date",
+    "Expiry Date",
+    "Bin",
+    "Packages",
+    "Package Type",
+    "Qty per Package",
+    "Rate",
+]
+PACKAGE_LABELS = dict(PACKAGE_TYPES)
 
 
 def _see(request) -> None:
@@ -94,6 +119,10 @@ def _line_out(ln: OpeningStockLine) -> dict:
         "new_batch": ln.batch_id is None and bool(ln.batch_number),
         "mfg_date": ln.batch.mfg_date if ln.batch else ln.mfg_date,
         "expiry_date": ln.batch.expiry_date if ln.batch else ln.expiry_date,
+        "packages": ln.packages,
+        "package_type": ln.package_type,
+        "package_type_label": PACKAGE_LABELS.get(ln.package_type, ""),
+        "package_qty": _plain(ln.package_qty) if ln.package_qty is not None else None,
         "qty": _plain(ln.qty),
         "rate": _plain(ln.rate),
         "amount": str(ln.amount),
@@ -101,10 +130,42 @@ def _line_out(ln: OpeningStockLine) -> dict:
     }
 
 
+def packages_of(e: OpeningStock) -> list[dict]:
+    """The packages a submitted entry numbered, for the Packages box and labels
+    (the Goods Receipt's columns, GoodsReceipts.tsx PackageRow)."""
+    rows = Package.objects.filter(voucher_type=KIND, voucher_id=e.pk).select_related(
+        "item__stock_unit", "batch", "location__parent"
+    )
+    return [
+        {
+            "id": k.id,
+            "seq": k.seq,
+            "number": k.number,
+            "kind": k.kind,
+            "kind_label": k.get_kind_display(),
+            "item_name": k.item.name,
+            "item_number": k.item.item_number,
+            "batch": k.batch.number if k.batch_id else "",
+            "expiry_date": k.batch.expiry_date if k.batch_id else None,
+            "location": k.location_id,
+            "location_name": str(k.location),
+            "qty": _plain(k.qty),
+            "left_qty": _plain(k.left_qty),
+            "unit_name": _unit_name(k.item.stock_unit),
+            "status": k.status,
+            "status_label": k.get_status_display(),
+            "position": k.position,
+            "of_count": k.of_count,
+        }
+        for k in rows.order_by("seq")
+    ]
+
+
 def entry_out(e: OpeningStock, lines: bool = True) -> dict:
     data = {
         "id": e.pk,
         "company": e.company_id,
+        "company_name": e.company.name,
         "number": e.number,
         "status": e.status,
         "status_label": e.get_status_display(),
@@ -125,6 +186,7 @@ def entry_out(e: OpeningStock, lines: bool = True) -> dict:
         ).order_by("position", "id")
         data["lines"] = [_line_out(ln) for ln in rows]
         data["check"] = stock_check(e.company, e)
+        data["packages"] = packages_of(e) if e.status != OpeningStock.DRAFT else []
     else:
         data["line_count"] = getattr(e, "line_count", None)
     return data
@@ -222,7 +284,13 @@ class LineSerializer(serializers.Serializer):
     )
     mfg_date = serializers.DateField(required=False, allow_null=True)
     expiry_date = serializers.DateField(required=False, allow_null=True)
-    qty = serializers.DecimalField(max_digits=18, decimal_places=6)
+    # Worked out from the packages; when given it must match them.
+    qty = serializers.DecimalField(max_digits=18, decimal_places=6, required=False, allow_null=True)
+    packages = serializers.IntegerField(required=False, allow_null=True, min_value=0)
+    package_type = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    package_qty = serializers.DecimalField(
+        max_digits=18, decimal_places=6, required=False, allow_null=True
+    )
     rate = serializers.DecimalField(
         max_digits=18, decimal_places=6, required=False, allow_null=True
     )
@@ -257,9 +325,20 @@ def check_line(k: int, row: dict, places: dict) -> tuple[list[str], dict | None]
     place = places.get(row.get("location") or 0)
     if place is None:
         errors.append(f"Line {k}: pick the bin or area of {item.name} in this store.")
-    qty = row.get("qty")
-    if qty is None or qty <= 0:
-        errors.append(f"Line {k}: give the quantity of {item.name}.")
+    count, kind = row.get("packages"), _package_type(row.get("package_type"))
+    each = row.get("package_qty")
+    qty = None
+    if not count or not kind or not each or each <= 0:
+        errors.append(
+            f"Line {k}: give Packages, Package Type and Qty per Package of {item.name}. Every "
+            "bag is numbered, so none stays in stock wrongly."
+        )
+    else:
+        qty = count * each
+        if row.get("qty") is not None and row["qty"] != qty:
+            errors.append(
+                f"Line {k}: {count} × {_plain(each)} is {_plain(qty)}, not {_plain(row['qty'])}."
+            )
     batch, number = None, (row.get("batch_number") or "").strip()
     if item.batch_tracked:
         if row.get("batch"):
@@ -296,10 +375,22 @@ def check_line(k: int, row: dict, places: dict) -> tuple[list[str], dict | None]
         "batch_number": "" if batch else number,
         "mfg_date": None if batch else mfg,
         "expiry_date": None if batch else expiry,
+        "packages": count,
+        "package_type": kind,
+        "package_qty": each,
         "qty": qty,
         "rate": rate,
         "amount": money(qty * rate),
     }
+
+
+def _package_type(value) -> str:
+    """ "bag", "Bag" or "BAGS" → "bag"; anything else → ""."""
+    text = (value or "").strip().lower()
+    for code, label in PACKAGE_TYPES:
+        if text in (code, label.lower(), f"{label.lower()}s", f"{label.lower()}es"):
+            return code
+    return ""
 
 
 def _save(e: OpeningStock, data: dict) -> None:
@@ -377,15 +468,53 @@ def _submit(e: OpeningStock, user) -> None:
             )
         )
     service.post(Voucher(e.company, e.branch, e.entry_date, KIND, e.pk, e.number, user), stock)
+    _make_bags(e, lines)
     e.status = OpeningStock.SUBMITTED
     e.submitted_at = timezone.now()
     e.submitted_by = user
     e.save()
 
 
+def _make_bags(e: OpeningStock, lines: list[OpeningStockLine]) -> None:
+    """Each package gets its own number, PK-000241 and on, from the one series of
+    the whole group, as on the Goods Receipt."""
+    with_bags = [ln for ln in lines if ln.packages]
+    if not with_bags:
+        return
+    seq = package_numbers.last_used()  # one series for the group, one numberer at a time
+    total = sum(ln.packages for ln in with_bags)
+    made, n = [], 0
+    for ln in with_bags:
+        for _ in range(ln.packages):
+            seq += 1
+            n += 1
+            made.append(
+                Package(
+                    company=e.company,
+                    seq=seq,
+                    number=package_numbers.label(seq),
+                    kind=ln.package_type or "bag",
+                    item=ln.item,
+                    batch=ln.batch,
+                    location=ln.location,
+                    qty=ln.package_qty,
+                    left_qty=ln.package_qty,
+                    voucher_type=KIND,
+                    voucher_id=e.pk,
+                    voucher_number=e.number,
+                    position=n,
+                    of_count=total,
+                )
+            )
+    Package.objects.bulk_create(made)
+
+
 def _cancel(e: OpeningStock, user, reason: str) -> None:
     if e.status == OpeningStock.SUBMITTED:
         service.cancel(KIND, e.pk, user)
+        Package.objects.filter(voucher_type=KIND, voucher_id=e.pk).update(
+            status=Package.CANCELLED, left_qty=ZERO
+        )
     e.status = OpeningStock.CANCELLED
     e.cancel_reason = reason[:200]
     e.save()
@@ -443,7 +572,8 @@ def read_sheet(branch, upload) -> dict:
         raise ValidationError({"file": ["The sheet is empty."]})
     heads = [_cell_text(x).lower() for x in rows[0]]
     col = {name: heads.index(name.lower()) for name in SHEET if name.lower() in heads}
-    if "Qty" not in col or ("Item No" not in col and "Item Name" not in col) or "Bin" not in col:
+    needed = ("Bin", "Packages", "Package Type", "Qty per Package")
+    if any(name not in col for name in needed) or ("Item No" not in col and "Item Name" not in col):
         raise ValidationError(
             {"file": [f"The first row must hold the column headings: {', '.join(SHEET)}."]}
         )
@@ -476,13 +606,22 @@ def read_sheet(branch, upload) -> dict:
         if not found:
             errors.append(f"Row {n}: no bin or area {_cell_text(get('Bin'))!r} in {branch.name}.")
             continue
-        qty, rate = _cell_number(get("Qty")), _cell_number(get("Rate"))
+        count, each = _cell_number(get("Packages")), _cell_number(get("Qty per Package"))
+        rate = _cell_number(get("Rate"))
         mfg, expiry = _cell_date(get("Mfg Date")), _cell_date(get("Expiry Date"))
         bad = [
             label
-            for label, v in (("Qty", qty), ("Rate", rate), ("Mfg Date", mfg), ("Expiry", expiry))
+            for label, v in (
+                ("Packages", count),
+                ("Qty per Package", each),
+                ("Rate", rate),
+                ("Mfg Date", mfg),
+                ("Expiry", expiry),
+            )
             if isinstance(v, str)
         ]
+        if count is not None and not isinstance(count, str) and count != int(count):
+            bad.append("Packages (a whole number)")
         if bad:
             errors.append(f"Row {n}: {', '.join(bad)} cannot be read.")
             continue
@@ -492,7 +631,9 @@ def read_sheet(branch, upload) -> dict:
             "batch_number": _cell_text(get("Batch No")),
             "mfg_date": mfg,
             "expiry_date": expiry,
-            "qty": qty,
+            "packages": int(count) if count is not None else None,
+            "package_type": _cell_text(get("Package Type")),
+            "package_qty": each,
             "rate": rate,
         }
         problems, fields = check_line(n, row, places)
@@ -510,6 +651,9 @@ def read_sheet(branch, upload) -> dict:
                 "batch_number": batch.number if batch else fields["batch_number"],
                 "mfg_date": batch.mfg_date if batch else fields["mfg_date"],
                 "expiry_date": batch.expiry_date if batch else fields["expiry_date"],
+                "packages": fields["packages"],
+                "package_type": fields["package_type"],
+                "package_qty": _plain(fields["package_qty"]),
                 "qty": _plain(fields["qty"]),
                 "rate": _plain(fields["rate"]),
             }
@@ -527,11 +671,16 @@ def blank_sheet() -> bytes:
     sheet.append(SHEET)
     for cell in sheet[1]:
         cell.font = Font(bold=True)
-    for letter, width in zip("ABCDEFGH", (14, 32, 16, 13, 13, 14, 12, 12), strict=True):
+    widths = (14, 32, 16, 13, 13, 14, 11, 14, 16, 12)
+    for letter, width in zip("ABCDEFGHIJ", widths, strict=True):
         sheet.column_dimensions[letter].width = width
     notes = book.create_sheet("How to fill")
     for line in (
-        ["One row per batch per bin, in the item's stock unit."],
+        ["One row per batch per bin and bag weight, in the item's stock unit."],
+        [
+            "Packages, Package Type (Bag, Box, Carton, Drum, Bale, Chest, Jar, Pallet) and Qty per"
+            " Package are a must: 40 Bag of 25 is 1,000. Bags of another weight: another row."
+        ],
         ["Item No: the item's number (IT-005579); else give the Item Name exactly."],
         ["Batch No: blank for items without batches. A new batch number is added on Submit."],
         ["Mfg Date, Expiry Date (DD-MM-YYYY): only for a new batch; blank Expiry = worked out."],
@@ -705,6 +854,7 @@ class OpeningStockFormView(APIView):
         return Response(
             {
                 "books_start": company.books_start,
+                "package_types": [{"id": c, "name": n} for c, n in PACKAGE_TYPES],
                 "branches": [
                     {
                         "id": b.pk,

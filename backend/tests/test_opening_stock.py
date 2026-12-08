@@ -34,8 +34,18 @@ def url(w):
     return f"companies/{w['company']}/opening-stock/"
 
 
-def line(w, item="loose", where="bin", qty="100", rate="200", **more):
-    return {"item": w[item], "location": w[where], "qty": qty, "rate": rate, **more}
+def line(w, item="loose", where="bin", qty="100", rate="200", bags=1, **more):
+    """One line packed as `bags` bags of qty / bags each."""
+    each = Decimal(qty) / bags
+    return {
+        "item": w[item],
+        "location": w[where],
+        "packages": bags,
+        "package_type": "bag",
+        "package_qty": str(each),
+        "rate": rate,
+        **more,
+    }
 
 
 def body(w, lines, **more):
@@ -178,7 +188,18 @@ def test_cancel_is_refused_once_the_stock_is_used(owner, batched):  # noqa: F811
 def sheet(rows):
     book = Workbook()
     book.active.append(
-        ["Item No", "Item Name", "Batch No", "Mfg Date", "Expiry Date", "Bin", "Qty", "Rate"]
+        [
+            "Item No",
+            "Item Name",
+            "Batch No",
+            "Mfg Date",
+            "Expiry Date",
+            "Bin",
+            "Packages",
+            "Package Type",
+            "Qty per Package",
+            "Rate",
+        ]
     )
     for r in rows:
         book.active.append(r)
@@ -197,11 +218,11 @@ def test_import_lines_from_excel(owner, batched):  # noqa: F811
     assert heads[:3] == ["Item No", "Item Name", "Batch No"]
     file = sheet(
         [
-            ["ITEM-82", "", "L-1", "", "", "fg-r1-b1", 100, 200],
-            ["", "Green Tea 100 g", "", "", "", "Finished Goods", "1,200", 10.5],
-            ["ITEM-82", "", "L-9", "20-10-2026", "19-10-2028", "FG-R1-B1", 5, 198],
-            ["NOPE", "", "", "", "", "FG-R1-B1", 1, 1],
-            ["ITEM-82", "", "L-1", "", "", "Nowhere", 1, 1],
+            ["ITEM-82", "", "L-1", "", "", "fg-r1-b1", 4, "Bag", 25, 200],
+            ["", "Green Tea 100 g", "", "", "", "Finished Goods", 2, "Cartons", "600", 10.5],
+            ["ITEM-82", "", "L-9", "20-10-2026", "19-10-2028", "FG-R1-B1", 1, "bag", 5, 198],
+            ["NOPE", "", "", "", "", "FG-R1-B1", 1, "Bag", 1, 1],
+            ["ITEM-82", "", "L-1", "", "", "Nowhere", 1, "Bag", 1, 1],
         ]
     )
     read = owner.post(
@@ -214,6 +235,11 @@ def test_import_lines_from_excel(owner, batched):  # noqa: F811
         ("ITEM-81", "", "1200", "10.5"),
         ("ITEM-82", "L-9", "5", "198"),
     ]
+    assert [(x["packages"], x["package_type"]) for x in got["lines"]] == [
+        (4, "bag"),
+        (2, "carton"),
+        (1, "bag"),
+    ]
     assert got["lines"][0]["batch"] and got["lines"][2]["batch"] is None
     assert got["lines"][2]["expiry_date"] == "2028-10-19"
     assert got["error_count"] == 2 and "Row 5: no item 'NOPE'" in got["errors"][0]
@@ -225,3 +251,46 @@ def test_opening_stock_prints(owner, batched):  # noqa: F811
     made = call(owner, "post", url(w), body(w, [line(w, batch_number="L-1")])).json()
     slip = call(owner, "get", f"opening-stock/{made['id']}/pdf/")
     assert slip.status_code == 200 and slip["Content-Type"] == "application/pdf"
+
+
+def test_every_bag_is_numbered_and_bags_are_a_must(owner, batched):  # noqa: F811
+    w = batched
+    loose = {k: v for k, v in line(w, batch_number="L-1").items() if not k.startswith("pack")}
+    refused = call(owner, "post", url(w), body(w, [{**loose, "qty": "100"}]))
+    assert refused.status_code == 400
+    assert "give Packages, Package Type and Qty per Package" in str(refused.json())
+    wrong = call(
+        owner,
+        "post",
+        url(w),
+        body(w, [line(w, batch_number="L-1", bags=4, qty="100") | {"qty": "90"}]),
+    )
+    assert "4 × 25 is 100, not 90" in str(wrong.json())
+    lines = [
+        line(w, batch_number="L-1", bags=4, qty="100"),  # 4 bags of 25
+        line(w, item="tea", qty="30", rate="10", bags=3),  # 3 bags of 10
+    ]
+    made = call(owner, "post", url(w), body(w, lines, submit=True))
+    assert made.status_code == 201, made.json()
+    e = made.json()
+    bags = e["packages"]
+    assert [(b["item_name"], b["qty"], b["position"], b["of_count"]) for b in bags] == [
+        ("Loose Leaf", "25", 1, 7),
+        ("Loose Leaf", "25", 2, 7),
+        ("Loose Leaf", "25", 3, 7),
+        ("Loose Leaf", "25", 4, 7),
+        ("Green Tea 100 g", "10", 5, 7),
+        ("Green Tea 100 g", "10", 6, 7),
+        ("Green Tea 100 g", "10", 7, 7),
+    ]
+    assert all(b["number"].startswith("PK-") and b["status"] == "in_stock" for b in bags)
+    assert len({b["number"] for b in bags}) == 7
+    assert e["lines"][0]["package_type_label"] == "Bag"
+    gone = call(owner, "post", f"opening-stock/{e['id']}/cancel/", {"reason": "Wrong count"})
+    assert gone.status_code == 200, gone.json()
+    with use_tenant(w["tenant"]):
+        from core.models import Package
+
+        assert set(
+            Package.objects.filter(voucher_type="opening_stock").values_list("status", flat=True)
+        ) == {Package.CANCELLED}

@@ -4420,9 +4420,14 @@ export const MANUAL: Chapter[] = [
             more than one entry for a store if you count it godown by godown.
           </li>
           <li>
-            Add one line per batch per bin: "Item", "Batch No", "Bin", "Qty"
-            and "Rate ₹" (per stock unit). "Amount ₹" is Qty × Rate. For an
-            item without batches, "Batch No" says "No batches".
+            Add one line per item. Under it, "Put away into bins" takes one
+            row per batch per bin, as on the Goods Receipt: "Bin", "Batch No",
+            "Packages", "Package Type", "Qty per Package" and "Rate ₹" (per
+            stock unit). "Qty" is Packages × Qty per Package and "Amount ₹" is
+            Qty × Rate. Bags of another weight go on another row ("+ Add
+            bin"). The bags are a must: every bag gets its own number (PK-…)
+            on Submit, so no bag sits in stock without being known. "Done"
+            folds the rows to one line; "Edit bins" opens them again.
           </li>
           <li>
             "Batch No" lists the item's batches. Type a new number and pick
@@ -4442,12 +4447,19 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>"Save" keeps a draft; "Submit" puts the stock in its bins.</li>
         </ol>
+        <p>
+          After Submit the "Packages" box lists every bag with its number;
+          tick some to print only those. "Print" then offers "Bag Labels
+          (label printer, 100 × 50 mm)" and "Bag Labels (A4 sheet, 24 a
+          page)", the same labels as the Goods Receipt.
+        </p>
         <h3>From an Excel sheet</h3>
         <p>
           Pick the "Store", then under "Actions" click "Download Blank Sheet".
-          Fill one row per batch per bin: "Item No" (or "Item Name"), "Batch
-          No", "Mfg Date", "Expiry Date" (only for a new batch), "Bin", "Qty"
-          and "Rate". Then "Actions", "Import Lines from Excel…" adds the rows
+          Fill one row per batch per bin and bag weight: "Item No" (or "Item
+          Name"), "Batch No", "Mfg Date", "Expiry Date" (only for a new
+          batch), "Bin", "Packages", "Package Type" (Bag, Box, Carton and so
+          on), "Qty per Package" and "Rate". Then "Actions", "Import Lines from Excel…" adds the rows
           to the form. Rows that cannot be read are listed with their row
           number and left out; fix them in the sheet and import just those.
           Nothing is saved until you press "Save". One entry takes at most
@@ -4467,9 +4479,11 @@ export const MANUAL: Chapter[] = [
         </p>
         <h3>Print and cancel</h3>
         <p>
-          "Print" lists "Opening Stock Sheet" and "Download PDF". "Cancel"
+          "Print" lists "Opening Stock Sheet", the two "Bag Labels" and
+          "Download PDF". "Cancel"
           (with a reason) sets a draft aside, or takes submitted stock out of
-          the bins again; this is refused once any of it has been used. Count
+          the bins again and cancels its bag numbers; this is refused once any
+          of it has been used. Count
           sheets can be kept in the "Attachments" box.
         </p>
         <p>
