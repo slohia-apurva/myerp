@@ -5849,6 +5849,16 @@ export const MANUAL: Chapter[] = [
             still in that bin. "Value ₹" is the quantity at the receipt's rate.
           </li>
           <li>
+            Where the bin holds bags that came in on this receipt, the row
+            opens "Take from bins": "+ Add bag", pick the bag going back
+            ("PK-000731 · 25.000 Kg" shows what is left in it) and the "Qty"
+            from it; part of a bag may go back. Only this receipt's bags are
+            offered, as goods go back to the supplier against their own bill;
+            any other bag is refused. The row's "Return Qty" is the total of
+            its bags. On Submit the bags are marked used (or part used), and
+            "Cancel" puts them back.
+          </li>
+          <li>
             "Save" keeps a draft and shows "Entries on Submit". "Submit" gives
             the return its number, takes the goods out of the bin (from the
             receipt's own stock first) and moves their value out of "Goods

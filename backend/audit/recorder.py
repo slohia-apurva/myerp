@@ -677,7 +677,8 @@ def _register() -> None:
                         "Items",
                         lambda r: "; ".join(
                             f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
-                            for ln in r.lines.select_related("item", "unit")
+                            + (f" from bag {ln.package.number}" if ln.package_id else "")
+                            for ln in r.lines.select_related("item", "unit", "package")
                         )
                         or None,
                     ),

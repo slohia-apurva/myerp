@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, Fragment, useCallback, useEffect, useState } from "react";
 import { BatchLink } from "./BatchLink";
 import { useTransporterSearch } from "./Shipments";
 import { StockEntries } from "./StockEntries";
@@ -25,6 +25,9 @@ import { Connections, draftOr, openDraft, useSavedDrafts } from "./Connections";
  * in and out of "Goods Received but Bills not Received"; the supplier's account is touched
  * only by the Debit Note made once the bill is in. Served by buying/returns.py. */
 
+type Bag = { id: number; number: string; label: string; left: string; text: string };
+type Pick = { key: number; bag: string; qty: string };
+let pickKey = 1;
 type Line = {
   id?: number;
   receipt_line: number;
@@ -38,6 +41,12 @@ type Line = {
   batch: number | null;
   batch_number: string;
   on_hand?: string;
+  /** Bags of THIS receipt still in that bin and batch (only they can go back, Sidharth 2026-12-08). */
+  bags?: Bag[];
+  package?: number | null;
+  package_number?: string;
+  /** The form's picks of those bags: which bag and how much of it goes back. */
+  picks?: Pick[];
   received_qty: string;
   returned_before: string;
   returnable?: string;
@@ -345,9 +354,18 @@ function ReturnFormTab({ companyId, form, canSubmit }: { companyId: number; form
 }
 
 /** The receipt's rows (one per bin and batch), with the draft's own quantities filled in. */
+/** A bin holding this receipt's bags returns bag by bag: its qty is the sum of its picks. */
+const bagged = (l: Line) => (l.bags?.length ?? 0) > 0;
+const pickedQty = (l: Line) => String(Math.round((l.picks ?? []).reduce((s, p) => s + num(p.qty), 0) * 1e6) / 1e6);
 function mergeLines(from: DraftFrom | null, ret: Return | null): Line[] {
-  const saved = new Map((ret?.lines ?? []).map((l) => [placeKey(l), l.qty]));
-  return (from?.lines ?? []).map((l) => ({ ...l, qty: saved.get(placeKey(l)) ?? "0" }));
+  const saved = ret?.lines ?? [];
+  return (from?.lines ?? []).map((l) => {
+    const here = saved.filter((x) => placeKey(x) === placeKey(l));
+    if (!bagged(l)) return { ...l, qty: here[0]?.qty ?? "0" };
+    const picks = here.filter((x) => x.package).map((x) => ({ key: pickKey++, bag: String(x.package), qty: x.qty }));
+    const line = { ...l, picks };
+    return { ...line, qty: pickedQty(line) };
+  });
 }
 
 function ReturnForm(props: { companyId: number; title: string; ret: Return | null; from: DraftFrom | null; canSubmit: boolean }) {
@@ -395,6 +413,7 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
     }
   };
   const changeLine = (i: number, qty: string) => setLines((ls) => ls.map((l, n) => (n === i ? { ...l, qty } : l)));
+  const changePicks = (i: number, picks: Pick[]) => setLines((ls) => ls.map((l, n) => (n === i ? { ...l, picks, qty: pickedQty({ ...l, picks }) } : l)));
   // At the receipt's own value per unit, as the server works it out.
   const value = (l: Line) => (num(l.received_qty) ? r2((num(l.qty) * num(l.receipt_value)) / num(l.received_qty)) : 0);
   const total = r2(lines.reduce((s, l) => s + value(l), 0));
@@ -415,7 +434,13 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
       vehicle_no: vehicleNo,
       eway_bill_no: ewayNo,
       notes,
-      lines: lines.filter((l) => num(l.qty) > 0).map((l) => ({ receipt_line: l.receipt_line, location: l.location, batch: l.batch, qty: l.qty })),
+      lines: lines.flatMap((l) =>
+        bagged(l)
+          ? (l.picks ?? []).filter((p) => num(p.qty) > 0).map((p) => ({ receipt_line: l.receipt_line, location: l.location, batch: l.batch, package: Number(p.bag) || null, qty: p.qty }))
+          : num(l.qty) > 0
+            ? [{ receipt_line: l.receipt_line, location: l.location, batch: l.batch, qty: l.qty }]
+            : [],
+      ),
       submit,
     };
     try {
@@ -551,7 +576,8 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
                     </thead>
                     <tbody>
                       {lines.map((l, i) => (
-                        <tr key={placeKey(l)}>
+                        <Fragment key={placeKey(l)}>
+                        <tr>
                           <td>{i + 1}</td>
                           <td className="po-item">
                             <b>{l.item_name}</b>
@@ -568,17 +594,29 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
                           <td className="num">{Number(l.received_qty)}</td>
                           <td className="num">{Number(l.returned_before)}</td>
                           <td className="num">
-                            <input className="num-in" inputMode="decimal" value={l.qty} onChange={(e) => changeLine(i, e.target.value)} aria-label="Return quantity" />
+                            {bagged(l) ? <b>{Number(l.qty)}</b> : <input className="num-in" inputMode="decimal" value={l.qty} onChange={(e) => changeLine(i, e.target.value)} aria-label="Return quantity" />}
                           </td>
                           <td>{l.unit_name}</td>
                           <td className="num">{money(l.receipt_rate)}</td>
                           <td className="num">{money(String(value(l)))}</td>
                         </tr>
+                        {bagged(l) && (
+                          <tr className="grn-put-row">
+                            <td />
+                            <td colSpan={9}>
+                              <TakeBags line={l} onChange={(picks) => changePicks(i, picks)} />
+                            </td>
+                          </tr>
+                        )}
+                        </Fragment>
                       ))}
                     </tbody>
                   </table>
                 </div>
-                <p className="small">Every line of the receipt is listed; type the quantity going back. It cannot be more than what is still in that bin.</p>
+                <p className="small">
+                  Every line of the receipt is listed; type the quantity going back. It cannot be more than what is still in that bin. Where the bin holds bags of this receipt, pick
+                  each bag going back under "Take from bins" (only this receipt's bags are offered); part of a bag may go back.
+                </p>
               </>
             )}
           </Fold>
@@ -597,6 +635,75 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
         <DocSide type="purchase_return" id={draftId} />
       </form>
     </section>
+  );
+}
+
+/** Stock Adjustment's "Take from bins": pick each bag of this receipt going back, and how much. */
+function TakeBags({ line: l, onChange }: { line: Line; onChange: (picks: Pick[]) => void }) {
+  const picks = l.picks ?? [];
+  const bags = l.bags ?? [];
+  const set = (key: number, patch: Partial<Pick>) => onChange(picks.map((p) => (p.key === key ? { ...p, ...patch } : p)));
+  const count = picks.filter((p) => p.bag && num(p.qty) > 0).length;
+  const missing = picks.some((p) => num(p.qty) > 0 && !p.bag);
+  return (
+    <div className="grn-put grn-take">
+      <div className="grn-put-head">
+        <b>Take from bins</b> <span className="small-inline">· pick each bag going back; for part of a bag, type how much</span>
+      </div>
+      {picks.length > 0 && (
+        <div className="grn-put-scroll">
+          <table className="grid">
+            <thead>
+              <tr>
+                <th>Bag</th>
+                <th className="num">Qty ({l.unit_name})</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {picks.map((p, n) => {
+                const bag = bags.find((k) => String(k.id) === p.bag);
+                const taken = new Set(picks.filter((x) => x.key !== p.key).map((x) => x.bag));
+                return (
+                  <tr key={p.key}>
+                    <td style={{ minWidth: 260 }}>
+                      <Combobox
+                        value={p.bag}
+                        onChange={(v) => set(p.key, { bag: v, qty: bags.find((k) => String(k.id) === v)?.left ?? p.qty })}
+                        ariaLabel={`Bag ${n + 1}`}
+                        placeholder="Pick the bag…"
+                        options={bags.filter((k) => !taken.has(String(k.id))).map((k) => ({ value: String(k.id), label: k.text, hint: k.label }))}
+                      />
+                    </td>
+                    <td className="num">
+                      <input inputMode="decimal" aria-label={`Qty from bag ${n + 1}`} value={p.qty} onChange={(e) => set(p.key, { qty: e.target.value })} />
+                      {bag && num(p.qty) > 0 && num(p.qty) < num(bag.left) && (
+                        <span className="small">
+                          part of the bag; {(num(bag.left) - num(p.qty)).toFixed(3)} {l.unit_name} stays in it
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <button type="button" className="link danger" title="Remove this bag" onClick={() => onChange(picks.filter((x) => x.key !== p.key))}>
+                        ×
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="grn-put-foot">
+        <button type="button" className="link" onClick={() => onChange([...picks, { key: pickKey++, bag: "", qty: "" }])}>
+          + Add bag
+        </button>
+        <span className={missing ? "bad-note" : "ok-note"}>
+          {missing ? "Pick the bag on every row" : `${count ? "✓ " : ""}${count} ${count === 1 ? "bag" : "bags"} · ${Number(l.qty)} ${l.unit_name}`}
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -762,6 +869,7 @@ function ReturnView({ companyId, id, can, canDebit }: { companyId: number; id: n
                     <th>Item</th>
                     <th>Batch</th>
                     <th>From Bin</th>
+                    <th>Bag</th>
                     <th className="num">Qty</th>
                     <th>Unit</th>
                     <th className="num">Receipt Rate</th>
@@ -779,6 +887,7 @@ function ReturnView({ companyId, id, can, canDebit }: { companyId: number; id: n
                       </td>
                       <td>{l.batch_number ? <BatchLink id={l.batch} number={l.batch_number} /> : "—"}</td>
                       <td>{l.location_name}</td>
+                      <td>{l.package_number || "—"}</td>
                       <td className="num">{Number(l.qty)}</td>
                       <td>{l.unit_name}</td>
                       <td className="num">{money(l.receipt_rate)}</td>
