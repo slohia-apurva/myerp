@@ -58,3 +58,16 @@ def _opening_stock(request, pk: int) -> attachments.Found:
 
 # The count sheets the opening stock came from.
 attachments.register("opening_stock", _opening_stock, "Opening Stock")
+
+
+def _stock_adjustment(request, pk: int) -> attachments.Found:
+    from stock.adjustment import _entry
+    from stock.transfers import may
+
+    if not may(request.user, "view"):
+        raise attachments.NotFound("No such stock adjustment.")
+    return attachments.Found(_entry(request, pk), request.user.is_owner)
+
+
+# The signed count sheet behind the adjustment.
+attachments.register("stock_adjustment", _stock_adjustment, "Stock Adjustment")

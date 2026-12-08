@@ -1,6 +1,6 @@
 from django.urls import path
 
-from stock import customer, opening, own_use, transfers
+from stock import adjustment, customer, opening, own_use, transfers
 
 urlpatterns = [
     path(
@@ -111,5 +111,45 @@ urlpatterns = [
         "opening-stock/<int:pk>/pdf/",
         opening.OpeningStockPdfView.as_view(),
         name="opening-stock-pdf",
+    ),
+    path(
+        "companies/<int:pk>/stock-adjustments/",
+        adjustment.StockAdjustmentListView.as_view(),
+        name="stock-adjustment-list",
+    ),
+    path(
+        "companies/<int:pk>/stock-adjustments/form/",
+        adjustment.StockAdjustmentFormView.as_view(),
+        name="stock-adjustment-form",
+    ),
+    path(
+        "companies/<int:pk>/stock-adjustments/look/",
+        adjustment.StockAdjustmentLookView.as_view(),
+        name="stock-adjustment-look",
+    ),
+    path(
+        "stock-adjustments/<int:pk>/",
+        adjustment.StockAdjustmentDetailView.as_view(),
+        name="stock-adjustment",
+    ),
+    path(
+        "stock-adjustments/<int:pk>/submit/",
+        adjustment.StockAdjustmentSubmitView.as_view(),
+        name="stock-adjustment-submit",
+    ),
+    path(
+        "stock-adjustments/<int:pk>/cancel/",
+        adjustment.StockAdjustmentCancelView.as_view(),
+        name="stock-adjustment-cancel",
+    ),
+    path(
+        "stock-adjustments/<int:pk>/posting/",
+        adjustment.StockAdjustmentPostingView.as_view(),
+        name="stock-adjustment-posting",
+    ),
+    path(
+        "stock-adjustments/<int:pk>/pdf/",
+        adjustment.StockAdjustmentPdfView.as_view(),
+        name="stock-adjustment-pdf",
     ),
 ]

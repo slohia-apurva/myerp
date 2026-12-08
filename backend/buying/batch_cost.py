@@ -62,7 +62,13 @@ ONE = Decimal("1")
 ALL_LIMIT = 5000
 SHOWS = {"received", "stock"}
 # Entries other than a goods receipt that bring a batch in at a cost of its own.
-ORIGINS = {"opening_stock", "production_entry", "erpnext_entry", "erpnext_entry_in"}
+ORIGINS = {
+    "opening_stock",
+    "stock_adjustment",
+    "production_entry",
+    "erpnext_entry",
+    "erpnext_entry_in",
+}
 # Moves of our own goods from one place to another: not "used".
 TRANSFERS = {
     "stock_transfer",

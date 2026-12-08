@@ -31,7 +31,13 @@ ZERO = Decimal("0")
 
 # Entries that bring a batch in from outside: our purchase, a customer's own
 # goods, opening stock, and (later) what production makes.
-SOURCES = {"goods_receipt", "stock_receipt", "production_entry", "opening_stock"}
+SOURCES = {
+    "goods_receipt",
+    "stock_receipt",
+    "production_entry",
+    "opening_stock",
+    "stock_adjustment",
+}
 # Goods coming back from a customer.
 BACK = {"credit_note"}
 # Our own goods moving between our branches: neither in nor out.
@@ -178,6 +184,15 @@ def _opening_stock(ids):
     }
 
 
+def _stock_adjustments(ids):
+    from stock.models import StockAdjustment
+
+    return {
+        e.pk: {"to": "Stock adjustment", "orders": [], "bills": [], "note": e.reason}
+        for e in StockAdjustment.objects.filter(pk__in=ids)
+    }
+
+
 def _transfers(ids):
     from stock.models import StockTransfer
 
@@ -201,6 +216,7 @@ DESCRIBE = {
     "stock_delivery": _customer_stock,
     "own_use": _own_use,
     "opening_stock": _opening_stock,
+    "stock_adjustment": _stock_adjustments,
     "stock_transfer": _transfers,
 }
 

@@ -10,6 +10,8 @@ from stock.models import (
     OpeningStockLine,
     OwnUse,
     OwnUseLine,
+    StockAdjustment,
+    StockAdjustmentLine,
     StockTransfer,
     StockTransferLine,
 )
@@ -81,3 +83,18 @@ def _opening_lines(**where) -> str:
 
 locks.register("item", lambda item: _opening_lines(item=item))
 locks.register("branch", lambda branch: _opening(branch=branch))
+
+
+def _adjustment(**where) -> str:
+    rows = StockAdjustment.objects.filter(**where).exclude(number="")
+    return locks._count(rows, "stock adjustment")
+
+
+def _adjustment_lines(**where) -> str:
+    lines = StockAdjustmentLine.objects.filter(**where).exclude(entry__number="")
+    rows = StockAdjustment.objects.filter(pk__in=lines.values("entry"))
+    return locks._count(rows, "stock adjustment")
+
+
+locks.register("item", lambda item: _adjustment_lines(item=item))
+locks.register("branch", lambda branch: _adjustment(branch=branch))

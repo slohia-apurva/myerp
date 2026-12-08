@@ -30,7 +30,13 @@ def _models():
     )
     from manufacturing.models import ManufacturingOrder
     from selling.models import CreditNote, DeliveryNote, PickList, SalesInvoice, SalesOrder
-    from stock.models import CustomerStock, OpeningStock, OwnUse, StockTransfer
+    from stock.models import (
+        CustomerStock,
+        OpeningStock,
+        OwnUse,
+        StockAdjustment,
+        StockTransfer,
+    )
 
     # (group label, [(model, date field, filter for "submitted")])
     submitted = Q(submitted_at__isnull=False)
@@ -53,12 +59,13 @@ def _models():
             ],
         ),
         (
-            "Stock Entries (transfer, receipt, delivery, own use, opening)",
+            "Stock Entries (transfer, receipt, delivery, own use, opening, adjustment)",
             [
                 (StockTransfer, "transfer_date", ~Q(status=StockTransfer.DRAFT)),
                 (CustomerStock, "submitted_at", submitted),
                 (OwnUse, "submitted_at", submitted),
                 (OpeningStock, "submitted_at", submitted),
+                (StockAdjustment, "submitted_at", submitted),
             ],
         ),
         ("Manufacturing Orders", [(ManufacturingOrder, "submitted_at", submitted)]),

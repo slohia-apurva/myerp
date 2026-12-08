@@ -445,3 +445,77 @@ class OpeningStockLine(models.Model):
 
     def __str__(self) -> str:
         return f"{self.item} × {self.qty} at {self.location}"
+
+
+class StockAdjustment(models.Model):
+    """Our own goods counted more or less than the books show (Sidharth,
+    2026-12-08, mockups/stock-adjustment/2): each line one batch in one bin,
+    a Gain (in at its own rate) or a Shortage (out at the batch's own cost,
+    else FIFO). Dr/Cr the item group's Stock Ledger against the company's
+    "Stock Adjustment" ledger. Owner only. Draft -> Submit -> Cancel."""
+
+    DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
+    STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
+    number = models.CharField(max_length=30, blank=True)  # given on Submit
+    entry_date = models.DateField()
+    reason = models.CharField(max_length=200)
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    # Gains less shortages; a shortage's value is fixed on Submit.
+    value = models.DecimalField(**MONEY, default=Decimal("0"))
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-entry_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                "company",
+                "number",
+                condition=~models.Q(number=""),
+                name="stock_adjustment_number_unique",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number or f"Draft stock adjustment {self.pk}"
+
+
+class StockAdjustmentLine(models.Model):
+    """One batch in one bin (or area), in the item's stock unit. A gain may
+    name a batch not yet in the Batches master (made on Submit); a shortage
+    takes an existing batch, and its rate and amount are fixed on Submit."""
+
+    GAIN, SHORT = "gain", "short"
+    DIRECTIONS = [(GAIN, "Gain"), (SHORT, "Shortage")]
+
+    entry = models.ForeignKey(StockAdjustment, on_delete=models.CASCADE, related_name="lines")
+    position = models.PositiveSmallIntegerField()
+    direction = models.CharField(max_length=5, choices=DIRECTIONS, default=GAIN)
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    location = models.ForeignKey(WarehouseLocation, on_delete=models.PROTECT, related_name="+")
+    batch = models.ForeignKey(
+        Batch, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    batch_number = models.CharField(max_length=60, blank=True)  # a new batch, until Submit
+    mfg_date = models.DateField(null=True, blank=True)
+    expiry_date = models.DateField(null=True, blank=True)
+    qty = models.DecimalField(**QTY)  # always positive; the direction says which way
+    rate = models.DecimalField(**QTY, default=Decimal("0"))
+    amount = models.DecimalField(**MONEY, default=Decimal("0"))
+
+    class Meta:
+        ordering = ["position", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.get_direction_display()} {self.item} × {self.qty} at {self.location}"

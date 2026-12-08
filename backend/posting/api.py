@@ -269,6 +269,7 @@ STOCK_KINDS = {
     "stock_delivery",
     "opening_stock",
     "own_use",
+    "stock_adjustment",
     "bill_of_entry",
     "bill_of_entry_out",
 }

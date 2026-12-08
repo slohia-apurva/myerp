@@ -1,7 +1,7 @@
 """Stock transfers count as entries for the Owner's "Reset data" tool."""
 
 from core.data_reset import register_entries
-from stock.models import CustomerStock, OpeningStock, OwnUse, StockTransfer
+from stock.models import CustomerStock, OpeningStock, OwnUse, StockAdjustment, StockTransfer
 
 
 def _transfers(company):
@@ -41,4 +41,14 @@ def _opening(company):
 
 register_entries(
     "Opening stock entries", lambda c: _opening(c).count(), lambda c: _opening(c).delete()
+)
+
+
+def _adjustments(company):
+    rows = StockAdjustment.objects.all()
+    return rows.filter(company=company) if company else rows
+
+
+register_entries(
+    "Stock adjustments", lambda c: _adjustments(c).count(), lambda c: _adjustments(c).delete()
 )
