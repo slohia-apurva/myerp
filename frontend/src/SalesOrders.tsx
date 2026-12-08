@@ -52,6 +52,8 @@ type Line = {
   pending_qty: string;
   stock: boolean;
   in_stock?: string;
+  /** While the order waits for stock: what the pick rule could take now, in the line's unit. */
+  free_now?: string;
   /** After Submit: In Stock - Reserved + Incoming at the branch, in the line's unit. */
   expected?: string;
   /** What covers a shortage: a draft PO made on Submit, "To make", or "In stock". */
@@ -129,6 +131,10 @@ type SalesOrder = {
   bill_and_hold?: boolean;
   /** Goods Stay in Place (Sidharth, 2026-12-04): sold to a group company at shared premises; nothing moves. */
   in_place?: boolean;
+  /** Submit found a line short, so no pick list yet; it is made when goods come in (Sidharth, 2026-12-08). */
+  waiting_for_stock?: boolean;
+  /** While waiting: items that could be picked in full now, of all stock items. */
+  stock_cover?: { in_stock: number; items: number };
   min_order_value?: string;
   /** Made on Submit (Sidharth, 2026-11-19): the newest is the one that counts. */
   pick_lists?: PickBrief[];
@@ -225,6 +231,7 @@ const VIEWS: [string, string][] = [
   ["open", "Open (drafts, on hold and ordered)"],
   ["draft", "Drafts"],
   ["hold", "On Hold"],
+  ["waiting", "Waiting for Stock"],
   ["done", "Delivered or closed"],
   ["cancelled", "Cancelled"],
   ["all", "All"],
@@ -318,7 +325,12 @@ const COLUMNS: Column<SalesOrder>[] = [
   { key: "delivery", label: "Delivery Date", standard: true, nowrap: true, text: (o) => `${shortDate(o.delivery_date)} ${showDate(o.delivery_date)}`, cell: (o) => shortDate(o.delivery_date) },
   { key: "po", label: "Customer PO", standard: true, text: (o) => o.customer_po_no, cell: (o) => o.customer_po_no },
   { key: "total", label: "Amount ₹", standard: true, num: true, text: (o) => `${o.total} ${money(o.total)}`, total: (o) => Number(o.total), cell: (o) => money(o.total) },
-  { key: "status", label: "Status", standard: true, text: (o) => o.status_label, cell: (o) => <span className={pillClass(o.status)}>{o.status_label}</span> },
+  { key: "status", label: "Status", standard: true, text: (o) => o.status_label, cell: (o) => (
+      <>
+        <span className={pillClass(o.status)}>{o.status_label}</span>
+        {o.waiting_for_stock && <span className="pill warn">Waiting for Stock</span>}
+      </>
+    ) },
   { key: "taxable", label: "Taxable ₹", num: true, text: (o) => money(o.taxable_total), total: (o) => Number(o.taxable_total), cell: (o) => money(o.taxable_total) },
   { key: "items", label: "Items", num: true, text: (o) => String(o.line_count), cell: (o) => o.line_count },
   { key: "area", label: "Area", text: (o) => o.area_name, cell: (o) => o.area_name },
@@ -1298,6 +1310,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const partyHold = useHold(companyId, order?.status === "draft" ? order.customer : null);
   const [error, setError] = useState<unknown>("");
   const [cancelling, setCancelling] = useState(false);
+  const [pickAsk, setPickAsk] = useState(false);
   const [reason, setReason] = useState("");
   const [files, setFiles] = useState(0);
   const [mailing, setMailing] = useState(false);
@@ -1365,6 +1378,12 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   };
   const makePick = async () => {
     setError("");
+    // Short lines: ask first, e.g. the customer agreed to a part despatch (Sidharth, 2026-12-08).
+    if (order.waiting_for_stock && !pickAsk) {
+      setPickAsk(true);
+      return;
+    }
+    setPickAsk(false);
     try {
       const made = await api<PickBrief>(`v1/sales-orders/${order.id}/pick-list/`, {});
       openTab(pickHref(made.id));
@@ -1479,6 +1498,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
             <p className="item-sub">
               <b>{order.number || "Number given on Submit"}</b>
               <span className={pillClass(order.status)}>{order.status_label}</span>
+              {order.waiting_for_stock && <span className="pill warn">Waiting for Stock</span>}
               <span className="tag">{order.despatch_from}</span>
               {order.bill_and_hold && <span className="tag">Bill and Hold</span>}
               {order.in_place && <span className="tag">Goods Stay in Place</span>}
@@ -1510,6 +1530,33 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               {order.hold.ended_at ? ` on ${showDate(order.hold.ended_at.slice(0, 10))}.` : "."}
             </p>
           )}
+          {order.waiting_for_stock && !livePick && (
+            <p className="use-note">
+              <b>Waiting for Stock.</b> Not every line is in stock at {order.despatch_from}, so no pick list was made
+              {order.stock_cover ? ` (${order.stock_cover.in_stock} of ${order.stock_cover.items} items in stock now)` : ""}. Each short line
+              went to its Main Fulfilment below. The pick list is made by itself when a Goods Receipt or Stock Transfer brings
+              in the rest.
+            </p>
+          )}
+          {pickAsk && (
+            <div className="use-note no-print">
+              <span>
+                <b>
+                  {order.stock_cover ? `${order.stock_cover.in_stock} of ${order.stock_cover.items} items in stock. ` : ""}Make a pick list for
+                  what is in stock?
+                </b>{" "}
+                The rest waits and gets its own pick list when it comes in.
+              </span>
+              <div className="buttons">
+                <button type="button" className="link" onClick={() => setPickAsk(false)}>
+                  Keep Waiting
+                </button>
+                <button type="button" onClick={makePick}>
+                  Make Pick List
+                </button>
+              </div>
+            </div>
+          )}
           {livePick && (
             <div className={livePick.all_in ? "use-note pick-note all-in" : "use-note pick-note"}>
               <span>
@@ -1518,7 +1565,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                   <a href={pickHref(livePick.id)}>
                     {livePick.number}
                   </a>{" "}
-                  {livePick.status === "picked" ? "picked." : "made on Submit."}
+                  {livePick.status === "picked" ? "picked." : "to be picked."}
                 </b>{" "}
                 {livePick.despatch_from !== order.despatch_from && `From ${livePick.despatch_from}. `}
                 {livePick.all_in ? "All items in stock." : livePick.text.replace(/^Not all in stock: /, "")}
@@ -1691,6 +1738,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                     <th className="num">GST %</th>
                     <th className="num">Amount ₹</th>
                     {order.status !== "cancelled" && <th className="num">In Stock</th>}
+                    {order.waiting_for_stock && <th className="num">Free Now</th>}
                     {planned && order.status !== "cancelled" && <th className="num">Expected</th>}
                     {planned && order.status !== "cancelled" && <th>Covered By</th>}
                   </tr>
@@ -1717,6 +1765,11 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                         <td className="num">{l.gst_rate}</td>
                         <td className="num">{money(l.amount)}</td>
                         {order.status !== "cancelled" && <td className={short ? "num error" : "num"}>{l.stock ? `${l.in_stock ?? ""} ${l.unit_name}` : "–"}</td>}
+                        {order.waiting_for_stock && (
+                          <td className={l.free_now !== undefined && Number(l.free_now) < Number(l.pending_qty) ? "num error" : "num"}>
+                            {l.free_now !== undefined ? `${l.free_now} ${l.unit_name}` : "–"}
+                          </td>
+                        )}
                         {planned && order.status !== "cancelled" && (
                           <td className={l.cover && l.cover.kind !== "ok" ? "num error" : "num"}>{l.expected ?? "–"}</td>
                         )}

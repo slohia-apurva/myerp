@@ -126,6 +126,10 @@ class SalesOrder(models.Model):
     # No pick list; each purchase receipt makes and submits the delivery note
     # and the customer's stock receipt, and a draft invoice (selling/bill_and_hold.py).
     bill_and_hold = models.BooleanField(default=False)
+    # "Waiting for Stock" (Sidharth, 2026-12-08): Submit found a line short, so
+    # no pick list was made; each Goods Receipt or Stock Transfer received at the
+    # branch checks again and makes it once every line is in stock (selling/picking.py).
+    waiting_for_stock = models.BooleanField(default=False)
     # Goods Stay in Place (Sidharth, 2026-12-04, mockups/inter-company): a sale
     # to another company of the group whose branch shares these premises. No
     # stores pick list; Submit picks by the rule and makes the delivery note, and
