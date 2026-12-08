@@ -115,8 +115,13 @@ def test_receipt_holds_the_customers_goods(stores, goods):  # noqa: F811
     form = f"companies/{w['company']}/customer-stock/form/?branch={w['branch']}"
     mine = call(stores, "get", f"{form}&customer={w['local']}").json()
     assert next(i for i in mine["items"] if i["id"] == w["ctc"])["held"] == "1250"
+    # The customer is picked first: only their items are offered (Sidharth 2026-12-08).
     other = call(stores, "get", f"{form}&customer={w['far']}").json()
-    assert next(i for i in other["items"] if i["id"] == w["ctc"])["held"] == "0"
+    assert w["ctc"] not in [i["id"] for i in other["items"]]
+    assert {i["id"] for i in mine["items"]} == {w["ctc"], w["pouch"]}
+    # Only customers with Customer Provided items are listed, with how many.
+    picker = call(stores, "get", form).json()["customers"]
+    assert [(c["id"], c["items"]) for c in picker] == [(w["local"], 2)]
     assert w["tea"] not in [i["id"] for i in mine["items"]]  # our own goods are not offered
     pdf = call(stores, "get", f"customer-stock/{e['id']}/pdf/")
     assert pdf.status_code == 200 and pdf["Content-Type"] == "application/pdf"
@@ -126,10 +131,9 @@ def test_delivery_takes_only_that_customers_stock(stores, owner, goods):  # noqa
     w = goods
     r = call(stores, "post", url(w), receipt(w, submit=True)).json()
     assert r["status"] == "submitted", r
-    # The customer comes from the items: another customer cannot take their tea.
-    theirs = call(stores, "post", url(w), delivery(w, customer="far")).json()
-    assert theirs["customer"] == w["local"]
-    call(owner, "post", f"customer-stock/{theirs['id']}/cancel/", {"reason": "Wrong"})
+    # The customer picked first owns the entry: another customer cannot take their tea.
+    theirs = call(stores, "post", url(w), delivery(w, customer="far"))
+    assert theirs.status_code == 400 and "not " in str(theirs.json()), theirs.json()
     d = call(stores, "post", url(w), delivery(w)).json()
     [line] = d["lines"]
     # Whole bags (25 kg each) picked by their numbers.

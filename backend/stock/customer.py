@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections import defaultdict
 from decimal import Decimal
 
-from django.db.models import Q, Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -339,7 +339,10 @@ def default_put(e: CustomerStock) -> WarehouseLocation | None:
 
 
 def customer_of_items(company, data: dict) -> Ledger:
-    """The company's ledger for the customer the entry's items belong to."""
+    """The customer picked on the form (picked first, Sidharth 2026-12-08), else
+    the company's ledger for the customer the entry's items belong to."""
+    if data.get("customer"):
+        return _customer(company, data["customer"])
     ids = [row["item"] for row in data["lines"]]
     items = {i.pk: i for i in Item.objects.filter(pk__in=ids).select_related("customer")}
     party = next(
@@ -882,13 +885,21 @@ class EntryFormView(APIView):
             .order_by("name")
         )
         customer = next((c for c in customers if str(c.pk) == params.get("customer")), None)
+        theirs = Item.objects.filter(
+            is_active=True, maintain_stock=True, default_request_type=Item.CUSTOMER_PROVIDED
+        )
+        # The customer is picked first; only customers with such items are offered
+        # (with how many), and then only that customer's items (Sidharth 2026-12-08).
+        counts = dict(
+            theirs.filter(customer__isnull=False)
+            .values("customer_id")
+            .annotate(n=Count("pk"))
+            .values_list("customer_id", "n")
+        )
+        if customer is not None:
+            theirs = theirs.filter(customer_id=customer.party_id)
         items = list(
-            picked_items(
-                Item.objects.filter(
-                    is_active=True, maintain_stock=True, default_request_type=Item.CUSTOMER_PROVIDED
-                ),
-                params,
-            )
+            picked_items(theirs, params)
             .select_related("stock_unit", "customer")
             .prefetch_related("units__unit")
             .order_by("name")
@@ -902,7 +913,14 @@ class EntryFormView(APIView):
                 .values_list("pk", flat=True)
                 .first(),
                 "customers": [
-                    {"id": c.pk, "name": c.name, "is_active": c.is_active} for c in customers
+                    {
+                        "id": c.pk,
+                        "name": c.name,
+                        "is_active": c.is_active,
+                        "items": counts.get(c.party_id, 0),
+                    }
+                    for c in customers
+                    if counts.get(c.party_id) or c is customer
                 ],
                 "branches": [
                     {
