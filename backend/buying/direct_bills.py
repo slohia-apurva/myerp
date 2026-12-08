@@ -13,6 +13,12 @@ taken as input credit as usual.
 
 Submit posts: Dr each line's ledger, Dr Input GST, Round Off, Cr the supplier,
 with due dates from the credit term counted from the bill date. No stock moves.
+
+A supplier whose ledger is in a foreign currency bills in it (an imported
+machine, Sidharth 2026-12-07): its lines are fixed assets only, typed in that
+currency with the bill's exchange rate, without GST (import IGST and duty are
+paid on the bill of entry made from this bill, buying/bills_of_entry.py), and
+the total is not rounded.
 A reverse charge bill (buying/reverse_charge.py) credits the supplier without
 GST and the GST to Output CGST / SGST / IGST (Reverse Charge).
 """
@@ -32,12 +38,14 @@ from buying import expense_against, reverse_charge, tds
 from buying.api import CREATE, SUBMIT, VIEW, _check, _company, _plain
 from buying.invoices import (
     _due_rows,
+    _fc,
     _first_error,
     _fresh,
     _gst,
     _invoice,
     _side,
     bill_clash,
+    is_import,
     system_ledger,
 )
 from buying.models import PurchaseInvoice, PurchaseInvoiceDue, PurchaseInvoiceExpenseLine
@@ -106,6 +114,8 @@ def line_out(ln: PurchaseInvoiceExpenseLine) -> dict:
         "unit_name": (ln.unit.short_name or ln.unit.name) if ln.unit_id else "",
         "qty": _plain(ln.qty),
         "rate": _plain(ln.rate),
+        "fc_rate": _plain(ln.fc_rate) if ln.fc_rate is not None else None,
+        "fc_amount": ln.fc_amount,
         "taxable": ln.taxable,
         "gst_rate": _plain(ln.gst_rate),
         "cgst": ln.cgst,
@@ -151,6 +161,10 @@ class BillSerializer(serializers.Serializer):
         max_digits=18, decimal_places=2, required=False, allow_null=True
     )
     notes = serializers.CharField(required=False, allow_blank=True, default="")
+    # A bill in the supplier's foreign currency: rupees per unit of it.
+    exchange_rate = serializers.DecimalField(
+        max_digits=18, decimal_places=9, min_value=Decimal("0"), required=False, allow_null=True
+    )
     lines = LineSerializer(many=True, required=False, default=list)
     # Empty: as the items and supplier say (buying/reverse_charge.py).
     reverse_charge = serializers.BooleanField(required=False, allow_null=True, default=None)
@@ -184,6 +198,8 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
             raise ValidationError({"credit_term": ["Pick a credit term from the list."]})
     party = supplier.party
     overseas = party is not None and party.gst_type == party.OVERSEAS
+    currency = supplier.currency.code if supplier.currency_id else "INR"
+    foreign = currency != "INR"
     # A service from abroad is an import: IGST.
     interstate = overseas or bool(
         party and party.state_code and party.state_code != branch.state_code
@@ -192,6 +208,12 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
     rows, errors = [], []
     for n, line in enumerate(data.get("lines") or [], start=1):
         item = ledger = asset = unit = None
+        if foreign and (line.get("item") or line.get("ledger")):
+            errors.append(
+                f"Line {n}: a bill in {currency} takes fixed assets only (an imported "
+                "machine). Imported goods kept in stock are billed against their goods receipt."
+            )
+            continue
         if line.get("asset"):
             asset = _assets(company).filter(pk=line["asset"]).first()
             if asset is None:
@@ -221,6 +243,8 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
             continue
         taxable = money(line["qty"] * line["rate"])
         cgst, sgst, igst = _gst(taxable, line["gst_rate"], interstate)
+        if foreign:  # no GST: IGST is paid at customs
+            cgst = sgst = igst = ZERO
         rows.append(
             PurchaseInvoiceExpenseLine(
                 position=len(rows) + 1,
@@ -233,7 +257,7 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
                 qty=line["qty"],
                 rate=line["rate"],
                 taxable=taxable,
-                gst_rate=line["gst_rate"],
+                gst_rate=ZERO if foreign else line["gst_rate"],
                 cgst=cgst,
                 sgst=sgst,
                 igst=igst,
@@ -247,9 +271,11 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
     suggested, _why = reverse_charge.suggested(items, party)
     choice = data.get("reverse_charge")
     rcm = suggested if choice is None else choice
+    if foreign:  # goods imported: no reverse charge, IGST is paid at customs
+        rcm = False
     inv.reverse_charge = rcm
     inv.reverse_charge_reason = (
-        data.get("reverse_charge_reason", "").strip() if rcm != suggested else ""
+        data.get("reverse_charge_reason", "").strip() if rcm != suggested and not foreign else ""
     )
     credit = data.get("rcm_input_credit")
     inv.rcm_input_credit = reverse_charge.input_credit(items) if credit is None else credit
@@ -263,6 +289,11 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
     inv.bill_date = data.get("bill_date")
     inv.posting_date = data.get("posting_date") or inv.bill_date
     inv.bill_total = data.get("bill_total")
+    inv.currency = currency
+    inv.exchange_rate = data.get("exchange_rate") if foreign else None
+    inv.fc_bill_total, inv.fc_total = None, ZERO
+    if foreign:
+        _in_rupees(inv, rows)
     bill_clash(inv, drafts=True)
     inv.notes = data.get("notes", "").strip()
     inv.interstate = interstate
@@ -279,12 +310,40 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
     else:
         inv.total = exact.quantize(RUPEE, rounding=ROUND_HALF_UP)
     inv.round_off = inv.total - exact
+    if foreign:  # rupees at the bill's rate, as typed: no rounding to the rupee
+        inv.total, inv.round_off = exact, ZERO
     inv.save()
     inv.expense_lines.all().delete()
     for r in rows:
         r.invoice = inv
     PurchaseInvoiceExpenseLine.objects.bulk_create(rows)
     tds.refresh(inv)
+
+
+def _in_rupees(inv: PurchaseInvoice, rows: list[PurchaseInvoiceExpenseLine]) -> None:
+    """A bill in a foreign currency: what was typed in it becomes the fc_
+    fields, and the rupee fields are those at the exchange rate; the paise lost
+    turning each line into rupees go to the last line."""
+    rate = inv.exchange_rate
+    fc_total = ZERO
+    for r in rows:
+        r.fc_rate, r.fc_amount = r.rate, r.taxable
+        fc_total += r.fc_amount
+    inv.fc_total = fc_total
+    inv.fc_bill_total, inv.bill_total = inv.bill_total, None
+    if not rate:
+        for r in rows:
+            r.taxable = r.amount = r.rate = ZERO
+        return
+    if inv.fc_bill_total is not None:
+        inv.bill_total = _fc(inv.fc_bill_total, rate)
+    for r in rows:
+        r.rate = (r.fc_rate * rate).quantize(Decimal("0.000001"))
+        r.taxable = r.amount = _fc(r.fc_amount, rate)
+    if rows:
+        gap = _fc(fc_total, rate) - sum((r.taxable for r in rows), ZERO)
+        rows[-1].taxable += gap
+        rows[-1].amount += gap
 
 
 def _line_ledger(company, ln: PurchaseInvoiceExpenseLine) -> Ledger:
@@ -354,13 +413,15 @@ def submit(inv: PurchaseInvoice, user) -> None:
         errors["bill_no"] = ["Give the supplier's invoice number."]
     if inv.bill_date is None:
         errors["bill_date"] = ["Give the supplier's invoice date."]
-    if inv.bill_total is None:
+    if is_import(inv) and not inv.exchange_rate:
+        errors["exchange_rate"] = [f"Give the exchange rate: rupees per {inv.currency}."]
+    if (inv.fc_bill_total if is_import(inv) else inv.bill_total) is None:
         errors["bill_total"] = ["Type the grand total printed on the supplier's bill."]
     lines = list(inv.expense_lines.select_related("item", "ledger", "asset__group"))
     if not lines:
         errors["lines"] = ["Add what is billed."]
     suggested, _why = reverse_charge.suggested([ln.item for ln in lines], inv.supplier.party)
-    if inv.reverse_charge != suggested and not inv.reverse_charge_reason:
+    if inv.reverse_charge != suggested and not inv.reverse_charge_reason and not is_import(inv):
         errors["reverse_charge_reason"] = [
             "Say why this bill is "
             + ("" if inv.reverse_charge else "not ")
@@ -368,7 +429,17 @@ def submit(inv: PurchaseInvoice, user) -> None:
         ]
     if errors:
         raise ValidationError(errors)
-    if inv.bill_total != inv.total:
+    if is_import(inv) and inv.fc_bill_total != inv.fc_total:
+        raise ValidationError(
+            {
+                "bill_total": [
+                    f"Our total {inv.currency} {inv.fc_total} does not match the supplier's "
+                    f"bill total {inv.currency} {inv.fc_bill_total}. Check the rates and "
+                    "quantities."
+                ]
+            }
+        )
+    if not is_import(inv) and inv.bill_total != inv.total:
         raise ValidationError(
             {
                 "bill_total": [

@@ -284,7 +284,17 @@ def _pi(inv):
             ],
         ),
         ("Complaints", [("supplier_complaint", _complaints_of([inv]))]),
-    ] + _expense_links(inv)
+    ] + _customs_of(inv) + _expense_links(inv)
+
+
+def _customs_of(inv) -> list:
+    """An import bill of fixed assets (no goods receipt) is cleared on bills of
+    entry made from it."""
+    from buying.models import PurchaseInvoice
+
+    if inv.kind != PurchaseInvoice.DIRECT or inv.currency == "INR":
+        return []
+    return [("Cleared Through Customs", [("bill_of_entry", inv.bills_of_entry.all())])]
 
 
 def _expense_links(inv) -> list:
@@ -362,6 +372,8 @@ def _dn_buy(n):
 def _boe(e):
     receipts = list(e.receipts.all())
     came = [("purchase_order", _orders_of(receipts)), ("goods_receipt", receipts)]
+    if bills := list(e.bills.all()):  # an imported fixed asset: from its import bill
+        came.append(("purchase_invoice", bills))
     if e.into_bond_id:  # an ex-bond bill takes goods from its into-bond bill
         came.append(("bill_of_entry", [e.into_bond]))
     groups = [("Came From", came), ("Billed", [("purchase_invoice", _invoices_of(receipts))])]

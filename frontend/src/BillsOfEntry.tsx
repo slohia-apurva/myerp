@@ -24,10 +24,15 @@ import { StockEntries } from "./StockEntries";
  * paid the challan) or the CHA's ledger is credited. Served by buying/bills_of_entry.py.
  * Bonded warehouse (Sidharth, 2026-12-04, mockups/bonded-warehouse/1-3): an Into-Bond bill (no duty, posts
  * nothing) for goods received into "In Customs Bond", then Ex-Bond bills made from it that clear part of the
- * goods into a bin, each with its share of the assessable value and its own duty. */
+ * goods into a bin, each with its share of the assessable value and its own duty.
+ * Imported fixed asset (Sidharth, 2026-12-07, mockups/fixed-assets/2): no goods receipt; the bill of entry is
+ * made from the import bill (?bill=ID) and its duty goes to the asset's Asset Group ledger. */
 
 type Line = {
-  receipt_line: number;
+  receipt_line: number | null;
+  /** A fixed asset line of an import bill (no goods receipt), and the duty debited to the asset. */
+  bill_line?: number | null;
+  asset_cost?: string;
   /** Ex-bond: the into-bond line, what it still has in bond, and the bin the goods go to. */
   source?: number;
   in_bond?: string;
@@ -126,6 +131,7 @@ type Entry = {
   duty_saved?: string;
   licences?: LicenceUse[];
   receipts: { id: number; number: string }[];
+  bills?: { id: number; number: string }[];
   cancel_reason: string;
   created_by_name: string;
   submitted_at: string | null;
@@ -204,7 +210,13 @@ const COLUMNS: Column<Entry>[] = [
   { key: "type", label: "Type", standard: true, nowrap: true, text: (r) => r.boe_type_label, cell: (r) => r.boe_type_label },
   { key: "port", label: "Port", standard: true, nowrap: true, text: (r) => r.port_code, cell: (r) => r.port_code },
   { key: "supplier", label: "Supplier", standard: true, text: (r) => r.supplier_name, cell: (r) => r.supplier_name },
-  { key: "receipts", label: "Goods Receipts", standard: true, text: (r) => r.receipts.map((x) => x.number).join(", "), cell: (r) => r.receipts.map((x) => x.number).join(", ") },
+  {
+    key: "receipts",
+    label: "Goods Receipts / Bills",
+    standard: true,
+    text: (r) => [...r.receipts, ...(r.bills ?? [])].map((x) => x.number).join(", "),
+    cell: (r) => [...r.receipts, ...(r.bills ?? [])].map((x) => x.number).join(", "),
+  },
   { key: "duty", label: "BCD + SWS ₹", standard: true, num: true, total: (r) => num(r.duty_total), text: (r) => `${r.duty_total} ${money(r.duty_total)}`, cell: (r) => money(r.duty_total) },
   { key: "igst", label: "IGST ₹", standard: true, num: true, total: (r) => num(r.igst_total), text: (r) => `${r.igst_total} ${money(r.igst_total)}`, cell: (r) => money(r.igst_total) },
   { key: "total", label: "Total Duty ₹", standard: true, num: true, total: (r) => num(r.total), text: (r) => `${r.total} ${money(r.total)}`, cell: (r) =>
@@ -229,7 +241,7 @@ function EntryList({ companyId }: { companyId: number }) {
       <PageHeader
         title="Bill of Entry"
         crumbs={[{ label: "Entry › Purchase", href: base(companyId) }]}
-        sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "bill of entry" : "bills of entry"}. New ones are made from an import Goods Receipt's "Create ▾".`}
+        sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "bill of entry" : "bills of entry"}. New ones are made from an import Goods Receipt's "Create ▾" (an imported fixed asset: its import bill's).`}
         actions={printing.menu([...printing.items, columns.item])}
       />
       <ErrorNote error={list.error} />
@@ -412,7 +424,7 @@ function BondTable({ lines, currency }: { lines: Line[]; currency: string }) {
         </thead>
         <tbody>
           {lines.map((l, i) => (
-            <tr key={l.receipt_line}>
+            <tr key={l.receipt_line ?? `b${l.bill_line}`}>
               <td>{i + 1}</td>
               <td className="po-item">
                 <b>{l.item_name}</b>
@@ -474,7 +486,7 @@ function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string;
         </thead>
         <tbody>
           {lines.map((l, i) => (
-            <tr key={l.receipt_line}>
+            <tr key={l.receipt_line ?? `b${l.bill_line}`}>
               <td>{i + 1}</td>
               <td className="po-item">
                 <b>{l.item_name}</b>
@@ -482,6 +494,7 @@ function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string;
                   {l.item_number && `${l.item_number} · `}CTH {l.hsn} · {l.receipt_number}
                   {l.batches && ` · Batch ${l.batches}`}
                   {ex && num(l.moved_value) > 0 && ` · cost ₹${money(l.moved_value ?? "0")} + duty ₹${money(l.stock_difference ?? "0")}`}
+                  {num(l.asset_cost) > 0 && ` · duty ₹${money(l.asset_cost ?? "0")} added to the asset's cost`}
                   {!ex && (num(l.stock_difference) || num(l.price_difference)) > 0 &&
                     ` · duty ₹${money(l.stock_difference ?? "0")} to stock on hand${num(l.price_difference) ? `, ₹${money(l.price_difference ?? "0")} to Purchase Price Difference` : ""}`}
                 </span>
@@ -637,6 +650,7 @@ function FormTab(props: { companyId: number; form: string; canSubmit: boolean; m
   const [from, setFrom] = useState<DraftFrom | null>(null);
   const [error, setError] = useState<unknown>("");
   const receipt = hashParam("receipt");
+  const bill = hashParam("bill");
   const intoBond = hashParam("into_bond");
   const kind = hashParam("type");
   useEffect(() => {
@@ -650,12 +664,16 @@ function FormTab(props: { companyId: number; form: string; canSubmit: boolean; m
       api<DraftFrom>(`v1/companies/${companyId}/bills-of-entry/draft-from/?into_bond=${intoBond}`).then(setFrom, setError);
       return;
     }
+    if (bill) {
+      api<DraftFrom>(`v1/companies/${companyId}/bills-of-entry/draft-from/?bill=${bill}`).then(setFrom, setError);
+      return;
+    }
     if (!receipt) {
       setError('Make a bill of entry from an import Goods Receipt: open it and click "Create ▾ › Bill of Entry".');
       return;
     }
     api<DraftFrom>(`v1/companies/${companyId}/bills-of-entry/draft-from/?receipt=${receipt}${kind ? `&type=${kind}` : ""}`).then(setFrom, setError);
-  }, [companyId, form, receipt, intoBond, kind]);
+  }, [companyId, form, receipt, bill, intoBond, kind]);
   const title = form === "new" ? "New Bill of Entry" : "Edit Bill of Entry";
   const shell = (msg?: unknown) => (
     <section className="page">
@@ -783,7 +801,8 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
       challan_date: challanDate || null,
       notes,
       lines: lines.map((l, i) => ({
-        receipt_line: l.receipt_line,
+        receipt_line: l.receipt_line ?? null,
+        bill_line: l.bill_line ?? null,
         source: l.source ?? null,
         licence_line: l.licence_line || null,
         move_to: l.move_to ?? null,
@@ -1045,7 +1064,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                     if (l.licence_line && !options.some((o) => o.value === String(l.licence_line))) options.push({ value: String(l.licence_line), label: l.licence_label ?? "", hint: "" });
                     const picker =
                       options.length > 0 ? (
-                        <tr key={`${l.source ?? l.receipt_line}-licence`} className="sub-row">
+                        <tr key={`${l.source ?? l.receipt_line ?? `b${l.bill_line}`}-licence`} className="sub-row">
                           <td />
                           <td colSpan={15}>
                             <span className="licence-line-extra">
@@ -1065,7 +1084,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                         </tr>
                       ) : null;
                     return [
-                      <tr key={l.source ?? l.receipt_line}>
+                      <tr key={l.source ?? l.receipt_line ?? `b${l.bill_line}`}>
                         <td>{i + 1}</td>
                         <td className="po-item">
                           <b>{l.item_name}</b>
@@ -1274,6 +1293,11 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
               <span className={pillClass(entry.status)}>{entry.status_label}</span>
               {entry.receipts.map((r) => (
                 <span key={r.id} className="tag">
+                  {r.number}
+                </span>
+              ))}
+              {(entry.bills ?? []).map((r) => (
+                <span key={`b${r.id}`} className="tag">
                   {r.number}
                 </span>
               ))}

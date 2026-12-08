@@ -53,7 +53,8 @@ export type FixedAsset = {
   cost_lines?: CostLine[];
 };
 
-type CostLine = { invoice: number; number: string; date: string; supplier: string; bill_no: string; what: string; added: string };
+/** A bill, or a bill of entry (customs duty on an imported asset). */
+type CostLine = { kind?: string; invoice: number; number: string; date: string; supplier: string; bill_no: string; what: string; added: string };
 
 type Pick = { id: number; name: string; is_active: boolean };
 type Setup = { groups: Pick[]; branches: Pick[]; can_edit: boolean; asset_group: number | null; supplier_group: number | null };
@@ -540,7 +541,7 @@ function AssetForm(props: {
 /** The bills that built up the asset's cost (Sidharth, 2026-12-07, mockups/fixed-assets/2). */
 function CostBuiltUp({ asset, companyId }: { asset: FixedAsset; companyId: number }) {
   const lines = asset.cost_lines ?? [];
-  const bill = (id: number) => `#/companies/${companyId}/purchase-invoices?view=${id}`;
+  const bill = (l: CostLine) => `#/companies/${companyId}/${l.kind === "bill_of_entry" ? "bills-of-entry" : "purchase-invoices"}?view=${l.invoice}`;
   return (
     <Section title="Cost Built Up">
       <table className="pick">
@@ -564,10 +565,10 @@ function CostBuiltUp({ asset, companyId }: { asset: FixedAsset; companyId: numbe
             <tr key={i}>
               <td>
                 <a
-                  href={bill(l.invoice)}
+                  href={bill(l)}
                   onClick={(e) => {
                     e.preventDefault();
-                    openTab(bill(l.invoice));
+                    openTab(bill(l));
                   }}
                 >
                   {l.number}
@@ -583,7 +584,7 @@ function CostBuiltUp({ asset, companyId }: { asset: FixedAsset; companyId: numbe
           {lines.length === 0 && !asset.opening_cost && (
             <tr>
               <td colSpan={5} className="small">
-                No bills yet. A purchase bill line that picks this asset (the machine, its freight, erection and other costs) adds to its cost here.
+                No bills yet. A purchase bill line that picks this asset (the machine, its freight, erection and other costs) adds to its cost here, and so does the customs duty on its bill of entry when it is imported.
               </td>
             </tr>
           )}

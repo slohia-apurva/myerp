@@ -29,7 +29,14 @@ rates of its own date, and a bin to go to. Submit moves the goods out of bond
 (voucher "bill_of_entry", with Dr stock for the duty, Dr Input IGST, Cr
 Customs Duty Payable or the CHA). Home consumption clears only what was not
 put into bond. A bell rings 30 days before the period ends with goods still
-in bond. Who may do what: the purchase rights."""
+in bond. Who may do what: the purchase rights.
+
+Imported fixed asset (Sidharth, 2026-12-07, mockups/fixed-assets/2): a machine
+comes with no goods receipt. Its bill of entry (home consumption) is made from
+the import bill in the supplier's currency (buying/direct_bills.py), one line
+per fixed asset line of the bill. Submit posts the duty (BCD, SWS, other) to
+the asset's Asset Group ledger, adding to its cost, with Dr "Input IGST" and
+Cr "Customs Duty Payable" or the CHA, as for goods."""
 
 from __future__ import annotations
 
@@ -53,6 +60,8 @@ from buying.models import (
     GoodsReceipt,
     GoodsReceiptLine,
     GoodsReceiptPutaway,
+    PurchaseInvoice,
+    PurchaseInvoiceExpenseLine,
 )
 from core import attachments, numbering, paging
 from core.api import Signed
@@ -99,6 +108,32 @@ def cleared(rl: GoodsReceiptLine, but: BillOfEntry | None = None, kind: str = HO
     if but is not None and but.pk:
         rows = rows.exclude(entry=but)
     return rows.aggregate(n=Sum("qty"))["n"] or ZERO
+
+
+def bill_cleared(bl: PurchaseInvoiceExpenseLine, but: BillOfEntry | None = None) -> Decimal:
+    """What of an import bill's fixed asset line bills of entry (submitted,
+    and drafts other than `but`) already cleared."""
+    rows = BillOfEntryLine.objects.filter(bill_line=bl).exclude(entry__status=BillOfEntry.CANCELLED)
+    if but is not None and but.pk:
+        rows = rows.exclude(entry=but)
+    return rows.aggregate(n=Sum("qty"))["n"] or ZERO
+
+
+def bill_to_clear(bl: PurchaseInvoiceExpenseLine, but: BillOfEntry | None = None) -> Decimal:
+    return max(bl.qty - bill_cleared(bl, but), ZERO)
+
+
+def _bill_lines():
+    """Fixed asset lines of submitted import bills (no goods receipt)."""
+    return (
+        PurchaseInvoiceExpenseLine.objects.select_related("invoice", "asset__group", "unit")
+        .filter(
+            invoice__kind=PurchaseInvoice.DIRECT,
+            invoice__status=PurchaseInvoice.SUBMITTED,
+            asset__isnull=False,
+        )
+        .exclude(invoice__currency="INR")
+    )
 
 
 def year_on(day):
@@ -165,12 +200,39 @@ def _left(e: BillOfEntry, ln: BillOfEntryLine) -> Decimal:
     """What the line may still take: to clear (home, into-bond) or in bond (ex-bond)."""
     if e.boe_type == EX:
         return in_bond(ln.source, e) if ln.source_id else ZERO
+    if ln.bill_line_id:
+        return bill_to_clear(ln.bill_line, e)
     return to_clear(ln.receipt_line, e, e.boe_type)
+
+
+def _unit(unit) -> str:
+    return (unit.short_name or unit.name) if unit else ""
+
+
+def _asset_line_out(e: BillOfEntry, ln: BillOfEntryLine) -> dict:
+    """A fixed asset line: from the import bill, not a receipt."""
+    bl = ln.bill_line
+    return {
+        "receipt_line": None,
+        "receipt": None,
+        "receipt_number": bl.invoice.number,
+        "bill_line": bl.pk,
+        "bill": bl.invoice_id,
+        "asset": bl.asset_id,
+        "item": None,
+        "item_name": bl.label,
+        "item_number": "",
+        "hsn": bl.hsn,
+        "unit_name": _unit(bl.unit),
+        "asset_cost": ln.asset_cost,
+    }
 
 
 def _line_out(e: BillOfEntry, ln: BillOfEntryLine) -> dict:
     rl = ln.receipt_line
     extra = {}
+    if ln.bill_line_id:
+        extra = _asset_line_out(e, ln)
     if e.boe_type == INTO:
         out = in_bond(ln)
         extra = {"in_bond": _plain(out), "cleared": _plain(ln.qty - out)}
@@ -185,17 +247,21 @@ def _line_out(e: BillOfEntry, ln: BillOfEntryLine) -> dict:
             "moved_value": ln.moved_value,
             "batches": ", ".join(sorted({p.batch.number for p in rl.putaways.all() if p.batch_id})),
         }
+    if rl is not None:
+        extra |= {
+            "receipt_line": rl.pk,
+            "receipt": rl.receipt_id,
+            "receipt_number": rl.receipt.number,
+            "bill_line": None,
+            "item": ln.item_id,
+            "item_name": ln.item.name,
+            "item_number": ln.item.item_number,
+            "hsn": ln.item.hsn,
+            "unit_name": ln.unit.short_name or ln.unit.name,
+        }
     return extra | {
         "id": ln.pk,
         "position": ln.position,
-        "receipt_line": rl.pk,
-        "receipt": rl.receipt_id,
-        "receipt_number": rl.receipt.number,
-        "item": ln.item_id,
-        "item_name": ln.item.name,
-        "item_number": ln.item.item_number,
-        "hsn": ln.item.hsn,
-        "unit_name": ln.unit.short_name or ln.unit.name,
         "to_clear": _plain(_left(e, ln) if e.status == BillOfEntry.DRAFT else ln.qty),
         "qty": _plain(ln.qty),
         "fc_value": ln.fc_value,
@@ -216,6 +282,7 @@ def _line_out(e: BillOfEntry, ln: BillOfEntryLine) -> dict:
 
 def entry_out(e: BillOfEntry, lines: bool = True) -> dict:
     receipts = list(e.receipts.all())
+    bills = list(e.bills.all())
     data = {
         "id": e.pk,
         "company": e.company_id,
@@ -261,6 +328,7 @@ def entry_out(e: BillOfEntry, lines: bool = True) -> dict:
         "total": e.total,
         "duty_saved": e.duty_saved,
         "receipts": [{"id": r.pk, "number": r.number} for r in receipts],
+        "bills": [{"id": b.pk, "number": b.number} for b in bills],
         "cancel_reason": e.cancel_reason,
         "created_by_name": e.created_by.display_name if e.created_by else "",
         "created_at": e.created_at,
@@ -277,6 +345,9 @@ def entry_out(e: BillOfEntry, lines: bool = True) -> dict:
             "receipt_line__receipt",
             "source",
             "move_to__parent",
+            "bill_line__invoice",
+            "bill_line__asset",
+            "bill_line__unit",
             "licence_line__licence",
             "licence_line__unit",
         ).prefetch_related("receipt_line__putaways__batch")
@@ -373,6 +444,57 @@ def _draft_from(company, receipt: GoodsReceipt, kind: str | None = None) -> dict
     }
 
 
+def _draft_from_bill(company, inv: PurchaseInvoice) -> dict:
+    """A new bill of entry for an import bill's fixed assets not yet cleared:
+    home consumption, the bill's prices, duty rates typed."""
+    lines = list(_bill_lines().filter(invoice=inv).order_by("position"))
+    if not lines:
+        raise ValidationError(
+            {
+                "detail": "A bill of entry is made from a submitted import bill (in a foreign "
+                "currency) of fixed assets."
+            }
+        )
+    rows = []
+    for bl in lines:
+        left = bill_to_clear(bl)
+        if left <= 0:
+            continue
+        rows.append(
+            {
+                "receipt_line": None,
+                "bill_line": bl.pk,
+                "bill": inv.pk,
+                "receipt_number": inv.number,
+                "asset": bl.asset_id,
+                "item": None,
+                "item_name": bl.label,
+                "item_number": "",
+                "hsn": bl.hsn,
+                "unit_name": _unit(bl.unit),
+                "to_clear": _plain(left),
+                "qty": _plain(left),
+                "fc_rate": _plain(bl.fc_rate or ZERO),
+                "fc_value": str(money((bl.fc_rate or ZERO) * left)),
+                "bcd_rate": "",
+                "other_duty": "0",
+                "igst_rate": "",
+            }
+        )
+    if not rows:
+        raise ValidationError({"detail": "Everything on this bill is already on a bill of entry."})
+    return {
+        "boe_type": HOME,
+        "supplier": inv.supplier_id,
+        "supplier_name": inv.supplier.name,
+        "branch": inv.branch_id,
+        "branch_name": inv.branch.name,
+        "currency": inv.currency,
+        "receipt_rate": _plain(inv.exchange_rate) if inv.exchange_rate else None,
+        "lines": rows,
+    }
+
+
 def _draft_ex_bond(into: BillOfEntry) -> dict:
     """A new ex-bond bill for what is still in bond: all of it to start, at
     its share of the assessable value, duty rates empty, to the store's
@@ -460,6 +582,7 @@ def _igst_rate(rl: GoodsReceiptLine) -> Decimal:
 
 class LineSerializer(serializers.Serializer):
     receipt_line = serializers.IntegerField(required=False, allow_null=True)  # home, into-bond
+    bill_line = serializers.IntegerField(required=False, allow_null=True)  # a fixed asset, home
     source = serializers.IntegerField(required=False, allow_null=True)  # ex-bond: into-bond line
     move_to = serializers.IntegerField(required=False, allow_null=True)  # ex-bond: the bin
     # The advance licence import line it is debited to; none pays duty (preview 9).
@@ -667,7 +790,8 @@ def _save(e: BillOfEntry, data: dict) -> None:
     for r in rows:
         r.entry = e
     BillOfEntryLine.objects.bulk_create(rows)
-    e.receipts.set({r.receipt_line.receipt_id for r in rows})
+    e.receipts.set({r.receipt_line.receipt_id for r in rows if r.receipt_line_id})
+    e.bills.set({r.bill_line.invoice_id for r in rows if r.bill_line_id})
 
 
 def _licence_line(e: BillOfEntry, currency: str, item, line: dict, n: int, errors: list):
@@ -766,6 +890,12 @@ def _receipt_lines(e: BillOfEntry, kind: str, supplier, branch, rate, data: dict
     carries no duty."""
     rows, errors, seen, currency, found = [], [], set(), None, []
     for n, line in enumerate(data.get("lines") or [], start=1):
+        if line.get("bill_line"):
+            got = _asset_line(e, n, line, kind, supplier, branch, seen, errors)
+            if got is not None:
+                currency = currency or got[2].invoice.currency
+                found.append(got)
+            continue
         rl = (
             GoodsReceiptLine.objects.select_related("receipt", "item", "unit", "order_line")
             .filter(
@@ -819,7 +949,7 @@ def _receipt_lines(e: BillOfEntry, kind: str, supplier, branch, rate, data: dict
     # Each line takes its share by invoice value.
     fc_total = sum((f[4] for f in found), ZERO)
     cif = landed(fc_total, data)
-    for n, line, rl, price, exact in found:
+    for n, line, src, price, exact in found:
         fc_value = money(exact)
         assessable = line.get("assessable")
         if assessable is None:
@@ -827,13 +957,15 @@ def _receipt_lines(e: BillOfEntry, kind: str, supplier, branch, rate, data: dict
         bcd, sws, igst = duties(
             assessable, line["bcd_rate"], line["other_duty"], line["igst_rate"], line
         )
+        asset = isinstance(src, PurchaseInvoiceExpenseLine)
         rows.append(
             BillOfEntryLine(
                 position=n,
-                receipt_line=rl,
-                licence_line=line["licence"],
-                item=rl.item,
-                unit=rl.unit,
+                receipt_line=None if asset else src,
+                bill_line=src if asset else None,
+                licence_line=None if asset else line.get("licence"),
+                item=None if asset else src.item,
+                unit=src.unit,
                 qty=line["qty"],
                 fc_rate=price,
                 fc_value=fc_value,
@@ -847,6 +979,41 @@ def _receipt_lines(e: BillOfEntry, kind: str, supplier, branch, rate, data: dict
             )
         )
     return rows, errors, currency
+
+
+def _asset_line(e: BillOfEntry, n: int, line: dict, kind, supplier, branch, seen, errors):
+    """A fixed asset line of an import bill, cleared for home consumption."""
+    bl = _bill_lines().filter(pk=line["bill_line"], invoice__company=e.company).first()
+    if bl is None:
+        errors.append(f"Line {n}: pick a fixed asset line of a submitted import bill.")
+        return None
+    if kind != HOME:
+        errors.append(f"Line {n}: a fixed asset is cleared for home consumption.")
+        return None
+    if bl.invoice.supplier_id != supplier.pk or bl.invoice.branch_id != branch.pk:
+        errors.append(f"Line {n}: {bl.invoice.number} is of another supplier or branch.")
+        return None
+    if ("bill", bl.pk) in seen:
+        errors.append(f"Line {n}: {bl.label} of {bl.invoice.number} is there twice.")
+        return None
+    seen.add(("bill", bl.pk))
+    if line["qty"] <= 0:
+        errors.append(f"Line {n}: give the quantity cleared.")
+        return None
+    left = bill_to_clear(bl, e)
+    if line["qty"] > left:
+        errors.append(
+            f"Line {n}: only {_plain(left)} of {bl.label} on {bl.invoice.number} is still "
+            "to be cleared."
+        )
+        return None
+    if line["bcd_rate"] is None or line["igst_rate"] is None:
+        errors.append(f"Line {n}: type the BCD % and IGST % of {bl.label} (0 if none).")
+        return None
+    price = line.get("fc_rate")
+    if price is None:
+        price = bl.fc_rate or ZERO
+    return (n, line, bl, price, price * line["qty"])
 
 
 def _same_boe(e: BillOfEntry, drafts: bool = False) -> None:
@@ -883,14 +1050,25 @@ def _same_boe(e: BillOfEntry, drafts: bool = False) -> None:
 def _plan(e: BillOfEntry, preview: bool = False):
     """The GL lines and lot revaluations Submit posts, and each line's split."""
     company = e.company
-    lines = list(e.lines.select_related("item", "receipt_line__receipt"))
+    lines = list(e.lines.select_related("item", "receipt_line__receipt", "bill_line__asset__group"))
     gl: list[GLLine] = []
+    to_assets: dict[int, list] = {}
     revalue = []
     per_line = {}
     stock_by_ledger: dict[int, list] = {}
     used = ZERO
     duty = duty_of(e, lines)
     for ln in lines:
+        if ln.bill_line_id:
+            # A fixed asset: its duty goes to the asset's group, adding to its cost.
+            d = duty[ln.pk]
+            per_line[ln.pk] = (d, ZERO)
+            if d:
+                led = ln.bill_line.asset.group
+                to_assets.setdefault(led.pk, [led, ZERO, []])
+                to_assets[led.pk][1] += d
+                to_assets[led.pk][2].append(ln.bill_line.asset.number)
+            continue
         if e.boe_type == EX:
             # The cleared goods carry the duty into their bin (_move_out_of_bond).
             on_hand, rest, rv = duty[ln.pk], ZERO, []
@@ -918,6 +1096,8 @@ def _plan(e: BillOfEntry, preview: bool = False):
     )
     for led, value in stock_by_ledger.values():
         gl.append(GLLine(led, debit=value, remarks=f"{what}: {on_hand_text}"))
+    for led, value, numbers in to_assets.values():
+        gl.append(GLLine(led, debit=value, remarks=f"{what}: customs duty on {', '.join(numbers)}"))
     if used:
         gl.append(
             GLLine(
@@ -972,14 +1152,20 @@ def _submit(e: BillOfEntry, user) -> None:
         errors["bonded_warehouse"] = ["Give the bonded warehouse: its code and name."]
     lines = list(
         e.lines.select_related(
-            "receipt_line", "item", "unit", "source", "move_to", "licence_line__unit"
+            "receipt_line",
+            "item",
+            "unit",
+            "source",
+            "move_to",
+            "bill_line__asset",
+            "licence_line__unit",
         )
     )
     if not lines:
         errors["lines"] = ["Add the goods cleared."]
     elif kind != INTO and not e.total and not any(ln.licence_line_id for ln in lines):
         errors["lines"] = ["Give the duties: nothing is paid on this bill of entry."]
-    elif kind == EX and (missing := [ln.item.name for ln in lines if not ln.move_to_id]):
+    elif kind == EX and (missing := [ln.label for ln in lines if not ln.move_to_id]):
         errors["lines"] = [f"Pick the bin each line goes to: {', '.join(missing)}."]
     if errors:
         raise ValidationError(errors)
@@ -988,12 +1174,15 @@ def _submit(e: BillOfEntry, user) -> None:
         if kind == EX:
             src = BillOfEntryLine.objects.select_for_update().get(pk=ln.source_id)
             left = in_bond(src, e)
+        elif ln.bill_line_id:
+            bl = PurchaseInvoiceExpenseLine.objects.select_for_update().get(pk=ln.bill_line_id)
+            left = bill_to_clear(bl, e)
         else:
             rl = GoodsReceiptLine.objects.select_for_update().get(pk=ln.receipt_line_id)
             left = to_clear(rl, e, kind)
         if ln.qty > left:
             where = "still in bond" if kind == EX else "still to be cleared"
-            raise ValidationError({"lines": [f"{ln.item.name}: only {_plain(left)} is {where}."]})
+            raise ValidationError({"lines": [f"{ln.label}: only {_plain(left)} is {where}."]})
     if found := advance_licences.check_boe(e, lines):
         raise ValidationError({"lines": found})
     if kind == INTO:
@@ -1001,7 +1190,7 @@ def _submit(e: BillOfEntry, user) -> None:
         e.number = numbering.next_document_number(e.company, KIND, e.boe_date, e.branch)
         _submitted(e, user)
         return
-    stock_needs = [(ln.position, ln.item) for ln in lines]
+    stock_needs = [(ln.position, ln.item) for ln in lines if ln.item_id]
     accounts.require_accounts(e.company, user, stock_needs, needs=(accounts.STOCK,))
     e.number = numbering.next_document_number(e.company, KIND, e.boe_date, e.branch)
     e.save(update_fields=["number"])
@@ -1015,8 +1204,11 @@ def _submit(e: BillOfEntry, user) -> None:
             revalue=revalue,
         )
     for ln in lines:
-        ln.stock_difference, ln.price_difference = per_line[ln.pk]
-        ln.save(update_fields=["stock_difference", "price_difference", "moved_value"])
+        if ln.bill_line_id:
+            ln.asset_cost = per_line[ln.pk][0]
+        else:
+            ln.stock_difference, ln.price_difference = per_line[ln.pk]
+        ln.save(update_fields=["stock_difference", "price_difference", "moved_value", "asset_cost"])
     _submitted(e, user)
 
 
@@ -1168,7 +1360,7 @@ SEARCHES = {
     "port": ["port_code"],
     "type": [paging.choice_search("boe_type", BillOfEntry.TYPES)],
     "supplier": ["supplier__name"],
-    "receipts": ["receipts__number"],
+    "receipts": ["receipts__number", "bills__number"],
     "duty": [paging.amount_search("duty_total")],
     "igst": [paging.amount_search("igst_total")],
     "total": [paging.amount_search("total")],
@@ -1210,6 +1402,8 @@ class ListView(APIView):
             )
         if receipt := request.query_params.get("receipt"):
             rows = rows.filter(receipts=receipt) if receipt.isdigit() else rows.none()
+        if bill := request.query_params.get("bill"):
+            rows = rows.filter(bills=bill) if bill.isdigit() else rows.none()
         return Response(
             paging.entry_page(
                 rows,
@@ -1321,6 +1515,15 @@ class DraftFromView(APIView):
             if into is None:
                 raise NotFound("No such bill of entry.")
             return Response(_text(_draft_ex_bond(into)))
+        if (bill := request.query_params.get("bill", "")) and bill.isdigit():
+            inv = (
+                PurchaseInvoice.objects.filter(pk=int(bill), company=company)
+                .select_related("supplier", "branch")
+                .first()
+            )
+            if inv is None:
+                raise NotFound("No such bill.")
+            return Response(_text(_draft_from_bill(company, inv)))
         kind = request.query_params.get("type") or None
         if kind not in (None, HOME, INTO):
             raise ValidationError({"type": ["Home consumption or into-bond."]})
@@ -1449,6 +1652,17 @@ class PdfView(APIView):
                 "attachment", "inline"
             )
         return response
+
+
+def bill_cleared_by(inv: PurchaseInvoice) -> str:
+    """Why an import bill cannot be cancelled: the bills of entry made from it."""
+    return ", ".join(
+        n or "a draft"
+        for n in BillOfEntry.objects.filter(bills=inv)
+        .exclude(status=BillOfEntry.CANCELLED)
+        .values_list("number", flat=True)
+        .distinct()
+    )
 
 
 def receipt_cleared(r: GoodsReceipt) -> str:
