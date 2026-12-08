@@ -97,6 +97,7 @@ const PurchaseReturnsPage = lazy(() => import("./PurchaseReturns").then((m) => (
 const DebitNotesPage = lazy(() => import("./DebitNotes").then((m) => ({ default: m.DebitNotesPage })));
 const SupplierComplaintsPage = lazy(() => import("./SupplierComplaints").then((m) => ({ default: m.SupplierComplaintsPage })));
 const AdvanceLicencesPage = lazy(() => import("./AdvanceLicences").then((m) => ({ default: m.AdvanceLicencesPage })));
+const EpcgLicencesPage = lazy(() => import("./EpcgLicences").then((m) => ({ default: m.EpcgLicencesPage })));
 const BillsOfEntryPage = lazy(() => import("./BillsOfEntry").then((m) => ({ default: m.BillsOfEntryPage })));
 const TdsAdjustmentsPage = lazy(() => import("./TdsAdjustments").then((m) => ({ default: m.TdsAdjustmentsPage })));
 const TdsCheckPage = lazy(() => import("./TdsCheck").then((m) => ({ default: m.TdsCheckPage })));
@@ -233,7 +234,7 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
           {link("home", "Dashboard")}
           {canSeeMasters && (
             <MastersMenu
-              active={page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "sales-people" || page === "batches" || page === "items" || page === "boms" || (page === "companies" && (sub === "ledgers" || sub === "groups" || sub === "couriers" || sub === "insurance" || sub === "fixed-assets" || sub === "warehouses" || sub === "party-verification" || sub === "advance-licences"))}
+              active={page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "sales-people" || page === "batches" || page === "items" || page === "boms" || (page === "companies" && (sub === "ledgers" || sub === "groups" || sub === "couriers" || sub === "insurance" || sub === "fixed-assets" || sub === "warehouses" || sub === "party-verification" || sub === "advance-licences" || sub === "epcg-licences"))}
               company={current.company}
               canSeeMasters={canSeeMasters}
               canSeePurchase={canSeePurchase && !!current.company?.modules.includes("purchase")}
@@ -247,7 +248,7 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
           )}
           {(
             <AdminMenu
-              active={page === "report-schedules" || page === "users" || page === "roles" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "group-companies" || page === "migration" || (page === "companies" && !["ledgers", "groups", "couriers", "insurance", "fixed-assets", "warehouses", "party-verification", "sales-orders", "pick-lists", "scan-picking", "delivery-notes", "sales-invoices", "credit-notes", "purchase-orders", "goods-receipts", "purchase-invoices", "purchase-returns", "debit-notes", "bills-of-entry", "advance-licences", "supplier-complaints", "tds-adjustments", "tds-check", "stock-check", "stock-transfers", "stock-receipts", "stock-deliveries", "own-use", "opening-stock", "manufacturing-orders", ...REPORTS].includes(sub ?? ""))}
+              active={page === "report-schedules" || page === "users" || page === "roles" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "group-companies" || page === "migration" || (page === "companies" && !["ledgers", "groups", "couriers", "insurance", "fixed-assets", "warehouses", "party-verification", "sales-orders", "pick-lists", "scan-picking", "delivery-notes", "sales-invoices", "credit-notes", "purchase-orders", "goods-receipts", "purchase-invoices", "purchase-returns", "debit-notes", "bills-of-entry", "advance-licences", "epcg-licences", "supplier-complaints", "tds-adjustments", "tds-check", "stock-check", "stock-transfers", "stock-receipts", "stock-deliveries", "own-use", "opening-stock", "manufacturing-orders", ...REPORTS].includes(sub ?? ""))}
               canSeeMasters={canSeeMasters}
               canManageUsers={canManageUsers}
               canMigrate={canMigrate}
@@ -381,6 +382,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <SupplierComplaintsPage key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "advance-licences" && canSeePurchase ? (
             <AdvanceLicencesPage key={id} companyId={id} session={session} companyName={current.companies.find((c) => c.id === id)?.name ?? ""} />
+          ) : page === "companies" && id && sub === "epcg-licences" && canSeePurchase ? (
+            <EpcgLicencesPage key={id} companyId={id} session={session} companyName={current.companies.find((c) => c.id === id)?.name ?? ""} />
           ) : page === "companies" && id && sub === "bills-of-entry" && canSeePurchase ? (
             <BillsOfEntryPage key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "debit-notes" && canSeePurchase ? (

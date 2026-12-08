@@ -1900,3 +1900,122 @@ class AdvanceLicenceExtension(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_what_display()} to {self.new_date}"
+
+
+class EpcgLicence(models.Model):
+    """An EPCG licence (Export Promotion Capital Goods authorisation) of one
+    company (Sidharth, 2026-12-07/08, previews mockups/epcg-licence/1-4): the
+    machines on it come in free of customs duty (BCD, SWS and IGST), against a
+    promise to export 6 times the duty saved within 6 years (half in years 1-4,
+    "Block 1", half in years 5-6), over and above the "Annual Average" of
+    exports. Only the company's own exports of the listed products count. Only
+    an Owner adds or changes one."""
+
+    OPEN, CLOSING_APPLIED, CLOSED, LAPSED = "open", "closing_applied", "closed", "lapsed"
+    STATUSES = [
+        (OPEN, "Open"),
+        (CLOSING_APPLIED, "Closing Applied"),
+        (CLOSED, "Closed"),
+        (LAPSED, "Lapsed"),
+    ]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="epcg_licences")
+    number = models.CharField(max_length=10)  # the 10-digit DGFT authorisation number
+    licence_date = models.DateField()
+    issued_by = models.CharField(max_length=80, blank=True)  # the DGFT office
+    file_no = models.CharField(max_length=60, blank=True)
+    port_code = models.CharField(max_length=6)  # the port of registration
+    customs_registration = models.CharField(max_length=120, blank=True)
+    notification = models.CharField(max_length=80, blank=True)  # the customs notification
+    # As issued; extensions move them (`EpcgLicenceExtension`).
+    import_till = models.DateField()
+    obligation_years = models.PositiveSmallIntegerField(default=6)
+    obligation_till = models.DateField()
+    block_years = models.PositiveSmallIntegerField(default=4)  # Block 1: years 1-4
+    annual_average = models.DecimalField(**MONEY, null=True, blank=True)
+    currency = models.CharField(max_length=3, default="USD")
+    fob_inr = models.DecimalField(**MONEY, null=True, blank=True)  # the obligation on the licence
+    fob_fc = models.DecimalField(**MONEY, null=True, blank=True)
+    duty_saved_limit = models.DecimalField(**MONEY, null=True, blank=True)
+    bond = models.CharField(max_length=120, blank=True)
+    install_at = models.CharField(max_length=300, blank=True)  # the supporting manufacturer
+    status = models.CharField(max_length=16, choices=STATUSES, default=OPEN)
+    block_report_on = models.DateField(null=True, blank=True)  # the online report after block 1
+    closing_applied_on = models.DateField(null=True, blank=True)  # the EODC application
+    closing_file_no = models.CharField(max_length=60, blank=True)
+    closed_on = models.DateField(null=True, blank=True)
+    closing_letter_no = models.CharField(max_length=60, blank=True)
+    notes = models.TextField(blank=True)
+    # The smallest number of days before each end date the Owners were last
+    # told (180, 90 or 30), so each reminder rings once.
+    import_reminded = models.PositiveSmallIntegerField(null=True, blank=True)
+    block_reminded = models.PositiveSmallIntegerField(null=True, blank=True)
+    obligation_reminded = models.PositiveSmallIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-licence_date", "-id"]
+        constraints = [
+            models.UniqueConstraint("company", Lower("number"), name="epcg_licence_number_unique")
+        ]
+
+    def __str__(self) -> str:
+        return self.number
+
+
+class EpcgLicenceImport(models.Model):
+    """One capital good on the licence: what may come in duty free."""
+
+    licence = models.ForeignKey(EpcgLicence, on_delete=models.CASCADE, related_name="imports")
+    serial = models.PositiveSmallIntegerField()  # the S.No on the licence
+    description = models.CharField(max_length=300)
+    hsn = models.CharField(max_length=8, blank=True)
+    qty = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.000001"))])
+    unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+")
+    duty_saved_inr = models.DecimalField(**MONEY, null=True, blank=True)
+
+    class Meta:
+        ordering = ["serial", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.serial} {self.description}"
+
+
+class EpcgLicenceProduct(models.Model):
+    """One export product on the licence. Our items count by their HSN code
+    (all 8 digits, as on the licence)."""
+
+    licence = models.ForeignKey(EpcgLicence, on_delete=models.CASCADE, related_name="products")
+    serial = models.PositiveSmallIntegerField()
+    description = models.CharField(max_length=300)
+    hsn = models.CharField(max_length=8)
+
+    class Meta:
+        ordering = ["serial", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.serial} {self.description}"
+
+
+class EpcgLicenceExtension(models.Model):
+    """A DGFT letter moving "Import Valid Till", the end of Block 1, or the end
+    of the export obligation period."""
+
+    IMPORT, BLOCK, OBLIGATION = "import", "block", "obligation"
+    WHAT = [
+        (IMPORT, "Import Valid Till"),
+        (BLOCK, "Block 1 Ends"),
+        (OBLIGATION, "Obligation Ends"),
+    ]
+
+    licence = models.ForeignKey(EpcgLicence, on_delete=models.CASCADE, related_name="extensions")
+    date = models.DateField()
+    what = models.CharField(max_length=10, choices=WHAT)
+    letter_no = models.CharField(max_length=60, blank=True)
+    new_date = models.DateField()
+    notes = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["date", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.get_what_display()} to {self.new_date}"

@@ -208,10 +208,10 @@ export const MANUAL: Chapter[] = [
             lists, credit terms, terms and conditions), "People & Transport"
             (people, transporters), "Mail" (mail templates, reminder schedule)
             "GST & Places" (HSN codes, countries, PIN codes) and "ImExp"
-            (advance licences; EPCG licences coming next). Point at a
+            (advance licences, EPCG licences). Point at a
             group, or click it, to see its list to the right; on a phone the list
             opens under the group. Ledger groups, ledgers, insurance policies, fixed assets,
-            warehouses, transporters and advance licences open for the company you are working in. Owners also see "Admin", which
+            warehouses, transporters, advance licences and EPCG licences open for the company you are working in. Owners also see "Admin", which
             holds "Company", "Users", "User roles", "Bill Reading" and "Reset data". "Help"
             opens this manual at the page for the screen you are on. On a
             phone the M logo, the company, the bell, "Help" and "Sign out" sit
@@ -6001,6 +6001,59 @@ export const MANUAL: Chapter[] = [
             "Import Valid Till" and "Export Obligation Till" of an open
             licence. An extension that moves a date starts its reminders again.
           </li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: "epcg-licences",
+    title: "EPCG licences",
+    summary: "EPCG licences: the machines each licence lets in duty free, the export obligation (6 times the duty saved) and its dates.",
+    body: (
+      <>
+        <p>
+          An EPCG licence (Export Promotion Capital Goods) lets the company bring in the machines on it free of customs duty, against a promise to
+          export 6 times the duty saved within 6 years: half in years 1 to 4 ("Block 1") and half in years 5 and 6 ("Block 2"), over and above the
+          licence's "Annual Average" of exports, which must be kept each year first. Open "Masters", then "ImExp", then "EPCG Licences". Everyone
+          who may see purchases sees the licences; only an Owner adds or changes one.
+        </p>
+        <ul>
+          <li>
+            The list has the four tiles "Open Licences", "Export Obligation", "Exports Still Due" and "Duty At Risk", and the "Show" picker: "Open"
+            (with "Imports Done" and "Export Done", which show by themselves), "Closing Applied", "Closed", "Lapsed" and "All". Click a row to see
+            its summary on the right; "Open" or a double click opens it.
+          </li>
+          <li>
+            "+ New Licence" (Owners): type the "Licence No" (10 digits), "Licence Date", "Issued By", "File No", "Port Of Registration",
+            "Customs Registration" and "Customs Notification" from the DGFT copy. "Import Valid Till" fills in at 24 months and "Obligation Ends"
+            at 6 years from the licence date; change them if the licence says otherwise. Type the "Average Exports To Keep ₹" (the annual
+            average), the "FOB On Licence" and where the machines are to be installed.
+          </li>
+          <li>
+            "Capital Goods Allowed": each machine on the licence by its S.No, with its HSN, "Qty Allowed" and "Duty Saved On Licence ₹". Their
+            total is the "Duty Saved On Licence ₹" above.
+          </li>
+          <li>
+            "Products That Count": each export product on the licence by its S.No, with its 8-digit HSN. Our items count for a product when their
+            HSN is the same, all 8 digits; "Our Items" shows how many match.
+          </li>
+          <li>
+            "Export Obligation" shows Block 1 and Block 2, what is counted so far and the time left; "Year By Year" shows each licensing year with
+            the average to keep and what counts above it. Until a bill of entry is made under the licence the obligation is the licence's own
+            figure; after that it is 6 times the duty actually saved. Exports count once export invoices are in Sales; until then the
+            "Exports Against This Licence" box is empty, and nothing is typed on this page.
+          </li>
+          <li>
+            "Extensions and Closing": "+ Add Extension" records a DGFT letter that moves "Import Valid Till", the end of Block 1 or the end of the
+            obligation. "Block 1 Report On" is the online report after year 4. Set "Status" to "Closing Applied" (EODC, within 3 months of the end)
+            or "Closed" with the letter. A licence is never deleted.
+          </li>
+          <li>
+            "Duty At Risk" is the duty saved for the share of the obligation not yet met: what customs would ask back, with interest. It is shown,
+            never posted. A bell notice and a mail go to the Owners 180, 90 and 30 days before "Import Valid Till", the end of Block 1 and the end
+            of the obligation.
+          </li>
+          <li>Add the licence copy, the bond and DGFT letters under "Attachments" once it is saved.</li>
         </ul>
       </>
     ),
