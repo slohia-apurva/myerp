@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useTransporterSearch } from "./Shipments";
 import { StockEntries } from "./StockEntries";
 import { api, ApiError, type SignedIn } from "./api";
@@ -14,7 +14,8 @@ import { ActionsMenu, usePrintMenu } from "./Exchange";
 import { Cells, ListHeads, type Column } from "./Columns";
 import { useEntryList } from "./EntryList";
 import { Pager } from "./Pager";
-import type { PackageRow } from "./GoodsReceipts";
+import { PackagesBox, type PackageRow } from "./GoodsReceipts";
+import { batchNumberOf, emptyPut, newKey, PutAwayEditor, PutAwayFolded, putsQty, savedBatch, useBatches, type PutRow } from "./PutAway";
 import { BagLabelPrint } from "./GrnPrint";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
@@ -33,6 +34,22 @@ type Bin = {
   package_number: string;
   qty: string;
   qty_unit: string;
+};
+/** A receipt's "Put away into bins" row, in the line's unit. */
+type Put = {
+  id: number;
+  location: number | null;
+  location_name: string;
+  batch: number | null;
+  batch_number: string;
+  new_batch: boolean;
+  mfg_date: string | null;
+  expiry_date: string | null;
+  packages: number | null;
+  package_type: string;
+  package_type_label: string;
+  package_qty: string | null;
+  qty: string;
 };
 type Line = {
   id: number;
@@ -58,6 +75,7 @@ type Line = {
   picked?: string;
   short_picked?: boolean;
   bins?: Bin[];
+  puts?: Put[];
 };
 type Entry = {
   id: number;
@@ -185,7 +203,9 @@ function Labels({ id, sheet }: { id: number; sheet: boolean }) {
         <ErrorNote error={error} />
       </section>
     );
-  return <BagLabelPrint sheet={sheet} co={`${e.customer_name}'s goods · ${e.company_name}`} foot={`${shortDate(e.entry_date)} · ${e.number}`} number={e.number} bags={e.packages ?? []} />;
+  const only = (hashParam("only") ?? "").split(",").map(Number).filter(Boolean);
+  const bags = (e.packages ?? []).filter((k) => !only.length || only.includes(k.id));
+  return <BagLabelPrint sheet={sheet} co={`${e.customer_name}'s goods · ${e.company_name}`} foot={`${shortDate(e.entry_date)} · ${e.number}`} number={e.number} bags={bags} />;
 }
 
 function listColumns(kind: Kind): Column<Entry>[] {
@@ -348,29 +368,9 @@ type Fields = {
   stores_person: string;
   notes: string;
 };
-type DraftLine = {
-  key: number;
-  item: string;
-  unit: string;
-  qty: string;
-  location: string;
-  batch_number: string;
-  expiry_date: string;
-  bags: string;
-  package_type: string;
-};
-let nextKey = 1;
-const emptyLine = (): DraftLine => ({
-  key: nextKey++,
-  item: "",
-  unit: "",
-  qty: "",
-  location: "",
-  batch_number: "",
-  expiry_date: "",
-  bags: "",
-  package_type: "bag",
-});
+/** A delivery line gives its qty; a receipt line its "Put away into bins" rows (open = shown). */
+type DraftLine = { key: number; item: string; unit: string; qty: string; puts: PutRow[]; open: boolean };
+const emptyLine = (): DraftLine => ({ key: newKey(), item: "", unit: "", qty: "", puts: [emptyPut()], open: true });
 const blank = (): Fields => ({
   customer: hashParam("customer") ?? "",
   branch: "",
@@ -401,16 +401,28 @@ const fieldsOf = (e: Entry): Fields => ({
 });
 const linesOf = (e: Entry): DraftLine[] =>
   (e.lines ?? []).map((l) => ({
-    key: nextKey++,
+    key: newKey(),
     item: String(l.item),
     unit: String(l.unit),
     qty: l.qty,
-    location: l.location ? String(l.location) : "",
-    batch_number: l.batch_number,
-    expiry_date: l.expiry_date ?? "",
-    bags: l.bags ? String(l.bags) : "",
-    package_type: l.package_type,
+    open: false,
+    puts: (l.puts ?? []).map((p) => ({
+      key: newKey(),
+      location: p.location ? String(p.location) : "",
+      batch: savedBatch(p.batch, p.batch_number),
+      mfg: p.new_batch ? (p.mfg_date ?? "") : "",
+      expiry: p.new_batch ? (p.expiry_date ?? "") : "",
+      pkgs: p.packages ? String(p.packages) : "",
+      pkgType: p.package_type || "bag",
+      pkgQty: p.package_qty ?? "",
+      rate: "",
+    })),
   }));
+/** "C-01-01 · TB-2612-03 · 20 × Bag of 50" for each put-away row. */
+const putsText = (puts: Put[], area: string) =>
+  puts
+    .map((p) => [p.location_name || area, p.batch_number, p.packages ? `${p.packages} × ${p.package_type_label} of ${plain(Number(p.package_qty))}` : plain(Number(p.qty))].filter(Boolean).join(" · "))
+    .join("; ");
 /** "Organic Harvest Foods'", "Ravi's". */
 const whose = (name: string) => (name.endsWith("s") ? `${name}'` : `${name}'s`);
 const bagWord = (n: number, label: string) => `${n} ${label.toLowerCase()}${n === 1 ? "" : label.toLowerCase().endsWith("x") ? "es" : "s"}`;
@@ -446,6 +458,9 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
   const [reason, setReason] = useState("");
   const [files, setFiles] = useState(0);
   const [busy, setBusy] = useState(false);
+  // Ticked bags in the Packages box: only their labels print.
+  const [ticked, setTicked] = useState<number[]>([]);
+  const batches = useBatches(receipt ? lines.map((l) => l.item) : []);
   const take = useCallback((x: Entry) => {
     setE(x);
     setFields(fieldsOf(x));
@@ -501,16 +516,26 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
       stores_person: Number(fields.stores_person) || null,
       lines: lines
         .filter((l) => l.item)
-        .map((l) => ({
-          item: Number(l.item),
-          unit: Number(l.unit),
-          qty: l.qty || "0",
-          location: Number(l.location) || null,
-          batch_number: l.batch_number,
-          expiry_date: l.expiry_date || null,
-          bags: Number(l.bags) || 0,
-          package_type: l.package_type || "bag",
-        })),
+        .map((l) =>
+          receipt
+            ? {
+                item: Number(l.item),
+                unit: Number(l.unit),
+                puts: l.puts.map((r) => {
+                  const isNew = r.batch.startsWith("n");
+                  return {
+                    location: Number(r.location) || null,
+                    batch_number: batchNumberOf(r, batches[l.item] ?? []),
+                    mfg_date: isNew ? r.mfg || null : null,
+                    expiry_date: isNew ? r.expiry || null : null,
+                    packages: Number(r.pkgs) || null,
+                    package_type: r.pkgType,
+                    package_qty: r.pkgQty || null,
+                  };
+                }),
+              }
+            : { item: Number(l.item), unit: Number(l.unit), qty: l.qty || "0" },
+        ),
       submit,
     };
     const current = e?.id ?? 0;
@@ -561,6 +586,12 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
   const branches = setup?.branches ?? [];
   const branch = branches.find((b) => String(b.id) === fields.branch);
   const itemOf = (v: string) => items.find((i) => String(i.id) === v);
+  const putProps = {
+    needBin: false,
+    placeEmpty: "Area above",
+    placeOptions: (branch?.places ?? []).map((p) => ({ value: String(p.id), label: p.label })),
+    typeOptions: (setup?.package_types ?? []).map((p) => ({ value: p.id, label: p.name })),
+  };
   const savedLines = e?.lines ?? [];
   const bags = e?.packages ?? [];
   const title = e?.number ? `${text.title} ${e.number}` : e ? `${text.title} (Draft)` : `New ${text.title}`;
@@ -574,13 +605,13 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
           ? [
               {
                 label: "Bag Labels (label printer, 100 × 50 mm)",
-                onClick: () => openTab(`${base}?view=${e.id}&print=labels`),
+                onClick: () => openTab(`${base}?view=${e.id}&print=labels${ticked.length ? `&only=${ticked.join(",")}` : ""}`),
                 disabled: !bags.length,
                 title: bags.length ? undefined : "Bags are numbered on Submit",
               },
               {
                 label: "Bag Labels (A4 sheet, 24 a page)",
-                onClick: () => openTab(`${base}?view=${e.id}&print=sheet`),
+                onClick: () => openTab(`${base}?view=${e.id}&print=sheet${ticked.length ? `&only=${ticked.join(",")}` : ""}`),
                 disabled: !bags.length,
                 title: bags.length ? undefined : "Bags are numbered on Submit",
               },
@@ -796,14 +827,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                         <th style={{ minWidth: 200 }}>Item</th>
                         <th className="num">Qty</th>
                         <th>Unit</th>
-                        {receipt ? (
-                          <>
-                            <th style={{ minWidth: 150 }}>Put In</th>
-                            <th style={{ minWidth: 150 }}>Batch</th>
-                            <th className="num">Bags</th>
-                            <th style={{ minWidth: 110 }}>Bag Type</th>
-                          </>
-                        ) : (
+                        {receipt ? null : (
                           <>
                             <th className="num">Customer's Stock</th>
                             <th>Taken From (bin · batch)</th>
@@ -820,7 +844,8 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                         const saved = savedLines.find((s) => s.position === k + 1 && String(s.item) === l.item);
                         const setLine = (patch: Partial<DraftLine>) => setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, ...patch } : x)));
                         return (
-                          <tr key={l.key} id={`cs-line-${k + 1}`}>
+                          <Fragment key={l.key}>
+                            <tr id={`cs-line-${k + 1}`}>
                             <td>{k + 1}</td>
                             <td className="po-item">
                               <Combobox
@@ -843,7 +868,11 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                               />
                             </td>
                             <td className="num">
-                              <input className="num" inputMode="decimal" aria-label={`Qty on line ${k + 1}`} value={l.qty} onChange={(ev) => setLine({ qty: ev.target.value })} />
+                              {receipt ? (
+                                <b>{putsQty(l.puts).toLocaleString("en-IN", { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</b>
+                              ) : (
+                                <input className="num" inputMode="decimal" aria-label={`Qty on line ${k + 1}`} value={l.qty} onChange={(ev) => setLine({ qty: ev.target.value })} />
+                              )}
                             </td>
                             <td>
                               <Combobox
@@ -856,61 +885,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                                 }))}
                               />
                             </td>
-                            {receipt ? (
-                              <>
-                                <td className="po-item">
-                                  <Combobox
-                                    value={l.location}
-                                    ariaLabel={`Put line ${k + 1} in`}
-                                    onChange={(v) => setLine({ location: v })}
-                                    empty="Area above"
-                                    options={(branch?.places ?? []).map((p) => ({
-                                      value: String(p.id),
-                                      label: p.label,
-                                    }))}
-                                  />
-                                </td>
-                                <td>
-                                  {item?.batch_tracked ? (
-                                    <input
-                                      aria-label={`Batch on line ${k + 1}`}
-                                      value={l.batch_number}
-                                      maxLength={60}
-                                      placeholder="Customer's lot no"
-                                      onChange={(ev) =>
-                                        setLine({
-                                          batch_number: ev.target.value,
-                                        })
-                                      }
-                                    />
-                                  ) : (
-                                    <span className="small">No batches</span>
-                                  )}
-                                </td>
-                                <td className="num">
-                                  <input
-                                    className="num"
-                                    inputMode="numeric"
-                                    aria-label={`Bags on line ${k + 1}`}
-                                    style={{ width: 70 }}
-                                    value={l.bags}
-                                    onChange={(ev) =>
-                                      setLine({
-                                        bags: ev.target.value.replace(/\D/g, ""),
-                                      })
-                                    }
-                                  />
-                                </td>
-                                <td>
-                                  <Combobox
-                                    value={l.package_type}
-                                    ariaLabel={`Bag type on line ${k + 1}`}
-                                    onChange={(v) => setLine({ package_type: v || "bag" })}
-                                    options={(setup?.package_types ?? []).map((p) => ({ value: p.id, label: p.name }))}
-                                  />
-                                </td>
-                              </>
-                            ) : (
+                            {receipt ? null : (
                               <>
                                 <td className="num">{held == null ? "" : held < Number(l.qty || 0) ? <b className="error">{plain(held)}</b> : plain(held)}</td>
                                 <td className="small">
@@ -924,7 +899,30 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                                 ✕
                               </button>
                             </td>
-                          </tr>
+                            </tr>
+                            {receipt && l.item && (
+                              <tr className="grn-put-row">
+                                <td />
+                                <td colSpan={4}>
+                                  {l.open ? (
+                                    <PutAwayEditor
+                                      {...putProps}
+                                      rows={l.puts}
+                                      unit={unit?.name ?? ""}
+                                      batchTracked={!!item?.batch_tracked}
+                                      batches={batches[l.item] ?? []}
+                                      onChange={(key, patch) => setLine({ puts: l.puts.map((r) => (r.key === key ? { ...r, ...patch } : r)) })}
+                                      onAdd={() => setLine({ puts: [...l.puts, emptyPut(l.puts[l.puts.length - 1])] })}
+                                      onRemove={(key) => setLine({ puts: l.puts.filter((r) => r.key !== key) })}
+                                      onDone={() => setLine({ open: false })}
+                                    />
+                                  ) : (
+                                    <PutAwayFolded {...putProps} rows={l.puts} unit={unit?.name ?? ""} batchTracked={!!item?.batch_tracked} batches={batches[l.item] ?? []} onEdit={() => setLine({ open: true })} />
+                                  )}
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
                         );
                       })}
                     </tbody>
@@ -938,7 +936,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                 <p className="small">
                   {customerName ? `Only ${whose(customerName)} "Customer Provided" items are listed.` : "Pick the customer first; then only their \"Customer Provided\" items are listed."}{" "}
                   {receipt
-                    ? 'Each bag gets its own number (PK-…) on Submit, with the line\'s quantity shared equally; print their labels from "Print ▾".'
+                    ? 'Put each item away into bins as on the Goods Receipt: Packages, Package Type and Qty per Package are a must; bags of another weight are another row. Each bag gets its own number (PK-…) on Submit; print their labels from "Print ▾".'
                     : "Bins and batches are picked from this customer's own stock each time the draft is saved, and again on Submit."}
                 </p>
               </>
@@ -951,7 +949,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                       <th>Item</th>
                       <th className="num">Qty</th>
                       <th>Unit</th>
-                      <th>{receipt ? "Put In (bin · batch)" : "Taken From (bin · batch)"}</th>
+                      <th>{receipt ? "Put In (bin · batch · packages)" : "Taken From (bin · batch)"}</th>
                       {receipt && <th className="num">Bags</th>}
                     </tr>
                   </thead>
@@ -967,9 +965,9 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                         <td className="num">{l.qty}</td>
                         <td>{l.unit_name}</td>
                         <td className="small">
-                          {receipt ? [l.location_name || "Area above", l.batch_number || "–"].join(" · ") : binsText(l.bins ?? [])}
+                          {receipt ? (l.puts?.length ? putsText(l.puts, e?.place_name ?? "") : [l.location_name || "Area above", l.batch_number || "–"].join(" · ")) : binsText(l.bins ?? [])}
                         </td>
-                        {receipt && <td className="num">{l.bags ? bagWord(l.bags, l.package_type_label) : ""}</td>}
+                        {receipt && <td className="num">{l.puts?.length ? l.puts.reduce((n, p) => n + (p.packages ?? 0), 0) || "" : l.bags ? bagWord(l.bags, l.package_type_label) : ""}</td>}
                       </tr>
                     ))}
                   </tbody>
@@ -981,6 +979,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
             No Ledger Posting: a customer's goods are quantity only and never in our books.{" "}
             {receipt ? `On Submit they are held as ${e ? whose(e.customer_name) : "the customer's"} stock at ${e?.branch_name ?? "the branch"}.` : "On Submit they leave that customer's stock."}
           </p>
+          {receipt && bags.length > 0 && <PackagesBox rows={bags} ticked={ticked} onTick={setTicked} />}
           {e && <StockEntries companyId={companyId} kind={recordType(kind)} id={e.id} stamp={e.status} />}
         </div>
         <DocSide type={recordType(kind)} id={e?.id ?? null} onChange={() => setFiles((n) => n + 1)}>

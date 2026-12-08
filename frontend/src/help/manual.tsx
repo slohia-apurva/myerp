@@ -4167,25 +4167,32 @@ export const MANUAL: Chapter[] = [
             work order.
           </li>
           <li>
-            Add the items with "Qty" and "Unit". Only that customer's
+            Add the items with their "Unit". Only that customer's
             "Customer Provided" items are listed (each item names its customer
             in Masters › Items); until a customer is picked the item box reads
             "Pick the customer first". Changing the "Customer" after adding
-            items asks before it removes those lines. For each line pick where it is "Put In" (a
-            bin or area; empty means the Area above), the "Batch" for an item
-            that keeps batches (the customer's lot number will do), and how
-            many "Bags" and of what "Bag Type".
+            items asks before it removes those lines. Each item is put away
+            as on a Goods Receipt: under "Put away into bins" give the "Bin"
+            (empty means the Area above), the "Batch No" for an item that
+            keeps batches (pick one, or type the customer's lot number and
+            pick 'New batch "…"' with its "Mfg Date" and "Expiry"), and the
+            "Packages", "Package Type" and "Qty per Package", which are a
+            must. Bags of another weight go on another row ("+ Add bin").
+            The line's "Qty" is worked out from its rows. "Done" folds the
+            rows into one line; "Edit bins" opens them again.
           </li>
           <li>
             Click "Save" to keep a draft, or "Submit". Submit gives the number
             (SR/...), makes the batch if it is new, and puts the goods in as
-            that customer's stock. Each bag gets its own number (PK-...), with
-            the line's quantity shared equally between its bags.
+            that customer's stock. Each bag gets its own number (PK-...),
+            holding its row's "Qty per Package".
           </li>
         </ol>
         <p>
           "Print ▾" gives the "Receipt Slip" (what came, where it was put,
-          bags) and the "Bag Labels", on a label printer or an A4 sheet.
+          bags) and the "Bag Labels", on a label printer or an A4 sheet. The
+          "Packages" box lists every bag; tick some to print only their
+          labels.
           "Create ▾", "Stock Delivery (send goods back)" opens a delivery for
           the same customer.
         </p>

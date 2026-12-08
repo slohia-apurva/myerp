@@ -52,6 +52,14 @@ def url(w):
     return f"companies/{w['company']}/customer-stock/"
 
 
+def put(w, packages, each, kind="bag", **more):
+    """A "Put away into bins" row: Packages × Package Type × Qty per Package."""
+    return {
+        "location": w["bin"], "packages": packages, "package_type": kind, "package_qty": each,
+        **more,
+    }  # fmt: skip
+
+
 def receipt(w, customer="local", **more):
     return {
         "kind": "receipt",
@@ -67,12 +75,9 @@ def receipt(w, customer="local", **more):
             {
                 "item": w["ctc"],
                 "unit": w["kgu"],
-                "qty": "1250",
-                "location": w["bin"],
-                "batch_number": "OHF-2611-A",
-                "bags": 50,
+                "puts": [put(w, 50, "25", batch_number="OHF-2611-A")],
             },
-            {"item": w["pouch"], "unit": w["nos"], "qty": "12000", "location": w["bin"], "bags": 6},
+            {"item": w["pouch"], "unit": w["nos"], "puts": [put(w, 6, "2000")]},
         ],  # fmt: skip
         **more,
     }
@@ -162,12 +167,51 @@ def test_delivery_takes_only_that_customers_stock(stores, owner, goods):  # noqa
 
 def test_only_customer_provided_items(stores, goods):  # noqa: F811
     w = goods
-    ours = receipt(w, lines=[{"item": w["tea"], "unit": w["pcs"], "qty": "10"}])
+    ours = receipt(w, lines=[{"item": w["tea"], "unit": w["pcs"], "puts": [put(w, 1, "10")]}])
     refused = call(stores, "post", url(w), ours)
     assert refused.status_code == 400 and "Customer Provided" in str(refused.json())
-    no_batch = receipt(w, lines=[{"item": w["ctc"], "unit": w["kgu"], "qty": "10"}], submit=True)
+    no_batch = receipt(
+        w, lines=[{"item": w["ctc"], "unit": w["kgu"], "puts": [put(w, 1, "10")]}], submit=True
+    )
     asked = call(stores, "post", url(w), no_batch)
     assert asked.status_code == 400 and "give the batch" in asked.json()["problems"][0]["text"]
+    # Bags are a must (Sidharth, 2026-12-08): every row gives its packages.
+    loose = {"location": w["bin"], "batch_number": "L-1"}
+    bare = receipt(w, lines=[{"item": w["ctc"], "unit": w["kgu"], "puts": [loose]}])
+    refused = call(stores, "post", url(w), bare)
+    assert refused.status_code == 400 and "Qty per Package" in str(refused.json())
+    nowhere = receipt(w, lines=[{"item": w["ctc"], "unit": w["kgu"], "puts": []}])
+    refused = call(stores, "post", url(w), nowhere)
+    assert refused.status_code == 400 and "Edit bins" in str(refused.json())
+
+
+def test_bags_of_different_weights_are_rows(stores, goods):  # noqa: F811
+    """The Goods Receipt's "Put away into bins" (mockups/bags-everywhere/2): bags of
+    another weight are another row; a new batch takes its dates; each bag is numbered."""
+    w = goods
+    rows = [
+        put(w, 20, "50", batch_number="TB-2612-03", mfg_date="2026-12-01",
+            expiry_date="2028-11-30"),
+        put(w, 1, "40", batch_number="TB-2612-03"),
+        put(w, 2, "30", kind="carton", batch_number="TB-2612-04"),
+    ]  # fmt: skip
+    body = receipt(w, lines=[{"item": w["ctc"], "unit": w["kgu"], "puts": rows}], submit=True)
+    made = call(stores, "post", url(w), body)
+    assert made.status_code == 201, made.json()
+    e = made.json()
+    [line] = e["lines"]
+    assert line["qty"] == "1100" and [p["qty"] for p in line["puts"]] == ["1000", "40", "60"]
+    assert [(k["kind"], k["qty"]) for k in e["packages"]] == (
+        [("bag", "50")] * 20 + [("bag", "40")] + [("carton", "30")] * 2
+    )
+    assert e["packages"][0]["position"] == 1 and e["packages"][-1]["of_count"] == 23
+    with use_tenant(w["tenant"]):
+        made_batch = Batch.objects.get(item=w["ctc"], number="TB-2612-03")
+        assert str(made_batch.mfg_date) == "2026-12-01"
+        moves = StockMove.objects.filter(voucher_type="stock_receipt", voucher_id=e["id"])
+        assert sorted(m.qty for m in moves) == [Decimal("40"), Decimal("60"), Decimal("1000")]
+    pdf = call(stores, "get", f"customer-stock/{e['id']}/pdf/")
+    assert pdf.status_code == 200
 
 
 def test_customer_goods_stay_off_stock_transfers(stores, goods):  # noqa: F811
