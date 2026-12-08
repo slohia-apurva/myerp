@@ -116,8 +116,8 @@ BY_CODE = {c.code: c for c in CHECKS}
 # Where "Fix ›" takes the person for each mark: a section of the item form,
 # its main item group, its preferred supplier, or a new BOM for it.
 SECTIONS = {
-    "P1": "planning", "P2": "planning", "P3": "planning", "P4": "purchase", "P6": "purchase",
-    "P7": "supplier-prices", "M2": "sales", "C1": "planning", "C2": "planning",
+    "P1": "general", "P2": "stock", "P3": "stock", "P4": "purchase", "P6": "purchase",
+    "P7": "purchase", "M2": "manufacturing", "C1": "customer-provided", "C2": "sales",
     "T1": "gst", "T2": "general",
 }  # fmt: skip
 FULFILMENTS = dict(Item.REQUEST_TYPES)
@@ -243,7 +243,12 @@ def rows_for(company, params, today: datetime.date) -> dict:
     items = Item.objects.filter(is_active=True).select_related(
         "preferred_supplier", "customer_item"
     )
-    if which == "in_use":
+    if raw_item := params.get("item", ""):
+        # One item: its own form's "Setup Check" panel, in use or not.
+        if not raw_item.isdigit():
+            raise ValidationError({"item": ["Pick an item."]})
+        items = items.filter(pk=int(raw_item))
+    elif which == "in_use":
         items = items.filter(pk__in=in_use(company, today))
     if raw_group := params.get("group", ""):
         if not raw_group.isdigit() or int(raw_group) not in groups:

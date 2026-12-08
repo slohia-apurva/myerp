@@ -887,7 +887,7 @@ def _save_plans(item: Item, rows: list[dict]) -> None:
         up_to = r.get("order_up_to")
         if up_to is not None and up_to < r["safety_qty"]:
             raise ValidationError(
-                {"plans": [f"{branch.name}: Order Up To cannot be below the safety stock."]}
+                {"plans": [f"{branch.name}: Max Stock cannot be below the safety stock."]}
             )
     for start in seen:
         path, at = [start], seen[start]

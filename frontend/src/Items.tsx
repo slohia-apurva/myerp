@@ -12,7 +12,7 @@ import { useBrands } from "./Brands";
 import { announceSaved, closeThisTab, creatable, useCreated } from "./Create";
 import { groupPaths, useItemGroups } from "./ItemGroups";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
-import { Fold, hashParam, openTab, SidePanel, SideRows } from "./Master";
+import { Fold, hashParam, openNewTab, openTab, SidePanel, SideRows } from "./Master";
 import { ItemBoms } from "./Boms";
 import { labelFor, unitLabel, useUnits, type Unit } from "./Units";
 import { longDate, type Company } from "./Companies";
@@ -226,7 +226,7 @@ function openItemForm(form: string) {
 }
 
 /** The form alone, in its own tab: Save and Cancel close the tab and the list refreshes. */
-function ItemFormTab({ form, owner }: { form: string; owner: boolean }) {
+function ItemFormTab({ form, owner, companyId }: { form: string; owner: boolean; companyId?: number }) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -260,6 +260,7 @@ function ItemFormTab({ form, owner }: { form: string; owner: boolean }) {
           item={copy ? null : target}
           copyOf={copy ? target : null}
           owner={owner}
+          companyId={companyId}
           onDone={(id, name) => finish(id ? { id, name: name ?? "" } : undefined)}
           onCancel={() => finish()}
         />
@@ -272,7 +273,7 @@ function ItemFormTab({ form, owner }: { form: string; owner: boolean }) {
 export function ItemsPage({ session, company }: { session: SignedIn; company?: Company }) {
   const form = formParam();
   const view = viewParam();
-  if (form && session.permissions.includes("masters.edit")) return <ItemFormTab form={form} owner={session.user.is_owner} />;
+  if (form && session.permissions.includes("masters.edit")) return <ItemFormTab form={form} owner={session.user.is_owner} companyId={session.permissions.includes("stock.view") ? company?.id : undefined} />;
   if (view) return <ItemViewPage id={view} session={session} company={company} />;
   return <ItemList session={session} company={session.permissions.includes("stock.view") ? company : undefined} />;
 }
@@ -796,6 +797,47 @@ function AccountsView({ itemId }: { itemId: number }) {
   );
 }
 
+/** Why a section of a saved item is not used, as on the form (Sidharth, 2026-12-08). */
+function sectionsOff(i: Item) {
+  const cp = i.default_request_type === "customer_provided";
+  const makes = i.default_request_type === "manufacture" || i.plans.some((p) => p.fulfilment === "manufacture");
+  const buys = i.default_request_type === "purchase" || i.allow_purchase || i.plans.some((p) => p.fulfilment === "purchase");
+  return {
+    purchase: cp ? "Not used: a Customer Provided item is not bought." : buys ? undefined : 'Not used: "Allow Purchase" is off and nothing is bought.',
+    sales: cp ? "Not used: a Customer Provided item is not sold." : i.allow_sales ? undefined : 'Not used: "Allow Sales" is off.',
+    manufacturing: makes ? undefined : "Not used: Main Fulfilment is not Manufacture and no branch makes it.",
+    cp: cp ? undefined : "Not used: Main Fulfilment is not Customer Provided.",
+    stock: i.maintain_stock ? undefined : 'Not used: "Maintain Stock" is off.',
+    accounts: cp ? "Not used: a Customer Provided item is only counted, never valued." : undefined,
+  };
+}
+
+/** The supplier or customer names of a saved item, under Purchase or Sales. */
+function ViewNames({ rows, kind }: { rows: PartyName[]; kind: "Customer" | "Supplier" }) {
+  const mine = rows.filter((r) => (r.party_kind ?? "").includes(kind));
+  if (mine.length === 0) return null;
+  return (
+    <table className="grid">
+      <thead>
+        <tr>
+          <th>{kind}</th>
+          <th>Their Item Name</th>
+          <th>Their Item Code</th>
+        </tr>
+      </thead>
+      <tbody>
+        {mine.map((r) => (
+          <tr key={r.party}>
+            <td>{r.party_name}</td>
+            <td>{r.name}</td>
+            <td>{r.code}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function ItemViewPage({ id, session, company }: { id: number; session: SignedIn; company?: Company }) {
   const canEdit = session.permissions.includes("masters.edit");
   const { units } = useUnits();
@@ -816,6 +858,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
     });
   const i = items?.find((x) => x.id === id) ?? null;
   const rate = i ? rateToday(i.gst_rates) : undefined;
+  const off = i ? sectionsOff(i) : { purchase: undefined, sales: undefined, manufacturing: undefined, cp: undefined, stock: undefined, accounts: undefined };
   return (
     <section className="page">
       <PageHeader
@@ -843,7 +886,9 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
             <Fold
               open
               title="General"
-              summary={[typeLabel(i.item_type), i.item_group_name, i.hsn && `HSN ${i.hsn}`].filter(Boolean).join(" · ")}
+              summary={[typeLabel(i.item_type), i.item_group_name, i.hsn && `HSN ${i.hsn}`, i.default_request_type && `Main Fulfilment ${requestLabel(i.default_request_type)}`]
+                .filter(Boolean)
+                .join(" · ")}
             >
               <Facts
                 rows={[
@@ -853,101 +898,100 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                   ...(i.delivery_hsn ? ([["Delivery HSN code", i.delivery_hsn]] as [string, string][]) : []),
                   ["Default unit of measure", unit(i.stock_unit, i.stock_unit_name)],
                   ["Brand", i.brand_name ?? ""],
+                  ["Main Fulfilment", requestLabel(i.default_request_type) || "Not set"],
+                  ["Used For", [i.allow_sales && "Sales", i.allow_purchase && "Purchase", i.maintain_stock && "Stock kept"].filter(Boolean).join(", ") || "Nothing ticked"],
                   ["Notes", i.notes],
                 ]}
               />
             </Fold>
-            <Fold
-              title="Sales"
-              summary={[i.mrp ? `MRP ₹ ${plain(i.mrp)}` : "MRP not set", i.best_before_value !== null && `Best before ${i.best_before_value} ${i.best_before_unit}`]
-                .filter(Boolean)
-                .join(" · ")}
-            >
-              <Facts
-                rows={[
-                  ["Default sales unit", unit(i.sales_unit, i.sales_unit_name)],
-                  ["MRP", i.mrp === null ? "" : `₹ ${plain(i.mrp)}`],
-                  ["USP", i.usp === null ? "" : `₹ ${plain(i.usp)}${i.usp_per ? ` per ${unit(i.usp_per, null)}` : ""}`],
-                  ["Best before", i.best_before_value === null ? "" : `${i.best_before_value} ${i.best_before_unit}`],
-                  ["Batch No", i.batch_no],
-                  ["Stock Report Customer", i.stock_report_customer_name ?? ""],
-                ]}
-              />
-              {i.sales_description && <div className="rich">{i.sales_description}</div>}
-            </Fold>
-            <Fold
-              title="Purchase"
-              summary={[i.preferred_supplier_name, i.lead_time_days !== null && `Lead time ${i.lead_time_days} days`]
-                .filter(Boolean)
-                .join(" · ")}
-            >
-              <Facts
-                rows={[
-                  ["Default purchase unit", unit(i.purchase_unit, i.purchase_unit_name)],
-                  ["Preferred supplier", i.preferred_supplier_name ?? ""],
-                  ["Lead time", i.lead_time_days === null ? "" : `${i.lead_time_days} days`],
-                  ["Minimum order qty", i.min_order_qty === null ? "" : plain(i.min_order_qty)],
-                  ["TDS Section", i.tds_section || (i.item_type === "goods" ? "None (194Q when the company deducts it)" : "None")],
+            {off.purchase ? (
+              <Fold off title="Purchase" summary={off.purchase} />
+            ) : (
+              <>
+                <Fold title="Purchase" summary={[i.preferred_supplier_name, i.lead_time_days !== null && `Lead time ${i.lead_time_days} days`].filter(Boolean).join(" · ")}>
+                  <Facts
+                    rows={[
+                      ["Preferred supplier", i.preferred_supplier_name ?? ""],
+                      ["Lead time", i.lead_time_days === null ? "" : `${i.lead_time_days} days`],
+                      ["Default purchase unit", unit(i.purchase_unit, i.purchase_unit_name)],
+                      ["TDS Section", i.tds_section || (i.item_type === "goods" ? "None (194Q when the company deducts it)" : "None")],
+                      ["Purchaser commission", i.no_purchaser_commission ? "None" : "Given"],
+                      ...(i.item_type === "service"
+                        ? ([
+                            ["Use as Purchase Charge", i.purchase_charge ? "Yes" : "No"],
+                            ...(i.purchase_charge ? [["Add to Stock Cost", stockCostLabel(i.add_to_stock)]] : []),
+                          ] as [string, string][])
+                        : []),
                   ...(i.item_type === "service"
-                    ? ([
-                        [
-                          "Reverse Charge",
-                          i.reverse_charge
-                            ? `${REVERSE_CHARGES.find(([v]) => v === i.reverse_charge)?.[1] ?? i.reverse_charge} · input credit ${i.rcm_input_credit === false ? "cannot" : "can"} be claimed`
-                            : "No",
-                        ],
-                      ] as [string, string][])
-                    : []),
-                ]}
-              />
-              {i.purchase_description && <div className="rich">{i.purchase_description}</div>}
-            </Fold>
-            <Fold
-              title="Stock Planning"
-              summary={[
-                i.default_request_type && `Main fulfilment ${requestLabel(i.default_request_type)}`,
-                `${i.plans.length} ${i.plans.length === 1 ? "branch" : "branches"}`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            >
-              <Facts
-                rows={[
-                  ["Main fulfilment", requestLabel(i.default_request_type)],
-                  ["Customer", i.default_request_type === "customer_provided" ? i.customer_name ?? "Customer not set" : ""],
-                  [
-                    "Customer Provided Item",
-                    i.customer_item_number ? `${i.customer_item_name} · ${i.customer_item_number} (${i.customer_item_customer ?? ""}), Bill and Hold` : "",
-                  ],
-                ]}
-              />
-              {i.plans.length > 0 ? (
-                <table className="grid">
-                  <thead>
-                    <tr>
-                      <th>Branch</th>
-                      <th>Fulfilment</th>
-                      <th className="num">Safety Stock</th>
-                      <th className="num">Order Up To</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {i.plans.map((p) => (
-                      <tr key={p.branch}>
-                        <td>{multiCompany(i.plans) ? `${p.company_name} › ${p.branch_name}` : p.branch_name}</td>
-                        <td>{planHow(p)}</td>
-                        <td className="num">{plain(p.safety_qty)}</td>
-                        <td className="num">{p.order_up_to === null ? "—" : plain(p.order_up_to)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <p className="small">No branch lines: the stock check does not look at this item.</p>
-              )}
-              {i.plans.length > 0 && <p className="small">Quantities in {unit(i.stock_unit, i.stock_unit_name)}.</p>}
-            </Fold>
-            {(i.default_request_type === "manufacture" || i.plans.some((p) => p.fulfilment === "manufacture")) && <ItemBoms item={i.id} canEdit={canEdit} />}
+                        ? ([
+                            [
+                              "Reverse Charge",
+                              i.reverse_charge
+                                ? `${REVERSE_CHARGES.find(([v]) => v === i.reverse_charge)?.[1] ?? i.reverse_charge} · input credit ${i.rcm_input_credit === false ? "cannot" : "can"} be claimed`
+                                : "No",
+                            ],
+                          ] as [string, string][])
+                        : []),
+                    ]}
+                  />
+                  {i.purchase_description && <div className="rich">{i.purchase_description}</div>}
+                  <ViewNames rows={i.party_names} kind="Supplier" />
+                </Fold>
+                <PricesView item={i} side="supplier" />
+              </>
+            )}
+            {off.sales ? (
+              <Fold off title="Sales" summary={off.sales} />
+            ) : (
+              <>
+                <Fold title="Sales" summary={[i.stock_report_customer_name && `Packed for ${i.stock_report_customer_name}`, i.customer_item_number && "Bill and Hold"].filter(Boolean).join(" · ")}>
+                  <Facts
+                    rows={[
+                      ["Default sales unit", unit(i.sales_unit, i.sales_unit_name)],
+                      ["Offer to all", i.offer_to_all ? "Yes" : "No"],
+                      ["Salesman commission", i.no_salesman_commission ? "None" : "Given"],
+                      ...(i.item_type === "service" ? ([["Use as Sales Charge", i.sales_charge ? "Yes" : "No"]] as [string, string][]) : []),
+                      ["Stock Report Customer", i.stock_report_customer_name ?? ""],
+                      [
+                        "Customer Provided Item",
+                        i.customer_item_number ? `${i.customer_item_name} · ${i.customer_item_number} (${i.customer_item_customer ?? ""}), Bill and Hold` : "",
+                      ],
+                    ]}
+                  />
+                  {i.sales_description && <div className="rich">{i.sales_description}</div>}
+                  <ViewNames rows={i.party_names} kind="Customer" />
+                </Fold>
+                <PricesView item={i} side="customer" />
+              </>
+            )}
+            {off.manufacturing ? (
+              <Fold off title="Manufacturing" summary={off.manufacturing} />
+            ) : (
+              <>
+                <Fold
+                  title="Manufacturing"
+                  summary={[i.mrp ? `MRP ₹ ${plain(i.mrp)}` : "MRP not set", i.best_before_value !== null && `Best before ${i.best_before_value} ${i.best_before_unit}`].filter(Boolean).join(" · ")}
+                >
+                  <Facts
+                    rows={[
+                      ["Batch No", i.batch_no],
+                      ["Best before", i.best_before_value === null ? "" : `${i.best_before_value} ${i.best_before_unit}`],
+                      ["MRP", i.mrp === null ? "" : `₹ ${plain(i.mrp)}`],
+                      ["USP", i.usp === null ? "" : `₹ ${plain(i.usp)}${i.usp_per ? ` per ${unit(i.usp_per, null)}` : ""}`],
+                    ]}
+                  />
+                  <p className="small">Pack details, printed on the Work Order.</p>
+                </Fold>
+                <ItemBoms item={i.id} canEdit={canEdit} />
+              </>
+            )}
+            {off.cp ? (
+              <Fold off title="Customer Provided" summary={off.cp} />
+            ) : (
+              <Fold open title="Customer Provided" summary={i.customer_name ?? "Customer not set"}>
+                <Facts rows={[["Customer", i.customer_name ?? "Customer not set"]]} />
+              </Fold>
+            )}
             <Fold title="GST Rates" summary={rate ? `${plain(rate.rate)}% from ${showDate(rate.valid_from)} (in force)` : "No rate set"}>
               {i.gst_rates.length > 0 && (
                 <table className="grid">
@@ -971,17 +1015,49 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                 </table>
               )}
             </Fold>
-            <Fold
-              title="Stock And Quality"
-              summary={[i.batch_tracked ? "Batches tracked" : "Batches not tracked", i.qc_required ? "Quality check on receipt" : "No quality check"].join(" · ")}
-            >
-              <Facts
-                rows={[
-                  ["Batches tracked", i.batch_tracked ? "Yes" : "No"],
-                  ["Quality check on receipt", i.qc_required ? "Yes" : "No"],
-                ]}
-              />
-            </Fold>
+            {off.stock ? (
+              <Fold off title="Stock And Planning" summary={off.stock} />
+            ) : (
+              <Fold
+                title="Stock And Planning"
+                summary={[i.batch_tracked ? "Batches tracked" : "Batches not tracked", i.qc_required ? "Quality check on receipt" : "", `${i.plans.length} ${i.plans.length === 1 ? "branch" : "branches"}`]
+                  .filter(Boolean)
+                  .join(" · ")}
+              >
+                <Facts
+                  rows={[
+                    ["Batches tracked", i.batch_tracked ? "Yes" : "No"],
+                    ["Quality check on receipt", i.qc_required ? "Yes" : "No"],
+                    ["Minimum order qty", i.min_order_qty === null ? "" : plain(i.min_order_qty)],
+                  ]}
+                />
+              {i.plans.length > 0 ? (
+                  <table className="grid">
+                    <thead>
+                      <tr>
+                        <th>Branch</th>
+                        <th>Fulfilment</th>
+                        <th className="num">Safety Stock</th>
+                        <th className="num">Max Stock</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {i.plans.map((p) => (
+                        <tr key={p.branch}>
+                          <td>{multiCompany(i.plans) ? `${p.company_name} › ${p.branch_name}` : p.branch_name}</td>
+                          <td>{planHow(p)}</td>
+                          <td className="num">{plain(p.safety_qty)}</td>
+                          <td className="num">{p.order_up_to === null ? "—" : plain(p.order_up_to)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p className="small">No branch lines: the stock check does not look at this item.</p>
+                )}
+                {i.plans.length > 0 && <p className="small">Quantities in {unit(i.stock_unit, i.stock_unit_name)}.</p>}
+              </Fold>
+            )}
             <Fold
               title="Units Of Measure"
               summary={`${i.units.length} ${i.units.length === 1 ? "unit" : "units"}${i.units.length ? `: ${i.units.map((u) => unit(u.unit, u.unit_name)).join(", ")}` : ""}`}
@@ -1035,39 +1111,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                 </p>
               ))}
             </Fold>
-            <Fold
-              title="Customer And Supplier Names"
-              summary={`${i.party_names.length} ${i.party_names.length === 1 ? "name" : "names"}`}
-            >
-              {i.party_names.length === 0 ? (
-                <p className="small">No customer or supplier has its own name or code for this item.</p>
-              ) : (
-                <table className="grid">
-                  <thead>
-                    <tr>
-                      <th>Customer Or Supplier</th>
-                      <th>Their Item Name</th>
-                      <th>Their Item Code</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {i.party_names.map((r) => (
-                      <tr key={r.party}>
-                        <td>
-                          {r.party_name}
-                          {r.party_kind && <span className="small"> · {r.party_kind}</span>}
-                        </td>
-                        <td>{r.name}</td>
-                        <td>{r.code}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </Fold>
-            <AccountsView itemId={i.id} />
-            <PricesView item={i} side="customer" />
-            <PricesView item={i} side="supplier" />
+            {off.accounts ? <Fold off title="Accounts" summary={off.accounts} /> : <AccountsView itemId={i.id} />}
             {company ? (
               <Connections companyId={company.id} kind="item" id={i.id} />
             ) : (
@@ -1075,25 +1119,11 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
             )}
           </div>
           <div className="side-col">
+            {company && session.permissions.includes("stock.view") && (
+              <SetupCheckPanel itemId={i.id} companyId={company.id} stamp={JSON.stringify(i)} onSection={(k) => canEdit && openItemForm(`${i.id}&section=${k}`)} />
+            )}
             <SidePanel title="Switches">
-              <SideRows
-                rows={[
-                  ["Disabled", i.is_active ? "No" : "Yes"],
-                  ["Allow purchase", i.allow_purchase ? "Yes" : "No"],
-                  ...(i.item_type === "service"
-                    ? ([
-                        ["Use as Purchase Charge", i.purchase_charge ? "Yes" : "No"],
-                        ...(i.purchase_charge ? [["Add to Stock Cost", stockCostLabel(i.add_to_stock)]] : []),
-                      ] as [string, string][])
-                    : []),
-                  ["Allow sales", i.allow_sales ? "Yes" : "No"],
-                  ...(i.item_type === "service" ? ([["Use as Sales Charge", i.sales_charge ? "Yes" : "No"]] as [string, string][]) : []),
-                  ["Offer to all", i.offer_to_all ? "Yes" : "No"],
-                  ["Maintain stock", i.maintain_stock ? "Yes" : "No"],
-                  ["Salesman commission", i.no_salesman_commission ? "None" : "Given"],
-                  ["Purchaser commission", i.no_purchaser_commission ? "None" : "Given"],
-                ]}
-              />
+              <SideRows rows={[["Disabled", i.is_active ? "No" : "Yes"]]} />
             </SidePanel>
             <ItemActivity item={i} />
           </div>
@@ -1156,14 +1186,94 @@ function factors(stock: string, rows: Row[]): Map<string, number> {
   return f;
 }
 
-const ITEM_SECTIONS = ["general", "sales", "purchase", "gst", "stock", "units", "names", "prices", "supplier-prices", "accounts", "connections", "planning"] as const;
+const ITEM_SECTIONS = ["general", "purchase", "sales", "manufacturing", "customer-provided", "gst", "stock", "units", "accounts", "connections"] as const;
 type ItemSection = "none" | (typeof ITEM_SECTIONS)[number];
+
+/** One folding section of the item form. A section the item does not need (`off`) is a grey bar
+ * saying why; it keeps whatever it holds and opens again once its tick or Main Fulfilment is set. */
+function ItemFold(props: {
+  k: ItemSection;
+  tab: ItemSection;
+  setTab: (t: ItemSection) => void;
+  folds: Record<string, [string, string]>;
+  off?: string;
+  children: React.ReactNode;
+}) {
+  const [title, summary] = props.folds[props.k];
+  if (props.off)
+    return (
+      <div className="fold off">
+        <div className="fold-head" aria-disabled="true">
+          <span className="fold-title">{title}</span>
+          <span className="fold-summary">{props.off}</span>
+        </div>
+      </div>
+    );
+  const open = props.tab === props.k;
+  return (
+    <div className={"fold" + (open ? " open" : "")}>
+      <button type="button" className="fold-head" aria-expanded={open} onClick={() => props.setTab(open ? "none" : props.k)}>
+        <span className="fold-title">{title}</span>
+        {!open && <span className="fold-summary">{summary}</span>}
+      </button>
+      {open && <div className="fold-body">{props.children}</div>}
+    </div>
+  );
+}
+
+type SetupMark = { code: string; label: string; amber: boolean; skipped: boolean; fix: { kind: string; section?: string; id?: number } };
+
+/** "Setup Check" on the item form (Sidharth, 2026-12-08): what the automation still needs for this
+ * item in the company picked at the top right, from Reports › Stock › Item Setup Check. "Fix ›" opens
+ * the section here, or the item group, ledgers or a new BOM in a new tab (the form is not saved yet). */
+function SetupCheckPanel({ itemId, companyId, stamp, onSection }: { itemId: number; companyId: number; stamp: string; onSection: (s: string) => void }) {
+  const [marks, setMarks] = useState<SetupMark[] | null>(null);
+  useEffect(() => {
+    api<{ results: { marks: SetupMark[] }[] }>(`v1/companies/${companyId}/item-setup-check/?items=all&item=${itemId}`)
+      .then((d) => setMarks((d.results[0]?.marks ?? []).filter((m) => !m.skipped)))
+      .catch(() => setMarks(null));
+  }, [itemId, companyId, stamp]);
+  if (marks === null) return null;
+  const fix = (m: SetupMark) => {
+    const f = m.fix;
+    if (f.kind === "item" && f.section) return onSection(f.section);
+    if (f.kind === "group") return openNewTab(`#/item-groups?open=${f.id}`);
+    if (f.kind === "party") return openNewTab(`#/companies/${companyId}/ledgers`);
+    if (f.kind === "bom") return openNewTab(`#/boms?form=new&item=${itemId}`);
+  };
+  return (
+    <SidePanel title="Setup Check">
+      <p className="small">What the automation still needs for this item (Reports › Stock › Item Setup Check).</p>
+      {marks.length === 0 ? (
+        <p className="small">✓ All set</p>
+      ) : (
+        <table className="grid">
+          <tbody>
+            {marks.map((m) => (
+              <tr key={m.code}>
+                <td>
+                  <span className={`pill ${m.amber ? "warn" : "bad"}`}>{m.label}</span>
+                </td>
+                <td className="num">
+                  <button type="button" className="link" onClick={() => fix(m)}>
+                    Fix ›
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </SidePanel>
+  );
+}
 
 function ItemForm(props: {
   title: string;
   item: Item | null;
   copyOf: Item | null;
   owner: boolean;
+  companyId?: number;
   onDone: (savedId?: number, savedName?: string) => void;
   onCancel: () => void;
 }) {
@@ -1242,6 +1352,11 @@ function ItemForm(props: {
   const [rates, setRates] = useState<GstRate[]>((from?.gst_rates ?? []).map((r) => ({ ...r, rate: plain(r.rate) })));
   // A duplicate starts with no customer or supplier names: a party's code belongs to one item only.
   const [names, setNames] = useState<PartyName[]>(props.copyOf ? [] : (from?.party_names ?? []).map((r) => ({ ...r })));
+  // Customer and supplier names, split into Sales and Purchase (Sidharth, 2026-12-08). A party
+  // that is both shows in both tables, which edit the same line.
+  const namesOf = (kind: "Customer" | "Supplier") =>
+    names.filter((r) => (partyKind(parties.find((x) => x.id === r.party)) || r.party_kind || "").includes(kind));
+  const setPartyName = (party: number, change: Partial<PartyName>) => setNames(names.map((x) => (x.party === party ? { ...x, ...change } : x)));
   const visits = useReturns(); // lists load again on coming back to this tab (Refresh.ts)
   // Customers and suppliers are asked from the server as the person types, not all
   // 10,000 when the form opens (8 s on staging, Sidharth 2026-11-26).
@@ -1470,20 +1585,48 @@ function ItemForm(props: {
   const setPlan = (k: number, change: Partial<PlanRow>) => setPlans(plans.map((p, j) => (j === k ? { ...p, ...change } : p)));
   const addPlan = () =>
     setPlans([...plans, { branch: "", fulfilment: requestType || "purchase", transfer_from: "", transfer_days: "", safety_qty: "", order_up_to: "" }]);
-  const folds = [
-    ["general", "General", [typeLabel(type), hsn && `HSN ${hsn}`].filter(Boolean).join(" · ")],
-    ["sales", "Sales", [mrp ? `MRP ₹ ${mrp}` : "", bestBefore ? `Best before ${bestBefore} ${bestBeforeUnit}` : ""].filter(Boolean).join(" · ")],
-    ["purchase", "Purchase", [supplierName, leadTime ? `Lead time ${leadTime} days` : ""].filter(Boolean).join(" · ")],
-    ["gst", "GST Rates", `${rates.length} ${rates.length === 1 ? "rate" : "rates"}`],
-    ["stock", "Stock And Quality", [batches ? "Batches tracked" : "", qc ? "Quality check on receipt" : ""].filter(Boolean).join(" · ")],
-    ["units", "Units Of Measure", `${rows.length} ${rows.length === 1 ? "unit" : "units"}`],
-    ["names", "Customer And Supplier Names", `${names.length} ${names.length === 1 ? "name" : "names"}`],
-    ["prices", "Customer Prices", `${(custPrices ?? []).length} ${(custPrices ?? []).length === 1 ? "price" : "prices"}`],
-    ["supplier-prices", "Supplier Prices", `${(suppPrices ?? []).length} ${(suppPrices ?? []).length === 1 ? "price" : "prices"}`],
-    ["accounts", "Accounts", accountsSummary(accounts)],
-    ["connections", "Connections", "Shown on the item's page"],
-    ["planning", "Stock Planning", [requestType && `Main fulfilment ${requestLabel(requestType)}`, `${plans.length} ${plans.length === 1 ? "branch" : "branches"}`].filter(Boolean).join(" · ")],
-  ] as const;
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const supplierNames = namesOf("Supplier").length;
+  const customerNames = namesOf("Customer").length;
+  const folds: Record<string, [string, string]> = {
+    general: ["General", [typeLabel(type), hsn && `HSN ${hsn}`, requestType && `Main Fulfilment ${requestLabel(requestType)}`].filter(Boolean).join(" · ")],
+    purchase: [
+      "Purchase",
+      [supplierName, leadTime ? `Lead time ${leadTime} days` : "", supplierNames ? count(supplierNames, "supplier name", "supplier names") : "", suppPrices?.length ? count(suppPrices.length, "price", "prices") : ""]
+        .filter(Boolean)
+        .join(" · "),
+    ],
+    sales: [
+      "Sales",
+      [customerNames ? count(customerNames, "customer name", "customer names") : "", custPrices?.length ? count(custPrices.length, "price", "prices") : ""].filter(Boolean).join(" · "),
+    ],
+    manufacturing: ["Manufacturing", [mrp ? `MRP ₹ ${mrp}` : "", bestBefore ? `Best before ${bestBefore} ${bestBeforeUnit}` : ""].filter(Boolean).join(" · ")],
+    "customer-provided": ["Customer Provided", customers.find((x) => String(x.id) === owner)?.name ?? from?.customer_name ?? ""],
+    gst: ["GST Rates", count(rates.length, "rate", "rates")],
+    stock: [
+      "Stock And Planning",
+      [batches ? "Batches tracked" : "", qc ? "Quality check on receipt" : "", minOrder ? `Min order ${minOrder}` : "", count(plans.length, "branch", "branches")].filter(Boolean).join(" · "),
+    ],
+    units: ["Units Of Measure", count(rows.length, "unit", "units")],
+    accounts: ["Accounts", accountsSummary(accounts)],
+    connections: ["Connections", "Shown on the item's page"],
+  };
+  // Which sections the item needs (Sidharth, 2026-12-08): the others show as a grey bar saying why,
+  // and keep whatever they already hold.
+  const cpItem = requestType === "customer_provided";
+  const offWhy = {
+    purchase: cpItem
+      ? "Not used: a Customer Provided item is not bought."
+      : requestType === "purchase" || allowPurchase || plans.some((p) => p.fulfilment === "purchase")
+        ? undefined
+        : 'Not used: "Allow Purchase" is off and nothing is bought. Tick "Allow Purchase" in General to open it.',
+    sales: cpItem ? "Not used: a Customer Provided item is not sold." : allowSales ? undefined : 'Not used: "Allow Sales" is off. Tick it in General to open it.',
+    manufacturing:
+      requestType === "manufacture" || plans.some((p) => p.fulfilment === "manufacture") ? undefined : "Not used: Main Fulfilment is not Manufacture and no branch makes it.",
+    cp: cpItem ? undefined : "Not used: Main Fulfilment is not Customer Provided.",
+    stock: stocked ? undefined : 'Not used: "Maintain Stock" is off.',
+    accounts: cpItem ? "Not used: a Customer Provided item is only counted, never valued." : undefined,
+  };
   return (
     <>
       <PageHeader
@@ -1524,12 +1667,7 @@ function ItemForm(props: {
       </div>
 
         <InUseNote lock={it?.lock} />
-        <div className={"fold" + (tab === "general" ? " open" : "")}>
-          <button type="button" className="fold-head" aria-expanded={tab === "general"} onClick={() => setTab(tab === "general" ? "none" : "general")}>
-            <span className="fold-title">{folds[0][1]}</span>
-            {tab !== "general" && <span className="fold-summary">{folds[0][2]}</span>}
-          </button>
-          {tab === "general" && <div className="fold-body">
+        <ItemFold k="general" tab={tab} setTab={setTab} folds={folds}>
         {true && (
         <Section>
           <p className="small"><span className="req-star">*</span> Required</p>
@@ -1618,6 +1756,38 @@ function ItemForm(props: {
           </div>
         </Section>
         )}
+        <Section title="What This Item Is For">
+          <div className="item-cols by-row">
+            <fieldset className="item-checks">
+              <legend>Main Fulfilment</legend>
+              {[...REQUEST_TYPES, ["", "None"] as [string, string]].map(([value, label]) => (
+                <label key={value || "none"} className="check">
+                  <input type="radio" name="main-fulfilment" checked={requestType === value} onChange={() => setRequestType(value)} />
+                  {label}
+                </label>
+              ))}
+              <p className="small">How a shortage is filled where the item is bought or made. It opens the sections below that the item needs; a new branch line under "Stock And Planning" starts with it.</p>
+            </fieldset>
+            <fieldset className="item-checks">
+              <legend>Used For</legend>
+              <label className="check">
+                <input type="checkbox" checked={allowSales} onChange={(e) => setAllowSales(e.target.checked)} />
+                Allow Sales
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={allowPurchase} onChange={(e) => setAllowPurchase(e.target.checked)} />
+                Allow Purchase
+              </label>
+              <label className="check">
+                <Locked on={locked("maintain_stock")}>
+                  <input type="checkbox" checked={stocked} onChange={(e) => setStocked(e.target.checked)} />
+                  Maintain Stock
+                </Locked>
+              </label>
+              <p className="small">"Maintain Stock" says whether stock of this item is kept, goods or service.</p>
+            </fieldset>
+          </div>
+        </Section>
         {true && (
         <Section>
           <label>
@@ -1626,106 +1796,13 @@ function ItemForm(props: {
           </label>
         </Section>
         )}
-          </div>}
-        </div>
-        <div className={"fold" + (tab === "sales" ? " open" : "")}>
-          <button type="button" className="fold-head" aria-expanded={tab === "sales"} onClick={() => setTab(tab === "sales" ? "none" : "sales")}>
-            <span className="fold-title">{folds[1][1]}</span>
-            {tab !== "sales" && <span className="fold-summary">{folds[1][2]}</span>}
-          </button>
-          {tab === "sales" && <div className="fold-body">
-        {true && (
+        </ItemFold>
+        <ItemFold k="purchase" tab={tab} setTab={setTab} folds={folds} off={offWhy.purchase}>
           <Section>
             <div className="item-fields">
-              <label>
-                Sales description
-                <textarea rows={4} maxLength={5000} value={salesText} onChange={(e) => setSalesText(e.target.value)} />
-                <span className="small">The wording customers see for this item on quotations, orders and sales bills. Plain text: on print it shows smaller, under the item name.</span>
-              </label>
-              <div className="item-cols wide">
+              <div className="item-cols wide by-row">
                 <label>
-                  Default sales unit
-                  <Combobox value={salesUnit} onChange={setSalesUnit} empty="Same as the stock unit" options={unitChoices} />
-                </label>
-                <label>
-                  MRP (₹)
-                  <input className="num" inputMode="decimal" value={mrp} onChange={(e) => setMrp(e.target.value)} />
-                </label>
-                <label>
-                  USP (₹)
-                  <input className="num" inputMode="decimal" value={usp} onChange={(e) => setUsp(e.target.value)} />
-                  <span className="small">Unit Selling Price</span>
-                </label>
-                <label>
-                  USP Per
-                  <Combobox value={uspPer} onChange={setUspPer} empty="None" options={units.filter((u) => u.is_active || String(u.id) === uspPer).map((u) => ({ value: String(u.id), label: unitLabel(u) }))} />
-                </label>
-                <label>
-                  Batch No
-                  <input maxLength={60} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} />
-                </label>
-                <label>
-                  Best before (counted from the manufacturing date)
-                  <input className="num" inputMode="numeric" value={bestBefore} onChange={(e) => setBestBefore(e.target.value)} />
-                </label>
-                <label>
-                  Best before in
-                  <Combobox
-                    value={bestBeforeUnit}
-                    onChange={setBestBeforeUnit}
-                    options={[
-                      { value: "days", label: "Days" },
-                      { value: "months", label: "Months" },
-                    ]}
-                  />
-                </label>
-              </div>
-            </div>
-          </Section>
-        )}
-        {requestType !== "customer_provided" && (
-          <Section title="Stock Owner">
-            <div className="item-fields">
-              <div className="item-cols wide">
-                <label>
-                  Stock Report Customer
-                  <Combobox
-                    value={reportTo}
-                    onChange={setReportTo}
-                    empty="None: our own item"
-                    placeholder="Type to search customers…"
-                    onType={typeReportCustomer}
-                    options={reportCustomers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
-                  />
-                  <span className="small">The customer this item is packed for (white label). Their "Customer Item Stock Report" lists it. Nothing in buying, costing or sales changes.</span>
-                </label>
-              </div>
-            </div>
-          </Section>
-        )}
-          </div>}
-        </div>
-        <div className={"fold" + (tab === "purchase" ? " open" : "")}>
-          <button type="button" className="fold-head" aria-expanded={tab === "purchase"} onClick={() => setTab(tab === "purchase" ? "none" : "purchase")}>
-            <span className="fold-title">{folds[2][1]}</span>
-            {tab !== "purchase" && <span className="fold-summary">{folds[2][2]}</span>}
-          </button>
-          {tab === "purchase" && <div className="fold-body">
-        {true && (
-          <Section>
-            <div className="item-fields">
-              <label>
-                Purchase description
-                <textarea rows={4} maxLength={5000} value={buyText} onChange={(e) => setBuyText(e.target.value)} />
-                <span className="small">The wording suppliers see for this item on purchase orders. Plain text: on print it shows smaller, under the item name.</span>
-              </label>
-              <div className="item-cols wide">
-                <label>
-                  Default purchase unit
-                  <Combobox value={buyUnit} onChange={setBuyUnit} empty="Same as the stock unit" options={unitChoices} />
-                </label>
-                <label>
-                  Preferred supplier
+                  Preferred Supplier
                   <Combobox
                     value={supplier}
                     onChange={setSupplier}
@@ -1736,22 +1813,43 @@ function ItemForm(props: {
                   />
                   <span className="small">The stock check buys a shortage from this supplier, at its Supplier Prices.</span>
                 </label>
-                <div aria-hidden="true" />
                 <label>
-                  Lead time in days
+                  Lead Time In Days
                   <input className="num" inputMode="numeric" value={leadTime} onChange={(e) => setLeadTime(e.target.value)} />
                   <span className="small">The supplier's delivery time.</span>
                 </label>
                 <label>
-                  Minimum order qty
-                  <input className="num" inputMode="decimal" value={minOrder} onChange={(e) => setMinOrder(e.target.value)} />
-                  <span className="small">Suggested purchases are rounded up to this.</span>
+                  Default Purchase Unit
+                  <Combobox value={buyUnit} onChange={setBuyUnit} empty="Same as the stock unit" options={unitChoices} />
                 </label>
                 <label>
                   TDS Section
                   <TdsSectionPicker value={tdsSection} onChange={setTdsSection} empty={type === "service" ? "None" : "None: 194Q when the company deducts it"} />
                   <span className="small">e.g. 194C for an Annual Maintenance (AMC). Goods usually leave it empty.</span>
                 </label>
+              </div>
+              <label className="wide">
+                Purchase Description
+                <textarea rows={5} maxLength={5000} value={buyText} onChange={(e) => setBuyText(e.target.value)} />
+                <span className="small">The wording suppliers see for this item on purchase orders. Plain text: on print it shows smaller, under the item name.</span>
+              </label>
+              <div className="item-switches wide">
+                <label className="check">
+                  <input type="checkbox" checked={noPurchaserCommission} onChange={(e) => setNoPurchaserCommission(e.target.checked)} />
+                  No Commission to Purchaser
+                </label>
+                {type === "service" && (
+                  <label className="check">
+                    <input type="checkbox" checked={purchaseCharge} onChange={(e) => setPurchaseCharge(e.target.checked)} />
+                    Use as Purchase Charge
+                  </label>
+                )}
+                {type === "service" && purchaseCharge && (
+                  <label>
+                    Add to Stock Cost
+                    <Combobox value={addToStock} onChange={setAddToStock} options={STOCK_COST.map(([value, label]) => ({ value, label }))} />
+                  </label>
+                )}
               </div>
               {type === "service" && (
                 <div className="item-cols wide by-row">
@@ -1779,47 +1877,129 @@ function ItemForm(props: {
                     )}
                 </div>
               )}
-              <p className="small wide">The quantities are in the item's default unit. Safety stock and the level to refill to are set for each branch under "Stock Planning".</p>
             </div>
           </Section>
-        )}
-          </div>}
-        </div>
-        <div className={"fold" + (tab === "planning" ? " open" : "")}>
-          <button type="button" className="fold-head" aria-expanded={tab === "planning"} onClick={() => setTab(tab === "planning" ? "none" : "planning")}>
-            <span className="fold-title">{folds[11][1]}</span>
-            {tab !== "planning" && <span className="fold-summary">{folds[11][2]}</span>}
-          </button>
-          {tab === "planning" && <div className="fold-body">
+          <Section title="Supplier Names">
+            <p className="small">The name and code a supplier uses for this item. They show on that party's Products tab and print on its documents. A party's code can belong to only one item.</p>
+            {namesOf("Supplier").length > 0 && (
+              <table className="grid">
+                <thead>
+                  <tr>
+                    <th>Supplier</th>
+                    <th>Their Item Name</th>
+                    <th>Their Item Code</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {namesOf("Supplier").map((r) => (
+                    <tr key={r.party}>
+                      <td>{parties.find((x) => x.id === r.party)?.name ?? r.party_name}</td>
+                      <td>
+                        <input aria-label="Their item name" maxLength={120} value={r.name} onChange={(e) => setPartyName(r.party, { name: e.target.value })} />
+                      </td>
+                      <td>
+                        <input aria-label="Their item code" maxLength={40} value={r.code} onChange={(e) => setPartyName(r.party, { code: e.target.value })} />
+                      </td>
+                      <td>
+                        <button type="button" className="link danger" onClick={() => setNames(names.filter((x) => x.party !== r.party))}>
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <label>
+              Add Supplier
+              <Combobox
+                value=""
+                placeholder="Type to search suppliers…"
+                ariaLabel="Add supplier"
+                onType={typeParty}
+                options={parties
+                  .filter((x) => x.vendor_number && !names.some((n) => n.party === x.id))
+                  .map((x) => ({ value: String(x.id), label: x.name }))}
+                onChange={(v) => {
+                  const id = Number(v);
+                  if (id) setNames([...names, { party: id, name: "", code: "" }]);
+                }}
+              />
+            </label>
+          </Section>
+          <Section title="Supplier Prices">
+              {props.copyOf ? (
+                <label className="tick">
+                  <input type="checkbox" checked={copyPrices} onChange={(e) => setCopyPrices(e.target.checked)} />
+                  Copy supplier prices ({copySource.length} {copySource.length === 1 ? "line" : "lines"} from {props.copyOf.name})
+                </label>
+              ) : !it || suppPrices === null ? (
+                <p className="small">Save the item first; then add the rates a supplier charges for it here.</p>
+              ) : (
+                <>
+                  <p className="small">
+                    What a supplier charges for this item, from a date and a quantity. Where a supplier has any price for this
+                    item, only those are used for it; its price list covers the other items. The same lines show under that
+                    supplier's "Item Prices". Rates are before GST.
+                  </p>
+                  <PriceTable rows={suppPrices} onChange={setSuppPrices} by="supplier" item={it} asLines resetKey={it.id} />
+                </>
+              )}
+          </Section>
+        </ItemFold>
+        <ItemFold k="sales" tab={tab} setTab={setTab} folds={folds} off={offWhy.sales}>
           <Section>
             <div className="item-fields">
               <div className="item-cols wide">
                 <label>
-                  <span className={plans.length > 0 ? "req" : undefined}>Main fulfilment</span>
-                  <Combobox
-                    value={requestType}
-                    onChange={setRequestType}
-                    empty="Not set"
-                    options={REQUEST_TYPES.map(([value, label]) => ({ value, label }))}
-                  />
-                  <span className="small">How a shortage is filled where the item is bought or made. A new branch line starts with it.</span>
+                  Default Sales Unit
+                  <Combobox value={salesUnit} onChange={setSalesUnit} empty="Same as the stock unit" options={unitChoices} />
                 </label>
-                {requestType === "customer_provided" && (
-                  <label>
-                    <span className="req">Customer</span>
-                    <Combobox
-                      value={owner}
-                      onChange={setOwner}
-                      placeholder="Type to search customers…"
-                      onType={typeCustomer}
-                      options={customers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
-                    />
-                    <span className="small">Whose goods these are: counted, never valued. Every BOM, Manufacturing Order and Stock Receipt or Delivery takes the customer from here.</span>
+              </div>
+              <label className="wide">
+                Sales Description
+                <textarea rows={5} maxLength={5000} value={salesText} onChange={(e) => setSalesText(e.target.value)} />
+                <span className="small">The wording customers see for this item on quotations, orders and sales bills. Plain text: on print it shows smaller, under the item name.</span>
+              </label>
+              <div className="item-switches wide">
+                <label className="check">
+                  <input type="checkbox" checked={offerAll} onChange={(e) => setOfferAll(e.target.checked)} />
+                  Offer to All
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={noSalesmanCommission} onChange={(e) => setNoSalesmanCommission(e.target.checked)} />
+                  No Commission to Salesman
+                </label>
+                {type === "service" && (
+                  <label className="check">
+                    <input type="checkbox" checked={salesCharge} onChange={(e) => setSalesCharge(e.target.checked)} />
+                    Use as Sales Charge
                   </label>
                 )}
               </div>
             </div>
           </Section>
+        {requestType !== "customer_provided" && (
+          <Section title="Stock Owner">
+            <div className="item-fields">
+              <div className="item-cols wide">
+                <label>
+                  Stock Report Customer
+                  <Combobox
+                    value={reportTo}
+                    onChange={setReportTo}
+                    empty="None: our own item"
+                    placeholder="Type to search customers…"
+                    onType={typeReportCustomer}
+                    options={reportCustomers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
+                  />
+                  <span className="small">The customer this item is packed for (white label). Their "Customer Item Stock Report" lists it. Nothing in buying, costing or sales changes.</span>
+                </label>
+              </div>
+            </div>
+          </Section>
+        )}
           {requestType !== "customer_provided" && stocked && (
             <Section title="Bill and Hold">
               <div className="item-fields">
@@ -1847,109 +2027,131 @@ function ItemForm(props: {
               </div>
             </Section>
           )}
-          <Section title="By Branch">
-            {!stocked ? (
-              <p className="small">The item keeps no stock, so it has no stock planning.</p>
-            ) : (
-              <>
-                {plans.length > 0 && (
-                  <div className="table-scroll">
-                    <table className="grid">
-                      <thead>
-                        <tr>
-                          <th><span className="req">Branch</span></th>
-                          <th><span className="req">Fulfilment</span></th>
-                          <th>Transfer From</th>
-                          <th className="num"><span className="req">Safety Stock</span></th>
-                          <th className="num">Order Up To</th>
-                          <th className="num">Transfer Days</th>
-                          <th />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {plans.map((p, k) => {
-                          const company = planBranches.find((b) => String(b.id) === p.branch)?.company;
-                          return (
-                            <tr key={k}>
-                              <td>
-                                <Combobox
-                                  value={p.branch}
-                                  ariaLabel="Branch"
-                                  onChange={(v) => setPlan(k, { branch: v, transfer_from: "" })}
-                                  options={planBranches
-                                    .filter((b) => (b.is_active || String(b.id) === p.branch) && !plans.some((q, j) => j !== k && q.branch === String(b.id)))
-                                    .map((b) => ({ value: String(b.id), label: branchLabel(b) }))}
-                                />
-                              </td>
-                              <td>
-                                <Combobox
-                                  value={p.fulfilment}
-                                  ariaLabel="Fulfilment"
-                                  onChange={(v) => setPlan(k, { fulfilment: v })}
-                                  options={FULFILMENTS.map(([value, label]) => ({ value, label }))}
-                                />
-                              </td>
-                              <td>
-                                {p.fulfilment === "transfer" ? (
-                                  <Combobox
-                                    value={p.transfer_from}
-                                    ariaLabel="Transfer from"
-                                    onChange={(v) => setPlan(k, { transfer_from: v })}
-                                    options={planBranches
-                                      .filter((b) => b.company === company && String(b.id) !== p.branch && (b.is_active || String(b.id) === p.transfer_from))
-                                      .map((b) => ({ value: String(b.id), label: b.name }))}
-                                  />
-                                ) : (
-                                  "—"
-                                )}
-                              </td>
-                              <td>
-                                <input className="num" inputMode="decimal" aria-label="Safety stock" value={p.safety_qty} onChange={(e) => setPlan(k, { safety_qty: e.target.value })} />
-                              </td>
-                              <td>
-                                <input className="num" inputMode="decimal" aria-label="Order up to" value={p.order_up_to} onChange={(e) => setPlan(k, { order_up_to: e.target.value })} />
-                              </td>
-                              <td>
-                                {p.fulfilment === "transfer" ? (
-                                  <input className="num" inputMode="numeric" aria-label="Transfer days" value={p.transfer_days} onChange={(e) => setPlan(k, { transfer_days: e.target.value })} />
-                                ) : (
-                                  "—"
-                                )}
-                              </td>
-                              <td>
-                                <button type="button" className="link" onClick={() => setPlans(plans.filter((_, j) => j !== k))}>
-                                  Remove
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-                <p>
-                  <button type="button" className="link" onClick={addPlan}>
-                    Add branch
-                  </button>{" "}
-                  <span className="small">A branch not listed is not checked for this item.</span>
-                </p>
-                <p className="small">
-                  Fulfilment per branch: Purchase, Manufacture, Transfer (from another branch of the same company) or Customer Provided. A transfer branch's shortage is added to what
-                  the branch it comes from needs. "Order Up To" is the level a refill brings the stock back to; left empty, a refill goes up to the safety stock. Quantities are in the
-                  item's default unit{stockName ? `, ${stockName}` : ""}.
-                </p>
-              </>
+          <Section title="Customer Names">
+            <p className="small">The name and code a customer uses for this item. They show on that party's Products tab and print on its documents. A party's code can belong to only one item.</p>
+            {namesOf("Customer").length > 0 && (
+              <table className="grid">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Their Item Name</th>
+                    <th>Their Item Code</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {namesOf("Customer").map((r) => (
+                    <tr key={r.party}>
+                      <td>{parties.find((x) => x.id === r.party)?.name ?? r.party_name}</td>
+                      <td>
+                        <input aria-label="Their item name" maxLength={120} value={r.name} onChange={(e) => setPartyName(r.party, { name: e.target.value })} />
+                      </td>
+                      <td>
+                        <input aria-label="Their item code" maxLength={40} value={r.code} onChange={(e) => setPartyName(r.party, { code: e.target.value })} />
+                      </td>
+                      <td>
+                        <button type="button" className="link danger" onClick={() => setNames(names.filter((x) => x.party !== r.party))}>
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
+            <label>
+              Add Customer
+              <Combobox
+                value=""
+                placeholder="Type to search customers…"
+                ariaLabel="Add customer"
+                onType={typeParty}
+                options={parties
+                  .filter((x) => x.customer_number && !names.some((n) => n.party === x.id))
+                  .map((x) => ({ value: String(x.id), label: x.name }))}
+                onChange={(v) => {
+                  const id = Number(v);
+                  if (id) setNames([...names, { party: id, name: "", code: "" }]);
+                }}
+              />
+            </label>
           </Section>
-          </div>}
-        </div>
-        <div className={"fold" + (tab === "gst" ? " open" : "")}>
-          <button type="button" className="fold-head" aria-expanded={tab === "gst"} onClick={() => setTab(tab === "gst" ? "none" : "gst")}>
-            <span className="fold-title">{folds[3][1]}</span>
-            {tab !== "gst" && <span className="fold-summary">{folds[3][2]}</span>}
-          </button>
-          {tab === "gst" && <div className="fold-body">
+          <Section title="Customer Prices">
+              {!it || custPrices === null ? (
+                <p className="small">Save the item first; then add the rates a customer pays for it here.</p>
+              ) : (
+                <>
+                  <p className="small">
+                    What a customer pays for this item, from a date and a quantity. Where a customer has any price for this
+                    item, only those are used for it; its price list covers the other items. The same lines show under that
+                    customer's "Item Prices". Rates are before GST.
+                  </p>
+                  <PriceTable rows={custPrices} onChange={setCustPrices} by="customer" item={it} asLines resetKey={it.id} />
+                </>
+              )}
+          </Section>
+        </ItemFold>
+        <ItemFold k="manufacturing" tab={tab} setTab={setTab} folds={folds} off={offWhy.manufacturing}>
+          <Section title="Pack Details">
+            <p className="small">Printed on the Work Order.</p>
+            <div className="item-cols wide">
+              <label>
+                Batch No
+                <input maxLength={60} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} />
+              </label>
+              <label>
+                Best Before
+                <input className="num" inputMode="numeric" value={bestBefore} onChange={(e) => setBestBefore(e.target.value)} />
+                <span className="small">Counted from the manufacturing date.</span>
+              </label>
+              <label>
+                Best Before In
+                <Combobox
+                  value={bestBeforeUnit}
+                  onChange={setBestBeforeUnit}
+                  options={[
+                    { value: "days", label: "Days" },
+                    { value: "months", label: "Months" },
+                  ]}
+                />
+              </label>
+              <label>
+                MRP (₹)
+                <input className="num" inputMode="decimal" value={mrp} onChange={(e) => setMrp(e.target.value)} />
+              </label>
+              <label>
+                USP (₹)
+                <input className="num" inputMode="decimal" value={usp} onChange={(e) => setUsp(e.target.value)} />
+                <span className="small">Unit Selling Price</span>
+              </label>
+              <label>
+                USP Per
+                <Combobox value={uspPer} onChange={setUspPer} empty="None" options={units.filter((u) => u.is_active || String(u.id) === uspPer).map((u) => ({ value: String(u.id), label: unitLabel(u) }))} />
+              </label>
+            </div>
+          </Section>
+          {it ? <ItemBoms item={it.id} canEdit /> : <p className="small">Save the item first; then make its Bill Of Materials.</p>}
+        </ItemFold>
+        <ItemFold k="customer-provided" tab={tab} setTab={setTab} folds={folds} off={offWhy.cp}>
+          <Section>
+            <div className="item-fields">
+              <div className="item-cols wide">
+                  <label>
+                    <span className="req">Customer</span>
+                    <Combobox
+                      value={owner}
+                      onChange={setOwner}
+                      placeholder="Type to search customers…"
+                      onType={typeCustomer}
+                      options={customers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
+                    />
+                    <span className="small">Whose goods these are: counted, never valued. Every BOM, Manufacturing Order and Stock Receipt or Delivery takes the customer from here.</span>
+                  </label>
+              </div>
+            </div>
+          </Section>
+        </ItemFold>
+        <ItemFold k="gst" tab={tab} setTab={setTab} folds={folds}>
         {true && (
           <Section>
             <p className="small">
@@ -2015,42 +2217,129 @@ function ItemForm(props: {
             </div>
           </Section>
         )}
-          </div>}
-        </div>
-        <div className={"fold" + (tab === "stock" ? " open" : "")}>
-          <button type="button" className="fold-head" aria-expanded={tab === "stock"} onClick={() => setTab(tab === "stock" ? "none" : "stock")}>
-            <span className="fold-title">{folds[4][1]}</span>
-            {tab !== "stock" && <span className="fold-summary">{folds[4][2]}</span>}
-          </button>
-          {tab === "stock" && <div className="fold-body">
-        {true && (
-        <Section>
-          <div className="item-general">
-            <fieldset className="item-checks">
-              <legend>Switches</legend>
+        </ItemFold>
+        <ItemFold k="stock" tab={tab} setTab={setTab} folds={folds} off={offWhy.stock}>
+          <Section title="Batches">
+            <div className="item-switches">
               <label className="check">
                 <Locked on={locked("batch_tracked")}>
                   <input type="checkbox" checked={batches} onChange={(e) => setBatches(e.target.checked)} />
-                  Track batches
+                  Track Batches
                 </Locked>
               </label>
               <label className="check">
                 <input type="checkbox" checked={qc} onChange={(e) => setQc(e.target.checked)} />
-                Quality check on receipt
+                Quality Check on Receipt
               </label>
-              <p className="small">"Track batches" asks for the batch number and expiry on every receipt and issue.</p>
-            </fieldset>
-          </div>
-        </Section>
-        )}
-          </div>}
-        </div>
-        <div className={"fold" + (tab === "units" ? " open" : "")}>
-          <button type="button" className="fold-head" aria-expanded={tab === "units"} onClick={() => setTab(tab === "units" ? "none" : "units")}>
-            <span className="fold-title">{folds[5][1]}</span>
-            {tab !== "units" && <span className="fold-summary">{folds[5][2]}</span>}
-          </button>
-          {tab === "units" && <div className="fold-body">
+              <p className="small">"Track Batches" asks for the batch number and expiry on every receipt and issue.</p>
+            </div>
+          </Section>
+          <Section title="Planning">
+            <div className="item-cols wide">
+              <label>
+                Minimum Order Qty
+                <input className="num" inputMode="decimal" value={minOrder} onChange={(e) => setMinOrder(e.target.value)} />
+                <span className="small">Suggested purchases and manufacturing orders are rounded up to this. In the item's default unit.</span>
+              </label>
+            </div>
+          </Section>
+          <Section title="By Branch">
+            {!stocked ? (
+              <p className="small">The item keeps no stock, so it has no stock planning.</p>
+            ) : (
+              <>
+                {plans.length > 0 && (
+                  <div className="table-scroll">
+                    <table className="grid">
+                      <thead>
+                        <tr>
+                          <th><span className="req">Branch</span></th>
+                          <th><span className="req">Fulfilment</span></th>
+                          <th>Transfer From</th>
+                          <th className="num"><span className="req">Safety Stock</span></th>
+                          <th className="num">Max Stock</th>
+                          <th className="num">Transfer Days</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {plans.map((p, k) => {
+                          const company = planBranches.find((b) => String(b.id) === p.branch)?.company;
+                          return (
+                            <tr key={k}>
+                              <td>
+                                <Combobox
+                                  value={p.branch}
+                                  ariaLabel="Branch"
+                                  onChange={(v) => setPlan(k, { branch: v, transfer_from: "" })}
+                                  options={planBranches
+                                    .filter((b) => (b.is_active || String(b.id) === p.branch) && !plans.some((q, j) => j !== k && q.branch === String(b.id)))
+                                    .map((b) => ({ value: String(b.id), label: branchLabel(b) }))}
+                                />
+                              </td>
+                              <td>
+                                <Combobox
+                                  value={p.fulfilment}
+                                  ariaLabel="Fulfilment"
+                                  onChange={(v) => setPlan(k, { fulfilment: v })}
+                                  options={FULFILMENTS.map(([value, label]) => ({ value, label }))}
+                                />
+                              </td>
+                              <td>
+                                {p.fulfilment === "transfer" ? (
+                                  <Combobox
+                                    value={p.transfer_from}
+                                    ariaLabel="Transfer from"
+                                    onChange={(v) => setPlan(k, { transfer_from: v })}
+                                    options={planBranches
+                                      .filter((b) => b.company === company && String(b.id) !== p.branch && (b.is_active || String(b.id) === p.transfer_from))
+                                      .map((b) => ({ value: String(b.id), label: b.name }))}
+                                  />
+                                ) : (
+                                  "—"
+                                )}
+                              </td>
+                              <td>
+                                <input className="num" inputMode="decimal" aria-label="Safety stock" value={p.safety_qty} onChange={(e) => setPlan(k, { safety_qty: e.target.value })} />
+                              </td>
+                              <td>
+                                <input className="num" inputMode="decimal" aria-label="Max stock" value={p.order_up_to} onChange={(e) => setPlan(k, { order_up_to: e.target.value })} />
+                              </td>
+                              <td>
+                                {p.fulfilment === "transfer" ? (
+                                  <input className="num" inputMode="numeric" aria-label="Transfer days" value={p.transfer_days} onChange={(e) => setPlan(k, { transfer_days: e.target.value })} />
+                                ) : (
+                                  "—"
+                                )}
+                              </td>
+                              <td>
+                                <button type="button" className="link" onClick={() => setPlans(plans.filter((_, j) => j !== k))}>
+                                  Remove
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <p>
+                  <button type="button" className="link" onClick={addPlan}>
+                    Add branch
+                  </button>{" "}
+                  <span className="small">A branch not listed is not checked for this item.</span>
+                </p>
+                <p className="small">
+                  Fulfilment per branch: Purchase, Manufacture, Transfer (from another branch of the same company) or Customer Provided. A transfer branch's shortage is added to what
+                  the branch it comes from needs. "Max Stock" is the level a refill brings the stock back to; left empty, a refill goes up to the safety stock. Quantities are in the
+                  item's default unit{stockName ? `, ${stockName}` : ""}.
+                </p>
+              </>
+            )}
+          </Section>
+        </ItemFold>
+        <ItemFold k="units" tab={tab} setTab={setTab} folds={folds}>
         {true && (
         <Locked on={locked("units")}>
         <Section>
@@ -2226,136 +2515,8 @@ function ItemForm(props: {
         </Section>
         </Locked>
         )}
-          </div>}
-        </div>
-        <div className={"fold" + (tab === "names" ? " open" : "")}>
-          <button type="button" className="fold-head" aria-expanded={tab === "names"} onClick={() => setTab(tab === "names" ? "none" : "names")}>
-            <span className="fold-title">{folds[6][1]}</span>
-            {tab !== "names" && <span className="fold-summary">{folds[6][2]}</span>}
-          </button>
-          {tab === "names" && <div className="fold-body">
-            <Section>
-              <p className="small">
-                The name and code a customer or supplier uses for this item. They show on that party's Products tab and
-                will print on its documents. A party's code can belong to only one item.
-              </p>
-              {names.length > 0 && (
-                <table className="grid">
-                  <thead>
-                    <tr>
-                      <th>Customer Or Supplier</th>
-                      <th>Their Item Name</th>
-                      <th>Their Item Code</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {names.map((r, k) => (
-                      <tr key={r.party}>
-                        <td>
-                          {parties.find((x) => x.id === r.party)?.name ?? r.party_name}
-                          <span className="small"> · {partyKind(parties.find((x) => x.id === r.party)) || r.party_kind}</span>
-                        </td>
-                        <td>
-                          <input
-                            aria-label="Their item name"
-                            maxLength={120}
-                            value={r.name}
-                            onChange={(e) => setNames(names.map((x, j) => (j === k ? { ...x, name: e.target.value } : x)))}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            aria-label="Their item code"
-                            maxLength={40}
-                            value={r.code}
-                            onChange={(e) => setNames(names.map((x, j) => (j === k ? { ...x, code: e.target.value } : x)))}
-                          />
-                        </td>
-                        <td>
-                          <button type="button" className="link danger" onClick={() => setNames(names.filter((_, j) => j !== k))}>
-                            Remove
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              <label>
-                Add Customer Or Supplier
-                <Combobox
-                  value=""
-                  placeholder="Type to search customers and suppliers…"
-                  ariaLabel="Add customer or supplier"
-                  onType={typeParty}
-                  options={parties
-                    .filter((x) => !names.some((n) => n.party === x.id))
-                    .map((x) => ({ value: String(x.id), label: `${x.name}${partyKind(x) ? ` · ${partyKind(x)}` : ""}` }))}
-                  onChange={(v) => {
-                    const id = Number(v);
-                    if (id) setNames([...names, { party: id, name: "", code: "" }]);
-                  }}
-                />
-              </label>
-            </Section>
-          </div>}
-        </div>
-        <div className={"fold" + (tab === "prices" ? " open" : "")}>
-          <button type="button" className="fold-head" aria-expanded={tab === "prices"} onClick={() => setTab(tab === "prices" ? "none" : "prices")}>
-            <span className="fold-title">{folds[7][1]}</span>
-            {tab !== "prices" && <span className="fold-summary">{folds[7][2]}</span>}
-          </button>
-          {tab === "prices" && <div className="fold-body">
-            <Section>
-              {!it || custPrices === null ? (
-                <p className="small">Save the item first; then add the rates a customer pays for it here.</p>
-              ) : (
-                <>
-                  <p className="small">
-                    What a customer pays for this item, from a date and a quantity. Where a customer has any price for this
-                    item, only those are used for it; its price list covers the other items. The same lines show under that
-                    customer's "Item Prices". Rates are before GST.
-                  </p>
-                  <PriceTable rows={custPrices} onChange={setCustPrices} by="customer" item={it} asLines resetKey={it.id} />
-                </>
-              )}
-            </Section>
-          </div>}
-        </div>
-        <div className={"fold" + (tab === "supplier-prices" ? " open" : "")}>
-          <button type="button" className="fold-head" aria-expanded={tab === "supplier-prices"} onClick={() => setTab(tab === "supplier-prices" ? "none" : "supplier-prices")}>
-            <span className="fold-title">{folds[8][1]}</span>
-            {tab !== "supplier-prices" && <span className="fold-summary">{folds[8][2]}</span>}
-          </button>
-          {tab === "supplier-prices" && <div className="fold-body">
-            <Section>
-              {props.copyOf ? (
-                <label className="tick">
-                  <input type="checkbox" checked={copyPrices} onChange={(e) => setCopyPrices(e.target.checked)} />
-                  Copy supplier prices ({copySource.length} {copySource.length === 1 ? "line" : "lines"} from {props.copyOf.name})
-                </label>
-              ) : !it || suppPrices === null ? (
-                <p className="small">Save the item first; then add the rates a supplier charges for it here.</p>
-              ) : (
-                <>
-                  <p className="small">
-                    What a supplier charges for this item, from a date and a quantity. Where a supplier has any price for this
-                    item, only those are used for it; its price list covers the other items. The same lines show under that
-                    supplier's "Item Prices". Rates are before GST.
-                  </p>
-                  <PriceTable rows={suppPrices} onChange={setSuppPrices} by="supplier" item={it} asLines resetKey={it.id} />
-                </>
-              )}
-            </Section>
-          </div>}
-        </div>
-        <div className={"fold" + (tab === "accounts" ? " open" : "")}>
-          <button type="button" className="fold-head" aria-expanded={tab === "accounts"} onClick={() => setTab(tab === "accounts" ? "none" : "accounts")}>
-            <span className="fold-title">{folds[9][1]}</span>
-            {tab !== "accounts" && <span className="fold-summary">{folds[9][2]}</span>}
-          </button>
-          {tab === "accounts" && <div className="fold-body">
+        </ItemFold>
+        <ItemFold k="accounts" tab={tab} setTab={setTab} folds={folds} off={offWhy.accounts}>
             <Section>
               {!it || accounts === null ? (
                 <p className="small">Save the item first; then pick its Expense Account for each company here.</p>
@@ -2363,14 +2524,8 @@ function ItemForm(props: {
                 <ItemAccountsEditor rows={accounts} onChange={(rows: ItemAccount[]) => setAccounts(rows)} />
               )}
             </Section>
-          </div>}
-        </div>
-        <div className={"fold" + (tab === "connections" ? " open" : "")}>
-          <button type="button" className="fold-head" aria-expanded={tab === "connections"} onClick={() => setTab(tab === "connections" ? "none" : "connections")}>
-            <span className="fold-title">{folds[10][1]}</span>
-            {tab !== "connections" && <span className="fold-summary">{folds[10][2]}</span>}
-          </button>
-          {tab === "connections" && <div className="fold-body">
+        </ItemFold>
+        <ItemFold k="connections" tab={tab} setTab={setTab} folds={folds}>
         {true && (
           <Section>
             <p className="small">
@@ -2379,67 +2534,18 @@ function ItemForm(props: {
             </p>
           </Section>
         )}
-          </div>}
-        </div>
+        </ItemFold>
       <ErrorNote error={error} />
         </div>
         <div className="side-col">
+          {it && props.companyId ? <SetupCheckPanel itemId={it.id} companyId={props.companyId} stamp={JSON.stringify(it)} onSection={(k) => setTab(k as ItemSection)} /> : null}
           <SidePanel title="Switches">
             <div className="item-switches">
-                            <label className="check">
+              <label className="check">
                 <input type="checkbox" checked={disabled} onChange={(e) => setDisabled(e.target.checked)} />
                 Disabled
               </label>
-              <label className="check">
-                <input type="checkbox" checked={allowPurchase} onChange={(e) => setAllowPurchase(e.target.checked)} />
-                Allow purchase
-              </label>
-              {type === "service" && (
-                <label className="check">
-                  <input type="checkbox" checked={purchaseCharge} onChange={(e) => setPurchaseCharge(e.target.checked)} />
-                  Use as Purchase Charge
-                </label>
-              )}
-              {type === "service" && purchaseCharge && (
-                <label>
-                  Add to Stock Cost
-                  <Combobox
-                    value={addToStock}
-                    onChange={setAddToStock}
-                    options={STOCK_COST.map(([value, label]) => ({ value, label }))}
-                  />
-                </label>
-              )}
-              <label className="check">
-                <input type="checkbox" checked={allowSales} onChange={(e) => setAllowSales(e.target.checked)} />
-                Allow sales
-              </label>
-              {type === "service" && (
-                <label className="check">
-                  <input type="checkbox" checked={salesCharge} onChange={(e) => setSalesCharge(e.target.checked)} />
-                  Use as Sales Charge
-                </label>
-              )}
-              <label className="check">
-                <input type="checkbox" checked={offerAll} onChange={(e) => setOfferAll(e.target.checked)} />
-                Offer to all
-              </label>
-              <label className="check">
-                <Locked on={locked("maintain_stock")}>
-                  <input type="checkbox" checked={stocked} onChange={(e) => setStocked(e.target.checked)} />
-                  Maintain stock
-                </Locked>
-              </label>
-              <label className="check">
-                <input type="checkbox" checked={noSalesmanCommission} onChange={(e) => setNoSalesmanCommission(e.target.checked)} />
-                No Commission to Salesman
-              </label>
-              <label className="check">
-                <input type="checkbox" checked={noPurchaserCommission} onChange={(e) => setNoPurchaserCommission(e.target.checked)} />
-                No Commission to Purchaser
-              </label>
-              <p className="small">"Maintain stock" says whether stock of this item is kept, goods or service.</p>
-              <p className="small">"No Commission to Salesman / Purchaser" marks items left out when their commission is worked out.</p>
+              <p className="small">The other ticks sit in the sections they belong to: Allow Sales, Allow Purchase and Maintain Stock under General; the sales ticks under Sales; the purchase ticks under Purchase.</p>
             </div>
           </SidePanel>
           <SidePanel title="Tips">
