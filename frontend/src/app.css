@@ -6426,3 +6426,9 @@ table.grid tr.licence-norm-group td {
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 16px;
 }
+
+/* GST rate rows already in force on an item in use (Items.tsx): read-only, grey. */
+tr.locked-row td {
+  background: #f6f7f6;
+  color: #555;
+}

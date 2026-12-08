@@ -37,7 +37,7 @@ from audit import recorder
 from core import duplicates, erpnext, exchange
 from core.api import EDIT, VIEW, Signed, _check
 from core.gst_rates import refuse_unlisted_rates
-from core.locks import lock_status, refuse_key_changes, refuse_move_outside_top
+from core.locks import lock_status, refuse_key_changes, refuse_move_outside_top, uses
 from core.models import (
     USED_FOR,
     Branch,
@@ -309,7 +309,12 @@ class ItemSerializer(serializers.ModelSerializer):
         # The form and view read one item from items/<id>/, which has it.
         if self.context.get("list"):
             return None
-        return lock_status("item", item)
+        status = lock_status("item", item)
+        if status["in_use"]:
+            # GST rates up to this day are fixed (refuse_rate_changes).
+            last = last_entry_date(item)
+            status["entries_until"] = last.isoformat() if last else None
+        return status
 
     def get_warnings(self, item) -> list[str]:
         missing = [
@@ -385,6 +390,94 @@ def _check_rates(rates: list[dict]) -> list[dict]:
     return sorted(rates, key=lambda r: r["valid_from"])
 
 
+# The entries that carry an item, with the date that takes its GST rate (or
+# dates the entry). Drafts and cancelled entries count too: they hold a rate.
+ENTRY_DATES: list[tuple[str, str]] = [
+    ("buying.PurchaseOrderLine", "order__order_date"),
+    ("buying.PurchaseOrderCharge", "order__order_date"),
+    ("buying.GoodsReceiptLine", "receipt__receipt_date"),
+    ("buying.PurchaseInvoiceLine", "invoice__bill_date"),
+    ("buying.PurchaseInvoiceLine", "invoice__posting_date"),
+    ("buying.PurchaseInvoiceRateLine", "invoice__posting_date"),
+    ("buying.PurchaseInvoiceExpenseLine", "invoice__posting_date"),
+    ("buying.PurchaseInvoiceCharge", "invoice__posting_date"),
+    ("buying.PurchaseReturnLine", "ret__return_date"),
+    ("buying.DebitNoteLine", "note__note_date"),
+    ("buying.DebitNoteCharge", "note__note_date"),
+    ("buying.BillOfEntryLine", "entry__boe_date"),
+    ("selling.SalesOrderLine", "order__order_date"),
+    ("selling.SalesOrderCharge", "order__order_date"),
+    ("selling.DeliveryNoteLine", "note__note_date"),
+    ("selling.SalesInvoiceLine", "invoice__invoice_date"),
+    ("selling.SalesInvoiceCharge", "invoice__invoice_date"),
+    ("selling.CreditNoteLine", "note__note_date"),
+    ("stock.StockTransferLine", "transfer__transfer_date"),
+    ("stock.CustomerStockLine", "entry__entry_date"),
+    ("stock.OwnUseLine", "entry__entry_date"),
+    ("stock.OpeningStockLine", "entry__entry_date"),
+    ("stock.StockAdjustmentLine", "entry__entry_date"),
+    ("manufacturing.ManufacturingOrderLine", "order__order_date"),
+    ("core.ErpnextEntryItem", "entry__posting_date"),
+    ("posting.StockMove", "date"),
+]
+
+
+def last_entry_date(item: Item) -> date | None:
+    """The latest date of any entry that carries the item, or None."""
+    from django.apps import apps
+    from django.db.models import Max
+
+    last = None
+    for label, path in ENTRY_DATES:
+        day = apps.get_model(label).objects.filter(item=item).aggregate(d=Max(path))["d"]
+        if day is not None and (last is None or day > last):
+            last = day
+    return last
+
+
+def refuse_rate_changes(item: Item, rates: list[dict], user) -> None:
+    """GST rates of an item in use (Sidharth, 2026-12-08). Only an Owner may
+    change them, and only from a date after the item's last entry: a rate that
+    entries have taken can be neither changed nor removed, and a new rate may be
+    backdated only to a day with no entries on or after it. Imports run the same
+    check. An item no entry has used yet keeps its rates open."""
+    if not item.pk:
+        return
+    two = Decimal("0.01")
+    old = {(r.valid_from, r.rate.quantize(two)) for r in item.gst_rates.all()}
+    new = {(r["valid_from"], Decimal(r["rate"]).quantize(two)) for r in rates}
+    if old == new:
+        return
+    in_use = uses("item", item)
+    if not in_use:
+        return
+    if user is None or not getattr(user, "is_owner", False):
+        raise ValidationError(
+            {
+                "gst_rates": [
+                    "Only an Owner can change the GST rates of an item in use "
+                    f"({', '.join(in_use)})."
+                ]
+            }
+        )
+    last = last_entry_date(item)
+    if last is None:
+        return
+    # A row removed or changed matters from its own date on; so does a row added.
+    day, rate = min(old ^ new)
+    if day <= last:
+        what = "changed or removed" if (day, rate) in old else "added"
+        raise ValidationError(
+            {
+                "gst_rates": [
+                    f"The rate of {rate.normalize():f}% from {day:%d-%m-%Y} cannot be {what}: "
+                    f"entries use this item up to {last:%d-%m-%Y}. A rate change must start "
+                    f"after {last:%d-%m-%Y}."
+                ]
+            }
+        )
+
+
 ITEM_NUMBER = re.compile(r"[A-Za-z0-9/._-]+")
 
 
@@ -411,7 +504,7 @@ def _take_number(item: Item, number: str | None) -> None:
     item.item_number = number
 
 
-def _save_item(item: Item, data: dict) -> Item:
+def _save_item(item: Item, data: dict, user=None) -> Item:
     _take_number(item, data.pop("item_number", None))
     rows = data.pop("units", None)
     rates = data.pop("gst_rates", None)
@@ -593,6 +686,7 @@ def _save_item(item: Item, data: dict) -> Item:
         rates = _check_rates([dict(r) for r in rates])
         kept = {(r.valid_from, r.rate) for r in item.gst_rates.all()} if item.pk else set()
         refuse_unlisted_rates(rates, kept)
+        refuse_rate_changes(item, rates, user)
     try:
         item.full_clean(validate_constraints=False, exclude=["item_number"])
     except DjangoValidationError as exc:
@@ -909,7 +1003,9 @@ exchange.register(
         noun="item",
         serializer=ItemImportSerializer,
         queryset=lambda ctx: _queryset().order_by("name"),
-        save=lambda ctx, item, data: _save_item(item or Item(), data),
+        save=lambda ctx, item, data: _save_item(
+            item or Item(), data, getattr(getattr(ctx, "request", None), "user", None)
+        ),
         search=lambda ctx, rows, params: _search(rows, params),
         after=_follow_item_numbers,
         codes={
@@ -1251,7 +1347,7 @@ class ItemListView(APIView):
         serializer = ItemSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         item = Item()
-        _save_item(item, dict(serializer.validated_data))
+        _save_item(item, dict(serializer.validated_data), request.user)
         return Response(
             ItemSerializer(_queryset().get(pk=item.pk)).data, status=status.HTTP_201_CREATED
         )
@@ -1355,7 +1451,7 @@ class ItemDetailView(APIView):
             raise NotFound("No such item.")
         serializer = ItemSerializer(item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        _save_item(item, dict(serializer.validated_data))
+        _save_item(item, dict(serializer.validated_data), request.user)
         return Response(ItemSerializer(_queryset().get(pk=item.pk)).data)
 
 
