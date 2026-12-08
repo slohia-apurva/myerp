@@ -207,10 +207,11 @@ export const MANUAL: Chapter[] = [
             brands, units, batches, BOMs, warehouses), "Pricing & Terms" (price
             lists, credit terms, terms and conditions), "People & Transport"
             (people, transporters), "Mail" (mail templates, reminder schedule)
-            and "GST & Places" (HSN codes, countries, PIN codes). Point at a
+            "GST & Places" (HSN codes, countries, PIN codes) and "ImExp"
+            (advance licences; EPCG licences coming next). Point at a
             group, or click it, to see its list to the right; on a phone the list
             opens under the group. Ledger groups, ledgers, insurance policies, fixed assets,
-            warehouses and transporters open for the company you are working in. Owners also see "Admin", which
+            warehouses, transporters and advance licences open for the company you are working in. Owners also see "Admin", which
             holds "Company", "Users", "User roles", "Bill Reading" and "Reset data". "Help"
             opens this manual at the page for the screen you are on. On a
             phone the M logo, the company, the bell, "Help" and "Sign out" sit
@@ -5920,7 +5921,7 @@ export const MANUAL: Chapter[] = [
           An advance licence from DGFT lets the company import set quantities
           and values free of customs duty (BCD, SWS and IGST), against a promise
           to export set quantities and values in time. Keep each licence under
-          "Entry", then "Purchase", then "Advance Licences". Only an Owner can
+          "Masters", then "ImExp", then "Advance Licences". Only an Owner can
           add or change one; everyone who sees purchases can look.
         </p>
         <ul>

@@ -114,7 +114,7 @@ function DropMenu(props: { label: string; active: boolean; items: MenuItem[] }) 
 
 /** "Masters" in the top menu: the master lists. Company-wise masters open for
  * the company picked at the top right. */
-export function MastersMenu(props: { active: boolean; company?: Company; canSeeMasters: boolean }) {
+export function MastersMenu(props: { active: boolean; company?: Company; canSeeMasters: boolean; canSeePurchase?: boolean }) {
   const company = props.company;
   const see = props.canSeeMasters;
   const own = see && !!company; // company-wise masters need a company picked
@@ -172,6 +172,16 @@ export function MastersMenu(props: { active: boolean; company?: Company; canSeeM
         ["HSN codes", "#/hsn", see],
         ["Countries", "#/countries", see],
         ["PIN codes", "#/pin-codes", see],
+      ],
+    ],
+    // Import and export licences (Sidharth, 2026-12-08), moved here from Entry › Purchase.
+    // Seen by those who see purchases; only an Owner adds or changes a licence.
+    [
+      "ImExp",
+      [
+        ["Advance Licences", at("advance-licences"), own && !!props.canSeePurchase],
+        // A blank link is shown greyed, as coming next, until the EPCG page is built.
+        ["EPCG Licences", "", own && !!props.canSeePurchase],
       ],
     ],
   ];
@@ -356,10 +366,14 @@ function SubMenus(props: { label: string; active: boolean; groups: MenuGroup[] }
                         )}
                       </div>
                     </div>
-                  ) : (
+                  ) : x[1] ? (
                     <a key={x[0]} role="menuitem" href={x[1]} onClick={() => setOpen(false)}>
                       {x[0]}
                     </a>
+                  ) : (
+                    <span key={x[0]} className="soon">
+                      {x[0]} (coming next)
+                    </span>
                   ),
                 )}
               </div>
@@ -531,11 +545,6 @@ export function EntryMenu(props: { active: boolean; company: Company; orders: bo
               {props.orders && (
                 <a role="menuitem" href={`#/companies/${id}/bills-of-entry`} onClick={() => setOpen(false)}>
                   Bill of Entry
-                </a>
-              )}
-              {props.orders && (
-                <a role="menuitem" href={`#/companies/${id}/advance-licences`} onClick={() => setOpen(false)}>
-                  Advance Licences
                 </a>
               )}
               <a role="menuitem" href={`#/companies/${id}/purchase-returns`} onClick={() => setOpen(false)}>
