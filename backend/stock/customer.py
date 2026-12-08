@@ -2,10 +2,12 @@
 coming in and going back (Sidharth, 2026-11-22, preview 9c in mockups/planning).
 
 Stock Receipt   their goods arrive against their challan (their tea for job
-                work, their packing material). Each line says where it is put,
-                its batch (for an item that keeps batches) and how many bags;
-                Submit numbers it (series "stock_receipt") and puts the goods in
-                as THAT customer's stock (posting.StockMove.owner).
+                work, their packing material). Each line is put away into bins
+                as on the Goods Receipt: rows of bin, batch and packages
+                (Packages × Package Type × Qty per Package, a must; Sidharth
+                2026-12-08). Submit numbers it (series "stock_receipt"),
+                numbers every package and puts the goods in as THAT customer's
+                stock (posting.StockMove.owner).
 Stock Delivery  their goods go back to them unused. Bins and batches are picked
                 by the pick rule from that customer's stock only, on every Save
                 and again on Submit (series "stock_delivery"). Delivery Challan:
@@ -134,6 +136,25 @@ def _bin_out(b: CustomerStockBin, factor: Decimal) -> dict:
     }
 
 
+def _put_out(b: CustomerStockBin) -> dict:
+    """A receipt's put-away row, in the line's unit."""
+    return {
+        "id": b.pk,
+        "location": b.location_id,
+        "location_name": _location_label(b.location) if b.location else "",
+        "batch": b.batch_id,
+        "batch_number": b.batch.number if b.batch else b.batch_number,
+        "new_batch": b.batch_id is None and bool(b.batch_number),
+        "mfg_date": b.batch.mfg_date if b.batch else b.mfg_date,
+        "expiry_date": b.batch.expiry_date if b.batch else b.expiry_date,
+        "packages": b.packages,
+        "package_type": b.package_type,
+        "package_type_label": b.get_package_type_display() if b.package_type else "",
+        "package_qty": _plain(b.package_qty) if b.package_qty is not None else None,
+        "qty": _plain(b.qty),
+    }
+
+
 def _line_out(e: CustomerStock, ln: CustomerStockLine) -> dict:
     factor = _factor(ln.item_id, ln.unit_id)
     bins = list(ln.bins.all())
@@ -163,6 +184,8 @@ def _line_out(e: CustomerStock, ln: CustomerStockLine) -> dict:
         "package_type": ln.package_type,
         "package_type_label": ln.get_package_type_display(),
     }
+    if e.kind == RECEIPT:
+        out["puts"] = [_put_out(b) for b in bins]
     if e.kind == DELIVERY:
         out["picked"] = picking.plain(picked / factor)
         out["short_picked"] = picked < ln.qty * factor
@@ -209,7 +232,7 @@ def entry_out(e: CustomerStock, lines: bool = True) -> dict:
     if lines:
         rows = e.lines.select_related(
             "item__stock_unit", "unit", "batch", "location__parent__parent"
-        ).prefetch_related("bins__location", "bins__batch", "bins__package")
+        ).prefetch_related("bins__location__parent__parent", "bins__batch", "bins__package")
         data["lines"] = [_line_out(e, ln) for ln in rows]
         data["packages"] = bags_of(e) if e.kind == RECEIPT else []
     else:
@@ -266,19 +289,32 @@ def _fresh(e: CustomerStock) -> dict:
 # Saving a draft ----------------------------------------------------------------
 
 
-class LineSerializer(serializers.Serializer):
-    item = serializers.IntegerField()
-    unit = serializers.IntegerField()
-    qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal("0.000001"))
+class PutSerializer(serializers.Serializer):
+    """A receipt's "Put away into bins" row; its qty is its packages."""
+
     location = serializers.IntegerField(required=False, allow_null=True)
     batch_number = serializers.CharField(
         max_length=60, required=False, allow_blank=True, default=""
     )
+    mfg_date = serializers.DateField(required=False, allow_null=True)
     expiry_date = serializers.DateField(required=False, allow_null=True)
-    bags = serializers.IntegerField(required=False, min_value=0, default=0)
+    packages = serializers.IntegerField(required=False, allow_null=True, min_value=0)
     package_type = serializers.ChoiceField(
-        choices=[c for c, _ in PACKAGE_TYPES], required=False, default="bag"
+        choices=[c for c, _ in PACKAGE_TYPES], required=False, allow_blank=True, default=""
     )
+    package_qty = serializers.DecimalField(
+        max_digits=18, decimal_places=6, required=False, allow_null=True, min_value=Decimal("0")
+    )
+
+
+class LineSerializer(serializers.Serializer):
+    item = serializers.IntegerField()
+    unit = serializers.IntegerField()
+    # A delivery's quantity; a receipt's is the sum of its put-away rows.
+    qty = serializers.DecimalField(
+        max_digits=18, decimal_places=6, required=False, min_value=Decimal("0"), default=ZERO
+    )
+    puts = PutSerializer(many=True, required=False, default=list)
 
 
 class EntrySerializer(serializers.Serializer):
@@ -425,37 +461,74 @@ def _save(e: CustomerStock, data: dict) -> None:
         if unit.whole_numbers and row["qty"] != row["qty"].to_integral_value():
             errors.append(f"Line {k}: {item.name} is counted in whole {_unit_name(unit.unit)}.")
             continue
-        place, number = None, ""
+        puts = []
         if e.kind == RECEIPT:
-            if row.get("location"):
-                place = places.get(row["location"])
-                if place is None:
-                    errors.append(f"Line {k}: pick a place in {e.branch.name}.")
-                    continue
-            number = row.get("batch_number", "").strip()
-            if number and not item.batch_tracked:
-                errors.append(f"Line {k}: {item.name} does not keep batches.")
+            found = _check_puts(k, item, unit, row["puts"], places, e.branch)
+            if isinstance(found, str):
+                errors.append(found)
                 continue
-        rows.append((k, item, unit.unit, row, place, number))
+            puts = found
+            qty = sum((p["qty"] for p in puts), ZERO)
+        else:
+            qty = row["qty"]
+            if qty <= 0:
+                errors.append(f"Line {k}: give the quantity of {item.name}.")
+                continue
+        rows.append((k, item, unit.unit, qty, puts))
     if errors:
         raise ValidationError({"lines": errors})
     e.save()
     e.lines.all().delete()
-    for k, item, unit, row, place, number in rows:
-        CustomerStockLine.objects.create(
-            entry=e,
-            position=k,
-            item=item,
-            unit=unit,
-            qty=row["qty"],
-            location=place,
-            batch_number=number,
-            expiry_date=row.get("expiry_date") if number else None,
-            bags=(row.get("bags") or 0) if e.kind == RECEIPT else 0,
-            package_type=row.get("package_type") or "bag",
-        )
+    for k, item, unit, qty, puts in rows:
+        ln = CustomerStockLine.objects.create(entry=e, position=k, item=item, unit=unit, qty=qty)
+        CustomerStockBin.objects.bulk_create([CustomerStockBin(line=ln, **p) for p in puts])
     if e.kind == DELIVERY:
         pick(e)
+
+
+def _check_puts(k, item: Item, unit: ItemUnit, rows: list[dict], places, branch):
+    """A receipt line's put-away rows, checked; else the first thing wrong. Bags
+    are a must (Sidharth, 2026-12-08): every row gives its packages."""
+    if not rows:
+        return f"Line {k}: put {item.name} away into a bin (Edit bins)."
+    if len(rows) > 50:
+        return f"Line {k}: at most 50 bin rows on a line."
+    out = []
+    for n, row in enumerate(rows, start=1):
+        at = f"Line {k}, bin row {n}"
+        place = None
+        if row.get("location"):
+            place = places.get(row["location"])
+            if place is None:
+                return f"{at}: pick a bin or area in {branch.name}."
+        number = row.get("batch_number", "").strip()
+        if number and not item.batch_tracked:
+            return f"{at}: {item.name} does not keep batches."
+        mfg, expiry = row.get("mfg_date"), row.get("expiry_date")
+        if mfg and expiry and expiry < mfg:
+            return f"{at}: the expiry date is before the mfg date."
+        count, kind, each = row.get("packages"), row.get("package_type"), row.get("package_qty")
+        if not count or not kind or not each:
+            return (
+                f"{at}: give Packages, Package Type and Qty per Package. Every bag is "
+                "numbered, so none stays in stock wrongly."
+            )
+        qty = count * each
+        if unit.whole_numbers and qty != qty.to_integral_value():
+            return f"{at}: {item.name} is counted in whole {_unit_name(unit.unit)}."
+        out.append(
+            {
+                "location": place,
+                "batch_number": number,
+                "mfg_date": mfg if number else None,
+                "expiry_date": expiry if number else None,
+                "packages": count,
+                "package_type": kind,
+                "package_qty": each,
+                "qty": qty,
+            }
+        )
+    return out
 
 
 def pick(e: CustomerStock) -> None:
@@ -506,15 +579,24 @@ def problems(e: CustomerStock) -> list[dict]:
     fallback = default_put(e) if e.kind == RECEIPT else None
     for ln in _lines(e):
         if e.kind == RECEIPT:
-            if ln.item.batch_tracked and not ln.batch_number:
+            puts = list(ln.bins.all())
+            if not puts and not e.delivery_note_id:  # Bill and Hold lines carry their bin
                 out.append(
                     {
                         "line": ln.position,
-                        "text": f"Line {ln.position}, {ln.item.name}: give the batch "
-                        "(the customer's lot number, or one of our own).",
+                        "text": f"Line {ln.position}, {ln.item.name}: put it away into a bin "
+                        "(Edit bins).",
                     }
                 )
-            if ln.location is None and fallback is None:
+            if ln.item.batch_tracked and any(not (b.batch_id or b.batch_number) for b in puts):
+                out.append(
+                    {
+                        "line": ln.position,
+                        "text": f"Line {ln.position}, {ln.item.name}: give the batch on every "
+                        "bin row (the customer's lot number, or one of our own).",
+                    }
+                )
+            if fallback is None and any(b.location_id is None for b in puts):
                 out.append(
                     {
                         "line": ln.position,
@@ -552,18 +634,19 @@ def refused(e: CustomerStock, user) -> Response | None:
     return None
 
 
-def _batch(ln: CustomerStockLine) -> Batch | None:
-    if not ln.item.batch_tracked:
+def _batch(item: Item, number: str, expiry, mfg=None) -> Batch | None:
+    if not item.batch_tracked:
         return None
-    found = Batch.objects.filter(item=ln.item, number__iexact=ln.batch_number).first()
+    found = Batch.objects.filter(item=item, number__iexact=number).first()
     if found is not None:
         return found
     return save_batch(
         Batch(),
         {
-            "item": ln.item,
-            "number": ln.batch_number,
-            "expiry_date": ln.expiry_date,
+            "item": item,
+            "number": number,
+            "mfg_date": mfg,
+            "expiry_date": expiry,
             "status": Batch.RELEASED,
             "notes": "Made by a stock receipt (customer's goods)",
         },
@@ -586,13 +669,30 @@ def _submit(e: CustomerStock, user) -> None:
     if e.kind == RECEIPT:
         fallback = default_put(e)
         for ln in lines:
-            ln.batch = _batch(ln)
-            ln.location = ln.location or fallback
-            ln.save(update_fields=["batch", "location"])
-            qty = ln.qty * _factor(ln.item_id, ln.unit_id)
-            out.append(
-                StockLine(ln.item, ln.location, qty, batch=ln.batch, valued=False, owner=owner)
-            )
+            factor = _factor(ln.item_id, ln.unit_id)
+            puts = list(ln.bins.all())
+            if not puts:  # Bill and Hold: one line per bin the note sent, with our bag
+                ln.batch = _batch(ln.item, ln.batch_number, ln.expiry_date)
+                ln.location = ln.location or fallback
+                ln.save(update_fields=["batch", "location"])
+                out.append(
+                    StockLine(
+                        ln.item, ln.location, ln.qty * factor, batch=ln.batch, valued=False,
+                        owner=owner,
+                    )
+                )  # fmt: skip
+                continue
+            for b in puts:
+                if b.batch_id is None:
+                    b.batch = _batch(ln.item, b.batch_number, b.expiry_date, b.mfg_date)
+                b.location = b.location or fallback
+                b.save(update_fields=["batch", "location"])
+                out.append(
+                    StockLine(
+                        ln.item, b.location, b.qty * factor, batch=b.batch, valued=False,
+                        owner=owner,
+                    )
+                )  # fmt: skip
     else:
         for ln in lines:
             for b in ln.bins.all():
@@ -614,33 +714,31 @@ def _submit(e: CustomerStock, user) -> None:
 
 
 def _make_bags(e: CustomerStock, lines: list[CustomerStockLine]) -> None:
-    """Each bag or box gets its own number, PK-000241 and on, from the one series
-    of the whole group as for goods receipts; the line's quantity is shared
-    equally among its bags."""
-    with_bags = [ln for ln in lines if ln.bags]
-    if not with_bags:
+    """Each bag or box of every put-away row gets its own number, PK-000241 and
+    on, from the one series of the whole group, as on the Goods Receipt; each
+    holds the row's Qty per Package."""
+    puts = [(ln, b) for ln in lines for b in ln.bins.all() if b.packages]
+    if not puts:
         return
     seq = package_numbers.last_used()  # one series for the group, one numberer at a time
-    total = sum(ln.bags for ln in with_bags)
+    total = sum(b.packages for _, b in puts)
     made, n = [], 0
-    for ln in with_bags:
-        qty = ln.qty * _factor(ln.item_id, ln.unit_id)
-        each = (qty / ln.bags).quantize(Decimal("0.000001"))
-        for k in range(ln.bags):
+    for ln, b in puts:
+        each = b.package_qty * _factor(ln.item_id, ln.unit_id)
+        for _ in range(b.packages):
             seq += 1
             n += 1
-            this = each if k < ln.bags - 1 else qty - each * (ln.bags - 1)
             made.append(
                 Package(
                     company=e.company,
                     seq=seq,
                     number=package_numbers.label(seq),
-                    kind=ln.package_type,
+                    kind=b.package_type or "bag",
                     item=ln.item,
-                    batch=ln.batch,
-                    location=ln.location,
-                    qty=this,
-                    left_qty=this,
+                    batch=b.batch,
+                    location=b.location,
+                    qty=each,
+                    left_qty=each,
                     voucher_type=KINDS[e.kind],
                     voucher_id=e.pk,
                     voucher_number=e.number,
@@ -1021,6 +1119,17 @@ class EntryPdfView(APIView):
         )
 
         def where(ln) -> str:
+            if receipt and ln.get("puts"):
+                return "; ".join(
+                    (p["location_name"] or data["place_name"])
+                    + (f" · {p['batch_number']}" if p["batch_number"] else "")
+                    + (
+                        f" · {p['packages']} × {p['package_type_label']} of {p['package_qty']}"
+                        if p["packages"]
+                        else ""
+                    )
+                    for p in ln["puts"]
+                )
             if receipt:
                 return ln["location_name"] + (
                     f" · {ln['batch_number']}" if ln["batch_number"] else ""
@@ -1037,7 +1146,11 @@ class EntryPdfView(APIView):
                 ln["hsn"],
                 f"{ln['qty']} {ln['unit_name']}",
                 where(ln),
-                *([str(ln["bags"] or "")] if receipt else []),
+                *(
+                    [str(sum(p["packages"] or 0 for p in ln.get("puts", [])) or "")]
+                    if receipt
+                    else []
+                ),
             ]
             for ln in data["lines"]
         ]

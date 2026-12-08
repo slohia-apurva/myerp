@@ -264,14 +264,28 @@ class CustomerStockLine(models.Model):
 
 
 class CustomerStockBin(models.Model):
-    """A bin and batch (and package) a delivery line's goods leave from, in the
-    item's stock unit, picked from that customer's stock only."""
+    """Delivery: a bin and batch (and package) a line's goods leave from, in the
+    item's stock unit, picked from that customer's stock only.
+
+    Receipt: a row of the Goods Receipt's "Put away into bins" (Sidharth,
+    2026-12-08, mockups/bags-everywhere/2): a bin (blank = the entry's area),
+    the batch (a new one typed with its dates until Submit makes it) and its
+    packages, Packages × Package Type × Qty per Package = qty, in the LINE's
+    unit. Each package gets its own number on Submit."""
 
     line = models.ForeignKey(CustomerStockLine, on_delete=models.CASCADE, related_name="bins")
-    location = models.ForeignKey(WarehouseLocation, on_delete=models.PROTECT, related_name="+")
+    location = models.ForeignKey(
+        WarehouseLocation, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     batch = models.ForeignKey(
         Batch, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    batch_number = models.CharField(max_length=60, blank=True)  # receipt: until Submit
+    mfg_date = models.DateField(null=True, blank=True)
+    expiry_date = models.DateField(null=True, blank=True)
+    packages = models.PositiveIntegerField(null=True, blank=True)
+    package_type = models.CharField(max_length=10, choices=PACKAGE_TYPES, blank=True)
+    package_qty = models.DecimalField(**QTY, null=True, blank=True)
     package = models.ForeignKey(
         Package, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )

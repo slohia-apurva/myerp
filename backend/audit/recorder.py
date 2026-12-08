@@ -946,10 +946,22 @@ def _register() -> None:
                         or None,
                     ),
                     "bins": (
-                        "Taken from",
+                        "Bins",
                         lambda e: "; ".join(
-                            f"{b.line.item} {_number(b.qty)} from {b.location}"
-                            + (f" batch {b.batch}" if b.batch_id else "")
+                            f"{b.line.item} {_number(b.qty)} "
+                            + ("into " if e.kind == "receipt" else "from ")
+                            + str(b.location or "the area")
+                            + (
+                                f" batch {b.batch or b.batch_number}"
+                                if b.batch_id or b.batch_number
+                                else ""
+                            )
+                            + (
+                                f", {b.packages} × {b.get_package_type_display()} of "
+                                f"{_number(b.package_qty)}"
+                                if b.packages
+                                else ""
+                            )
                             for b in CustomerStockBin.objects.filter(line__entry=e).select_related(
                                 "line__item", "location", "batch"
                             )
