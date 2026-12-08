@@ -7407,6 +7407,17 @@ export const MANUAL: Chapter[] = [
             out less what earlier credit notes returned.
           </li>
           <li>
+            When the goods went out in numbered bags, the line opens "Bags
+            coming back": "+ Add bag", pick the "Bag Back" and the "Qty Back".
+            Only the bags that went to this customer on this invoice are
+            offered (GST: goods come back against the invoice they went on),
+            each up to what went out in it; any other bag is refused. A bag
+            keeps its number, so its label stays good, and a part-used bag
+            comes back with less in it. The line's "Return Qty" is the total
+            of its bags. On Submit the bags are back in stock in the "Into
+            Bin"; "Cancel" takes them out again.
+          </li>
+          <li>
             For a rate difference, "Items" lists the "Billed Qty" (less what
             was returned) and the "Bill Rate ₹"; type the "Correct Rate ₹".
             "Less / Unit ₹" shows the difference. A higher rate is refused: that

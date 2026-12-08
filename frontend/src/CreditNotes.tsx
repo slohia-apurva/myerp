@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { BatchLink } from "./BatchLink";
 import { StockEntries } from "./StockEntries";
 import { api, type SignedIn } from "./api";
@@ -53,7 +53,15 @@ type Line = {
   sent?: string;
   sent_from?: string;
   cost_rate?: string;
+  /** Bags coming back on this line, keeping their numbers. */
+  bags?: { package: number; number: string; qty: string }[];
+  /** Bags that went to the customer on this invoice (only they can come back, Sidharth 2026-12-08). */
+  bags_sent?: SentBag[];
+  loose_sent?: string;
 };
+type SentBag = { id: number; number: string; label: string; sent: string; left: string; text: string };
+type Pick = { key: number; bag: string; qty: string };
+let pickKey = 1;
 type Note = {
   id: number;
   company: number;
@@ -98,7 +106,11 @@ type Note = {
   dues_after?: { due_date: string; invoice: string; less: string; now_due: string }[];
   places?: { id: number; name: string; is_default: boolean }[];
 };
-type Edit = { qty: string; location: string; new_rate: string };
+type Edit = { qty: string; location: string; new_rate: string; picks: Pick[] };
+const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
+const pickedQty = (picks: Pick[]) => round6(picks.reduce((s, p) => s + Number(p.qty || 0), 0));
+/** A line whose goods went out in numbered bags comes back bag by bag. */
+const byBag = (l: Line) => (l.bags_sent?.length ?? 0) > 0 || (l.bags?.length ?? 0) > 0;
 type Portal = { irn: string; ack_no: string; ack_date: string; signed_qr: string };
 
 export const KINDS: [string, string][] = [
@@ -296,6 +308,7 @@ const editsOf = (n: Note): Record<number, Edit> =>
         qty: n.kind === "rate" || Number(l.qty) ? l.qty : "",
         location: l.location ? String(l.location) : "",
         new_rate: l.new_rate,
+        picks: (l.bags ?? []).map((b) => ({ key: pickKey++, bag: String(b.package), qty: b.qty })),
       },
     ]),
   );
@@ -365,7 +378,13 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
               const e = edits[l.id];
               return note.kind === "rate"
                 ? { id: l.id, new_rate: e?.new_rate === "" ? null : e?.new_rate }
-                : { id: l.id, qty: e?.qty || "0", ...(l.keeps_stock && note.kind === "goods_back" ? { location: e?.location ? Number(e.location) : null } : {}) };
+                : {
+                    id: l.id,
+                    qty: e?.qty || "0",
+                    ...(l.keeps_stock && note.kind === "goods_back"
+                      ? { location: e?.location ? Number(e.location) : null, bags: (e?.picks ?? []).filter((p) => p.bag && Number(p.qty) > 0).map((p) => ({ package: Number(p.bag), qty: p.qty })) }
+                      : {}),
+                  };
             }),
         submit,
       };
@@ -397,6 +416,10 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
   const isRate = note.kind === "rate";
   const back = note.kind === "goods_back";
   const setE = (lineId: number, patch: Partial<Edit>) => setEdits({ ...edits, [lineId]: { ...edits[lineId], ...patch } });
+  // Bags only: the line's Return Qty is its bags; with loose goods sent too, the qty stays typed.
+  const setPicks = (l: Line, picks: Pick[]) =>
+    setE(l.id, { picks, ...(Number(l.loose_sent || 0) > 0 ? {} : { qty: picks.length ? String(pickedQty(picks)) : "" }) });
+  const columns = 2 + (back ? 1 : 0) + 1 + (!isRate && draft ? 1 : 0) + (!isRate ? 1 : 0) + 1 + (back ? 1 : 0) + 1 + (isRate ? 2 : 0) + 4;
   /** A line as typed: the credit per unit, the quantity and the money, worked out here until Save. */
   const shown = (l: Line) => {
     const e = edits[l.id];
@@ -584,8 +607,10 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                   {lines.map((l, k) => {
                     const x = sums[k];
                     const e = edits[l.id];
+                    const bagRow = back && l.keeps_stock && byBag(l);
                     return (
-                      <tr key={l.id}>
+                      <Fragment key={l.id}>
+                      <tr>
                         <td>{l.position}</td>
                         <td>
                           <b>{l.item_name}</b>
@@ -600,7 +625,9 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                         {!isRate && draft && <td className="num">{l.returned}</td>}
                         {!isRate && (
                           <td className="num">
-                            {mayEdit ? (
+                            {mayEdit && bagRow && !(Number(l.loose_sent || 0) > 0) ? (
+                              <b>{e?.qty || "0"}</b>
+                            ) : mayEdit ? (
                               <input
                                 className="num-in"
                                 inputMode="decimal"
@@ -654,6 +681,21 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                         <td className="num">{money(x.tax)}</td>
                         <td className="num">{money(x.amount)}</td>
                       </tr>
+                      {bagRow && (
+                        <tr className="grn-put-row">
+                          <td />
+                          <td colSpan={columns - 1}>
+                            {mayEdit ? (
+                              <BagsBack line={l} picks={e?.picks ?? []} onChange={(picks) => setPicks(l, picks)} />
+                            ) : (
+                              <span className="small">
+                                Bags back: {(l.bags ?? []).map((b) => `${b.number} (${Number(b.qty)} ${l.unit_name})`).join(", ") || "none"}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                      </Fragment>
                     );
                   })}
                 </tbody>
@@ -828,5 +870,72 @@ function Facts({ rows }: { rows: [string, string][] }) {
           </div>
         ))}
     </dl>
+  );
+}
+
+/** "Put away into bins" for a sales return: only the bags that went to this customer on this
+ * invoice can come back (GST), keeping their numbers; part of a bag may come back. */
+function BagsBack({ line: l, picks, onChange }: { line: Line; picks: Pick[]; onChange: (picks: Pick[]) => void }) {
+  const bags = l.bags_sent ?? [];
+  const set = (key: number, patch: Partial<Pick>) => onChange(picks.map((p) => (p.key === key ? { ...p, ...patch } : p)));
+  const count = picks.filter((p) => p.bag && Number(p.qty) > 0).length;
+  const missing = picks.some((p) => Number(p.qty) > 0 && !p.bag);
+  return (
+    <div className="grn-put">
+      <div className="grn-put-head">
+        <b>Bags coming back</b> <span className="small-inline">· only the bags that went out on this invoice; a bag keeps its number</span>
+      </div>
+      {picks.length > 0 && (
+        <div className="grn-put-scroll">
+          <table className="grid">
+            <thead>
+              <tr>
+                <th>Bag Back</th>
+                <th className="num">Went Out</th>
+                <th className="num">Qty Back ({l.unit_name})</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {picks.map((p, n) => {
+                const bag = bags.find((k) => String(k.id) === p.bag);
+                const taken = new Set(picks.filter((x) => x.key !== p.key).map((x) => x.bag));
+                return (
+                  <tr key={p.key}>
+                    <td style={{ minWidth: 260 }}>
+                      <Combobox
+                        value={p.bag}
+                        onChange={(v) => set(p.key, { bag: v, qty: bags.find((k) => String(k.id) === v)?.left ?? p.qty })}
+                        ariaLabel={`Bag back ${n + 1}`}
+                        placeholder="Pick the bag…"
+                        options={bags.filter((k) => !taken.has(String(k.id))).map((k) => ({ value: String(k.id), label: k.text, hint: k.label }))}
+                      />
+                    </td>
+                    <td className="num">{bag ? Number(bag.sent) : ""}</td>
+                    <td className="num">
+                      <input className="num-in" inputMode="decimal" aria-label={`Qty back ${n + 1}`} value={p.qty} onChange={(ev) => set(p.key, { qty: ev.target.value.replace(/[^\d.]/g, "") })} />
+                      {bag && Number(p.qty) > 0 && Number(p.qty) < Number(bag.left) && <span className="small">part used; the bag comes back with {Number(p.qty)} {l.unit_name}</span>}
+                    </td>
+                    <td>
+                      <button type="button" className="link danger" title="Remove this bag" onClick={() => onChange(picks.filter((x) => x.key !== p.key))}>
+                        ×
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="grn-put-foot">
+        <button type="button" className="link" onClick={() => onChange([...picks, { key: pickKey++, bag: "", qty: "" }])}>
+          + Add bag
+        </button>
+        <span className={missing ? "bad-note" : "ok-note"}>
+          {missing ? "Pick the bag on every row" : `${count ? "✓ " : ""}${count} ${count === 1 ? "bag" : "bags"} back · ${pickedQty(picks)} ${l.unit_name}`}
+        </span>
+      </div>
+    </div>
   );
 }
