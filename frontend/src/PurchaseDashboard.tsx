@@ -46,19 +46,19 @@ type Home = {
   suppliers: { id: number; name: string; value: string; on_time: string | null; grade: string }[];
 };
 
-const lakh = (v: string | number) => (Number(v) / 100000).toLocaleString("en-IN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
-const whole = (v: string) => Number(v).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+export const lakh = (v: string | number) => (Number(v) / 100000).toLocaleString("en-IN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+export const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
+export const whole = (v: string) => Number(v).toLocaleString("en-IN", { maximumFractionDigits: 0 });
 const STATUS: Record<string, [string, string]> = { risk: ["solid-bad", "Runs out first"], late: ["warn", "Late"], today: ["info", "Today"] };
 const GRADE: Record<string, string> = { A: "on", B: "warn", C: "solid-bad" };
 const RED_TODO = new Set(["reorder", "remind", "gstr2b"]);
 
-function greeting(): string {
+export function greeting(): string {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
-function Go({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) {
+export function Go({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) {
   return (
     <a
       className={className}
@@ -73,7 +73,7 @@ function Go({ href, children, className }: { href: string; children: React.React
   );
 }
 
-function Box({ title, link, href, children }: { title: string; link?: string; href?: string; children: React.ReactNode }) {
+export function Box({ title, link, href, children }: { title: string; link?: string; href?: string; children: React.ReactNode }) {
   return (
     <div className="panel-card mis-box">
       <div className="mis-head">
@@ -85,7 +85,7 @@ function Box({ title, link, href, children }: { title: string; link?: string; hr
   );
 }
 
-function MonthBars({ months }: { months: Home["months"] }) {
+export function MonthBars({ months, label = "Purchases by month" }: { months: { short: string; value: string; part: boolean }[]; label?: string }) {
   const W = 420;
   const H = 150;
   const left = 40;
@@ -97,7 +97,7 @@ function MonthBars({ months }: { months: Home["months"] }) {
   const bw = Math.min(64, slot * 0.6);
   const y = (v: number) => pad + H - (v / top) * H;
   return (
-    <svg className="rate-chart" viewBox={`0 0 ${W} ${H + pad + 24}`} role="img" aria-label="Purchases by month">
+    <svg className="rate-chart" viewBox={`0 0 ${W} ${H + pad + 24}`} role="img" aria-label={label}>
       {[0, 0.5, 1].map((f) => (
         <g key={f}>
           <line x1={left} x2={W} y1={y(f * top)} y2={y(f * top)} stroke="#e7ebef" />

@@ -384,6 +384,51 @@ export const MANUAL: Chapter[] = [
             grade. Each box's link opens its report.
           </li>
         </ul>
+        <h3>Sales home page</h3>
+        <p>
+          Anyone whose role works in sales starts on the "Sales" page of the
+          Dashboard; an Owner starts on "Overview" and clicks "Sales" beside it.
+          Only your own entries are counted: sales orders whose Salesman is
+          linked to you in Masters › People, or that you made, with their pick
+          lists, delivery notes and invoices, and the bills of customers you are
+          the salesman of. An Owner sees everyone's. If you are not linked to a
+          salesman, a note says so and only the entries you made are counted.
+          Picking and despatch are done by the stock keeper.
+        </p>
+        <ul>
+          <li>
+            The buttons "New Sales Order", "Sales Invoices", "Accounts
+            Receivable" and "Stock Summary" open those screens. "All branches"
+            can be changed to one branch.
+          </li>
+          <li>
+            Six figures for today: "To Despatch Today" (orders whose Delivery By
+            is today, their value and how many are picked), "Late Orders" (past
+            Delivery By, not all sent), "Waiting for Stock" (open orders with no
+            pick list yet), "Delivered, Not Billed" (delivery notes with no
+            invoice), "To Collect This Week" (bills due by Sunday, with what is
+            overdue) and "Sold This Month" (taxable value less credit notes,
+            with last month).
+          </li>
+          <li>
+            "To Do" lists only what needs doing: draft sales orders, orders On
+            Hold, pick lists picked with no delivery note, delivery notes
+            waiting for an invoice, invoices waiting for their e-invoice (IRN),
+            draft invoices (Bill and Hold ones too) and customers with bills
+            overdue more than 30 days. Each line's button opens the list that
+            holds the work.
+          </li>
+          <li>
+            Below: "Orders Due: Late, Today and Next 7 Days" (each line marked
+            "Late", "Waiting for Stock", "Picking" or "Picked"; click an order to
+            open it), "Collections Due This Week" (the biggest customers to
+            collect from), "Sales by Month" for the last four months, "This Month
+            by Item Group" (a pie of the main item groups), "Shipments On The
+            Way" (open shipments, delayed ones first, and those delivered in the
+            last 3 days), "My Customers This Month" (sold, orders and overdue)
+            and your "Latest Notices".
+          </li>
+        </ul>
       </>
     ),
   },
@@ -7121,7 +7166,8 @@ export const MANUAL: Chapter[] = [
         <h3>Find the delivery notes</h3>
         <p>
           Click "Entry", point at "Sales" and click "Delivery Note". Pick
-          "Draft", "Submitted", "Cancelled" or "All" in the box above the
+          "Draft", "Submitted", "Submitted, Not Billed" (gone out, no sales
+          invoice submitted yet), "Cancelled" or "All" in the box above the
           list; every column has its own "Search" box. Click a note to see it
           at the right with "Open" and "Print". Who may see or make delivery
           notes: people whose role may see or make sales or stock entries.

@@ -57,8 +57,8 @@ const GREEN = "#2e9e62";
 const BLUE = "#2b6cb0";
 const AMBER = "#c98a00";
 const RED = "#b42318";
-const GREY = "#9aa5b1";
-const SLICES = [GREEN, BLUE, AMBER, "#7b4fa0", "#d9822b", GREY];
+export const GREY = "#9aa5b1";
+export const SLICES = [GREEN, BLUE, AMBER, "#7b4fa0", "#d9822b", GREY];
 const AGE_COLOURS = [GREEN, AMBER, AMBER, RED, RED];
 const GRADE_COLOURS: Record<string, string> = { A: GREEN, B: AMBER, C: RED };
 const WATCH_PILL: Record<string, string> = { msme: "solid-bad", rate: "warn", gstr2b: "solid-bad", late: "info", grade: "probable", unbilled: "warn", recover: "warn" };
@@ -86,7 +86,7 @@ const lakh = (v: string | number) => (Number(v) / 100000).toLocaleString("en-IN"
 /** A chart's scale line: one decimal, or two where the scale is small. */
 const tick = (v: number, top: number) => (v / 100000).toLocaleString("en-IN", { minimumFractionDigits: top < 200000 ? 2 : 1, maximumFractionDigits: top < 200000 ? 2 : 1 });
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
-const shortMoney = (v: string | number) => {
+export const shortMoney = (v: string | number) => {
   const n = Number(v);
   return Math.abs(n) >= 10000000 ? `${(n / 10000000).toLocaleString("en-IN", { maximumFractionDigits: 2 })} Cr` : `${lakh(n)} L`;
 };
@@ -197,7 +197,7 @@ function MonthLine({ s }: { s: Summary }) {
 }
 
 /** A donut with its legend beside it. */
-function Donut({ slices, middle, note, empty }: { slices: { label: string; value: number; colour: string; right: string }[]; middle: string; note: string; empty: string }) {
+export function Donut({ slices, middle, note, empty }: { slices: { label: string; value: number; colour: string; right: string }[]; middle: string; note: string; empty: string }) {
   const total = slices.reduce((t, x) => t + x.value, 0);
   if (!total) return <p className="small">{empty}</p>;
   const r = 52;

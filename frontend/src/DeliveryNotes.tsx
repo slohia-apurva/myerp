@@ -133,6 +133,7 @@ const VIEWS: [string, string][] = [
   ["all", "All"],
   ["draft", "Draft"],
   ["submitted", "Submitted"],
+  ["not_billed", "Submitted, Not Billed"],
   ["cancelled", "Cancelled"],
 ];
 const MODES: [string, string][] = [
