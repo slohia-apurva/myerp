@@ -51,6 +51,7 @@ const OwnUsePage = lazy(() => import("./OwnUse").then((m) => ({ default: m.OwnUs
 const ErpnextMonthsPage = lazy(() => import("./ErpnextMonths").then((m) => ({ default: m.ErpnextMonthsPage })));
 const ErpnextEntriesPage = lazy(() => import("./ErpnextEntries").then((m) => ({ default: m.ErpnextEntriesPage })));
 const OpeningStockPage = lazy(() => import("./OpeningStock").then((m) => ({ default: m.OpeningStockPage })));
+const StockAdjustmentPage = lazy(() => import("./StockAdjustment").then((m) => ({ default: m.StockAdjustmentPage })));
 const ManufacturingOrdersPage = lazy(() => import("./ManufacturingOrders").then((m) => ({ default: m.ManufacturingOrdersPage })));
 const StockLedgerPage = lazy(() => import("./Reports").then((m) => ({ default: m.StockLedgerPage })));
 const ProcurementTrackerPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.ProcurementTrackerPage })));
@@ -240,14 +241,14 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             />
           )}
           {((canReceive && current.company?.modules.includes("purchase")) || (canSeeSales && current.company?.modules.includes("sales")) || (canSeeStock && current.company?.modules.includes("stock"))) && current.company && (
-            <EntryMenu purchase={canReceive && current.company.modules.includes("purchase")} sales={canSeeSales && current.company.modules.includes("sales")} stock={canSeeStock && current.company.modules.includes("stock")} production={canSeeProduction && current.company.modules.includes("production")} active={page === "companies" && (sub === "manufacturing-orders" || sub === "stock-transfers" || sub === "stock-receipts" || sub === "stock-deliveries" || sub === "own-use" || sub === "opening-stock" || sub === "sales-orders" || sub === "pick-lists" || sub === "scan-picking" || sub === "delivery-notes" || sub === "sales-invoices" || sub === "credit-notes" || sub === "purchase-orders" || sub === "goods-receipts" || sub === "purchase-invoices" || sub === "purchase-returns" || sub === "debit-notes" || sub === "bills-of-entry" || sub === "supplier-complaints" || sub === "tds-adjustments" || sub === "tds-check" || sub === "stock-check")} company={current.company} orders={canSeePurchase} tds={canSeeBooks || session.user.is_owner} owner={session.user.is_owner} />
+            <EntryMenu purchase={canReceive && current.company.modules.includes("purchase")} sales={canSeeSales && current.company.modules.includes("sales")} stock={canSeeStock && current.company.modules.includes("stock")} production={canSeeProduction && current.company.modules.includes("production")} active={page === "companies" && (sub === "manufacturing-orders" || sub === "stock-transfers" || sub === "stock-receipts" || sub === "stock-deliveries" || sub === "own-use" || sub === "opening-stock" || sub === "stock-adjustments" || sub === "sales-orders" || sub === "pick-lists" || sub === "scan-picking" || sub === "delivery-notes" || sub === "sales-invoices" || sub === "credit-notes" || sub === "purchase-orders" || sub === "goods-receipts" || sub === "purchase-invoices" || sub === "purchase-returns" || sub === "debit-notes" || sub === "bills-of-entry" || sub === "supplier-complaints" || sub === "tds-adjustments" || sub === "tds-check" || sub === "stock-check")} company={current.company} orders={canSeePurchase} tds={canSeeBooks || session.user.is_owner} owner={session.user.is_owner} />
           )}
           {(canSeeStock || canSeeBooks || (canSeePurchase && current.company?.modules.includes("purchase"))) && current.company && (
             <ReportsMenu active={page === "companies" && REPORTS.includes(sub ?? "")} company={current.company} stock={canSeeStock} books={canSeeBooks} purchase={canSeePurchase && current.company.modules.includes("purchase")} sales={canSeeSales && current.company.modules.includes("sales")} />
           )}
           {(
             <AdminMenu
-              active={page === "report-schedules" || page === "users" || page === "roles" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "group-companies" || page === "migration" || (page === "companies" && !["ledgers", "groups", "couriers", "insurance", "fixed-assets", "warehouses", "party-verification", "sales-orders", "pick-lists", "scan-picking", "delivery-notes", "sales-invoices", "credit-notes", "purchase-orders", "goods-receipts", "purchase-invoices", "purchase-returns", "debit-notes", "bills-of-entry", "advance-licences", "supplier-complaints", "tds-adjustments", "tds-check", "stock-check", "stock-transfers", "stock-receipts", "stock-deliveries", "own-use", "opening-stock", "manufacturing-orders", ...REPORTS].includes(sub ?? ""))}
+              active={page === "report-schedules" || page === "users" || page === "roles" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "group-companies" || page === "migration" || (page === "companies" && !["ledgers", "groups", "couriers", "insurance", "fixed-assets", "warehouses", "party-verification", "sales-orders", "pick-lists", "scan-picking", "delivery-notes", "sales-invoices", "credit-notes", "purchase-orders", "goods-receipts", "purchase-invoices", "purchase-returns", "debit-notes", "bills-of-entry", "advance-licences", "supplier-complaints", "tds-adjustments", "tds-check", "stock-check", "stock-transfers", "stock-receipts", "stock-deliveries", "own-use", "opening-stock", "stock-adjustments", "manufacturing-orders", ...REPORTS].includes(sub ?? ""))}
               canSeeMasters={canSeeMasters}
               canManageUsers={canManageUsers}
               canMigrate={canMigrate}
@@ -367,6 +368,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <ErpnextEntriesPage key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "opening-stock" && canSeeStock ? (
             <OpeningStockPage key={id} companyId={id} session={session} />
+          ) : page === "companies" && id && sub === "stock-adjustments" && canSeeStock ? (
+            <StockAdjustmentPage key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "stock-check" && canSeePurchase ? (
             <StockCheckPage key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "purchase-orders" && canSeePurchase ? (

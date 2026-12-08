@@ -143,7 +143,7 @@ urlpatterns = [
         name="stock-adjustment-cancel",
     ),
     path(
-        "stock-adjustments/<int:pk>/posting/",
+        "stock-adjustments/<int:pk>/ledger-posting/",
         adjustment.StockAdjustmentPostingView.as_view(),
         name="stock-adjustment-posting",
     ),

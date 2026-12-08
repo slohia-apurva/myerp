@@ -80,7 +80,7 @@ def test_gains_and_shortages_post_stock_and_books(owner, counted):  # noqa: F811
     e = made.json()
     assert (e["gain"], e["short"], e["value"]) == ("1300.00", "80.00", "1220.00")
     assert [x["in_books"] for x in e["lines"]] == ["100", None, "50"]
-    shown = call(owner, "get", f"stock-adjustments/{e['id']}/posting/").json()
+    shown = call(owner, "get", f"stock-adjustments/{e['id']}/ledger-posting/").json()
     assert [(r["ledger_name"], r["debit"], r["credit"]) for r in shown["rows"]] == [
         ("Stock", "1220.00", "0.00"),
         ("Stock Adjustment", "0.00", "1220.00"),
