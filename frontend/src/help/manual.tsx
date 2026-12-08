@@ -7580,6 +7580,60 @@ export const MANUAL: Chapter[] = [
             the columns you can add).
           </li>
         </ul>
+        <h3>Item Setup Check</h3>
+        <ul>
+          <li>
+            Lists the items whose setup is not complete, so that planning,
+            draft orders, posting or GST cannot run on their own, for the
+            company picked at the top right. Each item shows a mark for every
+            thing missing: red when the automatic step stops or skips the item,
+            amber when it still runs but has to guess (an "Expected Delivery"
+            on the order date, a rate of 0).
+          </li>
+          <li>
+            "Items" is "In Use (stock, or entries in last 12 months)" at first:
+            items with stock in the company, or a stock entry, purchase order or
+            sales order in it in the last 12 months. Pick "All Active Items" to
+            check the whole list. "Branch" checks Stock Planning at one branch
+            only; "Check", "Item Group" and "Main Fulfilment" narrow the list.
+            The boxes above the list count the items with a mark in each area
+            ("Planning", "Manufacturing", "Customer Goods", "Ledgers", "GST");
+            click one to show that area only, and click it again for all.
+          </li>
+          <li>
+            The checks: "No Main Fulfilment" and "No Stock Planning" (items
+            that keep stock; charges such as freight are left out), "No Transfer
+            From Branch", "No Preferred Supplier", "Supplier Has No Ledger
+            Here", "No Lead Time" and "No Buying Rate" (no supplier price or
+            buying price list rate valid today) for purchased items, "No
+            Default BOM" and "No Best Before" (batch items) for manufactured
+            ones, "No Customer" and "Twin Not Customer Provided" (Bill and
+            Hold) for customer goods, the item group's "Stock Ledger",
+            "COGS/Expense Ledger" and "Sales Ledger" for this company, "No GST
+            Rate" and "No Delivery HSN" (job work). The box "What Is Checked"
+            under the list says, for each, which items it looks at and what
+            stops without it.
+          </li>
+          <li>
+            Click a mark, or "Fix ›" for the first one, to open where it is
+            set: the item at its section ("Stock Planning", "Purchase", "GST"
+            and so on), the item group for a ledger, the company's ledgers for a
+            supplier ledger, or a new BOM for the item. Click the item code to
+            open the item.
+          </li>
+          <li>
+            An Owner can use "Mark Not Needed…" on an item to tick the marks it
+            never needs in this company (for example an item bought only on
+            demand, never planned), with a reason. Those marks are hidden until
+            "Show Marked Not Needed" is ticked, and then show grey with "(not
+            needed)".
+          </li>
+          <li>
+            "Actions ▾" has "Choose Columns…", "Print", "Download PDF",
+            "Export to Excel" (every item, not just the page shown) and
+            "Schedule Email…", to have the list mailed on a schedule.
+          </li>
+        </ul>
         <Note>
           To check a goods receipt: the Stock Summary should show the accepted
           quantity of each item in the bins it was put away in, and the Stock

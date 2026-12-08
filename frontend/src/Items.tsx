@@ -1155,6 +1155,9 @@ function factors(stock: string, rows: Row[]): Map<string, number> {
   return f;
 }
 
+const ITEM_SECTIONS = ["general", "sales", "purchase", "gst", "stock", "units", "names", "prices", "supplier-prices", "accounts", "connections", "planning"] as const;
+type ItemSection = "none" | (typeof ITEM_SECTIONS)[number];
+
 function ItemForm(props: {
   title: string;
   item: Item | null;
@@ -1272,7 +1275,11 @@ function ItemForm(props: {
   );
   const [error, setError] = useState<unknown>("");
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<"none" | "general" | "sales" | "purchase" | "gst" | "stock" | "units" | "names" | "prices" | "supplier-prices" | "accounts" | "connections" | "planning">("general");
+  // `&section=planning` (from Reports › Stock › Item Setup Check's "Fix ›") opens that section.
+  const [tab, setTab] = useState<ItemSection>(() => {
+    const asked = hashParam("section") as ItemSection | null;
+    return asked && (ITEM_SECTIONS as readonly string[]).includes(asked) ? asked : "general";
+  });
 
   const used = new Set(rows.map((r) => r.unit));
   const offered = (current: string) =>

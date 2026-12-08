@@ -519,3 +519,29 @@ class StockAdjustmentLine(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_direction_display()} {self.item} × {self.qty} at {self.location}"
+
+
+class ItemSetupSkip(models.Model):
+    """A mark of Reports › Stock › Item Setup Check that an Owner said is not
+    needed for this item in this company (Sidharth, 2026-12-08, preview
+    mockups/item-setup-check/1), e.g. an item bought only on demand that is
+    never planned. The report hides it unless "Show Marked Not Needed"."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="+")
+    item = models.ForeignKey(Item, on_delete=models.CASCADE, related_name="+")
+    check_code = models.CharField(max_length=4)  # a code of stock.item_setup.CHECKS, e.g. "P2"
+    reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "item", "check_code"], name="item_setup_skip_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.item} {self.check_code} not needed in {self.company}"

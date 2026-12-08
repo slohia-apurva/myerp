@@ -78,6 +78,7 @@ const RcmRegisterPage = lazy(() => import("./RcmRegister").then((m) => ({ defaul
 const PurchaseRegisterPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.PurchaseRegisterPage })));
 const ExpensesAgainstBillsPage = lazy(() => import("./PurchaseReports").then((m) => ({ default: m.ExpensesAgainstBillsPage })));
 const BatchCostPage = lazy(() => import("./BatchCost").then((m) => ({ default: m.BatchCostPage })));
+const ItemSetupCheckPage = lazy(() => import("./ItemSetupCheck").then((m) => ({ default: m.ItemSetupCheckPage })));
 const CustomerItemStockPage = lazy(() => import("./CustomerItemStock").then((m) => ({ default: m.CustomerItemStockPage })));
 const CustomerItemSummaryPage = lazy(() => import("./CustomerItemSummary").then((m) => ({ default: m.CustomerItemSummaryPage })));
 const StockSummaryPage = lazy(() => import("./Reports").then((m) => ({ default: m.StockSummaryPage })));
@@ -107,7 +108,7 @@ const SupplierReplyPage = lazy(() => import("./SupplierReply").then((m) => ({ de
 
 type Page = "home" | "users" | "roles" | "companies" | "credit-terms" | "price-lists" | "terms" | "mail-templates" | "reminder-schedule" | "units" | "item-groups" | "brands" | "sales-people" | "batches" | "items" | "boms" | "hsn" | "reset" | "bill-reading" | "gst-portal" | "group-companies" | "migration" | "request-addition" | "countries" | "pin-codes" | "help" | "bins" | "report-schedules";
 /** The screens under "Reports" in the top menu. */
-const REPORTS = ["stock-summary", "stock-ledger", "batch-cost", "customer-item-stock", "customer-item-summary", "trial-balance", "ledger-statement", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "tds-certificates", "item-purchase-analysis", "supplier-purchase-summary", "rate-variance", "purchase-price-history", "order-receipt-bill-match", "supplier-performance", "supplier-complaints-analysis", "purchase-returns-debit-notes", "goods-due-reorder", "payment-due-cash-outflow", "purchase-mis", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
+const REPORTS = ["stock-summary", "stock-ledger", "batch-cost", "item-setup-check", "customer-item-stock", "customer-item-summary", "trial-balance", "ledger-statement", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "tds-certificates", "item-purchase-analysis", "supplier-purchase-summary", "rate-variance", "purchase-price-history", "order-receipt-bill-match", "supplier-performance", "supplier-complaints-analysis", "purchase-returns-debit-notes", "goods-due-reorder", "payment-due-cash-outflow", "purchase-mis", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
 type Route = { page: Page; id?: number; sub?: string; subId?: number; topic?: string };
 
 function routeFromHash(): Route {
@@ -331,6 +332,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <StockSummaryPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "batch-cost" && canSeeStock ? (
             <BatchCostPage key={id} companyId={id} />
+          ) : page === "companies" && id && sub === "item-setup-check" && canSeeStock ? (
+            <ItemSetupCheckPage key={id} companyId={id} canEdit={session.permissions.includes("masters.edit")} />
           ) : page === "companies" && id && sub === "customer-item-stock" && canSeeStock ? (
             <CustomerItemStockPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "customer-item-summary" && canSeeStock ? (
