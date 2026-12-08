@@ -5378,6 +5378,16 @@ button.conn-plus {
   display: block;
   color: var(--green);
 }
+.rate-locked.expired input,
+.rate-locked.expired input:focus {
+  background: #fde8e7;
+  border-color: var(--red);
+  color: var(--red);
+  font-weight: 700;
+}
+.small.rate-from.expired {
+  color: var(--red);
+}
 .small.rate-typed {
   display: block;
   color: var(--amber);

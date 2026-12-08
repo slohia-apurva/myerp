@@ -25,7 +25,7 @@ import { type PickBrief } from "./PickLists";
 import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
-import { RateBox, RateSource } from "./RateLock";
+import { priceExpired, RateBox, RateSource, useExpiredPrices } from "./RateLock";
 
 /** Entry > Sales > Sales Order: what a customer asked the company for. A draft can be
  * changed; Submit gives it its number and fixes it. Nothing here posts to the books.
@@ -685,6 +685,9 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
     lines.forEach((l) => l.item && fetchRate(l));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customer, orderDate]);
+  // Back from adding a new price in another tab: lines whose price had expired read
+  // their rate again (Sidharth, 2026-12-08).
+  useOnReturn(() => lines.forEach((l) => l.item && l.locked && priceExpired(l.source) && fetchRate(l)));
   const change = (key: number, patch: Partial<Draft>) => {
     setLines((ls) => {
       let next = ls.map((l) => (l.key === key ? { ...l, ...patch } : l));
@@ -754,6 +757,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   const [draftId, setDraftId] = useState<number | null>(order?.id ?? null);
   const [savedAt, setSavedAt] = useState("");
   const keepAt = (id: number) => window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${base(companyId)}?form=${id}`);
+  const expired = useExpiredPrices(); // Submit stopped by a price past its Valid Upto
   const save = async (submit: boolean) => {
     setError("");
     setBusy(true);
@@ -808,7 +812,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
         setDraftId(kept);
         keepAt(kept);
       }
-      setError(err);
+      if (!expired.caught(err)) setError(err);
       window.scrollTo({ top: 0, behavior: "smooth" });
       setBusy(false);
     }
@@ -822,6 +826,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
 
   return (
     <section className="page item-edit">
+      {expired.popup}
       <PageHeader
         title={draftId && !order ? "Edit Sales Order" : props.title}
         sub={savedAt ? `Saved as a draft at ${savedAt}. Carry on, or click "Close" and finish it later.` : undefined}
@@ -1083,6 +1088,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                             label={`Rate ${i + 1}`}
                             value={l.rate}
                             locked={l.locked}
+                            expired={l.locked && priceExpired(l.source)}
                             onChange={(v) => change(l.key, { rate: v, rateTyped: true, source: "" })}
                             why="This rate comes from the customer's own price or its price list. To change it, change the price list (Masters › Price Lists) or the customer's Item Prices."
                           />
@@ -1310,6 +1316,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
     closeThisTab(() => {
       window.location.hash = base(companyId);
     });
+  const expired = useExpiredPrices();
   const act = async (path: string, body: object = {}) => {
     setError("");
     try {
@@ -1318,7 +1325,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
       setCancelling(false);
       announceSaved("sales_order_saved", { id, name: done.number || "Draft" });
     } catch (err) {
-      setError(err);
+      if (!expired.caught(err)) setError(err);
     }
   };
   if (!order)
@@ -1386,6 +1393,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   ];
   return (
     <section className="page">
+      {expired.popup}
       <PageHeader
         title={order.number ? `Sales Order ${order.number}` : "Sales Order (draft)"}
         sub={
@@ -1703,7 +1711,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                         <td>{l.unit_name}</td>
                         <td className="num">
                           {money(l.rate)}
-                          {l.rate_source && <div className="small">{l.rate_source}</div>}
+                          {l.rate_source && <div className={priceExpired(l.rate_source) ? "small rate-from expired" : "small"}>{l.rate_source}</div>}
                         </td>
                         <td className="num">{money(l.taxable)}</td>
                         <td className="num">{l.gst_rate}</td>

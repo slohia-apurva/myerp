@@ -2,7 +2,7 @@
 // the "csrftoken" cookie (GET /api/auth/session/ makes sure it exists).
 
 /** The record a duplicate clashed with (core/duplicates.py on the server). */
-export type Existing = { kind: string; id: string; name: string; company?: string };
+export type Existing = { kind: string; id: string; name: string; company?: string; new_tab?: boolean };
 
 export class ApiError extends Error {
   constructor(
@@ -44,7 +44,7 @@ function errorMessage(data: unknown, status: number): string {
   if (data && typeof data === "object") {
     const record = data as Record<string, unknown>;
     if (typeof record.detail === "string") return record.detail;
-    const text = flatten(Object.entries(record).filter(([k]) => k !== "existing" && k !== "missing_accounts").map(([, v]) => v)).join(" ");
+    const text = flatten(Object.entries(record).filter(([k]) => k !== "existing" && k !== "missing_accounts" && k !== "expired_prices").map(([, v]) => v)).join(" ");
     if (text) return text;
   }
   return `Something went wrong (HTTP ${status}).`;

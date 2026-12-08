@@ -833,6 +833,9 @@ class PriceLine(models.Model):
     )
     rate = models.DecimalField(max_digits=18, decimal_places=6, validators=[MinValueValidator(0)])
     from_date = models.DateField()
+    # The last day the rate holds (Sidharth, 2026-12-08); blank means no end. Past
+    # it, an order gets rate 0 and cannot be submitted until a new price is added.
+    valid_upto = models.DateField(null=True, blank=True)
 
     class Meta:
         abstract = True

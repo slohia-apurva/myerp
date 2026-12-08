@@ -76,7 +76,7 @@ export function ErrorNote({ error }: { error: unknown }) {
         <>
           {" "}
           {/* An entry refused on Save keeps its unsaved form: the other entry opens in a new tab. */}
-          <a href={href} {...(existing.kind === "purchase_invoice" ? { target: "_blank", rel: "noopener" } : {})}>
+          <a href={href} {...(existing.kind === "purchase_invoice" || existing.new_tab ? { target: "_blank", rel: "noopener" } : {})}>
             Open “{existing.name}”
           </a>
         </>

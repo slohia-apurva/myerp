@@ -256,14 +256,16 @@ def test_the_rate_comes_from_own_prices_then_the_buying_list(buyer, world, alpha
         )  # fmt: skip
     base = f"companies/{world['company']}/purchase-orders/rate/?supplier={world['local']}"
     own = call(buyer, "get", f"{base}&item={world['tea']}&unit={world['kg']}&qty=500").json()
-    assert own == {"rate": "170", "source": "Supplier's own price", "locked": True}
+    assert own == {"rate": "170", "source": "Supplier's own price", "locked": True, "expired": None}
     # Below its own price's slab there is no rate (its own prices win outright).
     assert (
         call(buyer, "get", f"{base}&item={world['tea']}&unit={world['kg']}&qty=5").json()["rate"]
         is None
     )
     listed = call(buyer, "get", f"{base}&item={world['box']}&unit={world['pack']}&qty=5").json()
-    assert listed == {"rate": "12", "source": "Price list: Tea Buying 26-27", "locked": True}
+    assert listed == {
+        "rate": "12", "source": "Price list: Tea Buying 26-27", "locked": True, "expired": None,
+    }  # fmt: skip
 
 
 def test_a_rate_from_the_suppliers_prices_is_locked(buyer, world, alpha):
@@ -296,6 +298,40 @@ def test_a_rate_from_the_suppliers_prices_is_locked(buyer, world, alpha):
         ("Typed", False),
         ("Price list: Packing 2026", True),
     ]
+
+
+def test_an_expired_supplier_price_gives_rate_0_and_stops_submit(buyer, world, alpha):
+    """Sidharth, 2026-12-08: past Valid Upto the rate is 0, the supplier's own
+    expired price does not drop to its list, and Submit stops."""
+    day = datetime.timedelta(days=1)
+    with use_tenant(alpha):
+        party = Ledger.objects.get(pk=world["local"]).party
+        plist = PriceList.objects.create(name="Packing 2026", kind=PriceList.BUYING)
+        party.buying_price_list = plist
+        party.save()
+        PriceListLine.objects.create(
+            price_list=plist, item_id=world["box"], unit_id=world["pack"], rate="12",
+            from_date=TODAY - 30 * day,
+        )  # fmt: skip
+        PartyItemPrice.objects.create(
+            party=party, side="buying", item_id=world["box"], unit_id=world["pack"], rate="11",
+            from_date=TODAY - 30 * day, valid_upto=TODAY - day,
+        )  # fmt: skip
+    base = f"companies/{world['company']}/purchase-orders/rate/?supplier={world['local']}"
+    got = call(buyer, "get", f"{base}&item={world['box']}&unit={world['pack']}&qty=5").json()
+    assert got == {
+        "rate": "0",
+        "source": f"Supplier's own price · price expired {TODAY - day:%d-%m-%Y}",
+        "locked": True,
+        "expired": (TODAY - day).isoformat(),
+    }
+    url = f"companies/{world['company']}/purchase-orders/"
+    box = {"item": world["box"], "unit": world["pack"], "qty": "33", "rate": "0"}
+    assert call(buyer, "post", url, order(world, lines=[box])).status_code == 201
+    stopped = call(buyer, "post", url, order(world, lines=[box], submit=True))
+    assert stopped.status_code == 400
+    assert "Tea Box in the supplier's own prices expired on" in stopped.json()["lines"][0]
+    assert stopped.json()["existing"]["kind"] == "ledger"
 
 
 def test_the_form_gets_suppliers_branches_and_items(buyer, world):

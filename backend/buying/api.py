@@ -46,7 +46,7 @@ from core.models import (
     TermsSet,
 )
 from core.parties import items_for_party, picked_ledgers
-from core.price_lists import TYPED, check_rate, find_rate, is_locked
+from core.price_lists import TYPED, check_rate, find_price, is_locked, refuse_expired
 from core.price_lists import source_words as price_source_words
 from core.terms import terms_for
 from insurance import api as insurance
@@ -981,6 +981,12 @@ def _submit(o: PurchaseOrder, user) -> None:
     # An older draft saved before "Receive By" was required.
     if not o.expected_date:
         raise ValidationError({"expected_date": ["Give the date the goods should be received by."]})
+    # A price past its Valid Upto gives rate 0; such an order waits for a new
+    # price (Sidharth, 2026-12-08).
+    refuse_expired(
+        o.supplier.party, o.lines.select_related("item", "unit").order_by("position"),
+        o.order_date, PriceList.BUYING, o.supplier,
+    )  # fmt: skip
     fiscal.assert_open(o.company, o.order_date)
     if o.insured_by == PurchaseOrder.US and o.insurance_policy is None:
         raise ValidationError({"insurance_policy": ["Pick the policy the goods travel under."]})
@@ -1553,15 +1559,17 @@ class OrderRateView(APIView):
             qty = Decimal(params.get("qty") or "1")
         except ArithmeticError:
             raise ValidationError({"qty": ["Give a number."]}) from None
-        rate, source = find_rate(
+        price = find_price(
             supplier.party, item, unit_row.unit, max(qty, Decimal("0")), _day(params.get("date")),
             PriceList.BUYING,
         )  # fmt: skip
-        said = price_source_words(source, PriceList.BUYING) if rate is not None else ""
+        rate = price.rate
+        said = price_source_words(price.source, PriceList.BUYING, price) if rate is not None else ""
         return Response(
             {
                 "rate": _plain(rate) if rate is not None else None,
                 "source": said,
                 "locked": bool(said),
+                "expired": price.expired,
             }
         )

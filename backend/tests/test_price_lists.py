@@ -332,3 +332,38 @@ def test_the_customer_picker_on_an_item_searches_the_server(alpha, accountant, w
     assert names(f"side=customer&q=fresh+mart&ids={world['other']}") == ["Fresh Mart", "Other Shop"]
     assert names("side=customer&q=") == ["Fresh Mart", "Other Shop"]
     assert names("side=customer") == []
+
+
+def test_valid_upto_ends_a_price_without_falling_back(alpha, accountant, world):
+    """Sidharth, 2026-12-08: past Valid Upto the rate is 0, from the customer's
+    own price as well as from the list."""
+    bad = make_list(accountant, world, [{**line(world), "valid_upto": "2026-03-01"}])
+    assert "cannot be before From Date" in str(bad.json())
+    made = make_list(
+        accountant, world, [{**line(world), "valid_upto": "2026-06-30"}, line(world, item="jag")]
+    ).json()
+    assert made["lines"][0]["valid_upto"] == "2026-06-30"
+    call(
+        accountant,
+        "put",
+        f"parties/{world['fresh']}/item-prices/",
+        [{**line(world, item="jag", rate="99"), "valid_upto": "2026-05-31"}],
+    )
+    d = datetime.date
+    with use_tenant(alpha):
+        Party.objects.filter(pk__in=[world["fresh"], world["other"]]).update(
+            price_list_id=made["id"]
+        )
+        fresh, other = Party.objects.get(pk=world["fresh"]), Party.objects.get(pk=world["other"])
+        tea, jag = Item.objects.get(pk=world["tea"]), Item.objects.get(pk=world["jag"])
+        pack = Unit.objects.get(pk=world["pack"])
+        rate = price_lists.rate_for
+        assert rate(other, tea, pack, 1, d(2026, 6, 30)) == Decimal("180")
+        assert rate(other, tea, pack, 1, d(2026, 7, 1)) == Decimal("0")
+        assert rate(other, jag, pack, 1, d(2026, 7, 1)) == Decimal("180")  # no end date
+        # The customer's own expired price does not drop to the list.
+        assert rate(fresh, jag, pack, 1, d(2026, 5, 31)) == Decimal("99")
+        assert rate(fresh, jag, pack, 1, d(2026, 6, 1)) == Decimal("0")
+    out = accountant.get("/api/v1/exchange/price-lists/?as=json", HTTP_HOST=HOST).json()
+    prices = next(s for s in out["sheets"] if s["title"] != "Price lists")
+    assert "Valid upto" in prices["columns"]

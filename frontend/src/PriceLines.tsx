@@ -16,6 +16,8 @@ export type PriceRow = {
   min_qty: string;
   rate: string;
   from_date: string;
+  /** The last day the rate holds; "" for no end (Sidharth, 2026-12-08). */
+  valid_upto: string;
   item_name?: string;
   party_name?: string;
   unit_label?: string;
@@ -32,16 +34,18 @@ export const blankRow = (item: number | null, unit: number | null, party: number
   min_qty: "1",
   rate: "",
   from_date: today(),
+  valid_upto: "",
 });
 
 /** A saved line as the form holds it (quantities without trailing zeros). */
-export const rowFromServer = (r: PriceRow & { min_qty: string; rate: string }): PriceRow => ({
+export const rowFromServer = (r: Omit<PriceRow, "valid_upto"> & { valid_upto?: string | null }): PriceRow => ({
   item: r.item,
   party: r.party,
   unit: r.unit,
   min_qty: String(Number(r.min_qty)),
   rate: String(Number(r.rate)),
   from_date: r.from_date,
+  valid_upto: r.valid_upto ?? "",
   item_name: r.item_name,
   party_name: r.party_name,
 });
@@ -57,7 +61,37 @@ export const priceBody = (rows: PriceRow[]) =>
       min_qty: r.min_qty.trim() || "1",
       rate: r.rate.trim(),
       from_date: r.from_date,
+      valid_upto: r.valid_upto || null,
     }));
+
+const shortDate = (iso: string) => iso.split("-").reverse().join("-");
+
+/** Where a line stands today: started or not, replaced by a later line for the same
+ * item, unit, quantity (and party), or past its Valid Upto, when orders get rate 0. */
+export function priceStatus(r: PriceRow, rows: PriceRow[]): { text: string; tone: "on" | "bad" | "" } {
+  const now = today();
+  if (!r.from_date) return { text: "", tone: "" };
+  if (r.from_date > now) return { text: `Starts ${shortDate(r.from_date)}`, tone: "" };
+  const qty = Number(r.min_qty || "1");
+  const newer = rows.some(
+    (o) =>
+      o !== r &&
+      o.item === r.item &&
+      o.unit === r.unit &&
+      (o.party ?? null) === (r.party ?? null) &&
+      Number(o.min_qty || "1") === qty &&
+      o.from_date > r.from_date &&
+      o.from_date <= now,
+  );
+  if (newer) return { text: "Replaced", tone: "" };
+  if (r.valid_upto && r.valid_upto < now) return { text: `Expired ${shortDate(r.valid_upto)}`, tone: "bad" };
+  return { text: "In force", tone: "on" };
+}
+
+function StatusPill({ r, rows }: { r: PriceRow; rows: PriceRow[] }) {
+  const st = priceStatus(r, rows);
+  return st.text ? <span className={`pill ${st.tone}`.trim()}>{st.text}</span> : null;
+}
 
 /** Which items a party's own Item Prices may pick: those it may be sold (customer) or
  * bought from (supplier); with products listed on its "Products" tab, only those
@@ -130,13 +164,15 @@ function PriceGrid(props: Parameters<typeof PriceTable>[0]) {
               <th className="num">From Qty</th>
               <th className="num">Rate</th>
               <th>From Date</th>
+              <th>Valid Upto</th>
+              <th>Status</th>
               {!readOnly && <th />}
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
               <tr>
-                <td colSpan={6} className="small">
+                <td colSpan={8} className="small">
                   No prices yet.
                 </td>
               </tr>
@@ -207,6 +243,20 @@ function PriceGrid(props: Parameters<typeof PriceTable>[0]) {
                     value={r.from_date}
                     onChange={(e) => set(i, { from_date: e.target.value })}
                   />
+                </td>
+                <td>
+                  <input
+                    type="date"
+                    aria-label="Valid upto"
+                    title="Last day of this rate; leave blank for no end. After it, orders get rate 0."
+                    disabled={readOnly}
+                    min={r.from_date || undefined}
+                    value={r.valid_upto}
+                    onChange={(e) => set(i, { valid_upto: e.target.value })}
+                  />
+                </td>
+                <td>
+                  <StatusPill r={r} rows={rows} />
                 </td>
                 {!readOnly && (
                   <td>
@@ -299,9 +349,15 @@ function PriceLines(props: Parameters<typeof PriceTable>[0]) {
                   <td>
                     {itemText(r)}
                     <div className="small">
-                      {[unitText(r), `From Qty ${r.min_qty || "1"}`, r.from_date ? `From ${longDate(r.from_date)}` : ""]
+                      {[
+                        unitText(r),
+                        `From Qty ${r.min_qty || "1"}`,
+                        r.from_date ? `From ${longDate(r.from_date)}` : "",
+                        r.valid_upto ? `Valid Upto ${longDate(r.valid_upto)}` : "",
+                      ]
                         .filter(Boolean)
-                        .join(" · ")}
+                        .join(" · ")}{" "}
+                      <StatusPill r={r} rows={rows} />
                     </div>
                   </td>
                   <td className="num">{r.rate ? money(r.rate) : ""}</td>
@@ -371,6 +427,15 @@ function PriceLines(props: Parameters<typeof PriceTable>[0]) {
                         <label>
                           From Date
                           <input type="date" required value={r.from_date} onChange={(e) => set(i, { from_date: e.target.value })} />
+                        </label>
+                        <label>
+                          Valid Upto
+                          <input
+                            type="date"
+                            min={r.from_date || undefined}
+                            value={r.valid_upto}
+                            onChange={(e) => set(i, { valid_upto: e.target.value })}
+                          />
                         </label>
                       </div>
                       <div className="address-flags">

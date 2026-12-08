@@ -10,6 +10,7 @@ documents call `rate_for` when they are built.
 """
 
 import datetime
+from dataclasses import dataclass
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -26,7 +27,9 @@ from core.locks import refuse_key_changes
 from core.models import Currency, Item, Party, PartyItemPrice, PriceList, PriceListLine, Unit
 from tenancy.context import tenant_atomic
 
-LINE_FIELDS = ["id", "item", "item_name", "unit", "unit_label", "min_qty", "rate", "from_date"]
+LINE_FIELDS = [
+    "id", "item", "item_name", "unit", "unit_label", "min_qty", "rate", "from_date", "valid_upto",
+]  # fmt: skip
 
 
 def unit_label(unit: Unit) -> str:
@@ -46,7 +49,7 @@ class LineSerializer(serializers.ModelSerializer):
         model = PriceListLine
         fields = LINE_FIELDS
         read_only_fields = ["id"]
-        extra_kwargs = {"min_qty": {"required": False}}
+        extra_kwargs = {"min_qty": {"required": False}, "valid_upto": {"required": False}}
 
 
 def clean_lines(rows: list[dict], who: str) -> list[dict]:
@@ -66,6 +69,9 @@ def clean_lines(rows: list[dict], who: str) -> list[dict]:
             raise ValidationError(
                 {who: [f"{item.name} is not kept in {unit_label(unit)}; pick one of its units."]}
             )
+        upto = row.get("valid_upto")
+        if upto is not None and upto < row["from_date"]:
+            raise ValidationError({who: [f"{item.name}: Valid Upto cannot be before From Date."]})
         who_for = row["party"].pk if row.get("party") else None
         key = (who_for, item.pk, unit.pk, qty, row["from_date"])
         if key in seen:
@@ -146,6 +152,7 @@ def _save_list(plist: PriceList, data: dict) -> PriceList:
                     min_qty=r["min_qty"],
                     rate=r["rate"],
                     from_date=r["from_date"],
+                    valid_upto=r.get("valid_upto"),
                 )
                 for r in lines
             ]
@@ -179,6 +186,7 @@ exchange.register(
             "lines.min_qty": "From qty",
             "lines.rate": "Rate",
             "lines.from_date": "From date",
+            "lines.valid_upto": "Valid upto",
         },
         hints={"lines.rate": "Before GST"},
     )
@@ -233,7 +241,7 @@ class PartyPriceSerializer(LineSerializer):
         fields = [*LINE_FIELDS, "party", "party_name", "side"]
         validators = []  # a set is replaced as a whole; clean_lines refuses repeats
         read_only_fields = ["id"]
-        extra_kwargs = {"min_qty": {"required": False}}
+        extra_kwargs = {"min_qty": {"required": False}, "valid_upto": {"required": False}}
 
 
 def _replace_party_prices(qs, rows: list[dict], who: str, side: str) -> None:
@@ -249,6 +257,7 @@ def _replace_party_prices(qs, rows: list[dict], who: str, side: str) -> None:
                 min_qty=r["min_qty"],
                 rate=r["rate"],
                 from_date=r["from_date"],
+                valid_upto=r.get("valid_upto"),
             )
             for r in rows
         ]
@@ -396,7 +405,43 @@ def find_rate(
     side: str = PriceList.SELLING,
 ) -> tuple[Decimal | None, str]:
     """`rate_for` with where the rate came from, for the screen to say: "own"
-    (the party's own Item Prices), the price list's name, or "" (no rate)."""
+    (the party's own Item Prices), the price list's name, or "" (no rate). An
+    expired price gives 0 (see `find_price`)."""
+    found = find_price(party, item, unit, qty, on, side)
+    return found.rate, found.source
+
+
+@dataclass(frozen=True)
+class Price:
+    """A rate found for an order line. `expired` is the price's Valid Upto when
+    that day is before the order date (Sidharth, 2026-12-08): the rate is then 0
+    and never falls back to another price; `valid_upto` is its end in any case."""
+
+    rate: Decimal | None = None
+    source: str = ""
+    valid_upto: datetime.date | None = None
+    expired: datetime.date | None = None
+    list_id: int | None = None  # the price list it came from, if any
+
+
+def _price(line, source: str, on: datetime.date) -> Price:
+    list_id = getattr(line, "price_list_id", None)
+    if line.valid_upto is not None and line.valid_upto < on:
+        return Price(Decimal("0"), source, line.valid_upto, line.valid_upto, list_id)
+    return Price(line.rate, source, line.valid_upto, None, list_id)
+
+
+def find_price(
+    party: Party | None,
+    item: Item,
+    unit: Unit,
+    qty,
+    on: datetime.date,
+    side: str = PriceList.SELLING,
+) -> Price:
+    """The party's own price for the item once one has started (if none fits the
+    quantity, no rate), otherwise its price list, otherwise none. The line in
+    force is the latest started one; if its Valid Upto has passed the rate is 0."""
     qty = Decimal(qty)
     list_id = None
     if party is not None:
@@ -405,15 +450,15 @@ def find_rate(
         if own:
             line = _in_force(own, qty, on)
             if line is not None:
-                return line.rate, "own"
+                return _price(line, "own", on)
             if any(ln.from_date <= on for ln in own):
-                return None, ""
+                return Price()
     if list_id:
         theirs = PriceListLine.objects.filter(price_list_id=list_id, item=item, unit=unit)
         line = _in_force(list(theirs.select_related("price_list")), qty, on)
         if line is not None:
-            return line.rate, line.price_list.name
-    return None, ""
+            return _price(line, line.price_list.name, on)
+    return Price()
 
 
 # Locked rates (Sidharth, 2026-11-26) ----------------------------------------
@@ -427,11 +472,18 @@ def find_rate(
 TYPED = "Typed"
 
 
-def source_words(source: str, side: str = PriceList.SELLING) -> str:
-    """How the screens name where a rate came from ("own", a list's name, or "")."""
+def source_words(source: str, side: str = PriceList.SELLING, price: Price | None = None) -> str:
+    """How the screens name where a rate came from ("own", a list's name, or ""),
+    with its end date when it has one."""
     if source == "own":
-        return "Customer's price" if side == PriceList.SELLING else "Supplier's own price"
-    return f"Price list: {source}" if source else ""
+        words = "Customer's price" if side == PriceList.SELLING else "Supplier's own price"
+    else:
+        words = f"Price list: {source}" if source else ""
+    if words and price is not None and price.expired is not None:
+        words += f" · price expired {price.expired:%d-%m-%Y}"
+    elif words and price is not None and price.valid_upto is not None:
+        words += f" · valid upto {price.valid_upto:%d-%m-%Y}"
+    return words
 
 
 def is_locked(rate_source: str) -> bool:
@@ -453,12 +505,18 @@ def check_rate(
     price for this party must carry exactly that rate, with no discount."""
     if party is None:
         return TYPED, ""
-    found, source = find_rate(party, item, unit, qty, on, side)
+    price = find_price(party, item, unit, qty, on, side)
+    found, source = price.rate, price.source
     if found is None:
         return TYPED, ""
-    words = source_words(source, side)
+    words = source_words(source, side, price)
     who = "customer" if side == PriceList.SELLING else "supplier"
     from_where = f'price list "{source}"' if source != "own" else f"the {who}'s own price"
+    if price.expired is not None and Decimal(rate) != found:
+        return words, (
+            f"the price of {item.name} in {from_where} expired on {price.expired:%d-%m-%Y}, "
+            "so its rate is 0 until a new price is added."
+        )
     if Decimal(rate) != found:
         return words, (
             f"the rate of {item.name} is set by {from_where} at {found.normalize():f} "
@@ -467,3 +525,57 @@ def check_rate(
     if discount:
         return words, f"{item.name} has its rate from {from_where}, so it takes no discount."
     return words, ""
+
+
+def expired_problem(
+    party: Party | None, item: Item, unit: Unit, qty, on: datetime.date, side: str
+) -> tuple[str, Price]:
+    """Why a line cannot be submitted because its price has expired, or ""
+    (Sidharth, 2026-12-08: rate 0 is kept on the draft, Submit stops)."""
+    if party is None:
+        return "", Price()
+    price = find_price(party, item, unit, qty, on, side)
+    if price.expired is None:
+        return "", price
+    who = "customer" if side == PriceList.SELLING else "supplier"
+    where = f'price list "{price.source}"' if price.source != "own" else f"the {who}'s own prices"
+    return (
+        f"the price of {item.name} in {where} expired on {price.expired:%d-%m-%Y}. "
+        "Add a new price, then come back to this order: its rate is read again."
+    ), price
+
+
+def refuse_expired(party: Party | None, lines, on: datetime.date, side: str, ledger=None) -> None:
+    """Stop a Submit while any order line has an expired price, as "Line n: …",
+    linking to the price list (or the party's ledger, for its own prices)."""
+    problems, lines_out, link = [], [], None
+    for n, ln in enumerate(lines, start=1):
+        problem, price = expired_problem(party, ln.item, ln.unit, ln.qty, on, side)
+        if not problem:
+            continue
+        problems.append(f"Line {n}: {problem[0].upper()}{problem[1:]}")
+        lines_out.append({"line": n, "text": f"{problem[0].upper()}{problem[1:]}"})
+        if link is None and price.list_id:
+            link = {
+                "kind": "price_list",
+                "id": price.list_id,
+                "name": price.source,
+                "new_tab": True,
+            }
+        elif link is None and ledger is not None:
+            link = {
+                "kind": "ledger",
+                "id": ledger.pk,
+                "name": ledger.name,
+                "company": ledger.company_id,
+                "new_tab": True,
+            }
+    if problems:
+        # "expired_prices" lets the order screens show the popup with "Go to line".
+        raise ValidationError(
+            {
+                "lines": problems,
+                "expired_prices": lines_out,
+                **({"existing": link} if link else {}),
+            }
+        )
