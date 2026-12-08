@@ -15,8 +15,16 @@ licence's "Annual Average" of exports, which must be kept each year first.
   (Sidharth, 2026-12-08: "full matching").
 * The obligation follows the duty actually saved on the bills of entry (and
   Indian purchase bills) under the licence; until there is one it follows the
-  licence's own figure. `usage` gives those; they are tagged in the next step,
-  so for now nothing is used.
+  licence's own figure (preview 5, approved 2026-12-08). A fixed asset line of
+  a bill of entry picks "EPCG Licence · S.No": no duty is paid, the BCD, SWS
+  and IGST worked out are the duty saved, the obligation 6 times it. A fixed
+  asset line of an Indian purchase bill picks it too, with the notional duty
+  saved typed from the invalidation letter: its obligation is 75% of the
+  usual (FTP 5.07), 6 × 75% × the duty saved. GST is charged on it as usual.
+  Only submitted entries count; cancelling one puts it back (`usage`).
+* Each machine's installation certificate is due 6 months from its bill of
+  entry (or bill) date unless extended; the Owners type it on the licence
+  page, and the bell rings 30 and 7 days before it is due while it is blank.
 * Exports come from our own export sales invoices (Sidharth, 2026-12-07); until
   Sales has them nothing counts (`exported`).
 * "Duty At Risk" is the duty saved times the share of the obligation not yet
@@ -42,7 +50,17 @@ from rest_framework.views import APIView
 
 from audit import recorder
 from buying.api import VIEW, _check, _company, _plain
-from buying.models import EpcgLicence, EpcgLicenceExtension, EpcgLicenceImport, EpcgLicenceProduct
+from buying.models import (
+    BillOfEntry,
+    BillOfEntryLine,
+    EpcgInstallation,
+    EpcgLicence,
+    EpcgLicenceExtension,
+    EpcgLicenceImport,
+    EpcgLicenceProduct,
+    PurchaseInvoice,
+    PurchaseInvoiceExpenseLine,
+)
 from core import duplicates
 from core.api import Signed
 from core.companies import visible_companies
@@ -51,6 +69,9 @@ from tenancy.context import tenant_atomic
 
 ZERO = Decimal("0")
 TIMES = Decimal("6")  # the obligation: 6 times the duty saved
+INDIAN_SHARE = Decimal("0.75")  # an Indian machine's obligation is 75% of it (FTP 5.07)
+INSTALL_MONTHS = 6  # the installation certificate is due 6 months from the import
+INSTALL_REMIND_DAYS = (30, 7)
 BLOCK_SHARE = Decimal("0.5")  # Block 1 takes half of it
 OWNER_ONLY = "Only an Owner can add or change an EPCG licence."
 REMIND_DAYS = (180, 90, 30)
@@ -68,6 +89,14 @@ def years_on(day: datetime.date, years: int) -> datetime.date:
         return day.replace(year=day.year + years)
     except ValueError:  # 29 February
         return day.replace(year=day.year + years, month=3, day=1)
+
+
+def months_on(day: datetime.date, months: int) -> datetime.date:
+    """The day `months` on, the day before it (20-09-2026 gives 19-03-2027)."""
+    month = day.month - 1 + months
+    year, month = day.year + month // 12, month % 12 + 1
+    last = (datetime.date(year + month // 12, month % 12 + 1, 1) - datetime.timedelta(days=1)).day
+    return datetime.date(year, month, min(day.day, last)) - datetime.timedelta(days=1)
 
 
 def _last(lic: EpcgLicence, what: str, issued: datetime.date) -> datetime.date:
@@ -97,11 +126,188 @@ def _fy(day: datetime.date) -> int:
 # Use and figures -------------------------------------------------------------------
 
 
-def usage(lic: EpcgLicence) -> dict[int, dict]:
-    """By import line: what came in under the licence and the duty saved, and
-    the obligation it makes. Bills of entry and Indian purchase bills are
-    tagged to the licence in the next step; until then nothing is used."""
-    return {}
+def _boe_lines(lic: EpcgLicence | None = None):
+    """Submitted bill of entry lines under EPCG (all licences, or one)."""
+    rows = BillOfEntryLine.objects.filter(
+        epcg_line__isnull=False, entry__status=BillOfEntry.SUBMITTED
+    )
+    if lic is not None:
+        rows = rows.filter(epcg_line__licence=lic)
+    return rows.select_related(
+        "entry", "epcg_line__licence", "bill_line__asset", "bill_line__unit", "epcg_installation"
+    )
+
+
+def _bill_lines(lic: EpcgLicence | None = None):
+    """Submitted Indian purchase bill lines bought under EPCG."""
+    rows = PurchaseInvoiceExpenseLine.objects.filter(
+        epcg_line__isnull=False, invoice__status=PurchaseInvoice.SUBMITTED
+    )
+    if lic is not None:
+        rows = rows.filter(epcg_line__licence=lic)
+    return rows.select_related(
+        "invoice", "epcg_line__licence", "asset", "unit", "epcg_installation"
+    )
+
+
+def boe_saved(ln: BillOfEntryLine) -> Decimal:
+    """The duty an imported machine's line saved: BCD, SWS, other duty and IGST."""
+    return ln.duty + ln.igst
+
+
+def machines(lic: EpcgLicence) -> list[dict]:
+    """ "Machines Bought Under This Licence" (preview 5): each submitted bill of
+    entry line (imported) and Indian bill line under the licence, with its duty
+    saved, the obligation it makes and its installation certificate."""
+    out = []
+    for ln in _boe_lines(lic):
+        e, saved = ln.entry, boe_saved(ln)
+        out.append(
+            _machine(
+                ln.epcg_line, "boe_line", ln.pk, "imported", "Imported", TIMES, saved,
+                e.boe_date, e.number, f"BE {e.boe_no}", f"bills-of-entry?view={e.pk}",
+                ln.bill_line.asset, ln.qty, ln.bill_line.unit,
+                getattr(ln, "epcg_installation", None),
+            )
+        )  # fmt: skip
+    for ln in _bill_lines(lic):
+        inv, saved = ln.invoice, ln.epcg_duty_saved or ZERO
+        out.append(
+            _machine(
+                ln.epcg_line, "bill_line", ln.pk, "indian", "Indian", TIMES * INDIAN_SHARE, saved,
+                inv.bill_date or inv.posting_date, inv.number, f"bill {inv.bill_no}",
+                f"purchase-invoices?view={inv.pk}", ln.asset, ln.qty, ln.unit,
+                getattr(ln, "epcg_installation", None),
+            )
+        )  # fmt: skip
+    out.sort(key=lambda m: (m["date"] or datetime.date.min, m["number"]))
+    return out
+
+
+def _machine(imp, key, pk, kind, kind_label, times, saved, day, number, ref, link, asset, qty,
+             unit, inst) -> dict:  # fmt: skip
+    due = months_on(day, INSTALL_MONTHS) if day else None
+    till = inst.extended_till if inst and inst.extended_till else due
+    return {
+        "key": key,
+        "line": pk,
+        "import_line": imp.pk,
+        "serial": imp.serial,
+        "kind": kind,
+        "kind_label": kind_label,
+        "times": "6 ×" if kind == "imported" else "6 × 75%",
+        "date": day,
+        "number": number,
+        "ref": ref,
+        "link": link,
+        "asset": asset.pk if asset else None,
+        "asset_label": f"{asset.number} {asset.name}" if asset else "",
+        "qty": qty,
+        "unit_name": (unit.short_name or unit.name) if unit else "",
+        "duty_saved": saved,
+        "obligation": money(saved * times),
+        "install_due": due,
+        "install_till": till,
+        "extended_till": inst.extended_till if inst else None,
+        "certificate_from": inst.certificate_from if inst else "",
+        "certificate_date": inst.certificate_date if inst else None,
+        "sent_on": inst.sent_on if inst else None,
+    }
+
+
+def usage(lic: EpcgLicence, rows: list[dict] | None = None) -> dict[int, dict]:
+    """By import line: what came in under the licence (submitted bills of
+    entry and Indian bills), the duty saved and the obligation it makes."""
+    out: dict[int, dict] = {}
+    for m in machines(lic) if rows is None else rows:
+        u = out.setdefault(
+            m["import_line"], {"qty": ZERO, "duty_saved": ZERO, "obligation": ZERO, "entries": 0}
+        )
+        u["qty"] += m["qty"]
+        u["duty_saved"] += m["duty_saved"]
+        u["obligation"] += m["obligation"]
+        u["entries"] += 1
+    return out
+
+
+def money(value: Decimal) -> Decimal:
+    return value.quantize(Decimal("0.01"))
+
+
+def _taken(imp: EpcgLicenceImport, but_boe: int | None = None, but_bill: int | None = None):
+    """What of an import line submitted entries took, but the given entry's."""
+    boe = BillOfEntryLine.objects.filter(epcg_line=imp, entry__status=BillOfEntry.SUBMITTED)
+    bill = PurchaseInvoiceExpenseLine.objects.filter(
+        epcg_line=imp, invoice__status=PurchaseInvoice.SUBMITTED
+    )
+    if but_boe:
+        boe = boe.exclude(entry_id=but_boe)
+    if but_bill:
+        bill = bill.exclude(invoice_id=but_bill)
+    return sum((r.qty for r in boe.only("qty")), ZERO) + sum(
+        (r.qty for r in bill.only("qty")), ZERO
+    )
+
+
+def check_line(company, imp: EpcgLicenceImport, day, qty: Decimal, port: str | None = None,
+               but_boe: int | None = None, but_bill: int | None = None) -> str:  # fmt: skip
+    """Why a machine cannot be imported or bought under this licence S.No, or "":
+    another company's licence, not open, after "Import Valid Till", another
+    port (imported), or more than is left."""
+    lic = imp.licence
+    where = f"EPCG licence {lic.number} S.No {imp.serial}"
+    if lic.company_id != company.pk:
+        return "Pick an EPCG licence of this company: only its own imports count."
+    if lic.status != EpcgLicence.OPEN:
+        return f"{where}: the licence is {lic.get_status_display().lower()}."
+    till = import_valid_till(lic)
+    if day and day > till:
+        return f"{where}: the licence allows imports only till {till:%d-%m-%Y}."
+    if port and port.upper() != lic.port_code.upper():
+        return f"{where}: the licence is registered at port {lic.port_code}, not {port.upper()}."
+    left = imp.qty - _taken(imp, but_boe, but_bill)
+    if qty > left:
+        unit = imp.unit.short_name or imp.unit.name
+        return f"{where}: only {_plain(max(left, ZERO))} {unit} is left."
+    return ""
+
+
+def lock(ids) -> None:
+    """One entry at a time takes from a licence line."""
+    list(EpcgLicenceImport.objects.select_for_update().filter(pk__in=ids).values_list("pk"))
+
+
+def label(imp: EpcgLicenceImport | None) -> str:
+    if imp is None:
+        return ""
+    return f"{imp.licence.number} · S.No {imp.serial} {imp.description}"
+
+
+def picker_lines(company) -> list[dict]:
+    """The open licences' import lines for "EPCG Licence · S.No" pickers."""
+    out = []
+    for lic in _licences().filter(company=company, status=EpcgLicence.OPEN):
+        till = import_valid_till(lic)
+        for imp in lic.imports.all():
+            left = imp.qty - _taken(imp)
+            unit = imp.unit.short_name or imp.unit.name
+            out.append(
+                {
+                    "id": imp.pk,
+                    "licence": lic.pk,
+                    "number": lic.number,
+                    "serial": imp.serial,
+                    "description": imp.description,
+                    "label": label(imp),
+                    "port_code": lic.port_code,
+                    "import_valid_till": till,
+                    "left": _plain(max(left, ZERO)),
+                    "unit_name": unit,
+                    "hint": f"{_plain(max(left, ZERO))} of {_plain(imp.qty)} {unit} left · "
+                    f"till {till:%d-%m-%Y}",
+                }
+            )
+    return out
 
 
 def exported(lic: EpcgLicence) -> dict[int, Decimal]:
@@ -120,7 +326,8 @@ def _share(done: Decimal, of: Decimal) -> Decimal:
 def figures(lic: EpcgLicence, today: datetime.date | None = None) -> dict:
     """The licence with what came in, the obligation, and what is counted."""
     today = today or timezone.localdate()
-    used = usage(lic)
+    bought = machines(lic)
+    used = usage(lic, bought)
     none = {"qty": ZERO, "duty_saved": ZERO, "obligation": ZERO, "entries": 0}
     imports = []
     for ln in lic.imports.all():
@@ -211,6 +418,7 @@ def figures(lic: EpcgLicence, today: datetime.date | None = None) -> dict:
         "obligation_days_left": (eo_till - today).days,
         "stage": stage,
         "stage_label": labels[stage],
+        "machines": bought,
     }
 
 
@@ -427,7 +635,19 @@ def _put_lines(lic, model, related, rows: list[dict], keys) -> None:
             setattr(ln, key, r[key])
         ln.save()
         keep.add(ln.pk)
-    related.exclude(pk__in=keep).delete()
+    gone = related.exclude(pk__in=keep)
+    if model is EpcgLicenceImport:
+        for ln in gone:
+            if ln.boe_lines.exists() or ln.bill_lines.exists():
+                raise ValidationError(
+                    {
+                        "imports": [
+                            f"S.No {ln.serial} is on a bill of entry or purchase bill; "
+                            "it cannot be taken off the licence."
+                        ]
+                    }
+                )
+    gone.delete()
 
 
 # Reading ----------------------------------------------------------------------------
@@ -491,7 +711,7 @@ def licence_out(lic: EpcgLicence, today: datetime.date | None = None, full: bool
         **{
             k: (str(v) if isinstance(v, Decimal) else v)
             for k, v in f.items()
-            if k not in ("imports", "years")
+            if k not in ("imports", "years", "machines")
         },
     }
     if not full:
@@ -531,6 +751,10 @@ def licence_out(lic: EpcgLicence, today: datetime.date | None = None, full: bool
                 },
             }
             for y in f["years"]
+        ],
+        "machines": [
+            {k: (str(v) if isinstance(v, Decimal) else v) for k, v in m.items()}
+            for m in f["machines"]
         ],
         "extensions": [
             {
@@ -630,6 +854,64 @@ class DetailView(APIView):
         return Response(licence_out(lic))
 
 
+class LinesView(APIView):
+    """GET: the open licences' import lines, for the "EPCG Licence · S.No"
+    picker on a bill of entry's or an Indian bill's fixed asset line."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, VIEW)
+        return Response(picker_lines(_company(request, pk)))
+
+
+class InstallationSerializer(serializers.Serializer):
+    key = serializers.ChoiceField(choices=["boe_line", "bill_line"])
+    line = serializers.IntegerField()
+    extended_till = serializers.DateField(required=False, allow_null=True, default=None)
+    certificate_from = _text(120)
+    certificate_date = serializers.DateField(required=False, allow_null=True, default=None)
+    sent_on = serializers.DateField(required=False, allow_null=True, default=None)
+
+
+class InstallationsView(APIView):
+    """PATCH (Owners) [{key, line, extended_till, certificate_from,
+    certificate_date, sent_on}]: the machines' installation certificates."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def patch(self, request, pk: int):
+        _check(request, VIEW)
+        _owner(request)
+        lic = _one(request, pk, lock=True)
+        serializer = InstallationSerializer(data=request.data, many=True)
+        serializer.is_valid(raise_exception=True)
+        mine = {(m["key"], m["line"]): m for m in machines(lic)}
+        for n, row in enumerate(serializer.validated_data, start=1):
+            m = mine.get((row["key"], row["line"]))
+            if m is None:
+                raise ValidationError(
+                    {"installations": [f"Row {n}: not a machine of this licence."]}
+                )
+            for day in ("extended_till", "certificate_date", "sent_on"):
+                if row[day] and m["date"] and row[day] < m["date"]:
+                    raise ValidationError(
+                        {"installations": [f"{m['number']}: a date is before the machine came."]}
+                    )
+            inst, _ = EpcgInstallation.objects.get_or_create(**{f"{row['key']}_id": row["line"]})
+            if inst.extended_till != row["extended_till"]:
+                inst.reminded = None  # a new due date: its reminders start again
+            inst.extended_till = row["extended_till"]
+            inst.certificate_from = duplicates.tidy(row["certificate_from"])
+            inst.certificate_date = row["certificate_date"]
+            inst.sent_on = row["sent_on"]
+            inst.save()
+        lic = _licences().get(pk=lic.pk)
+        recorder.touch(lic)
+        return Response(licence_out(lic))
+
+
 # Reminders -----------------------------------------------------------------------------
 
 
@@ -712,6 +994,38 @@ def remind(now) -> int:
             setattr(lic, field, stage)
             lic.save(update_fields=[field])
             sent += 1
+        sent += _remind_installations(lic, f["machines"], today)
+    return sent
+
+
+def _remind_installations(lic: EpcgLicence, bought: list[dict], today: datetime.date) -> int:
+    """The bell for the Owners 30 and 7 days before a machine's installation
+    certificate is due while its date is blank, each once."""
+    from core.notifications import notify, people_with_roles
+
+    sent = 0
+    for m in bought:
+        if m["certificate_date"] or m["install_till"] is None:
+            continue
+        days = (m["install_till"] - today).days
+        due = [d for d in INSTALL_REMIND_DAYS if 0 <= days <= d]
+        if not due:
+            continue
+        stage = min(due)
+        inst, _ = EpcgInstallation.objects.get_or_create(**{f"{m['key']}_id": m["line"]})
+        if inst.reminded is not None and inst.reminded <= stage:
+            continue
+        notify(
+            people_with_roles(lic.company, "owner"),
+            lic.company,
+            f"EPCG licence {lic.number}: installation certificate due {m['install_till']:%d-%m-%Y}",
+            f"{m['asset_label']} ({m['number']}): {days} day(s) left to get the installation "
+            "certificate and send it to DGFT, or ask for an extension.",
+            f"#/companies/{lic.company_id}/epcg-licences?form={lic.pk}",
+        )
+        inst.reminded = stage
+        inst.save(update_fields=["reminded"])
+        sent += 1
     return sent
 
 

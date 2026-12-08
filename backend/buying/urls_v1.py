@@ -613,7 +613,17 @@ urlpatterns = [
         epcg_licences.ListView.as_view(),
         name="epcg-licences",
     ),
+    path(
+        "companies/<int:pk>/epcg-licences/lines/",
+        epcg_licences.LinesView.as_view(),
+        name="epcg-licence-lines",
+    ),
     path("epcg-licences/<int:pk>/", epcg_licences.DetailView.as_view(), name="epcg-licence"),
+    path(
+        "epcg-licences/<int:pk>/installations/",
+        epcg_licences.InstallationsView.as_view(),
+        name="epcg-licence-installations",
+    ),
     path(
         "bills-of-entry/<int:pk>/cancel/",
         bills_of_entry.CancelView.as_view(),

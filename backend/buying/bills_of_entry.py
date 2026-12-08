@@ -36,7 +36,12 @@ comes with no goods receipt. Its bill of entry (home consumption) is made from
 the import bill in the supplier's currency (buying/direct_bills.py), one line
 per fixed asset line of the bill. Submit posts the duty (BCD, SWS, other) to
 the asset's Asset Group ledger, adding to its cost, with Dr "Input IGST" and
-Cr "Customs Duty Payable" or the CHA, as for goods."""
+Cr "Customs Duty Payable" or the CHA, as for goods.
+
+Under an EPCG licence (preview mockups/epcg-licence/5): a fixed asset line
+picks "EPCG Licence · S.No"; no duty is paid on it, the duty worked out from
+the typed rates (BCD, SWS, IGST) is shown as saved and goes on the licence
+(buying/epcg_licences.py), with 6 times it as export obligation."""
 
 from __future__ import annotations
 
@@ -50,13 +55,14 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from buying import advance_licences
+from buying import advance_licences, epcg_licences
 from buying.api import CANCEL, CREATE, SUBMIT, VIEW, _check, _company, _plain
 from buying.invoices import rate_split
 from buying.models import (
     AdvanceLicenceImport,
     BillOfEntry,
     BillOfEntryLine,
+    EpcgLicenceImport,
     GoodsReceipt,
     GoodsReceiptLine,
     GoodsReceiptPutaway,
@@ -277,6 +283,8 @@ def _line_out(e: BillOfEntry, ln: BillOfEntryLine) -> dict:
         "price_difference": ln.price_difference,
         "licence_line": ln.licence_line_id,
         "licence_label": licence_label(ln.licence_line),
+        "epcg_line": ln.epcg_line_id,
+        "epcg_label": epcg_licences.label(ln.epcg_line),
     }
 
 
@@ -350,6 +358,7 @@ def entry_out(e: BillOfEntry, lines: bool = True) -> dict:
             "bill_line__unit",
             "licence_line__licence",
             "licence_line__unit",
+            "epcg_line__licence",
         ).prefetch_related("receipt_line__putaways__batch")
         data["lines"] = [_line_out(e, ln) for ln in rows]
         data["licences"] = advance_licences.boe_summary(e)
@@ -587,6 +596,8 @@ class LineSerializer(serializers.Serializer):
     move_to = serializers.IntegerField(required=False, allow_null=True)  # ex-bond: the bin
     # The advance licence import line it is debited to; none pays duty (preview 9).
     licence_line = serializers.IntegerField(required=False, allow_null=True)
+    # A fixed asset line's EPCG licence S.No: no duty is paid (epcg preview 5).
+    epcg_line = serializers.IntegerField(required=False, allow_null=True)
     qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal("0"))
     # The unit price as on the bill of entry; the order's when not given.
     fc_rate = serializers.DecimalField(
@@ -696,8 +707,8 @@ def duties(assessable: Decimal, bcd_rate: Decimal, other: Decimal, igst_rate: De
 def duty_of(e: BillOfEntry, lines: list[BillOfEntryLine]) -> dict[int, Decimal]:
     """Each line's customs duty; the total's rounding to the rupee goes with the
     line of the most duty (it is duty paid, so it is part of the goods' cost)."""
-    out = {ln.pk: ZERO if ln.licence_line_id else ln.duty for ln in lines}
-    paying = [ln for ln in lines if not ln.licence_line_id]
+    out = {ln.pk: ZERO if ln.exempt else ln.duty for ln in lines}
+    paying = [ln for ln in lines if not ln.exempt]
     if paying and e.round_off:
         top = max(paying, key=lambda ln: (ln.duty, -ln.position))
         out[top.pk] += e.round_off
@@ -722,6 +733,9 @@ def _save(e: BillOfEntry, data: dict) -> None:
                 raise ValidationError({"cha": ["Pick the CHA's ledger from the list."]})
     kind = data["boe_type"]
     into = None
+    # The lines' licence checks need the bill's date and port.
+    e.boe_date = data.get("boe_date")
+    e.port_code = data.get("port_code", "").strip().upper()
     if kind == EX:
         into = (
             BillOfEntry.objects.filter(
@@ -775,11 +789,9 @@ def _save(e: BillOfEntry, data: dict) -> None:
     _same_boe(e, drafts=True)
     e.assessable_total = sum((r.assessable for r in rows), ZERO)
     # Into bond nothing is paid: its lines' duties are for reference only. Lines
-    # under an advance licence pay nothing either: their duty is saved (preview 9).
-    paying = [r for r in rows if not r.licence_line_id] if kind != INTO else []
-    e.duty_saved = (
-        sum((r.duty + r.igst for r in rows if r.licence_line_id), ZERO) if kind != INTO else ZERO
-    )
+    # under an advance or EPCG licence pay nothing either: their duty is saved.
+    paying = [r for r in rows if not r.exempt] if kind != INTO else []
+    e.duty_saved = sum((r.duty + r.igst for r in rows if r.exempt), ZERO) if kind != INTO else ZERO
     e.duty_total = sum((r.duty for r in paying), ZERO)
     e.igst_total = sum((r.igst for r in paying), ZERO)
     paid = e.duty_total + e.igst_total
@@ -964,6 +976,7 @@ def _receipt_lines(e: BillOfEntry, kind: str, supplier, branch, rate, data: dict
                 receipt_line=None if asset else src,
                 bill_line=src if asset else None,
                 licence_line=None if asset else line.get("licence"),
+                epcg_line=line.get("epcg") if asset else None,
                 item=None if asset else src.item,
                 unit=src.unit,
                 qty=line["qty"],
@@ -1010,6 +1023,29 @@ def _asset_line(e: BillOfEntry, n: int, line: dict, kind, supplier, branch, seen
     if line["bcd_rate"] is None or line["igst_rate"] is None:
         errors.append(f"Line {n}: type the BCD % and IGST % of {bl.label} (0 if none).")
         return None
+    epcg = None
+    if line.get("epcg_line"):
+        epcg = (
+            EpcgLicenceImport.objects.select_related("licence", "unit")
+            .filter(pk=line["epcg_line"])
+            .first()
+        )
+        why = (
+            "pick an EPCG licence S.No from the list."
+            if epcg is None
+            else epcg_licences.check_line(
+                e.company, epcg, e.boe_date, line["qty"], e.port_code or None, but_boe=e.pk
+            )
+        )
+        if why:
+            errors.append(f"Line {n}: {why}")
+            return None
+    if line.get("licence_line"):
+        errors.append(
+            f"Line {n}: a fixed asset goes under an EPCG licence, not an advance licence."
+        )
+        return None
+    line = {**line, "epcg": epcg}
     price = line.get("fc_rate")
     if price is None:
         price = bl.fc_rate or ZERO
@@ -1123,7 +1159,7 @@ def _plan(e: BillOfEntry, preview: bool = False):
             remarks=f"{what} of {e.boe_date:%d-%m-%Y}" if e.boe_date else what,
         )
     )
-    # Lines under an advance licence pay nothing; a bill all under licences posts no duty.
+    # Lines under a licence pay nothing; a bill all under licences posts no duty.
     gl = [g for g in gl if g.debit or g.credit]
     return gl, revalue, per_line
 
@@ -1159,11 +1195,13 @@ def _submit(e: BillOfEntry, user) -> None:
             "move_to",
             "bill_line__asset",
             "licence_line__unit",
+            "epcg_line__licence",
+            "epcg_line__unit",
         )
     )
     if not lines:
         errors["lines"] = ["Add the goods cleared."]
-    elif kind != INTO and not e.total and not any(ln.licence_line_id for ln in lines):
+    elif kind != INTO and not e.total and not any(ln.exempt for ln in lines):
         errors["lines"] = ["Give the duties: nothing is paid on this bill of entry."]
     elif kind == EX and (missing := [ln.label for ln in lines if not ln.move_to_id]):
         errors["lines"] = [f"Pick the bin each line goes to: {', '.join(missing)}."]
@@ -1185,6 +1223,17 @@ def _submit(e: BillOfEntry, user) -> None:
             raise ValidationError({"lines": [f"{ln.label}: only {_plain(left)} is {where}."]})
     if found := advance_licences.check_boe(e, lines):
         raise ValidationError({"lines": found})
+    epcg = [ln for ln in lines if ln.epcg_line_id]
+    epcg_licences.lock({ln.epcg_line_id for ln in epcg})
+    taking: dict[int, Decimal] = {}
+    for ln in epcg:
+        # Several lines may take from one S.No: together they fit what is left.
+        taking[ln.epcg_line_id] = taking.get(ln.epcg_line_id, ZERO) + ln.qty
+        why = epcg_licences.check_line(
+            e.company, ln.epcg_line, e.boe_date, taking[ln.epcg_line_id], e.port_code, but_boe=e.pk
+        )
+        if why:
+            raise ValidationError({"lines": [f"{ln.label}: {why}"]})
     if kind == INTO:
         # Into bond: no duty yet and nothing posted.
         e.number = numbering.next_document_number(e.company, KIND, e.boe_date, e.branch)
@@ -1292,7 +1341,7 @@ def _cancel(e: BillOfEntry, user, reason: str) -> None:
             names = ", ".join(n or f"draft {pk}" for n, pk in found)
             raise ValidationError({"detail": f"Cancel its ex-bond bills of entry first: {names}."})
     elif e.status == BillOfEntry.SUBMITTED:
-        if service.is_posted(KIND, e.pk):  # a bill all under advance licences posts nothing
+        if service.is_posted(KIND, e.pk):  # a bill all under licences posts nothing
             service.cancel(KIND, e.pk, user)
         if e.boe_type == EX:
             service.cancel(KIND_OUT, e.pk, user)
@@ -1308,7 +1357,7 @@ def ledger_posting(e: BillOfEntry) -> dict:
         )
     if e.status != BillOfEntry.DRAFT:
         if not service.is_posted(KIND, e.pk):
-            note = "Every line is under an advance licence: no duty was paid, nothing was posted. "
+            note = "Every line is under a licence: no duty was paid, nothing was posted. "
             return {**posting_api.posted(KIND, e.pk), "note": note}
         return posting_api.posted(KIND, e.pk)
     if not e.lines.exists():
@@ -1317,7 +1366,7 @@ def ledger_posting(e: BillOfEntry) -> dict:
         gl, _, _ = _plan(e, preview=True)
         if not gl and e.boe_type != EX:
             return posting_api.preview(
-                [], "Every line is under an advance licence: no duty is paid, nothing is posted. "
+                [], "Every line is under a licence: no duty is paid, nothing is posted. "
             )
     except ValidationError:
         return posting_api.preview([], "Set the item's stock ledger to see the entries. ")
@@ -1604,7 +1653,8 @@ class PdfView(APIView):
             [
                 str(ln["position"]),
                 f"{ln['item_name']} · CTH {ln['hsn']}"
-                + (f" · licence {ln['licence_label']} (not paid)" if ln["licence_label"] else ""),
+                + (f" · licence {ln['licence_label']} (not paid)" if ln["licence_label"] else "")
+                + (f" · EPCG {ln['epcg_label']} (not paid)" if ln["epcg_label"] else ""),
                 f"{ln['qty']} {ln['unit_name']}",
                 ln["fc_value"],
                 ln["assessable"],
@@ -1634,7 +1684,7 @@ class PdfView(APIView):
         )  # fmt: skip
         if Decimal(data["duty_saved"]):
             rows.append(
-                ["", "Duty saved under advance licences (not paid)", "", "", "", "", "", "",
+                ["", "Duty saved under licences (not paid)", "", "", "", "", "", "",
                  data["duty_saved"]]
             )  # fmt: skip
         sheet = {

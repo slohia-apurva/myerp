@@ -1329,6 +1329,12 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                         <td className="po-item">
                           <b>{l.name}</b>
                           <span className="small">{l.what}</span>
+                          {l.epcg_label && (
+                            <span className="small">
+                              <b className="fact-label">EPCG Licence · S.No</b> {l.epcg_label} · duty saved ₹{money(l.epcg_duty_saved ?? "0")}, obligation 6 × 75% = ₹
+                              {money(l.epcg_obligation ?? "0")}
+                            </span>
+                          )}
                         </td>
                         <td>{l.description}</td>
                         <td>{l.hsn}</td>
