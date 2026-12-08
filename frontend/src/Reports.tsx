@@ -271,11 +271,11 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
               <tr key={n}>
                 <td>
                   <a
-                    href={`#/items?open=${r.item}`}
+                    href={`#/items?view=${r.item}`}
                     title="Open this item in the Items master"
                     onClick={(e) => {
                       e.preventDefault();
-                      openTab(`#/items?open=${r.item}`);
+                      openTab(`#/items?view=${r.item}`);
                     }}
                   >
                     {r.item_number}
