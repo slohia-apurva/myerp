@@ -1154,12 +1154,27 @@ export const MANUAL: Chapter[] = [
             Click "Masters" in the top menu, then "Items & Stock", then "Items", then "Add item". The
             page is titled "Add item" ("Edit item" when you change one) and has
             "Cancel" and "Save" in the green bar. Below the item name are
-            folding sections: "General", "Sales", "Purchase", "GST Rates",
-            "Stock and quality", "Units of measure", "Customer and supplier names" and
-            "Connections" (the entries that use the item show when you open it
-            from the list; see the chapter "Connections"). Click a
-            section's title bar to open it; one section is open at a time and a
-            closed one still shows a line of its main values.
+            folding sections: "General", "Purchase", "Sales", "Manufacturing",
+            "Customer Provided", "GST Rates", "Stock And Planning", "Units Of
+            Measure", "Accounts" and "Connections" (the entries that use the
+            item show when you open it from the list; see the chapter
+            "Connections"). Click a section's title bar to open it; one section
+            is open at a time and a closed one still shows a line of its main
+            values.
+          </li>
+          <li>
+            Only the sections the item needs open. A section it does not need is
+            a grey bar saying why, for example "Not used: "Allow Purchase" is off
+            and nothing is bought". What "General" says decides it: "Purchase"
+            opens when the item is bought ("Main Fulfilment" "Purchase", "Allow
+            Purchase" ticked, or a branch that buys it); "Sales" when "Allow
+            Sales" is ticked; "Manufacturing" when the item is made ("Main
+            Fulfilment" "Manufacture", or a branch that makes it); "Customer
+            Provided" when the customer supplies it; "Stock And Planning" when
+            "Maintain Stock" is ticked. A Customer Provided item is only counted,
+            so its "Purchase", "Sales" and "Accounts" stay grey. A grey section
+            keeps whatever it already holds, and opens again as soon as its tick
+            or "Main Fulfilment" is set.
           </li>
           <li>
             The large "Item name" at the top is a box you can click and change at
@@ -1168,56 +1183,91 @@ export const MANUAL: Chapter[] = [
             "Goods or service", pick the "Item group"
             (it must be filled in; see the chapter "Item groups"), pick the "HSN code" from the list (it must be filled in, and a code that is not in the list is refused; its "HSN description" shows beside it; for a service use its SAC code),
             the "Default unit of measure" (the unit stock is counted in, such as
-            Packet) and the "Brand" (it must be filled in; see the chapter "Brands"). In the "Switches" panel on the right, tick "Disabled" to stop using the item, and untick "Allow
-            purchase" or "Allow sales" where the item is not bought or sold. Tick "Offer to all" to offer the item to every customer and supplier even when theirs has a Products list.
-            Tick "No Commission to Salesman" or "No Commission to Purchaser" for an item on which that person gets no commission; the item's view shows "Salesman commission" and "Purchaser commission" as "None" or "Given". New items start unticked. Both ticks can be changed even after the item is in use, come in "Export to Excel" and "Import from Excel…", and can be added to the item list with "Choose Columns…".
-            "Maintain stock" is separate from goods or service: untick it for an
-            item whose stock is not to be kept, and tick it for a service whose
-            stock is. For a service that keeps stock (job work, where the
+            Packet) and the "Brand" (it must be filled in; see the chapter "Brands").
+            For a service that keeps stock (job work, where the
             customer's goods are processed and sent back), two more boxes
             appear: "Delivery HSN code" and its description. Pick the HSN code
             of the goods there; it goes on the delivery challan and e-way
             bill, while the "HSN code" above (the service code) goes on the
-            invoice and e-invoice. The boxes disappear when the item is goods
-            or does not keep stock. "Notes" are in the box below.
-            For a service, "Use as Purchase Charge" in the "Switches" panel
-            offers it under "Charges" on a purchase order (freight, packing,
-            insurance and the like), and "Add to Stock Cost" ("No", "By
-            Quantity" or "By Value") is how it is spread into the cost of the
-            goods unless changed on the order. "Use as Sales Charge" in the
-            same panel offers it under "Charges" on a sales order.
+            invoice and e-invoice. "Notes" are in the box at the bottom.
           </li>
           <li>
-            On the "Sales" tab, write the "Sales description" customers should
-            see on quotations, orders and bills (both descriptions are plain
-            text; on a printed document they show a little smaller, under the
-            item name in bold), and pick the "Default sales
-            unit" (for example Carton). Fill in the "MRP (₹)", the "USP (₹)"
-            (Unit Selling Price, an amount) with "USP Per" (the unit it is
-            for, such as Kilogram (Kg)) and the "Batch No" printed on the
-            pack. "Best before" is a number with
-            "Days" or "Months": a manufacturing order adds it to the
-            manufacturing date to work out the best-before date. On the
-            "Purchase" tab write the "Purchase description" for suppliers (a
-            purchase order line starts with it and can change it), pick
-            the "Default purchase unit", pick the "Preferred supplier" (the
-            supplier the stock check buys a shortage from, at its Supplier
-            Prices; only suppliers are offered), and fill in the "Lead time in
-            days" (the supplier's delivery time) and "Minimum order qty"
-            (suggested purchases are rounded up to it; in the item's default
-            unit). "TDS Section" is the section a purchase of
-            the item deducts TDS under, for example "194C" for an Annual
-            Maintenance (AMC); goods usually leave it empty (they go by 194Q when
-            the company deducts it), and a service left empty deducts no TDS
-            unless a section is chosen on the bill. For a service, "Reverse Charge" says whether we
-            pay its GST to the government instead of the supplier ("Yes,
-            always", "Yes, unless the supplier charges GST on his bill" for goods
-            transport, "Yes, when the supplier is not a company" for security
-            services), and "Reverse Charge Input Credit" whether that GST can be
-            claimed back (see "Reverse charge" in the chapter "Purchase
-            invoices"). The default units are picked from the
-            item's own units, so add a unit on the "Units of measure" tab
-            first. Left blank, the stock unit is used.
+            In the "What This Item Is For" box of "General", pick the "Main
+            Fulfilment": "Manufacture" if the item is made in-house, "Purchase"
+            if it is bought, "Customer Provided" if the customer supplies it, or
+            "None". Beside it, under "Used For", untick "Allow Sales" or "Allow
+            Purchase" where the item is not sold or bought, and untick "Maintain
+            Stock" for an item whose stock is not kept ("Maintain Stock" is
+            separate from goods or service: a service can keep stock). The
+            "Switches" panel on the right keeps only "Disabled": tick it to stop
+            using the item.
+          </li>
+          <li>
+            Under "Purchase", pick the "Preferred Supplier" (the supplier the
+            stock check buys a shortage from, at its Supplier Prices; only
+            suppliers are offered), fill in the "Lead Time In Days" (the
+            supplier's delivery time), pick the "Default Purchase Unit" and the
+            "TDS Section" (the section a purchase of the item deducts TDS under,
+            for example "194C" for an Annual Maintenance (AMC); goods usually
+            leave it empty, as they go by 194Q when the company deducts it, and
+            a service left empty deducts no TDS unless a section is chosen on the
+            bill). Write the "Purchase Description" suppliers see on purchase
+            orders in the wide box (a purchase order line starts with it and can
+            change it). Tick "No Commission to Purchaser" for an item on which the
+            purchaser gets no commission. For a service, "Use as Purchase
+            Charge" offers it under "Charges" on a purchase order (freight,
+            packing, insurance and the like) and "Add to Stock Cost" ("No", "By
+            Quantity" or "By Value") is how it is spread into the cost of the
+            goods; "Reverse Charge" says whether we pay its GST to the government
+            instead of the supplier ("Yes, always", "Yes, unless the supplier
+            charges GST on his bill" for goods transport, "Yes, when the supplier
+            is not a company" for security services), and "Reverse Charge Input
+            Credit" whether that GST can be claimed back (see "Reverse charge" in
+            the chapter "Purchase invoices"). Below are "Supplier Names" (a
+            supplier's own name and code for the item: type the supplier in "Add
+            Supplier", pick it, and fill in "Their Item Name", "Their Item Code"
+            or both) and "Supplier Prices" (what each supplier charges).
+          </li>
+          <li>
+            Under "Sales", pick the "Default Sales Unit" (for example Carton) and
+            write the "Sales Description" customers see on quotations, orders and
+            bills in the wide box (both descriptions are plain text; on a printed
+            document they show a little smaller, under the item name in bold).
+            Tick "Offer to All" to offer the item to every customer and supplier
+            even when theirs has a Products list, and "No Commission to Salesman"
+            for an item on which the salesman gets no commission. For a service,
+            "Use as Sales Charge" offers it under "Charges" on a sales order.
+            "Stock Report Customer" is the customer a white-label item is packed
+            for. The "Bill and Hold" box is for an item we buy only for one
+            customer, bill to them and keep at our factory as their goods: in
+            "Customer Provided Item" pick the customer's own item (one whose
+            "Main Fulfilment" is "Customer Provided", with the same stock unit,
+            and "Track batches" ticked if this item tracks batches); leave it
+            empty for every other item. Once it is set, the bag labels and A4
+            label sheet of a goods receipt carry a boxed line "For
+            &lt;customer&gt; · Customer Item &lt;code&gt;" under our item, and the
+            Purchase Order, Goods Receipt Note, Bin Sheets, Purchase Invoice,
+            Sales Order, Delivery Challan and Sales Invoice print "Customer Item
+            &lt;code&gt; (&lt;name&gt;)" under the item. Below are "Customer Names"
+            (as "Supplier Names", for customers) and "Customer Prices".
+          </li>
+          <li>
+            Under "Manufacturing", the "Pack Details" printed on the Work Order:
+            the "Batch No", "Best Before" (a number with "Days" or "Months": a
+            manufacturing order adds it to the manufacturing date to work out the
+            best-before date), the "MRP (₹)" and the "USP (₹)" (Unit Selling
+            Price, an amount) with "USP Per" (the unit it is for, such as
+            Kilogram (Kg)). The "BOMs" box below lists the item's BOM versions,
+            with "Open" and "New BOM" (see "BOMs"). MRP for items we only trade
+            is not kept here.
+          </li>
+          <li>
+            Under "Customer Provided", pick the "Customer": whose goods the item
+            is. Each customer's goods have an item of their own, so it is set
+            once here and every BOM, Manufacturing Order, Stock Receipt and Stock
+            Delivery takes it from the item. Like the item's other key fields, it
+            cannot change once the item is in use; items made before this box
+            came show "Customer not set" until it is chosen.
           </li>
           <li>
             In the "GST Rates" section, click "Add rate", fill in "From" (the
@@ -1235,51 +1285,26 @@ export const MANUAL: Chapter[] = [
             entry of the item falls on or after its "From" date.
           </li>
           <li>
-            The "Stock Planning" section says, for each branch, how much stock
-            the item must keep and how a shortage is filled. Choose the "Main
-            fulfilment": "Purchase" if the item is bought, "Manufacture" if it
-            is made in-house, or "Customer Provided" if the customer supplies
-            it. A "Customer Provided" item also needs its "Customer": whose
-            goods it is. Each customer's goods have an item of their own, so it
-            is set once here and every BOM, Manufacturing Order, Stock Receipt
-            and Stock Delivery takes it from the item. Like the item's other
-            key fields, it cannot change once the item is in use. Items made
-            before this box came were filled in from whose stock they are;
-            any left over show "Customer not set" until it is chosen. An item to be manufactured shows a "BOMs" box on its page with
-            its BOM versions, "Open" and "New BOM" (see "BOMs"). Under "By Branch", click "Add branch" for each branch that
+            "Stock And Planning" has three boxes. In "Batches", tick "Track
+            Batches" if you must follow batch numbers, and "Quality Check on
+            Receipt" if goods must be checked when they arrive. In "Planning",
+            fill in the "Minimum Order Qty" (suggested purchases and
+            manufacturing orders are rounded up to it; in the item's default
+            unit). Under "By Branch", click "Add branch" for each branch that
             should be checked, pick the "Branch" (only branches that keep stock
-            are offered) and its "Fulfilment", which starts as the main one:
-            "Purchase", "Manufacture", "Transfer" or "Customer Provided". For
-            "Transfer" pick "Transfer From" (another branch of the same company)
-            and give the "Transfer Days" the goods take on the way; a transfer
-            branch's shortage is added to what that branch needs. Fill in the
-            "Safety Stock" (the least the branch should hold) and "Order Up To"
-            (the level a refill brings it back to; left empty, a refill goes up
-            to the safety stock, and it cannot be below it). Quantities are in
-            the item's default unit. A branch not listed is not checked for the
-            item, and "Main fulfilment" must be set once there is a branch line.
-            An item that keeps no stock has no stock planning. Click "Remove" to
-            take a branch off.
-          </li>
-          <li>
-            The "Bill and Hold" box, in the same section, is for an item we buy
-            only for one customer, bill to them and keep at our factory as
-            their goods. In "Customer Provided Item" pick the customer's own
-            item: one whose "Main fulfilment" is "Customer Provided", with the
-            same stock unit (and "Track batches" ticked if this item tracks
-            batches). Leave it empty for every other item. Once it is set, the
-            bag labels and A4 label sheet of a goods receipt carry a boxed line
-            "For &lt;customer&gt; · Customer Item &lt;code&gt;" under our item, and the
-            Purchase Order, Goods Receipt Note, Bin Sheets, Purchase Invoice,
-            Sales Order, Delivery Challan and Sales Invoice print "Customer
-            Item &lt;code&gt; (&lt;name&gt;)" under the item, so both codes are always on
-            the bag and the papers.
-          </li>
-          <li>
-            On the "Stock and quality" tab, in the "Switches" box tick "Track batches"
-            if you must follow batch numbers, and tick "Quality check on
-            receipt" if goods must be checked when they arrive. On every tab a
-            red * marks a field that must be filled in.
+            are offered) and its "Fulfilment", which starts as the "Main
+            Fulfilment": "Purchase", "Manufacture", "Transfer" or "Customer
+            Provided". For "Transfer" pick "Transfer From" (another branch of the
+            same company) and give the "Transfer Days" the goods take on the way;
+            a transfer branch's shortage is added to what that branch needs. Fill
+            in the "Safety Stock" (the least the branch should hold) and "Max
+            Stock" (the level a refill brings it back to; left empty, a refill
+            goes up to the safety stock, and it cannot be below it). Quantities
+            are in the item's default unit. A branch not listed is not checked
+            for the item, and "Main Fulfilment" must be set once there is a
+            branch line. Click "Remove" to take a branch off. (The Excel export
+            keeps the column heading "Order up to" for this, so older files still
+            import.)
           </li>
           <li>
             In the "Units Of Measure" section, each unit the item is bought,
@@ -1296,10 +1321,14 @@ export const MANUAL: Chapter[] = [
             you click "Save" at the top.
           </li>
           <li>
-            If a customer or supplier calls the item by its own name or code,
-            open "Customer And Supplier Names", type the party in "Add Customer
-            Or Supplier", pick it, and fill in "Their Item Name", "Their Item
-            Code" or both. Click "Remove" on a row to take it off.
+            The "Setup Check" panel at the top right lists what the automation
+            still needs for this item in the company picked at the top right,
+            the same marks as Reports › Stock › Item Setup Check, for example
+            "No Preferred Supplier" or "No Default BOM". "Fix ›" opens the
+            section of the form to fill in, or the item group, the ledgers or a
+            new BOM in a new browser tab. "✓ All set" means nothing is missing.
+            The item's own page shows the same panel and the same sections in
+            the same order.
           </li>
           <li>Click "Save".</li>
         </ol>
@@ -3794,11 +3823,11 @@ export const MANUAL: Chapter[] = [
             stock transfers coming to it, drafts and those on the road),
             "Expected" (In Stock − Reserved
             + Incoming, in red when below the safety stock), "Safety" and
-            "Order Up To". These are in the item's default unit.
+            "Max Stock". These are in the item's default unit.
           </li>
           <li>
-            "Suggested" is how much to buy so the branch is back at "Order Up
-            To" (or at the safety stock when that is empty), in the item's
+            "Suggested" is how much to buy so the branch is back at "Max
+            Stock" (or at the safety stock when that is empty), in the item's
             purchase unit, rounded up to the "Minimum order qty" in whole steps
             of it. For example 2,580 Packets is 107.5 Cartons of 24; with a
             minimum of 24 Cartons it becomes 120 Cartons. You can change it.
@@ -6785,7 +6814,7 @@ export const MANUAL: Chapter[] = [
           Submit also runs the Stock Check (see "Stock Check") for the order's
           items at its branch, with this order now counted in "Reserved". An
           item the branch buys that falls below its safety stock gets a draft
-          purchase order to its Preferred Supplier, filled up to "Order Up
+          purchase order to its Preferred Supplier, filled up to "Max
           To", one order per supplier. An item with no Stock Planning line
           there but "Main Fulfilment" Purchase is bought for the shortage
           only. An item the branch gets by transfer gets a draft stock transfer

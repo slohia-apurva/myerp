@@ -36,9 +36,10 @@ export function SideRows({ rows }: { rows: [string, string][] }) {
 }
 
 /** A folding section: the title strip always shows a one-line summary of what is inside. */
-export function Fold(props: { title: string; summary?: string; open?: boolean; children?: ReactNode }) {
+export function Fold(props: { title: string; summary?: string; open?: boolean; off?: boolean; children?: ReactNode }) {
+  // `off`: a section not used here, a grey bar saying why (the item's page, Sidharth 2026-12-08).
   return (
-    <details className="fold" open={props.open}>
+    <details className={props.off ? "fold off" : "fold"} open={props.open}>
       <summary>
         <span className="fold-title">{props.title}</span>
         {props.summary && <span className="fold-summary">{props.summary}</span>}

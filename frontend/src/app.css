@@ -6432,3 +6432,44 @@ tr.locked-row td {
   background: #f6f7f6;
   color: #555;
 }
+
+/* Item form sections the item does not need (Sidharth, 2026-12-08): a grey bar saying why. */
+#item-form .fold.off {
+  background: #f3f4f3;
+  border-style: dashed;
+}
+#item-form .fold.off > .fold-head {
+  box-sizing: border-box;
+  cursor: default;
+}
+#item-form .fold.off > .fold-head .fold-title,
+#item-form .fold.off > .fold-head .fold-summary {
+  color: #9ca3af;
+}
+#item-form .fold.off > .fold-head .fold-summary {
+  font-style: italic;
+}
+#item-form .fold.off > .fold-head .fold-title::before {
+  visibility: hidden;
+}
+
+/* A section an item's page does not use (Fold off): grey, like the form's. */
+details.fold.off {
+  background: #f3f4f3;
+  border-style: dashed;
+}
+details.fold.off > summary {
+  background: #f3f4f3;
+  pointer-events: none;
+}
+details.fold.off > summary .fold-title,
+details.fold.off > summary .fold-summary {
+  color: #9ca3af;
+  font-style: italic;
+}
+details.fold.off > summary .fold-title {
+  font-style: normal;
+}
+details.fold.off > summary .fold-title::before {
+  visibility: hidden;
+}

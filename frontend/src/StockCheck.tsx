@@ -307,7 +307,7 @@ export function StockCheckPage({ companyId, session }: { companyId: number; sess
                   <th className="num">Incoming</th>
                   <th className="num">Expected</th>
                   <th className="num">Safety</th>
-                  <th className="num">Order Up To</th>
+                  <th className="num">Max Stock</th>
                   <th className="num">Suggested</th>
                   <th>Unit</th>
                   <th>Supplier</th>
@@ -396,7 +396,7 @@ export function StockCheckPage({ companyId, session }: { companyId: number; sess
         <p className="small">
           "Reserved" is everything going out of the branch, submitted or still a draft: sales orders still to deliver and draft stock transfers out
           (manufacturing orders will join when they are built). "Incoming" is everything coming in, drafts included: purchase orders still to receive and
-          stock transfers coming. "Expected" = In Stock − Reserved + Incoming. "Suggested" = Order Up To − Expected, in the purchase unit, rounded up to the
+          stock transfers coming. "Expected" = In Stock − Reserved + Incoming. "Suggested" = Max Stock − Expected, in the purchase unit, rounded up to the
           Minimum Order Qty. Quantities other than Suggested are in the item's default unit. "To Make" comes with manufacturing.
         </p>
       </Section>
@@ -431,7 +431,7 @@ export function StockCheckPage({ companyId, session }: { companyId: number; sess
                     <th className="num">Incoming</th>
                     <th className="num">Expected</th>
                     <th className="num">Safety</th>
-                    <th className="num">Order Up To</th>
+                    <th className="num">Max Stock</th>
                     <th className="num">Suggested</th>
                     <th>Unit</th>
                     <th className="num">Free at Source</th>

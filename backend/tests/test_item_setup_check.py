@@ -175,3 +175,21 @@ def test_mark_not_needed(owner, seller, setup):  # noqa: F811
     undone = call(owner, "delete", f"{skip}?item={w['tea']}&check=P6")
     assert undone.status_code == 204
     assert "P6" in codes(call(owner, "get", url(w)).json(), w["tea"])
+
+
+def test_one_item_for_its_form(owner, setup):  # noqa: F811
+    """The item form's "Setup Check" panel asks for one item, in use or not, and
+    "Fix ›" opens the new sections of the form (Sidharth, 2026-12-08)."""
+    w = setup
+    got = call(owner, "get", url(w, item=w["tea"]))
+    assert got.status_code == 200, got.json()
+    rows = got.json()["results"]
+    assert [r["id"] for r in rows] == [w["tea"]]
+    fixes = {m["code"]: m["fix"] for m in rows[0]["marks"]}
+    assert fixes["P7"] == {"kind": "item", "section": "purchase"}
+    loose = call(owner, "get", url(w, item=w["loose"])).json()["results"][0]
+    assert {m["code"]: m["fix"] for m in loose["marks"]}["M2"] == {
+        "kind": "item",
+        "section": "manufacturing",
+    }
+    assert call(owner, "get", url(w, item="x")).status_code == 400
