@@ -11,7 +11,7 @@ import { announceSaved, closeThisTab } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu } from "./Exchange";
 import { Fold, openTab } from "./Master";
-import { EntriesBox, Totals, type Entry } from "./PurchaseInvoices";
+import { EntriesBox, ImportTotals, Totals, type Entry } from "./PurchaseInvoices";
 import { TdsBox, type TdsInfo } from "./Tds";
 import { useReturns } from "./Refresh";
 import { AgainstFormBox, againstBody, draftsOf, type AgainstRow } from "./ExpenseAgainst";
@@ -20,8 +20,10 @@ import { AgainstFormBox, againstBody, draftsOf, type AgainstRow } from "./Expens
  * and goods not kept in stock. Each line picks an item, booked to the item's "Expense Account"
  * (Masters › Items), an expense ledger, booked to itself, or a fixed asset (the machine itself or
  * its freight, erection and other costs), booked straight to the asset's Asset Group ledger
- * (Sidharth, 2026-12-07, mockups/fixed-assets/2). No stock moves. Saved through
- * buying/direct_bills.py and listed with the purchase invoices. */
+ * (Sidharth, 2026-12-07, mockups/fixed-assets/2). No stock moves. A supplier with a foreign currency
+ * ledger bills in it: fixed assets only (an imported machine), typed in that currency with an exchange
+ * rate, no GST; its bill of entry is made from the bill. Saved through buying/direct_bills.py and
+ * listed with the purchase invoices. */
 
 export type DirectLine = {
   id?: number;
@@ -36,6 +38,9 @@ export type DirectLine = {
   unit_name: string;
   qty: string;
   rate: string;
+  /** A bill in a foreign currency: the line as typed in it (rate and taxable are in rupees). */
+  fc_rate?: string | null;
+  fc_amount?: string | null;
   taxable: string;
   gst_rate: string;
   cgst: string;
@@ -66,11 +71,15 @@ export type DirectBill = {
   reverse_charge?: boolean;
   reverse_charge_reason?: string;
   rcm_input_credit?: boolean;
+  currency?: string;
+  exchange_rate?: string | null;
+  fc_bill_total?: string | null;
+  fc_total?: string;
 };
 /** Whether a bill of these lines from this supplier is under GST reverse charge (buying/reverse_charge.py). */
 type RcmSuggestion = { reverse_charge: boolean; why: string; input_credit: boolean; overseas: boolean };
 type Setup = {
-  suppliers: { id: number; name: string; credit_term: number | null; state_code: string; is_active: boolean }[];
+  suppliers: { id: number; name: string; credit_term: number | null; state_code: string; is_active: boolean; currency?: string }[];
   branches: { id: number; name: string; state_code: string; is_active: boolean }[];
 };
 type Lists = {
@@ -149,7 +158,8 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
   const [postingDate, setPostingDate] = useState(bill?.posting_date ?? "");
   const [postingTouched, setPostingTouched] = useState(!!bill?.posting_date && bill.posting_date !== bill.bill_date);
   const [term, setTerm] = useState(String(bill?.credit_term ?? ""));
-  const [billTotal, setBillTotal] = useState(bill?.bill_total ?? "");
+  const [billTotal, setBillTotal] = useState((bill?.currency && bill.currency !== "INR" ? bill.fc_bill_total : bill?.bill_total) ?? "");
+  const [xr, setXr] = useState(bill?.exchange_rate ?? "");
   const [notes, setNotes] = useState(bill?.notes ?? "");
   // Reverse charge: "" follows the items and supplier; "yes"/"no" is the person's own choice (with a reason).
   const [rcmChoice, setRcmChoice] = useState(bill?.reverse_charge_reason ? (bill.reverse_charge ? "yes" : "no") : "");
@@ -165,7 +175,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
           hsn: l.hsn,
           unit: l.unit ? String(l.unit) : "",
           qty: l.qty,
-          rate: l.rate,
+          rate: l.fc_rate ?? l.rate,
           gst_rate: l.gst_rate,
         }))
       : [blank()],
@@ -182,6 +192,9 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
     if (!branch && setup?.branches.length === 1) setBranch(String(setup.branches[0].id));
   }, [setup, branch]);
   const sup = suppliers.find((s) => String(s.id) === supplier);
+  // A supplier with a foreign currency ledger bills in it: an imported fixed asset, no GST.
+  const currency = (sup ? sup.currency : bill?.currency) || "INR";
+  const fc = currency !== "INR";
   const br = setup?.branches.find((b) => String(b.id) === branch);
   const picked = rows.map((r) => r.pick).filter(Boolean);
   const itemIds = picked.filter((v) => v.startsWith("item:")).map((v) => v.slice(5));
@@ -194,7 +207,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId, askKey]);
   const suggested = suggest ? suggest.reverse_charge : bill?.reverse_charge_reason ? !bill.reverse_charge : (bill?.reverse_charge ?? false);
-  const rcm = rcmChoice ? rcmChoice === "yes" : suggested;
+  const rcm = !fc && (rcmChoice ? rcmChoice === "yes" : suggested);
   const credit = creditChoice ? creditChoice === "yes" : (suggest?.input_credit ?? true);
   const pickRcm = (v: string) => {
     setRcmChoice((v === "yes") === suggested ? "" : v);
@@ -233,7 +246,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
   };
   const calc = rows.map((r) => {
     const taxable = r.pick ? r2(num(r.qty) * num(r.rate)) : 0;
-    const t = tax(taxable, num(r.gst_rate));
+    const t = fc ? { c: 0, s: 0, i: 0 } : tax(taxable, num(r.gst_rate));
     return { taxable, ...t, amount: rcm ? taxable : r2(taxable + t.c + t.s + t.i) };
   });
   const taxable = r2(calc.reduce((s, x) => s + x.taxable, 0));
@@ -242,12 +255,13 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
   const igst = r2(calc.reduce((s, x) => s + x.i, 0));
   // Under reverse charge the supplier's bill has no GST; we pay it ourselves.
   const exact = rcm ? taxable : r2(taxable + cgst + sgst + igst);
-  const ours = billTotal && Math.abs(num(billTotal) - exact) < 1 ? num(billTotal) : Math.round(exact);
+  // A foreign currency bill is not rounded.
+  const ours = fc ? exact : billTotal && Math.abs(num(billTotal) - exact) < 1 ? num(billTotal) : Math.round(exact);
   const matches = billTotal !== "" && Math.abs(num(billTotal) - ours) < 0.005;
 
   const options = [
-    ...(lists?.items ?? []).map((x) => ({ value: `item:${x.id}`, label: x.name, hint: x.service ? "· service" : "· not kept in stock" })),
-    ...(lists?.ledgers ?? []).map((l) => ({ value: `ledger:${l.id}`, label: l.name, hint: "· ledger" })),
+    ...(fc ? [] : (lists?.items ?? []).map((x) => ({ value: `item:${x.id}`, label: x.name, hint: x.service ? "· service" : "· not kept in stock" }))),
+    ...(fc ? [] : (lists?.ledgers ?? []).map((l) => ({ value: `ledger:${l.id}`, label: l.name, hint: "· ledger" }))),
     ...(lists?.assets ?? []).map((x) => ({ value: `asset:${x.id}`, label: x.name, hint: "· fixed asset" })),
   ];
   const close = () =>
@@ -265,6 +279,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
       posting_date: postingDate || billDate || null,
       credit_term: term ? Number(term) : null,
       bill_total: billTotal === "" ? null : billTotal,
+      exchange_rate: fc && xr ? xr : null,
       notes,
       reverse_charge: rcmChoice ? rcmChoice === "yes" : null,
       reverse_charge_reason: rcmChoice ? rcmReason : "",
@@ -348,6 +363,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
               <b>{bill?.number || "Number given on Submit"}</b>
               <span className="tag">Draft</span>
               <span className="tag">Without goods receipt</span>
+              {fc && <span className="tag">Import · {currency}</span>}
             </p>
           </div>
           <HoldBanner companyId={companyId} {...hold} entry="purchase invoice" />
@@ -405,15 +421,28 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                 <span className="small">From the supplier; due dates count from the bill date</span>
               </label>
               <label>
-                <span className="req">Supplier's Bill Total ₹</span>
+                <span className="req">Supplier's Bill Total {fc ? currency : "₹"}</span>
                 <input inputMode="decimal" value={billTotal} onChange={(e) => setBillTotal(e.target.value)} placeholder="The grand total printed on the bill" />
                 {billTotal !== "" && (
                   <span className={matches ? "small ok-note" : "small bad-note"}>
-                    {matches ? "✓ Matches our total" : `Our total is ₹${money(String(ours))}; difference ₹${money(String(r2(num(billTotal) - ours)))}`}
+                    {matches
+                      ? "✓ Matches our total"
+                      : `Our total is ${fc ? `${currency} ` : "₹"}${money(String(ours))}; difference ${fc ? `${currency} ` : "₹"}${money(String(r2(num(billTotal) - ours)))}`}
                   </span>
                 )}
                 {rcm && <span className="small">No GST on a reverse charge bill</span>}
+                {fc && <span className="small">In the supplier's currency, as printed on the bill</span>}
               </label>
+              {fc && (
+                <label>
+                  <span className="req">Exchange Rate</span>
+                  <input inputMode="decimal" value={xr} onChange={(e) => setXr(e.target.value)} placeholder={`Rupees per ${currency}`} />
+                  <span className="small">
+                    Rupees per {currency}. No GST: import IGST and duty are paid on the bill of entry made from this bill
+                  </span>
+                </label>
+              )}
+              {!fc && (
               <label>
                 Reverse Charge
                 <Combobox
@@ -430,7 +459,8 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                     : suggest?.why || "Set by the items and supplier (Masters › Items, Masters › Parties)."}
                 </span>
               </label>
-              {rcmChoice && (
+              )}
+              {!fc && rcmChoice && (
                 <label>
                   <span className="req">Reason For The Change</span>
                   <input value={rcmReason} maxLength={200} onChange={(e) => setRcmReason(e.target.value)} placeholder="e.g. The advocate firm charges GST itself" />
@@ -464,10 +494,10 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                     <th>HSN / SAC</th>
                     <th className="num">Qty</th>
                     <th>Unit</th>
-                    <th className="num">Rate</th>
-                    <th className="num">Taxable ₹</th>
-                    <th className="num">GST %</th>
-                    <th className="num">{rcm ? "GST We Pay ₹" : "GST ₹"}</th>
+                    <th className="num">Rate{fc ? ` ${currency}` : ""}</th>
+                    <th className="num">{fc ? `Amount ${currency}` : "Taxable ₹"}</th>
+                    {!fc && <th className="num">GST %</th>}
+                    {!fc && <th className="num">{rcm ? "GST We Pay ₹" : "GST ₹"}</th>}
                     <th>Booked To</th>
                     <th className="no-print" />
                   </tr>
@@ -507,10 +537,12 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                           <input className="num-in" inputMode="decimal" value={r.rate} onChange={(e) => change(r.key, { rate: e.target.value })} aria-label="Rate" />
                         </td>
                         <td className="num">{money(String(calc[i].taxable))}</td>
-                        <td className="num">
-                          <input className="num-in small-in" inputMode="decimal" value={r.gst_rate} onChange={(e) => change(r.key, { gst_rate: e.target.value })} aria-label="GST %" />
-                        </td>
-                        <td className="num">{money(String(r2(calc[i].c + calc[i].s + calc[i].i)))}</td>
+                        {!fc && (
+                          <td className="num">
+                            <input className="num-in small-in" inputMode="decimal" value={r.gst_rate} onChange={(e) => change(r.key, { gst_rate: e.target.value })} aria-label="GST %" />
+                          </td>
+                        )}
+                        {!fc && <td className="num">{money(String(r2(calc[i].c + calc[i].s + calc[i].i)))}</td>}
                         <td>{bookedTo(r)}</td>
                         <td className="no-print">
                           <button type="button" className="link danger" onClick={() => setRows(rows.length > 1 ? rows.filter((x) => x.key !== r.key) : [blank()])}>
@@ -528,6 +560,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
               "Booked To", not changed here); a ledger books to itself; a fixed asset (the machine, or its freight, erection and other costs) books to its Asset
               Group ledger and adds to its cost. Make the asset first under Masters › Accounts › Fixed assets. No stock entry is made. Items kept in stock need a
               goods receipt first.
+              {fc && ` A bill in ${currency} takes fixed assets only (an imported machine); clear it through customs with "Create ▾ › Bill of Entry" once submitted.`}
             </p>
             <p>
               <button type="button" className="link" onClick={() => setRows([...rows, blank()])}>
@@ -536,12 +569,18 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
             </p>
           </Fold>
           <AgainstFormBox companyId={companyId} selfId={draftId} taxable={taxable} rows={against} onChange={setAgainst} />
-          <Fold title="Totals" open summary={`₹${money(String(ours))}`}>
-            <Totals taxable={taxable} cgst={cgst} sgst={sgst} igst={igst} roundOff={r2(ours - exact)} total={ours} rcm={rcm} />
-          </Fold>
+          {fc ? (
+            <Fold title="Totals" open summary={`${currency} ${money(String(ours))}${num(xr) ? ` = ₹${money(String(r2(ours * num(xr))))} at ${Number(xr)}` : ""}`}>
+              <ImportTotals currency={currency} total={ours} rate={xr} rupees={num(xr) ? r2(ours * num(xr)) : ""} />
+            </Fold>
+          ) : (
+            <Fold title="Totals" open summary={`₹${money(String(ours))}`}>
+              <Totals taxable={taxable} cgst={cgst} sgst={sgst} igst={igst} roundOff={r2(ours - exact)} total={ours} rcm={rcm} />
+            </Fold>
+          )}
           {saved && <TdsBox<DirectBill> billId={saved.id} tds={saved.tds} total={saved.total} draft onChanged={setSaved} />}
           {saved && (
-            <EntriesBox entries={saved.entries ?? []} dues={saved.dues ?? []} draft>
+            <EntriesBox entries={saved.entries ?? []} dues={saved.dues ?? []} draft currency={saved.currency}>
               <p className="small">No stock moves and "Goods Received but Bills not Received" is not touched.</p>
             </EntriesBox>
           )}

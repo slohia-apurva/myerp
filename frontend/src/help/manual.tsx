@@ -3608,8 +3608,10 @@ export const MANUAL: Chapter[] = [
           receipt: a line that picks the asset (the machine, its freight, erection or any other cost) is booked
           straight to its "Asset Group" ledger. The "Cost Built Up" box on the asset lists every submitted bill
           that added to it, with the "Opening Cost" if any, and "Cost ₹" is their total; a cancelled bill drops
-          out. Once a bill names the asset, its "Asset Group" is locked. Importing an asset with its bill of entry,
-          and depreciation, come in the next steps. "Actions ▾" holds "Import from Excel…", "Export All to
+          out. Once a bill names the asset, its "Asset Group" is locked. An imported asset is billed in the
+          supplier's currency and cleared on a bill of entry made from that bill; the customs duty (BCD, SWS,
+          other) is added to its cost too, and shows in "Cost Built Up" with the bill of entry's number.
+          Depreciation comes later. "Actions ▾" holds "Import from Excel…", "Export All to
           Excel", "Export Filtered to Excel", "Print" and "Download PDF" (see "Import, export and print").
         </p>
       </>
@@ -5426,6 +5428,17 @@ export const MANUAL: Chapter[] = [
             moves. The list shows these bills with a "No GRN" tag.
           </li>
           <li>
+            <b>An imported machine.</b> When the supplier's ledger is in a
+            foreign currency (USD, say), the bill is in that currency: it is
+            tagged "Import · USD", the lines take fixed assets only, "Rate" and
+            "Amount" are typed in that currency, and you type the "Exchange
+            Rate" (rupees per USD). There is no GST: import IGST and duty are
+            paid on the bill of entry. Submit debits the asset's group at the
+            rupee value and credits the supplier; the total is not rounded.
+            Once submitted, "Create ▾", then "Bill of Entry (customs duty)",
+            makes its bill of entry (see "Bills of entry").
+          </li>
+          <li>
             <b>Expense Against.</b> A bill without goods receipt for freight,
             loading, clearing, bagging or any other expense can be tracked
             against the purchase or sales bill it was spent for. In the
@@ -5750,6 +5763,14 @@ export const MANUAL: Chapter[] = [
           click "Create ▾", then "Bill of Entry (customs duty)". It is listed
           under "Entry", then "Purchase", then "Bill of Entry". Only a receipt
           in a foreign currency offers it.
+        </p>
+        <p>
+          An imported fixed asset (a machine) has no goods receipt: make its
+          bill of entry from its import bill in the same way ("Create ▾", then
+          "Bill of Entry (customs duty)"). It is for home consumption only. Its
+          duty (BCD, SWS, other) is debited to the asset's "Asset Group" ledger
+          and added to the asset's cost; the IGST is input credit as for goods.
+          The import bill cannot be cancelled while its bill of entry stands.
         </p>
         <ul>
           <li>

@@ -949,7 +949,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
 }
 
 /** An import bill's totals: the bill in its currency and in rupees at its rate; no GST. */
-function ImportTotals(t: { currency: string; total: number | string; rate: string | null | undefined; rupees: number | string }) {
+export function ImportTotals(t: { currency: string; total: number | string; rate: string | null | undefined; rupees: number | string }) {
   return (
     <table className="grid totals-box">
       <tbody>
@@ -1177,6 +1177,19 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                 Open to Submit
               </button>
             )}
+            {inv.status === "submitted" && direct && imp && (
+              // An imported fixed asset: its bill of entry is made from this bill (no goods receipt).
+              <ActionsMenu
+                label="Create"
+                main
+                items={[
+                  draftOr(companyId, drafts, "bill_of_entry", {
+                    label: "Bill of Entry (customs duty)",
+                    onClick: () => openTab(`#/companies/${companyId}/bills-of-entry?form=new&bill=${inv.id}`),
+                  }),
+                ]}
+              />
+            )}
             {inv.status === "submitted" && !supp && !direct && (
               <ActionsMenu
                 label="Create"
@@ -1301,10 +1314,11 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                       <th>HSN / SAC</th>
                       <th className="num">Qty</th>
                       <th>Unit</th>
-                      <th className="num">Rate</th>
+                      <th className="num">Rate{imp ? ` ${inv.currency}` : ""}</th>
+                      {imp && <th className="num">Amount {inv.currency}</th>}
                       <th className="num">Taxable ₹</th>
-                      <th className="num">GST %</th>
-                      <th className="num">{inv.reverse_charge ? "GST We Pay ₹" : "GST ₹"}</th>
+                      {!imp && <th className="num">GST %</th>}
+                      {!imp && <th className="num">{inv.reverse_charge ? "GST We Pay ₹" : "GST ₹"}</th>}
                       <th>Booked To</th>
                     </tr>
                   </thead>
@@ -1320,10 +1334,11 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                         <td>{l.hsn}</td>
                         <td className="num">{Number(l.qty)}</td>
                         <td>{l.unit_name}</td>
-                        <td className="num">{money(l.rate)}</td>
+                        <td className="num">{money(imp ? (l.fc_rate ?? l.rate) : l.rate)}</td>
+                        {imp && <td className="num">{money(l.fc_amount ?? "0")}</td>}
                         <td className="num">{money(l.taxable)}</td>
-                        <td className="num">{Number(l.gst_rate)}</td>
-                        <td className="num">{money(String(r2(num(l.cgst) + num(l.sgst) + num(l.igst))))}</td>
+                        {!imp && <td className="num">{Number(l.gst_rate)}</td>}
+                        {!imp && <td className="num">{money(String(r2(num(l.cgst) + num(l.sgst) + num(l.igst))))}</td>}
                         <td>{l.booked_to_name}</td>
                       </tr>
                     ))}

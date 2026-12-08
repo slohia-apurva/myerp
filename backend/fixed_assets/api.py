@@ -16,7 +16,7 @@ mockups/fixed-assets/1-fixed-asset-register-preview): the basic register.
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Case, DecimalField, F, Q, Sum, Value, When
+from django.db.models import Case, DecimalField, F, OuterRef, Q, Subquery, Sum, Value, When
 from django.db.models.functions import Coalesce
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -175,8 +175,9 @@ def _submitted(prefix: str = "") -> Q:
 
 
 def cost_lines(asset: FixedAsset) -> list[dict]:
-    """The submitted bills that built up the asset's cost, oldest first."""
-    from buying.models import PurchaseInvoiceExpenseLine
+    """The submitted bills and bills of entry (customs duty on an imported
+    asset) that built up the asset's cost, oldest first."""
+    from buying.models import BillOfEntryLine, PurchaseInvoiceExpenseLine
 
     rows = (
         PurchaseInvoiceExpenseLine.objects.filter(_submitted(), asset=asset)
@@ -184,8 +185,9 @@ def cost_lines(asset: FixedAsset) -> list[dict]:
         .annotate(added=_booked())
         .order_by("invoice__posting_date", "invoice_id", "position")
     )
-    return [
+    out = [
         {
+            "kind": "purchase_invoice",
             "invoice": ln.invoice_id,
             "number": ln.invoice.number,
             "date": ln.invoice.posting_date,
@@ -196,6 +198,30 @@ def cost_lines(asset: FixedAsset) -> list[dict]:
         }
         for ln in rows
     ]
+    duty = BillOfEntryLine.objects.filter(_boe_submitted(), bill_line__asset=asset).select_related(
+        "entry"
+    )
+    out += [
+        {
+            "kind": "bill_of_entry",
+            "invoice": bl.entry_id,
+            "number": bl.entry.number,
+            "date": bl.entry.boe_date,
+            "supplier": "Customs",
+            "bill_no": f"BE {bl.entry.boe_no}",
+            "what": "Customs duty (BCD, SWS, other)",
+            "added": f"{bl.asset_cost:.2f}",
+        }
+        for bl in duty
+    ]
+    out.sort(key=lambda r: (r["date"], r["kind"] != "purchase_invoice", r["invoice"]))
+    return out
+
+
+def _boe_submitted(prefix: str = "") -> Q:
+    from buying.models import BillOfEntry
+
+    return Q(**{f"{prefix}entry__status": BillOfEntry.SUBMITTED})
 
 
 def asset_out(a: FixedAsset) -> dict:
@@ -214,15 +240,27 @@ def asset_out(a: FixedAsset) -> dict:
 
 
 def _assets(company):
+    from buying.models import BillOfEntryLine, PurchaseInvoiceExpenseLine
+
+    # Each sum in its own subquery: two joins in one query would count twice.
+    bills = (
+        PurchaseInvoiceExpenseLine.objects.filter(_submitted(), asset=OuterRef("pk"))
+        .values("asset")
+        .annotate(n=Sum(_booked()))
+        .values("n")
+    )
+    duty = (
+        BillOfEntryLine.objects.filter(_boe_submitted(), bill_line__asset=OuterRef("pk"))
+        .values("bill_line__asset")
+        .annotate(n=Sum("asset_cost"))
+        .values("n")
+    )
     return (
         FixedAsset.objects.filter(company=company)
         .select_related("group", "branch", "supplier")
         .annotate(
-            bought_cost=Coalesce(
-                Sum(_booked("bill_lines__"), filter=_submitted("bill_lines__")),
-                Value(ZERO),
-                output_field=MONEY_FIELD,
-            )
+            bought_cost=Coalesce(Subquery(bills, output_field=MONEY_FIELD), Value(ZERO))
+            + Coalesce(Subquery(duty, output_field=MONEY_FIELD), Value(ZERO))
         )
     )
 

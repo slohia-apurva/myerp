@@ -1005,6 +1005,12 @@ def _cancel(inv: PurchaseInvoice, user, reason: str) -> None:
     if inv.status == PurchaseInvoice.SUBMITTED:
         tds_in_quarter(inv)
 
+    from buying.bills_of_entry import bill_cleared_by
+
+    if entries := bill_cleared_by(inv):
+        raise ValidationError(
+            {"detail": f"Bill of entry {entries} is made from this bill; cancel it first."}
+        )
     if notes := invoice_debited(inv):
         raise ValidationError(
             {"detail": f"Debit note {notes} is against this bill; cancel it first."}

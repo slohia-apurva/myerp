@@ -169,3 +169,96 @@ def test_a_disabled_or_other_companys_asset_is_refused(owner, buyer, world, plan
     url = f"companies/{world['company']}/direct-bills/"
     res = call(buyer, "post", url, bill(world, [asset_line(a["id"], "100")]))
     assert res.status_code == 400 and "fixed asset of this company" in str(res.json())
+
+
+# An imported machine (Sidharth, 2026-12-07, mockups/fixed-assets/2): an import
+# bill in the supplier's currency, then a bill of entry made from that bill.
+
+
+def usd_supplier(owner, world, alpha):
+    from core.models import Currency, Ledger
+    from tenancy.context import use_tenant
+
+    detail = call(owner, "get", f"companies/{world['company']}/").json()
+    group = next(g["id"] for g in detail["ledger_groups"] if g["name"] == "Sundry Creditors")
+    party = {"gst_type": "overseas", "country": "Italy", "state_code": ""}
+    made = call(owner, "post", f"companies/{world['company']}/ledgers/",
+                {"name": "IMA S.p.A.", "group": group, "party": party})  # fmt: skip
+    assert made.status_code == 201, made.json()
+    with use_tenant(alpha):
+        usd = Currency.objects.get_or_create(code="USD", defaults={"name": "US Dollar"})[0]
+        Ledger.objects.filter(pk=made.json()["id"]).update(currency=usd)
+    return made.json()["id"]
+
+
+def test_an_imported_machine_and_its_bill_of_entry(owner, buyer, world, plant, alpha):
+    from core.models import Ledger
+    from posting import accounts
+    from posting.service import gl_balance
+    from tenancy.context import use_tenant
+
+    ima = usd_supplier(owner, world, alpha)
+    a = add(owner, world, plant, supplier=ima).json()
+    url = f"companies/{world['company']}/direct-bills/"
+    body = {"supplier": ima, "branch": world["branch"], "bill_no": "IMA/2026/88",
+            "bill_date": "2026-09-12", "exchange_rate": "88.5", "bill_total": "275000",
+            "lines": [asset_line(a["id"], "275000", hsn="84223000", what="PT 221B")]}  # fmt: skip
+    # A bill in dollars takes fixed assets only.
+    other = call(buyer, "post", url, {**body, "lines": [{**asset_line(None, "5"), "ledger": 1}]})
+    assert other.status_code == 400 and "fixed assets only" in str(other.json())
+    made = call(buyer, "post", url, {**body, "submit": True})
+    assert made.status_code == 201, made.json()
+    b = made.json()
+    assert (b["currency"], b["fc_total"], b["total"], b["igst_total"]) == (
+        "USD", "275000.00", "24337500.00", "0.00",
+    )  # fmt: skip
+    line = b["expense_lines"][0]
+    assert (line["fc_rate"], line["taxable"], line["gst_rate"]) == ("275000", "24337500.00", "0")
+
+    # The bill of entry is made from the bill: no goods receipt.
+    base = f"companies/{world['company']}/bills-of-entry/"
+    draft = call(buyer, "get", f"{base}draft-from/?bill={b['id']}")
+    assert draft.status_code == 200, draft.json()
+    draft = draft.json()
+    row = draft["lines"][0]
+    assert (row["item_name"], row["qty"], row["fc_value"]) == (
+        "FA-00001 Tea Bag Machine PT 221B #1", "1", "275000.00",
+    )  # fmt: skip
+    entry = {"supplier": ima, "branch": world["branch"], "boe_no": "7712045",
+             "boe_date": "2026-09-20", "port_code": "INCCU1", "customs_rate": "88",
+             "paid_by": "us", "submit": True,
+             "lines": [{"bill_line": row["bill_line"], "qty": "1", "bcd_rate": "7.5",
+                        "other_duty": "0", "igst_rate": "18"}]}  # fmt: skip
+    done = call(buyer, "post", base, entry)
+    assert done.status_code == 201, done.json()
+    e = done.json()
+    # 2,75,000 x 88 = 2,42,00,000; BCD 7.5% 18,15,000; SWS 1,81,500; IGST 18% of the three.
+    assert (e["duty_total"], e["igst_total"], e["total"]) == (
+        "1996500.00", "4715370.00", "6711870.00",
+    )  # fmt: skip
+    assert e["lines"][0]["asset_cost"] == "1996500.00"
+    assert e["bills"] == [{"id": b["id"], "number": b["number"]}]
+    with use_tenant(alpha):
+        assert gl_balance(Ledger.objects.get(pk=plant)) == D("24337500") + D("1996500")
+        company = Ledger.objects.get(pk=plant).company
+        assert gl_balance(accounts.system_ledger(company, accounts.INPUT_IGST)) == D("4715370")
+    got = call(owner, "get", f"fixed-assets/{a['id']}/").json()
+    assert got["cost"] == "26334000.00"
+    assert [(x["kind"], x["added"]) for x in got["cost_lines"]] == [
+        ("purchase_invoice", "24337500.00"), ("bill_of_entry", "1996500.00"),
+    ]  # fmt: skip
+    listed = call(owner, "get", f"companies/{world['company']}/fixed-assets/?page=1").json()
+    assert listed["results"][0]["cost"] == "26334000.00"
+
+    # Nothing is left to clear; the bill cannot be cancelled while its bill of entry stands.
+    more = call(buyer, "get", f"{base}draft-from/?bill={b['id']}")
+    assert more.status_code == 400 and "already on a bill of entry" in str(more.json())
+    links = call(buyer, "get", f"companies/{world['company']}/connections/purchase_invoice/"
+                 f"{b['id']}/")  # fmt: skip
+    assert e["number"] in str(links.json())
+    gone = call(owner, "post", f"purchase-invoices/{b['id']}/cancel/", {"reason": "x"})
+    assert gone.status_code == 400 and e["number"] in str(gone.json())
+    back = call(owner, "post", f"bills-of-entry/{e['id']}/cancel/", {"reason": "Wrong rate"})
+    assert back.status_code == 200, back.json()
+    got = call(owner, "get", f"fixed-assets/{a['id']}/").json()
+    assert got["cost"] == "24337500.00"

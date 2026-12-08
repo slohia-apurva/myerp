@@ -665,6 +665,11 @@ class PurchaseInvoiceExpenseLine(models.Model):
     sgst = models.DecimalField(**MONEY, default=Decimal("0"))
     igst = models.DecimalField(**MONEY, default=Decimal("0"))
     amount = models.DecimalField(**MONEY)
+    # A bill in the supplier's foreign currency (an imported fixed asset,
+    # Sidharth 2026-12-07): rate and taxable above are these at the bill's
+    # exchange rate.
+    fc_rate = models.DecimalField(**QTY, null=True, blank=True)
+    fc_amount = models.DecimalField(**MONEY, null=True, blank=True)
     # The ledger debited: the picked ledger, or the item's Expense Account,
     # worked out on save and fixed on Submit.
     booked_to = models.ForeignKey(
@@ -1436,6 +1441,9 @@ class BillOfEntry(models.Model):
     branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="bills_of_entry")
     supplier = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="bills_of_entry")
     receipts = models.ManyToManyField(GoodsReceipt, related_name="bills_of_entry", blank=True)
+    # An imported fixed asset comes with no goods receipt: its bill of entry is
+    # made from the import bill (Sidharth, 2026-12-07, mockups/fixed-assets/2).
+    bills = models.ManyToManyField(PurchaseInvoice, related_name="bills_of_entry", blank=True)
     number = models.CharField(max_length=30, blank=True)  # ours, given on Submit
     boe_no = models.CharField(max_length=20, blank=True)  # the customs bill of entry number
     boe_date = models.DateField(null=True, blank=True)
@@ -1506,10 +1514,23 @@ class BillOfEntryLine(models.Model):
     entry = models.ForeignKey(BillOfEntry, on_delete=models.CASCADE, related_name="lines")
     position = models.PositiveSmallIntegerField()
     receipt_line = models.ForeignKey(
-        GoodsReceiptLine, on_delete=models.PROTECT, related_name="boe_lines"
+        GoodsReceiptLine, null=True, blank=True, on_delete=models.PROTECT, related_name="boe_lines"
     )
-    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
-    unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+")
+    # Or a fixed asset line of an import bill (no goods receipt): its duty goes
+    # to the asset's Asset Group ledger, adding to its cost.
+    bill_line = models.ForeignKey(
+        PurchaseInvoiceExpenseLine,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="boe_lines",
+    )
+    item = models.ForeignKey(
+        Item, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    unit = models.ForeignKey(
+        Unit, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     qty = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.000001"))])
     # The unit price in the supplier's currency as on the bill of entry (it may
     # differ from the order: BE 6841648 6.276918 against 6.35 ordered).
@@ -1533,12 +1554,27 @@ class BillOfEntryLine(models.Model):
         "core.WarehouseLocation", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     moved_value = models.DecimalField(**MONEY, default=Decimal("0"))
+    # A fixed asset line: the duty debited to the asset (set on Submit).
+    asset_cost = models.DecimalField(**MONEY, default=Decimal("0"))
 
     class Meta:
         ordering = ["position"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(receipt_line__isnull=False, bill_line__isnull=True, item__isnull=False)
+                    | models.Q(receipt_line__isnull=True, bill_line__isnull=False)
+                ),
+                name="boe_line_receipt_or_bill",
+            )
+        ]
 
     def __str__(self) -> str:
-        return f"{self.item_id}: {self.qty}"
+        return f"{self.item_id or self.bill_line_id}: {self.qty}"
+
+    @property
+    def label(self) -> str:
+        return self.bill_line.label if self.bill_line_id else self.item.name
 
     @property
     def duty(self) -> Decimal:
