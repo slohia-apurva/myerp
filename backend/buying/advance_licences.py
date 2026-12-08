@@ -74,12 +74,44 @@ def export_valid_till(lic: AdvanceLicence) -> datetime.date:
     return _last(lic, AdvanceLicenceExtension.EXPORT, lic.export_till)
 
 
-def usage(lic: AdvanceLicence) -> dict[int, dict]:
+def _debits(licence_ids, exclude_entry: int | None = None):
+    """The submitted bill of entry lines that took goods off these licences:
+    home consumption and ex-bond (into-bond only notes the licence)."""
+    from buying.models import BillOfEntry, BillOfEntryLine
+
+    rows = BillOfEntryLine.objects.filter(
+        licence_line__licence_id__in=licence_ids, entry__status=BillOfEntry.SUBMITTED
+    ).exclude(entry__boe_type=BillOfEntry.INTO_BOND)
+    if exclude_entry:
+        rows = rows.exclude(entry_id=exclude_entry)
+    return rows.select_related("entry", "licence_line", "item", "unit")
+
+
+def debit(ln) -> dict:
+    """What one bill of entry line takes off its licence line: the quantity in
+    the licence's unit, the CIF value (the assessable value) in the licence
+    currency and in rupees, and the duty it did not pay."""
+    rate = ln.entry.customs_rate or Decimal("1")
+    return {
+        "qty": in_unit(ln.item_id, ln.qty, ln.unit_id, ln.licence_line.unit_id),
+        "value_fc": (ln.assessable / rate).quantize(Decimal("0.01")),
+        "value_inr": ln.assessable,
+        "duty_saved": ln.bcd + ln.sws + ln.other_duty + ln.igst,
+    }
+
+
+def usage(lic: AdvanceLicence, exclude_entry: int | None = None) -> dict[int, dict]:
     """What the submitted bills of entry took of each import line, by line id:
-    {"qty", "value_fc", "value_inr", "duty_saved"}. Bills of entry are debited
-    to a licence by the "Duty Exemption" box (the next step); until then
-    nothing is used."""
-    return {}
+    {"qty", "value_fc", "value_inr", "duty_saved"} (preview 9)."""
+    out: dict[int, dict] = {}
+    for ln in _debits([lic.pk], exclude_entry):
+        row = out.setdefault(
+            ln.licence_line_id,
+            {"qty": ZERO, "value_fc": ZERO, "value_inr": ZERO, "duty_saved": ZERO},
+        )
+        for key, value in debit(ln).items():
+            row[key] += value
+    return out
 
 
 def exported(lic: AdvanceLicence) -> dict[int, dict]:
@@ -532,13 +564,13 @@ def _put_lines(lic, model, related, rows: list[dict]) -> None:
         keep.add(ln.pk)
     gone = related.exclude(pk__in=keep)
     if model is AdvanceLicenceImport:
-        used = [ln.serial for ln in gone if ln.order_lines.exists()]
+        used = [ln.serial for ln in gone if ln.order_lines.exists() or ln.boe_lines.exists()]
         if used:
             raise ValidationError(
                 {
                     "imports": [
-                        f"S.No {', '.join(map(str, used))} is on purchase orders; "
-                        "it cannot be taken off the licence."
+                        f"S.No {', '.join(map(str, used))} is on purchase orders or bills of "
+                        "entry; it cannot be taken off the licence."
                     ]
                 }
             )
@@ -644,6 +676,7 @@ def licence_out(lic: AdvanceLicence, today: datetime.date | None = None) -> dict
         ],
         "exports": [_line_out(ln, exp[ln.pk]) for ln in lic.exports.all()],
         "orders": _orders_under(lic),
+        "bills": _bills_under(lic),
         "extensions": [
             {
                 "date": x.date,
@@ -661,6 +694,32 @@ def licence_out(lic: AdvanceLicence, today: datetime.date | None = None) -> dict
             if k not in ("imports", "exports")
         },
     }
+
+
+def _bills_under(lic: AdvanceLicence) -> list[dict]:
+    """The submitted bills of entry that took goods off the licence, line by line."""
+    rows = []
+    for ln in _debits([lic.pk]).order_by("entry__boe_date", "entry_id", "position"):
+        d = debit(ln)
+        e = ln.entry
+        rows.append(
+            {
+                "entry": e.pk,
+                "number": e.number,
+                "boe_no": e.boe_no,
+                "boe_date": e.boe_date,
+                "port_code": e.port_code,
+                "boe_type_label": e.get_boe_type_display(),
+                "serial": ln.licence_line.serial,
+                "item_name": ln.item.name,
+                "qty": str(d["qty"]),
+                "unit_name": ln.licence_line.unit.short_name or ln.licence_line.unit.name,
+                "value_fc": str(d["value_fc"]),
+                "value_inr": str(d["value_inr"]),
+                "duty_saved": str(d["duty_saved"]),
+            }
+        )
+    return rows
 
 
 def _orders_under(lic: AdvanceLicence) -> list[dict]:
@@ -750,6 +809,135 @@ def check_line(company, order_date, currency: str, item, licence_line, old_id=No
             f'{lic.number}; add it under "Our Items" on the licence first.'
         )
     return ""
+
+
+def check_boe_line(company, currency: str, item, licence_line) -> str:
+    """Why a bill of entry line cannot go under this licence item (when saved), or ""."""
+    lic = licence_line.licence
+    if lic.company_id != company.pk:
+        return "Pick an advance licence of this company."
+    if currency and currency != lic.currency:
+        return f"Advance licence {lic.number} is in {lic.currency}; this bill is in {currency}."
+    if not any(i.pk == item.pk for i in licence_line.items.all()):
+        return (
+            f"{item.name} is not linked to S.No {licence_line.serial} of advance licence "
+            f'{lic.number}; add it under "Our Items" on the licence first.'
+        )
+    return ""
+
+
+def check_boe(e, lines) -> list[str]:
+    """Why the bill of entry's licence lines cannot be submitted (preview 9):
+    the licence closed, the bill after "Import Valid Till", another port, or
+    more quantity or CIF value than the licence line has left."""
+    from buying.models import BillOfEntry
+
+    if e.boe_type == BillOfEntry.INTO_BOND:
+        return []  # into bond the licence is only noted; each ex-bond bill takes its part
+    mine = [ln for ln in lines if ln.licence_line_id]
+    if not mine:
+        return []
+    ids = {ln.licence_line.licence_id for ln in mine}
+    # One bill at a time takes from a licence.
+    list(AdvanceLicence.objects.select_for_update().filter(pk__in=ids).values_list("pk"))
+    licences = {lic.pk: lic for lic in _licences().filter(pk__in=ids)}
+    errors = []
+    taking: dict[int, dict] = {}
+    for ln in mine:
+        lic = licences[ln.licence_line.licence_id]
+        ln.licence_line.licence = lic
+        ln.entry = e
+        where = f"{ln.item.name} (advance licence {lic.number} S.No {ln.licence_line.serial})"
+        if lic.status != AdvanceLicence.OPEN:
+            errors.append(f"{where}: the licence is {lic.get_status_display().lower()}.")
+            continue
+        till = import_valid_till(lic)
+        if e.boe_date and e.boe_date > till:
+            errors.append(f"{where}: the licence allows imports only till {till:%d-%m-%Y}.")
+            continue
+        if e.port_code and e.port_code.upper() != lic.port_code.upper():
+            errors.append(
+                f"{where}: the licence is registered at {lic.port_code}, not {e.port_code}."
+            )
+            continue
+        d = debit(ln)
+        row = taking.setdefault(ln.licence_line_id, {"qty": ZERO, "value_fc": ZERO, "ln": ln})
+        row["qty"] += d["qty"]
+        row["value_fc"] += d["value_fc"]
+    for lic in licences.values():
+        used = usage(lic, exclude_entry=e.pk)
+        for imp in lic.imports.all():
+            row = taking.get(imp.pk)
+            if row is None:
+                continue
+            u = used.get(imp.pk, {"qty": ZERO, "value_fc": ZERO})
+            left_qty, left_fc = imp.qty - u["qty"], imp.value_fc - u["value_fc"]
+            unit = imp.unit.short_name or imp.unit.name
+            where = f"Advance licence {lic.number} S.No {imp.serial} {imp.description}"
+            if row["qty"] > left_qty:
+                errors.append(
+                    f"{where}: this bill takes {_q(row['qty'])} {unit}; "
+                    f"only {_q(max(left_qty, ZERO))} {unit} is left."
+                )
+            elif row["value_fc"] > left_fc:
+                errors.append(
+                    f"{where}: this bill takes {lic.currency} {row['value_fc']:,.2f} of CIF value; "
+                    f"only {lic.currency} {max(left_fc, ZERO):,.2f} is left."
+                )
+    return errors
+
+
+def _q(v: Decimal) -> str:
+    return f"{v.normalize():f}"
+
+
+def boe_summary(e) -> list[dict]:
+    """What a bill of entry takes from each licence item it uses (preview 9):
+    before this bill, this bill, after, and the duty saved."""
+    from buying.models import BillOfEntry
+
+    lines = [ln for ln in e.lines.all() if ln.licence_line_id]
+    if not lines or e.boe_type == BillOfEntry.INTO_BOND:
+        return []
+    ids = {ln.licence_line.licence_id for ln in lines}
+    licences = {lic.pk: lic for lic in _licences().filter(pk__in=ids)}
+    used = {pk: usage(lic, exclude_entry=e.pk) for pk, lic in licences.items()}
+    this: dict[int, dict] = {}
+    for ln in lines:
+        ln.entry = e
+        d = debit(ln)
+        row = this.setdefault(
+            ln.licence_line_id, {"qty": ZERO, "value_fc": ZERO, "duty_saved": ZERO}
+        )
+        for key in row:
+            row[key] += d[key]
+    out = []
+    for lic in licences.values():
+        for imp in lic.imports.all():
+            if imp.pk not in this:
+                continue
+            u = used[lic.pk].get(imp.pk, {"qty": ZERO, "value_fc": ZERO})
+            t = this[imp.pk]
+            before_qty, before_fc = imp.qty - u["qty"], imp.value_fc - u["value_fc"]
+            out.append(
+                {
+                    "licence": lic.pk,
+                    "number": lic.number,
+                    "import_valid_till": import_valid_till(lic),
+                    "serial": imp.serial,
+                    "description": imp.description,
+                    "currency": lic.currency,
+                    "unit_name": imp.unit.short_name or imp.unit.name,
+                    "before_qty": str(before_qty),
+                    "before_fc": str(before_fc),
+                    "this_qty": str(t["qty"]),
+                    "this_fc": str(t["value_fc"]),
+                    "after_qty": str(before_qty - t["qty"]),
+                    "after_fc": str(before_fc - t["value_fc"]),
+                    "duty_saved": str(t["duty_saved"]),
+                }
+            )
+    return sorted(out, key=lambda r: (r["number"], r["serial"]))
 
 
 def summary(o) -> list[dict]:

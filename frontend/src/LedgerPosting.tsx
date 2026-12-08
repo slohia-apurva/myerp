@@ -55,7 +55,11 @@ export function LedgerPosting({
       }
     >
       {data.rows.length === 0 ? (
-        <p className="small">Nothing to post yet: add the items received.</p>
+        data.note ? (
+          <p className="small">{data.note}</p>
+        ) : (
+          <p className="small">Nothing to post yet: add the items received.</p>
+        )
       ) : (
         <div className="table-scroll">
           <table className="grid ledger-posting">
@@ -93,7 +97,7 @@ export function LedgerPosting({
           </table>
         </div>
       )}
-      {!data.posted && (
+      {!data.posted && data.rows.length > 0 && (
         <p className="small">
           {data.note}
           What Submit will post, from the last "Save".

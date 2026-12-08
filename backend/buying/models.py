@@ -1475,6 +1475,9 @@ class BillOfEntry(models.Model):
     # The total paid is rounded to the rupee (Customs Act s. 154A); this is the difference.
     round_off = models.DecimalField(**MONEY, default=Decimal("0"))
     total = models.DecimalField(**MONEY, default=Decimal("0"))  # paid to customs
+    # BCD, SWS, other duty and IGST of the lines under an advance licence: worked
+    # out as if paid, but not paid and not posted (preview 9).
+    duty_saved = models.DecimalField(**MONEY, default=Decimal("0"))
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     cancel_reason = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(
@@ -1533,6 +1536,16 @@ class BillOfEntryLine(models.Model):
         "core.WarehouseLocation", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     moved_value = models.DecimalField(**MONEY, default=Decimal("0"))
+    # The advance licence import line this line is debited to (preview 9): no
+    # duty is paid on it; its quantity and CIF value come off the licence on
+    # Submit (ex-bond and home consumption; into-bond only notes it).
+    licence_line = models.ForeignKey(
+        "AdvanceLicenceImport",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="boe_lines",
+    )
 
     class Meta:
         ordering = ["position"]

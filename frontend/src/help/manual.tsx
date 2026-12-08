@@ -5825,6 +5825,20 @@ export const MANUAL: Chapter[] = [
             as a PDF. Attach the bill of entry and the challan in "Attachments".
           </li>
         </ul>
+        <h3>Goods under an advance licence</h3>
+        <p>
+          A line cleared duty free under an advance licence has an "Advance Licence · S.No" picker under the item. It comes from the purchase order line;
+          pick another licence item, or "None, pay duty", if the bill of entry says otherwise. One bill of entry may clear different lines under different
+          licences. Type "BCD %" and "IGST %" as on every line: the duty is worked out the same way but marked "saved, not paid", left out of the duty paid,
+          and shown in "Totals" as "Duty Saved". Nothing is posted for those lines; a bill with every line under a licence posts nothing at all.
+        </p>
+        <p>
+          "Advance Licences On This Bill" (after "Save") shows, for each licence item used, what was left before the bill, what this bill takes (the quantity
+          in the licence's unit and the CIF value, which is the assessable value in the licence currency), what is left after, and the duty saved. "Submit"
+          refuses a line whose licence is closed, whose "Import Valid Till" is before the bill of entry date, whose port of registration is another, or when
+          the licence item has too little quantity or CIF value left. Cancelling the bill puts it back on the licence. An into-bond bill only notes the
+          licence; each ex-bond bill takes its own quantity off it.
+        </p>
         <h3>Goods kept in a bonded warehouse</h3>
         <p>
           Sometimes the goods go into a customs bonded warehouse and are taken
@@ -5929,6 +5943,12 @@ export const MANUAL: Chapter[] = [
             they agree, or what is more or short. "Share Of CIF" is the line's
             part of the licence's total CIF. The summary on the right also
             shows "Value Addition": (FOB − CIF) ÷ CIF from the licence totals.
+          </li>
+          <li>
+            "Bills Of Entry Under This Licence" lists each submitted bill of
+            entry line taken off the licence: its numbers and port, the S.No,
+            the quantity and CIF value taken and the duty saved. They move
+            "Used So Far", "Balance" and "Duty Saved So Far".
           </li>
           <li>
             "Extensions and Closing": "+ Add Extension" records a DGFT letter
