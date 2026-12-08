@@ -21,6 +21,10 @@ from tests.test_stock_transfers import stores  # noqa: F401  (fixture)
 pytestmark = [pytest.mark.django_db(databases="__all__"), pytest.mark.usefixtures("hsn_list")]
 
 
+def bags_of(n, each):
+    return {"packages": n, "package_type": "bag", "package_qty": each}
+
+
 @pytest.fixture
 def counted(owner, batched):  # noqa: F811
     """Opening stock: batch L-1 of Loose Leaf, 100 in the bin at 200; 50 of
@@ -31,10 +35,10 @@ def counted(owner, batched):  # noqa: F811
             "item": w["loose"],
             "location": w["bin"],
             "batch_number": "L-1",
-            "qty": "100",
+            **bags_of(1, "100"),
             "rate": "200",
         },
-        {"item": w["tea"], "location": w["bin"], "qty": "50", "rate": "10"},
+        {"item": w["tea"], "location": w["bin"], **bags_of(1, "50"), "rate": "10"},
     ]
     made = call(
         owner,
@@ -43,10 +47,17 @@ def counted(owner, batched):  # noqa: F811
         {"branch": w["branch"], "lines": lines, "submit": True},
     )
     assert made.status_code == 201, made.json()
+    l1_bag, tea_bag = made.json()["packages"]
     with use_tenant(w["tenant"]):
         company = Company.objects.get(pk=w["company"])
         l1 = Batch.objects.get(item_id=w["loose"], number="L-1")
-    return {**w, "day": str(company.books_start), "l1": l1.pk}
+    return {
+        **w,
+        "day": str(company.books_start),
+        "l1": l1.pk,
+        "l1_bag": l1_bag["id"],
+        "tea_bag": tea_bag,
+    }
 
 
 def url(w):
@@ -101,8 +112,8 @@ def test_gains_and_shortages_post_stock_bags_and_books(owner, counted):  # noqa:
             ],
             rate="150",
         ),
-        # 8 Green Tea short from a bin without bags: leaves at its cost, 10.
-        short(w, "tea", [{"location": w["bin"], "qty": "8"}]),
+        # 8 Green Tea short from its opening bag: leaves at its cost, 10.
+        short(w, "tea", [{"location": w["bin"], "package": w["tea_bag"]["id"], "qty": "8"}]),
     ]
     made = call(owner, "post", url(w), body(w, lines))
     assert made.status_code == 201, made.json()
@@ -163,8 +174,9 @@ def test_a_shortage_comes_out_of_a_bag(owner, counted):  # noqa: F811
         url(w) + f"look/?branch={w['branch']}&item={w['tea']}&location={w['bin']}&date={w['day']}",
     ).json()
     texts = [b["text"] for b in look["bags"]]
-    assert [t.split(" · ")[0] for t in texts] == [first["number"], second["number"]]
-    assert all(" · 5.000 " in t for t in texts)  # number, quantity and unit
+    opening = w["tea_bag"]["number"]
+    assert [t.split(" · ")[0] for t in texts] == [opening, first["number"], second["number"]]
+    assert all(" · 5.000 " in t for t in texts[1:])  # number, quantity and unit
     loose = call(
         owner, "post", url(w), body(w, [short(w, "tea", [{"location": w["bin"], "qty": "3"}])])
     )
@@ -199,7 +211,11 @@ def test_line_checks(owner, counted):  # noqa: F811
             default_request_type=Item.CUSTOMER_PROVIDED, customer=party
         )
     bad = [
-        short(w, "loose", [{"location": w["bin"], "batch": w["l1"], "qty": "101"}]),
+        short(
+            w,
+            "loose",
+            [{"location": w["bin"], "batch": w["l1"], "package": w["l1_bag"], "qty": "101"}],
+        ),
         short(w, "loose", [{"location": w["bin"], "batch_number": "NEW", "qty": "1"}]),
         gain(w, "loose", [bags(w["bin"], 1, "1", batch_number="L-8")]),
         gain(w, "loose", [{"location": w["bin"], "batch": w["l1"], "packages": 2}]),
@@ -210,7 +226,7 @@ def test_line_checks(owner, counted):  # noqa: F811
     text = " ".join(refused.json()["lines"])
     for words in (
         "Give the reason",
-        "Line 1: only 100.000 kg of Loose Leaf can leave",
+        "101.000 kg cannot be missing from it",
         "Line 2: a shortage is taken from a batch that is there",
         "Line 3: give the rate of Loose Leaf's new batch",
         "Line 4: give the Packages, Package Type and Qty per Package",
@@ -238,9 +254,10 @@ def test_look_fills_in_books_and_rate(owner, counted):  # noqa: F811
         + f"look/?branch={w['branch']}&item={w['loose']}&location={w['bin']}"
         + f"&batch={w['l1']}&date={w['day']}",
     ).json()
+    [bag] = look.pop("bags")
+    assert bag["id"] == w["l1_bag"]  # the opening stock's bag
     assert look == {
         "in_books": "100",
-        "bags": [],
         "rate": "200",
         "rate_from": "batch's own cost",
         "rate_fixed": True,

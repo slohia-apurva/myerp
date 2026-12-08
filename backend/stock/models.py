@@ -450,6 +450,11 @@ class OpeningStockLine(models.Model):
     batch_number = models.CharField(max_length=60, blank=True)  # a new batch, until Submit
     mfg_date = models.DateField(null=True, blank=True)
     expiry_date = models.DateField(null=True, blank=True)
+    # How it is packed (Sidharth, 2026-12-08, a must): Packages × Package Type ×
+    # Qty per Package = qty; each package is numbered on Submit.
+    packages = models.PositiveIntegerField(null=True, blank=True)
+    package_type = models.CharField(max_length=10, choices=PACKAGE_TYPES, blank=True)
+    package_qty = models.DecimalField(**QTY, null=True, blank=True)
     qty = models.DecimalField(**QTY)
     rate = models.DecimalField(**QTY, default=Decimal("0"))
     amount = models.DecimalField(**MONEY, default=Decimal("0"))
