@@ -1091,6 +1091,11 @@ class Item(models.Model):
     best_before_value = models.PositiveIntegerField(null=True, blank=True)
     best_before_unit = models.CharField(max_length=6, choices=PERIODS, default=DAYS)
     batch_no = models.CharField(max_length=60, blank=True)
+    # Made on top of a shortage when the item has no Max Stock or Min Order Qty,
+    # for the retention samples (Sidharth, 2026-12-08), in the stock unit.
+    retention_sample_qty = models.DecimalField(
+        max_digits=18, decimal_places=6, null=True, blank=True
+    )
     # Purchase section: the supplier's lead time and the least a purchase may be,
     # in the item's stock unit. Safety stock and the level to refill to are set
     # per branch (ItemPlan, "Stock Planning", Sidharth 2026-11-21).

@@ -9,7 +9,9 @@ import pytest
 
 from buying.models import PurchaseOrder
 from core.models import Item, ItemPlan
+from manufacturing.models import ManufacturingOrder
 from tenancy.context import use_tenant
+from tests.test_boms import add_item, bom, line
 from tests.test_sales_orders import (  # noqa: F401  (fixtures)
     call,
     order,
@@ -86,7 +88,9 @@ def test_items_to_make_or_without_supplier_are_noted_and_submit_goes_on(seller, 
         ItemPlan.objects.filter(item_id=w["tea"]).update(fulfilment=ItemPlan.MANUFACTURE)
     so = submit(seller, w, "25")
     assert so["status"] == "ordered" and so["purchase_orders"] == []
-    assert so["lines"][0]["cover"] == {"kind": "make", "text": "To make 125", "order": None}
+    # No BOM: no manufacturing order, noted (Sidharth, 2026-12-08).
+    assert so["lines"][0]["cover"] == {"kind": "make_failed", "text": "No MO made", "order": None}
+    assert "has no active BOM" in so["shortages"][0]["message"]
 
     with use_tenant(w["tenant"]):
         ItemPlan.objects.filter(item_id=w["tea"]).update(fulfilment=ItemPlan.PURCHASE)
@@ -94,3 +98,51 @@ def test_items_to_make_or_without_supplier_are_noted_and_submit_goes_on(seller, 
     so = submit(seller, w, "1")
     assert so["status"] == "ordered" and so["purchase_orders"] == []
     assert so["lines"][0]["cover"]["kind"] == "no_supplier"
+
+
+def test_items_to_make_get_draft_orders_and_their_materials_are_planned(seller, owner, planned):  # noqa: F811, E501
+    """Sidharth, 2026-12-08: a made item gets a draft manufacturing order (no Max
+    Stock or Min Order Qty: the shortage plus Retention Sample Qty); its short
+    materials get draft POs, or draft MOs of their own, level by level."""
+    w = planned
+    pouch = add_item(w, "Pouch Laminate", unit="pcs")
+    film = add_item(w, "Printed Film", unit="pcs")
+    with use_tenant(w["tenant"]):
+        ItemPlan.objects.filter(item_id=w["tea"]).delete()
+        Item.objects.filter(pk=w["tea"]).update(
+            default_request_type=Item.MANUFACTURE, min_order_qty=None, retention_sample_qty=10
+        )
+        leaf = Item.objects.get(pk=w["tea"]).preferred_supplier
+        Item.objects.filter(pk=w["loose"]).update(
+            default_request_type=Item.PURCHASE, preferred_supplier=leaf, allow_purchase=True
+        )
+        Item.objects.filter(pk=pouch).update(default_request_type=Item.MANUFACTURE)
+        Item.objects.filter(pk=film).update(default_request_type=Item.PURCHASE)
+    tea_bom = bom(w, "tea", [line(w["loose"], "2.4", w["kg"]), line(pouch, "24", w["pcs"])])
+    pouch_bom = bom(w, pouch, [line(film, "1", w["pcs"])], unit="pcs")
+    for body in (tea_bom, pouch_bom):
+        made = call(owner, "post", "boms/", body)
+        assert made.status_code == 201, made.json()
+
+    so = submit(seller, w, "10")  # 240 Packets, none in stock
+    tea = so["shortages"][0]
+    assert tea["action"] == "mo" and tea["qty"] == "250"  # 240 + 10 retention samples
+    with use_tenant(w["tenant"]):
+        mo = ManufacturingOrder.objects.get(pk=tea["mo"])
+        assert (mo.status, mo.sales_order_id, mo.qty) == ("draft", so["id"], Decimal("250"))
+        pouch_mo = ManufacturingOrder.objects.get(item_id=pouch)
+        assert pouch_mo.status == "draft" and pouch_mo.qty == Decimal("250")
+    [cover] = [ln["cover"] for ln in so["lines"]]
+    assert cover["kind"] == "mo" and cover["mo"] == mo.pk
+    materials = [n for n in so["shortages"] if n.get("used_by")]
+    assert [(n["item_name"], n["action"], n["level"]) for n in materials] == [
+        ("Loose Leaf", "po", 1),
+        ("Pouch Laminate", "mo", 1),
+        ("Printed Film", "no_supplier", 2),
+    ]
+    assert len(so["purchase_orders"]) == 1  # the leaf, for the tea's order
+    # Planning again orders nothing twice: the drafts count as Incoming.
+    again = call(seller, "post", f"sales-orders/{so['id']}/plan/", {})
+    assert again.status_code == 200, again.json()
+    with use_tenant(w["tenant"]):
+        assert ManufacturingOrder.objects.filter(sales_order_id=so["id"]).count() == 2

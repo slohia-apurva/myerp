@@ -334,7 +334,8 @@ def _planned(o: SalesOrder, lines: list[dict]) -> tuple[list[dict], list[dict], 
             continue
         for ln in t.lines.all():
             moves.setdefault(ln.item_id, t)
-    notes = {n["item"]: n for n in (o.shortages or [])}
+    # The order's own items (materials of the orders it made are noted apart).
+    notes = {n["item"]: n for n in (o.shortages or []) if not n.get("used_by")}
     items = {ln.item_id: ln.item for ln in o.lines.all()}
     for row in lines:
         note = notes.get(row["item"])
@@ -355,6 +356,13 @@ def _planned(o: SalesOrder, lines: list[dict]) -> tuple[list[dict], list[dict], 
                 "transfer": moved.pk,
                 "supplier": f"From {moved.from_branch.name}",
             }
+        elif note["action"] == "mo" and note.get("mo"):
+            row["cover"] = {
+                "kind": "mo",
+                "text": f"Draft MO {note.get('qty', '')} {note.get('unit_name', '')}".strip(),
+                "order": None,
+                "mo": note["mo"],
+            }
         elif po is not None:
             label = po.number or "Draft PO"
             row["cover"] = {
@@ -370,6 +378,7 @@ def _planned(o: SalesOrder, lines: list[dict]) -> tuple[list[dict], list[dict], 
                 "transfer": "To transfer",
                 "no_supplier": "No supplier",
                 "failed": "No PO made",
+                "make_failed": "No MO made",
                 "unplanned": "Short, not planned",
                 "po": "PO cancelled",
             }.get(note["action"], "")
