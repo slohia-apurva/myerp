@@ -205,6 +205,15 @@ class CustomerStock(models.Model):
         on_delete=models.PROTECT,
         related_name="stock_receipts",
     )
+    # The Material Request to Customer these goods answer (Sidharth, 2026-12-09):
+    # its Received and Pending count the submitted receipts against it.
+    material_request = models.ForeignKey(
+        "selling.MaterialRequest",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="stock_receipts",
+    )
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     cancel_reason = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(

@@ -13,7 +13,7 @@ import { useEntryList } from "./EntryList";
 import { Pager } from "./Pager";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
-import { Connections } from "./Connections";
+import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { People } from "./SupplierMail";
 
 /** Entry › Sales › Material Requests (Sidharth, 2026-12-09, previews mockups/customer-material-request/1-5):
@@ -623,6 +623,8 @@ function RequestView({ companyId, id, can }: { companyId: number; id: number; ca
     api<Request>(`v1/material-requests/${id}/`).then(setR, setError);
   }, [id]);
   useEffect(reload, [reload]);
+  // "Create ▾ › Stock Receipt": a receipt draft already saved against it opens instead.
+  const drafts = useSavedDrafts(companyId, "material_request", r && r.status !== "draft" ? r.id : null, r?.status);
   useCreated("material_request_saved", (x) => {
     if (x.id === id) reload();
   });
@@ -690,7 +692,14 @@ function RequestView({ companyId, id, can }: { companyId: number; id: number; ca
               <ActionsMenu
                 label="Create"
                 main
-                items={[{ label: "Stock Receipt (their goods in)", onClick: () => undefined, disabled: true, title: "Coming next: a Stock Receipt against this request" }]}
+                items={[
+                  draftOr(companyId, drafts, "stock_receipt", {
+                    label: "Stock Receipt (their goods in)",
+                    disabled: r.status !== "submitted",
+                    title: r.status === "submitted" ? undefined : "Everything has come in",
+                    onClick: () => openTab(`#/companies/${companyId}/stock-receipts?form=new&customer=${r.customer}&request=${r.id}`),
+                  }),
+                ]}
               />
             )}
             {live && can("submit") && (

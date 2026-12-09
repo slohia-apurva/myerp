@@ -4392,7 +4392,10 @@ export const MANUAL: Chapter[] = [
             Give the "Date", the "Customer's Challan No" and "Challan Date",
             the "Transporter" ("By Customer" if they brought it), "Vehicle No",
             "E-way Bill No", who "Received By" and a "Reason", such as the job
-            work order.
+            work order. If the goods answer a Material Request to Customer, pick
+            it under "Against Request" (only the customer's submitted requests
+            with something still pending are listed): the lines fill in with
+            the pending items, and you give their bins and bags as usual.
           </li>
           <li>
             Add the items with their "Unit". Only that customer's
@@ -7826,9 +7829,20 @@ export const MANUAL: Chapter[] = [
           under each heading; "Show" picks Open, Drafts, Submitted, Received,
           Cancelled or All. Each request has the "Attachments" box (for the
           customer's reply or challan) and the "Connections" box, which links the
-          Sales Order and its Manufacturing Orders. Receiving the goods against a
-          request, with "Received" and "Pending" filled in for each line, is
-          coming next.
+          Sales Order, its Manufacturing Orders and the Stock Receipts against it.
+        </p>
+        <p>
+          <b>When the goods come.</b> On a submitted request, "Create ▾" ›
+          "Stock Receipt (their goods in)" opens a new Stock Receipt for the
+          customer with "Against Request" already picked and the pending items
+          on its lines (or "Open Saved Draft: Stock Receipt" if one is already
+          saved). Give the bins and bags and press "Submit". Each line's
+          "Received" adds up the submitted receipts against the request, in the
+          item's stock unit, and "Pending" shows what is still to come; the
+          customer may send it in several lots. When every line has come in, the
+          request shows "Received". Cancelling a receipt puts its goods back on
+          "Pending". A request with goods received against it cannot be
+          cancelled.
         </p>
       </>
     ),

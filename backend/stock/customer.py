@@ -117,6 +117,7 @@ def _entries(company):
         "area",
         "transporter",
         "stores_person",
+        "material_request",
         "created_by",
         "submitted_by",
     )
@@ -216,6 +217,8 @@ def entry_out(e: CustomerStock, lines: bool = True) -> dict:
         "reason": e.reason,
         "delivery_note": e.delivery_note_id,
         "delivery_note_number": e.delivery_note.number if e.delivery_note_id else "",
+        "material_request": e.material_request_id,
+        "material_request_number": e.material_request.number if e.material_request_id else "",
         "transporter": e.transporter_id,
         "transporter_name": e.transporter.name if e.transporter else "By Customer",
         "vehicle_no": e.vehicle_no,
@@ -334,6 +337,7 @@ class EntrySerializer(serializers.Serializer):
         max_length=20, required=False, allow_blank=True, default=""
     )
     stores_person = serializers.IntegerField(required=False, allow_null=True)
+    material_request = serializers.IntegerField(required=False, allow_null=True)
     notes = serializers.CharField(required=False, allow_blank=True, default="")
     lines = LineSerializer(many=True)
     submit = serializers.BooleanField(required=False, default=False)
@@ -429,6 +433,7 @@ def _save(e: CustomerStock, data: dict) -> None:
     e.eway_bill_no = data.get("eway_bill_no", "").strip().replace(" ", "")
     e.reason = data.get("reason", "").strip()
     e.notes = data.get("notes", "").strip()
+    e.material_request = _against(e, data.get("material_request"))
     places = {p.pk: p for p in put_places(e.branch)} if e.kind == RECEIPT else {}
     errors, rows = [], []
     if not data["lines"]:
@@ -484,6 +489,26 @@ def _save(e: CustomerStock, data: dict) -> None:
         CustomerStockBin.objects.bulk_create([CustomerStockBin(line=ln, **p) for p in puts])
     if e.kind == DELIVERY:
         pick(e)
+
+
+def _against(e: CustomerStock, value):
+    """The customer's submitted Material Request these goods come against, if any."""
+    if not value or e.kind != RECEIPT:
+        return None
+    from selling.models import MaterialRequest
+
+    req = MaterialRequest.objects.filter(
+        pk=value,
+        company=e.company,
+        status__in=(MaterialRequest.SUBMITTED, MaterialRequest.RECEIVED),
+    ).first()
+    if req is None:
+        raise ValidationError({"material_request": ["Pick a submitted request from the list."]})
+    if req.customer.party_id != e.customer.party_id:
+        raise ValidationError(
+            {"material_request": [f"Request {req.number} is not {e.customer.name}'s."]}
+        )
+    return req
 
 
 def _check_puts(k, item: Item, unit: ItemUnit, rows: list[dict], places, branch):
@@ -711,6 +736,10 @@ def _submit(e: CustomerStock, user) -> None:
     e.submitted_at = timezone.now()
     e.submitted_by = user
     e.save()
+    if e.material_request_id:
+        from selling.material_requests import recount
+
+        recount(e.material_request)
 
 
 def _make_bags(e: CustomerStock, lines: list[CustomerStockLine]) -> None:
@@ -765,6 +794,10 @@ def _cancel(e: CustomerStock, user, reason: str) -> None:
     e.status = CustomerStock.CANCELLED
     e.cancel_reason = reason[:200]
     e.save()
+    if e.material_request_id:
+        from selling.material_requests import recount
+
+        recount(e.material_request)
 
 
 # Views -----------------------------------------------------------------------
@@ -944,6 +977,12 @@ class EntryCancelView(APIView):
         return Response(_fresh(e))
 
 
+def _open_requests(company, customer) -> list[dict]:
+    from selling.material_requests import open_requests
+
+    return open_requests(company, customer)
+
+
 class EntryFormView(APIView):
     """GET ?kind=&customer=ID&branch=ID&area=ID: what the form needs: the
     customers, the stock branches with their areas and put-away places, the
@@ -1053,6 +1092,10 @@ class EntryFormView(APIView):
                     )
                 ],
                 "package_types": [{"id": c, "name": n} for c, n in PACKAGE_TYPES],
+                # The customer's submitted requests still waiting for goods.
+                "requests": _open_requests(company, customer)
+                if customer is not None and params.get("kind") != DELIVERY
+                else [],
                 "items": [
                     {
                         "id": i.pk,
