@@ -313,3 +313,24 @@ def test_stock_adjustment_prints(owner, counted):  # noqa: F811
     made = call(owner, "post", url(w), body(w, one)).json()
     slip = call(owner, "get", f"stock-adjustments/{made['id']}/pdf/")
     assert slip.status_code == 200 and slip["Content-Type"] == "application/pdf"
+
+
+def test_a_submit_stopped_for_ledgers_keeps_one_draft(owner, counted):  # noqa: F811
+    """Sidharth, 2026-12-09 (staging, AL/SA/2627/00001 and a Draft twin): Submit
+    on a new entry was stopped for missing ledgers; the draft it saved comes
+    back with the answer, so the screen opens it and Submit again goes to the
+    same draft, never a second entry."""
+    from core.models import ItemGroupAccount
+    from stock.models import StockAdjustment
+
+    w = counted
+    with use_tenant(w["tenant"]):
+        ItemGroupAccount.objects.all().delete()
+    lines = [gain(w, "tea", [bags(w["bin"], 1, "5")], rate="10")]
+    res = call(owner, "post", url(w), body(w, lines, submit=True))
+    assert res.status_code == 400 and res.json()["missing_accounts"]
+    kept = res.json()["id"]
+    again = call(owner, "patch", f"stock-adjustments/{kept}/", body(w, lines, submit=True))
+    assert again.status_code == 400 and again.json()["id"] == kept
+    with use_tenant(w["tenant"]):
+        assert list(StockAdjustment.objects.values_list("pk", "status")) == [(kept, "draft")]
