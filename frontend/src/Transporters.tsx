@@ -426,6 +426,7 @@ function AccountForm(props: {
         </p>
       }
       activity={a ? <ChangeLog type="courier_account" id={a.id} stamp={JSON.stringify(a)} /> : undefined}
+      share={a ? { type: "courier_account", id: a.id } : undefined}
     >
       <InUseNote lock={a?.lock} />
       <Section title="Transporter">

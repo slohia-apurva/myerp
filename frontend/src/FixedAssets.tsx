@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName, type Creatable } from "./Create";
 import { api, type SignedIn } from "./api";
 import { Attachments } from "./Attachments";
+import { ShareWith } from "./ShareWith";
 import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
@@ -528,7 +529,10 @@ function AssetForm(props: {
       </Section>
       {a && <CostBuiltUp asset={a} companyId={companyId} />}
       {a ? (
-        <Attachments type="fixed_asset" id={a.id} onChange={() => setFiles((n) => n + 1)} />
+        <>
+          <Attachments type="fixed_asset" id={a.id} onChange={() => setFiles((n) => n + 1)} />
+          <ShareWith type="fixed_asset" id={a.id} onChange={() => setFiles((n) => n + 1)} />
+        </>
       ) : (
         <Section title="Attachments">
           <p className="small">Save the asset first, then add its installation certificate, invoice copy or photos here.</p>

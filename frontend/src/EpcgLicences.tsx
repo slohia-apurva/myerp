@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { Attachments } from "./Attachments";
+import { ShareWith } from "./ShareWith";
 import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
@@ -845,7 +846,10 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
         </div>
       </Section>
       {l ? (
-        <Attachments type="epcg_licence" id={l.id} onChange={() => setFiles((n) => n + 1)} />
+        <>
+          <Attachments type="epcg_licence" id={l.id} onChange={() => setFiles((n) => n + 1)} />
+          <ShareWith type="epcg_licence" id={l.id} onChange={() => setFiles((n) => n + 1)} />
+        </>
       ) : (
         <Section title="Attachments">
           <p className="small">Save the licence first, then add its copy, the bond and DGFT letters here.</p>

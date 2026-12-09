@@ -5,7 +5,8 @@ import type { Company } from "./Companies";
 
 const KEY = "myerp.masters.company";
 
-function remembered(): number | null {
+/** The company last worked in (the picker at the top right), if any. */
+export function remembered(): number | null {
   try {
     return Number(localStorage.getItem(KEY)) || null;
   } catch {

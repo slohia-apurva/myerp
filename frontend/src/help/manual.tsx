@@ -5146,6 +5146,18 @@ export const MANUAL: Chapter[] = [
           person change an entry their role may not. Adding or removing a person
           is written to the entry's Activity.
         </p>
+        <p>
+          The masters have the same box in their right-hand column, above
+          "Tips" or "Activity": items, item groups, brands, units, batches,
+          BOMs, credit terms, price lists, terms, mail templates, people,
+          ledgers (customers and suppliers too), transporters, racks and bins,
+          fixed assets, insurance policies and licences. Anyone who may see the
+          masters may share one. An item, unit or other master used by every
+          company is shared within the company picked at the top right. A
+          customer shared with a person brings all its sales orders and bills
+          onto their Sales home page, and a supplier its purchase orders onto
+          their Purchase home page.
+        </p>
         <h3>Connections</h3>
         <p>
           At the bottom of a saved order, "Connections" lists the goods

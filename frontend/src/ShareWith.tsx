@@ -3,6 +3,7 @@ import { api } from "./api";
 import { Combobox } from "./Combobox";
 import { ErrorNote } from "./ErrorNote";
 import { SidePanel } from "./Master";
+import { remembered } from "./MastersMenu";
 import { dmy } from "./Reports";
 
 /** The "Share With" box (Sidharth, 2026-12-08, preview mockups/role-dashboards/2): on every
@@ -12,15 +13,19 @@ import { dmy } from "./Reports";
 type Share = { id: number; user: number; name: string; shared_by_name: string; shared_at: string };
 type Listing = { rows: Share[]; people: { id: number; name: string; roles: string }[] };
 
-export function ShareWith(props: { type: string; id: number | null; onChange?: () => void }) {
-  const { type, id, onChange } = props;
+/** On a master shared by every company (an item, a unit) the share belongs to the company
+ * being worked in (the picker at the top right); company masters (a ledger) carry their own. */
+export function ShareWith(props: { type: string; id: number | null; onChange?: () => void; master?: boolean }) {
+  const { type, id, onChange, master } = props;
+  const company = master ? remembered() : null;
+  const where = company ? `&company=${company}` : "";
   const [data, setData] = useState<Listing | null>(null);
   const [error, setError] = useState<unknown>("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => {
     if (id === null) return;
-    api<Listing>(`v1/shares/?type=${type}&id=${id}`).then(setData, setError);
-  }, [type, id]);
+    api<Listing>(`v1/shares/?type=${type}&id=${id}${where}`).then(setData, setError);
+  }, [type, id, where]);
   useEffect(load, [load]);
 
   const act = async (run: () => Promise<Listing>) => {
@@ -36,14 +41,14 @@ export function ShareWith(props: { type: string; id: number | null; onChange?: (
     }
   };
   const add = (user: string) =>
-    user && act(() => api<Listing>("v1/shares/", { type, id, user: Number(user) }));
+    user && act(() => api<Listing>("v1/shares/", { type, id, user: Number(user), ...(company ? { company } : {}) }));
   const remove = (s: Share) => act(() => api<Listing>(`v1/shares/${s.id}/`, undefined, "DELETE"));
 
   const rows = data?.rows ?? [];
   return (
     <SidePanel title="Share With" tag={id === null ? "" : rows.length ? `${rows.length} ${rows.length === 1 ? "person" : "people"}` : "None"}>
       {id === null ? (
-        <p className="small">Save the entry first, then share it with the people who should see it on their home page.</p>
+        <p className="small">Save first, then share it with the people who should see it on their home page.</p>
       ) : (
         <>
           {rows.map((s) => (

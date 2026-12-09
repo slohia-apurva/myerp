@@ -339,6 +339,7 @@ function BatchForm(props: {
       readOnly={props.readOnly}
       disabled={b ? { value: disabled, set: setDisabled } : undefined}
       activity={b ? <ChangeLog type="batch" id={b.id} stamp={JSON.stringify(b)} /> : undefined}
+      share={b ? { type: "batch", id: b.id, master: true } : undefined}
     >
       <Section title="General">
         <p className="small">

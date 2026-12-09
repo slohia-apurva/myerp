@@ -272,6 +272,7 @@ function TermForm(props: {
       disabled={t ? { value: disabled, set: setDisabled } : undefined}
       tips={<p className="small">The shares must add up to 100%.</p>}
       activity={t ? <ChangeLog type="credit_term" id={t.id} stamp={JSON.stringify(t)} /> : undefined}
+      share={t ? { type: "credit_term", id: t.id, master: true } : undefined}
     >
       <Section title="General">
         <p className="small">

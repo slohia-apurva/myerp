@@ -384,6 +384,7 @@ function PersonForm(props: {
       readOnly={props.readOnly}
       disabled={p ? { value: disabled, set: setDisabled } : undefined}
       activity={p ? <ChangeLog type="sales_person" id={p.id} stamp={JSON.stringify(p)} /> : undefined}
+      share={p ? { type: "sales_person", id: p.id, master: true } : undefined}
     >
       <Section title="General">
         <p className="small">

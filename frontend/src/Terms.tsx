@@ -310,6 +310,7 @@ function TermsForm(props: {
         </p>
       }
       activity={t ? <ChangeLog type="terms" id={t.id} stamp={JSON.stringify(t)} /> : undefined}
+      share={t ? { type: "terms", id: t.id, master: true } : undefined}
     >
       <InUseNote lock={t?.lock} />
       <Section title="General">

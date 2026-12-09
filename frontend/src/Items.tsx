@@ -26,6 +26,7 @@ import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useKept } from "./Keep";
 import { useItemSearch } from "./ItemSearch";
 import { Connections } from "./Connections";
+import { ShareWith } from "./ShareWith";
 import { STOCK_COST } from "./StockCost";
 
 /** Items: one catalogue for every company in the group, each item with its chain of units. */
@@ -1131,6 +1132,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
             <SidePanel title="Switches">
               <SideRows rows={[["Disabled", i.is_active ? "No" : "Yes"]]} />
             </SidePanel>
+            <ShareWith type="item" id={i.id} master />
             <ItemActivity item={i} />
           </div>
         </div>
@@ -2567,6 +2569,7 @@ function ItemForm(props: {
               <p className="small">The other ticks sit in the sections they belong to: Allow Sales, Allow Purchase and Maintain Stock under General; the sales ticks under Sales; the purchase ticks under Purchase.</p>
             </div>
           </SidePanel>
+          {it && <ShareWith type="item" id={it.id} master />}
           <SidePanel title="Tips">
             <p className="small">A red * marks a field that must be filled in.</p>
             <p className="small">Pick an item group that has no sub-groups.</p>

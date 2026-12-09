@@ -301,6 +301,7 @@ function UnitForm(props: {
       readOnly={props.readOnly}
       disabled={u ? { value: disabled, set: setDisabled } : undefined}
       activity={u ? <ChangeLog type="unit" id={u.id} stamp={JSON.stringify(u)} /> : undefined}
+      share={u ? { type: "unit", id: u.id, master: true } : undefined}
     >
       <InUseNote lock={u?.lock} />
       <Section title="General">
