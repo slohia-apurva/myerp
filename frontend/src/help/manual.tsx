@@ -5614,7 +5614,9 @@ export const MANUAL: Chapter[] = [
             challan and transporter, the "Items Received" (ordered, received,
             rejected, accepted, packages), the "Bin-wise Storage" (each bin
             with its item, batch, bags and bag numbers, such as "PK-000001 to
-            PK-000005"), the quality check, and four places to sign. No rates
+            PK-000005", one line for each bin row of the receipt, so "10 Bags
+            of 250" and the "Loose" rest in the same bin print as two lines,
+            just as on the screen), the quality check, and four places to sign. No rates
             or values are printed.
           </li>
           <li>
