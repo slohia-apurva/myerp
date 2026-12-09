@@ -160,7 +160,13 @@ def test_the_return_challan_and_debit_note_print(store, buyer, received, alpha):
     with use_tenant(alpha):
         challan = purchase_prints.return_data(PurchaseReturn.objects.get(pk=ret["id"]))
         dn = purchase_prints.debit_note_data(DebitNote.objects.get(pk=note["id"]))
-    assert challan["doc_title"] == "RETURN CHALLAN" and D(challan["total"]) == D(ret["value"])
+    assert challan["doc_title"] == "RETURN CHALLAN"
+    # The challan shows GST at the bill's rate (Sidharth 2026-12-09), the same
+    # taxable and GST the debit note takes back.
+    assert D(challan["taxable_total"]) == D(dn["taxable_total"]) > 0
+    gst = D(challan["cgst_total"]) + D(challan["sgst_total"]) + D(challan["igst_total"])
+    assert gst == D(dn["cgst_total"]) + D(dn["sgst_total"]) + D(dn["igst_total"]) > 0
+    assert challan["total"] == D(challan["taxable_total"]) + gst
     assert dict(challan["print_meta"])["Against GRN"].startswith(g["receipt_number"])
     assert dn["doc_title"] == "DEBIT NOTE"
     assert dict(dn["print_meta"])["Against Your Bill"].startswith("DTT/1201")

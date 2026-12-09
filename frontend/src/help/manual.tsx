@@ -6136,6 +6136,15 @@ export const MANUAL: Chapter[] = [
             still in that bin. "Value ₹" is the quantity at the receipt's rate.
           </li>
           <li>
+            Each row also shows the GST on the goods going back: "Bill Rate"
+            (the rate on the supplier's bill, or the purchase order's rate after
+            discount while the goods are not billed yet), "Taxable ₹", "GST %"
+            and "GST ₹", with the Taxable, CGST and SGST (or IGST) and Total under
+            the table. These are the figures for the e-way bill and what the
+            Debit Note will take back. The return itself posts no GST; the Debit
+            Note reverses the input GST.
+          </li>
+          <li>
             Where the bin holds bags that came in on this receipt, the row
             opens "Take from bins": "+ Add bag", pick the bag going back
             ("PK-000731 · 25.000 Kg" shows what is left in it) and the "Qty"
@@ -6188,8 +6197,9 @@ export const MANUAL: Chapter[] = [
             "Print ▾" › "Return Challan" gives the challan to go with the goods:
             "Return To" (the supplier) and "Sent From" (our branch), the reason,
             the goods receipt, the supplier's challan, the purchase order and the
-            transport, and the goods valued at our receipt cost with no GST, as a
-            return is not a sale. "Download PDF" saves it. In the list, "Print"
+            transport, and the goods at the bill rate with their GST, an HSN-wise
+            tax summary and the total, as the e-way bill needs. A note on it
+            says the GST is adjusted by our debit note. "Download PDF" saves it. In the list, "Print"
             beside "Open" prints the selected return.
           </li>
         </ul>

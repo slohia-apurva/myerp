@@ -27,12 +27,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from buying.api import _company, _plain
-from buying.invoices import _lots, _side, _text, grni_value, open_qty
+from buying.invoices import _gst, _lots, _side, _text, grni_value, open_qty
 from buying.models import (
     DebitNote,
     DebitNoteLine,
     GoodsReceipt,
     GoodsReceiptLine,
+    PurchaseInvoice,
     PurchaseReturn,
     PurchaseReturnLine,
 )
@@ -43,7 +44,7 @@ from core.companies import visible_companies
 from core.models import Batch, Package, WarehouseLocation
 from posting import accounts, service
 from posting.models import GLEntry
-from posting.service import GLLine, StockLine, Voucher, on_hand
+from posting.service import GLLine, StockLine, Voucher, money, on_hand
 from selling.delivery import _use_package
 from selling.picking import package_label
 from shipping.models import CourierAccount
@@ -129,9 +130,49 @@ def _places(rl: GoodsReceiptLine) -> list[dict]:
     return out
 
 
+# GST on the goods sent back (Sidharth 2026-12-09: "gst is not showing"). -----------
+# The return posts no GST: its Debit Note reverses the input tax. The screen and
+# the Return Challan still show it, for the e-way bill and so the supplier sees
+# what the debit note will claim: at the bill's rate and GST when the goods were
+# billed, else at the order's rate after discount.
+
+
+def gst_basis(rl: GoodsReceiptLine) -> tuple[Decimal, Decimal, bool]:
+    """(rate per unit before GST, GST %, interstate) for goods of this receipt line."""
+    il = (
+        rl.invoice_lines.filter(invoice__status=PurchaseInvoice.SUBMITTED)
+        .select_related("invoice")
+        .order_by("invoice__bill_date", "pk")
+        .first()
+    )
+    if il is not None:
+        return il.rate, il.gst_rate, il.invoice.interstate
+    ol = rl.order_line
+    if ol is not None and ol.qty and ol.order.currency in ("", "INR"):
+        return ol.taxable / ol.qty, ol.gst_rate, ol.order.interstate
+    return _unit_value(rl), ZERO, False
+
+
+def line_gst(rl: GoodsReceiptLine, qty: Decimal) -> dict:
+    rate, gst_rate, interstate = gst_basis(rl)
+    taxable = money(qty * rate)
+    cgst, sgst, igst = _gst(taxable, gst_rate, interstate)
+    return {
+        "gst_bill_rate": _plain(rate),
+        "taxable": taxable,
+        "gst_rate": _plain(gst_rate),
+        "cgst": cgst,
+        "sgst": sgst,
+        "igst": igst,
+        "gst_amount": cgst + sgst + igst,
+        "gst_interstate": interstate,
+    }
+
+
 def _line_out(ln: PurchaseReturnLine) -> dict:
     rl = ln.receipt_line
     return {
+        **line_gst(rl, ln.qty),
         "id": ln.pk,
         "receipt_line": rl.pk,
         "item": ln.item_id,
@@ -259,6 +300,18 @@ def _return_out(r: PurchaseReturn, lines: bool = True) -> dict:
         data["lines"] = [_line_out(ln) for ln in rows]
         if r.status == PurchaseReturn.DRAFT:
             data["value"] = sum((x["value"] for x in data["lines"]), ZERO)
+        totals = {
+            k: sum((x[k] for x in data["lines"]), ZERO)
+            for k in ("taxable", "cgst", "sgst", "igst", "gst_amount")
+        }
+        data.update(
+            taxable_total=totals["taxable"],
+            cgst_total=totals["cgst"],
+            sgst_total=totals["sgst"],
+            igst_total=totals["igst"],
+            gst_total=totals["gst_amount"],
+            total_with_gst=totals["taxable"] + totals["gst_amount"],
+        )
         data.update(debit_state(r, rows, debit_notes_of(r)))
         data["to_debit"] = any(ln.qty > ln.debited_qty and ln.receipt_line.billed_qty > 0
                                for ln in rows) and r.status == PurchaseReturn.SUBMITTED  # fmt: skip
@@ -587,6 +640,7 @@ def _draft_from(receipt: GoodsReceipt) -> dict:
                     "receipt_value": rl.value,
                     "billed": rl.billed_qty > 0,
                     "open": _plain(open_qty(rl)),
+                    **line_gst(rl, ZERO),
                     "qty": "0",
                     **place,
                 }
