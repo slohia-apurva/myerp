@@ -202,6 +202,9 @@ class ItemSerializer(serializers.ModelSerializer):
     min_order_qty = serializers.DecimalField(
         max_digits=18, decimal_places=6, min_value=0, allow_null=True, required=False
     )
+    retention_sample_qty = serializers.DecimalField(
+        max_digits=18, decimal_places=6, min_value=0, allow_null=True, required=False
+    )
     preferred_supplier = serializers.PrimaryKeyRelatedField(
         queryset=Party.objects.all(), allow_null=True, required=False
     )
@@ -263,6 +266,7 @@ class ItemSerializer(serializers.ModelSerializer):
             "best_before_value",
             "best_before_unit",
             "batch_no",
+            "retention_sample_qty",
             "lead_time_days",
             "min_order_qty",
             "preferred_supplier",
@@ -556,6 +560,7 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
         "best_before_value",
         "best_before_unit",
         "batch_no",
+        "retention_sample_qty",
         "lead_time_days",
         "min_order_qty",
         "preferred_supplier",
@@ -1045,6 +1050,7 @@ exchange.register(
             "best_before_value": "Best before",
             "best_before_unit": "Best before in",
             "batch_no": "Batch No",
+            "retention_sample_qty": "Retention Sample Qty",
             "lead_time_days": "Lead time (days)",
             "min_order_qty": "Minimum order qty",
             "preferred_supplier": "Preferred supplier",
@@ -1099,6 +1105,8 @@ exchange.register(
             "from your old system (new items then carry on after the highest)",
             "best_before_value": "A number: manufacturing date plus this is the best-before date",
             "min_order_qty": "In the default unit",
+            "retention_sample_qty": "In the default unit; made on top of a shortage when "
+            "there is no Max Stock or Min Order Qty",
             "plans.safety_qty": "In the default unit",
             "plans.order_up_to": "In the default unit; empty refills to the safety stock",
             "plans.transfer_from": "Only for Transfer: the branch it comes from",

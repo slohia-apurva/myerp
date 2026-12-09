@@ -13,10 +13,16 @@ from selling import (
     pick_lists,
     receivables,
     receivables_pdf,
+    sales_dashboard,
     scan_picking,
 )
 
 urlpatterns = [
+    path(
+        "companies/<int:pk>/sales-dashboard/",
+        sales_dashboard.SalesDashboardView.as_view(),
+        name="sales-dashboard",
+    ),
     path("companies/<int:pk>/sales-orders/", api.OrderListView.as_view(), name="sales-orders"),
     path(
         "companies/<int:pk>/sales-orders/setup/",
@@ -72,6 +78,7 @@ urlpatterns = [
         name="sales-order-bill-and-hold",
     ),
     path("sales-orders/<int:pk>/cancel/", api.OrderCancelView.as_view(), name="sales-order-cancel"),
+    path("sales-orders/<int:pk>/close/", api.OrderCloseView.as_view(), name="sales-order-close"),
     path(
         "sales-orders/<int:pk>/lines/<int:line>/close/",
         api.OrderLineCloseView.as_view(),

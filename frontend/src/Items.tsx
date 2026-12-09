@@ -72,6 +72,8 @@ export type Item = {
   best_before_value: number | null;
   best_before_unit: string;
   batch_no: string;
+  /** Made on top of a shortage when there is no Max Stock or Min Order Qty (Sidharth, 2026-12-08). */
+  retention_sample_qty?: string | null;
   lead_time_days: number | null;
   tds_section?: string;
   reverse_charge?: string;
@@ -981,6 +983,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                       ["Best before", i.best_before_value === null ? "" : `${i.best_before_value} ${i.best_before_unit}`],
                       ["MRP", i.mrp === null ? "" : `₹ ${plain(i.mrp)}`],
                       ["USP", i.usp === null ? "" : `₹ ${plain(i.usp)}${i.usp_per ? ` per ${unit(i.usp_per, null)}` : ""}`],
+                      ["Retention Sample Qty", i.retention_sample_qty == null ? "" : plain(i.retention_sample_qty)],
                     ]}
                   />
                   <p className="small">Pack details, printed on the Work Order.</p>
@@ -1331,6 +1334,7 @@ function ItemForm(props: {
   const [bestBefore, setBestBefore] = useState(from?.best_before_value == null ? "" : String(from.best_before_value));
   const [bestBeforeUnit, setBestBeforeUnit] = useState(from?.best_before_unit ?? "days");
   const [batchNo, setBatchNo] = useState(from?.batch_no ?? "");
+  const [retention, setRetention] = useState(from?.retention_sample_qty == null ? "" : plain(from.retention_sample_qty));
   const [tdsSection, setTdsSection] = useState(from?.tds_section ?? "");
   const [reverseCharge, setReverseCharge] = useState(from?.reverse_charge ?? "");
   const [rcmCredit, setRcmCredit] = useState(from?.rcm_input_credit === false ? "no" : "yes");
@@ -1520,6 +1524,7 @@ function ItemForm(props: {
       best_before_value: num(bestBefore),
       best_before_unit: bestBeforeUnit,
       batch_no: batchNo,
+      retention_sample_qty: num(retention),
       lead_time_days: num(leadTime),
       tds_section: tdsSection,
       reverse_charge: type === "service" ? reverseCharge : "",
@@ -2136,6 +2141,11 @@ function ItemForm(props: {
               <label>
                 USP Per
                 <Combobox value={uspPer} onChange={setUspPer} empty="None" options={units.filter((u) => u.is_active || String(u.id) === uspPer).map((u) => ({ value: String(u.id), label: unitLabel(u) }))} />
+              </label>
+              <label>
+                Retention Sample Qty
+                <input className="num" inputMode="decimal" value={retention} onChange={(e) => setRetention(e.target.value)} />
+                <span className="small">In the default unit. A Manufacturing Order made for a shortage adds it when the item has no Max Stock or Min Order Qty.</span>
               </label>
             </div>
           </Section>

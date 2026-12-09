@@ -39,7 +39,7 @@ from buying import api as orders
 from buying.models import PurchaseOrder, PurchaseOrderLine, StockCheckRun
 from core.api import EDIT as MASTERS_EDIT
 from core.api import Signed
-from core.models import Branch, Item, ItemPlan, ItemUnit, Ledger, PriceList
+from core.models import Branch, Item, ItemPlan, ItemUnit, Ledger, PriceList, Unit
 from core.price_lists import find_rate
 from selling.models import SalesOrder, SalesOrderLine
 from selling.stock import on_hand
@@ -428,16 +428,71 @@ def make_orders(
     return made
 
 
+MAX_LEVELS = 6  # how deep "Manufacture" materials are followed
+
+
+def _mo_qty(item: Item, plan, need: Decimal, factors) -> tuple[Unit, Decimal]:
+    """How much a manufacturing order makes for a shortage (Sidharth,
+    2026-12-08): refilled to Max Stock when the branch line has one, rounded up
+    to whole Min Order Qty steps when the item has one (as purchase), else the
+    shortage plus the item's Retention Sample Qty. In the stock unit."""
+    row = factors.get((item.pk, item.stock_unit_id))
+    whole = row.whole_numbers if row is not None else True
+    has_max = plan is not None and plan.order_up_to is not None
+    if not has_max and not item.min_order_qty:
+        need += item.retention_sample_qty or ZERO
+    return item.stock_unit, round_up(need, item.min_order_qty, whole)
+
+
+def make_mo(so, item: Item, qty: Decimal, unit, user, today, why: str):
+    """A DRAFT manufacturing order for the order's shortage, with the item's
+    default BOM version and Pack Details, its materials from that version."""
+    from manufacturing import orders as mfg
+    from manufacturing.models import ManufacturingOrder
+
+    boms = mfg.versions(item)
+    if not boms:
+        raise ValidationError({"bom": [f"{item.name} has no active BOM."]})
+    due = max(so.delivery_date or today, today)
+    data = {
+        "branch": so.branch_id,
+        "order_date": today,
+        "item": item.pk,
+        "qty": qty,
+        "unit": unit.pk,
+        "bom": boms[0].pk,
+        "start_date": today,
+        "due_date": due,
+        "sales_order": so.pk,
+        "notes": why,
+        "mrp": item.mrp,
+        "usp": item.usp,
+        "usp_per": item.usp_per_id,
+        "batch_no": item.batch_no,
+        "best_before_value": item.best_before_value,
+        "best_before_unit": item.best_before_unit,
+        "packing_notes": boms[0].packing_notes,
+        "added": [],
+    }
+    mo = ManufacturingOrder(company=so.company, created_by=user)
+    mfg._save(mo, data)
+    return mo
+
+
 def for_sales_order(so, user, today=None) -> list[dict]:
     """Sales order Submit (Sidharth, 2026-11-21): the Stock Check for the order's
     stock items at its branch (the order itself now counts in Reserved). An item
     the branch buys gets a draft purchase order, one per supplier, linked to the
     order: refilled to Order Up To when it has a Stock Planning line there, or
-    for the shortage alone when it only has Main Fulfilment Purchase. Items to
-    make are noted for now; an item the branch gets by transfer gets a draft
-    stock transfer from its source branch, one per source (preview 9b). A
-    supplier or source whose draft cannot be made is noted too; Submit never
-    fails because of this. The result is kept on the order as `shortages`."""
+    for the shortage alone when it only has Main Fulfilment Purchase. An item
+    the branch makes gets a draft manufacturing order (Sidharth, 2026-12-08,
+    quantity by `_mo_qty`), whose materials are checked the same way in turn:
+    short bought ones join the draft purchase orders, short made ones get their
+    own draft manufacturing order, down to MAX_LEVELS. An item the branch gets
+    by transfer gets a draft stock transfer from its source branch, one per
+    source (preview 9b). A supplier, source or item whose draft cannot be made
+    is noted too; Submit never fails because of this. The result is kept on the
+    order as `shortages`."""
     today = today or timezone.localdate()
     branch = so.branch
     items = {
@@ -445,21 +500,14 @@ def for_sales_order(so, user, today=None) -> list[dict]:
         for ln in so.lines.select_related("item__stock_unit", "item__preferred_supplier")
         if ln.item.maintain_stock
     }
-    ids = list(items)
-    plans = {
-        p.item_id: p
-        for p in ItemPlan.objects.filter(branch=branch, item_id__in=ids).select_related(
-            "transfer_from__company"
-        )
-    }
-    have = on_hand(ids, branch)
-    out_qty = reserved(branch, ids)
-    in_qty = incoming(branch, ids)
-    factors = _factors(ids)
     ledgers = supplier_ledgers(so.company)
     notes: list[dict] = []
     to_buy: dict[int, list[dict]] = defaultdict(list)
     to_move: list[dict] = []
+    # Drafts still to be made in this run, in stock units, so an item that is
+    # both sold and a material is not ordered twice.
+    queued: dict[int, Decimal] = defaultdict(lambda: ZERO)
+    can_make = "production" in so.company.modules
     # Bill and Hold (Sidharth, 2026-12-01): the order's goods are bought for it and
     # become the customer's when they come in. Only what our free stock (this order
     # already counted in Reserved) cannot give is bought (Sidharth, 2026-12-08); the
@@ -469,13 +517,25 @@ def for_sales_order(so, user, today=None) -> list[dict]:
         from selling.bill_and_hold import held_need
 
         held = held_need(so)
-    for item in sorted(items.values(), key=lambda i: i.name.lower()):
-        plan = plans.get(item.pk)
+
+    def consider(item: Item, level: int = 0, used_by: str = "", path: frozenset = frozenset()):
+        ids = [item.pk]
+        plan = (
+            ItemPlan.objects.filter(branch=branch, item=item)
+            .select_related("transfer_from__company")
+            .first()
+        )
         how = plan.fulfilment if plan is not None else item.planned_as
-        expected = have.get(item.pk, ZERO) - out_qty.get(item.pk, ZERO) + in_qty.get(item.pk, ZERO)
+        factors = _factors(ids)
+        expected = (
+            on_hand(ids, branch).get(item.pk, ZERO)
+            - reserved(branch, ids).get(item.pk, ZERO)
+            + incoming(branch, ids).get(item.pk, ZERO)
+            + queued[item.pk]
+        )
         floor = plan.safety_qty if plan is not None else ZERO
         from_stock = ZERO
-        if held is not None:
+        if held is not None and level == 0:
             want = held.get(item.pk, ZERO)
             # Never buy on this order for other orders' shortages: at most its own want.
             expected = max(expected, -want)
@@ -493,9 +553,12 @@ def for_sales_order(so, user, today=None) -> list[dict]:
             "message": "",
             "from_stock": _plain(from_stock),
         }
+        if used_by:
+            note["used_by"] = used_by
+            note["level"] = level
         notes.append(note)
         if expected >= floor or how == ItemPlan.CUSTOMER_PROVIDED:
-            continue
+            return
         target = floor
         if plan is not None and plan.order_up_to is not None:
             target = plan.order_up_to
@@ -503,12 +566,37 @@ def for_sales_order(so, user, today=None) -> list[dict]:
         note["short"] = _plain(need)
         if how == ItemPlan.MANUFACTURE:
             note["action"] = "make"
+            if not can_make:
+                return
+            if item.pk in path or level >= MAX_LEVELS:
+                note.update(action="make_failed", message="Its BOM goes round in a circle.")
+                return
+            unit, qty = _mo_qty(item, plan, need, factors)
+            note.update(qty=_plain(qty), unit_name=unit.short_name or unit.name)
+            try:
+                with tenant_atomic():
+                    mo = make_mo(
+                        so, item, qty, unit, user, today,
+                        f"Made on Submit of Sales Order {so.number} for its shortages."
+                        + (f" Material for {used_by}." if used_by else ""),
+                    )  # fmt: skip
+            except ValidationError as exc:
+                note.update(action="make_failed", message=_said(exc.detail))
+                return
+            note.update(action="mo", mo=mo.pk, by=mo.due_date.isoformat())
+            # Its materials, now counted in Reserved, are checked in turn.
+            for line in mo.lines.select_related(
+                "item__stock_unit", "item__preferred_supplier"
+            ).order_by("position"):
+                if line.item.maintain_stock:
+                    consider(line.item, level + 1, item.name, path | {item.pk})
         elif how == ItemPlan.TRANSFER:
             note["action"] = "transfer"
             if plan is not None and plan.transfer_from_id:
                 unit, qty, _whole, _f = _in_sales_unit(item, need, factors)
                 note.update(qty=_plain(qty), unit_name=unit.short_name or unit.name)
                 note["from_name"] = plan.transfer_from.name
+                queued[item.pk] += need
                 to_move.append(
                     {
                         "item": item,
@@ -536,9 +624,13 @@ def for_sales_order(so, user, today=None) -> list[dict]:
                 )
             else:
                 note["action"] = "po"
+                queued[item.pk] += need
                 to_buy[ledger.pk].append(
                     {"item": item, "unit": unit, "qty": qty, "supplier": ledger, "note": note}
                 )
+
+    for item in sorted(items.values(), key=lambda i: i.name.lower()):
+        consider(item)
     for group in to_buy.values():
         try:
             with tenant_atomic():

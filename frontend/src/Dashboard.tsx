@@ -5,6 +5,7 @@ import type { AdditionRequest } from "./RequestAddition";
 import { money, renewalNote, type Company } from "./Companies";
 import { useKept } from "./Keep";
 import { PurchaseDashboard } from "./PurchaseDashboard";
+import { SalesDashboard } from "./SalesDashboard";
 
 /** What the dashboard reads of a company and its ledgers. */
 type Overview = {
@@ -26,10 +27,14 @@ type LedgerCounts = { total: number; customers: number; suppliers: number };
 /** The first screen after signing in: the company being worked in, at a glance. */
 export function Dashboard({ session, company }: { session: SignedIn; company?: Company }) {
   const canSeeMasters = session.permissions.includes("masters.view");
-  // The purchase home page (Sidharth, 2026-12-06): first for anyone who works in purchase; an
-  // Owner starts on "Overview" with "Purchase" beside it.
+  // The purchase home page (Sidharth, 2026-12-06) and the sales home page (2026-12-08): first
+  // for anyone who works in purchase or sales; an Owner starts on "Overview" with them beside it.
   const canSeePurchase = !!company && session.permissions.includes("purchase.view") && (company.modules ?? []).includes("purchase");
-  const [tab, setTab] = useKept("Dashboard.tab", session.user.is_owner || !canSeePurchase ? "overview" : "purchase");
+  const canSeeSales = !!company && session.permissions.includes("sales.view") && (company.modules ?? []).includes("sales");
+  const homes = [...(canSeeSales ? (["sales"] as const) : []), ...(canSeePurchase ? (["purchase"] as const) : [])];
+  const [kept, setTab] = useKept<string>("Dashboard.tab", session.user.is_owner || homes.length === 0 ? "overview" : homes[0]);
+  // A kept tab the person can no longer see falls back to the first they can.
+  const tab = kept === "overview" ? (canSeeMasters || homes.length === 0 ? "overview" : homes[0]) : (homes as readonly string[]).includes(kept) ? kept : (homes[0] ?? "overview");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [ledgers, setLedgers] = useState<LedgerCounts>({ total: 0, customers: 0, suppliers: 0 });
   const [partyRenewals, setPartyRenewals] = useState<PartyRenewal[]>([]);
@@ -60,22 +65,22 @@ export function Dashboard({ session, company }: { session: SignedIn; company?: C
     );
   }, []);
 
+  const choices: [string, string][] = [
+    ...homes.map((k): [string, string] => [k, k === "sales" ? "Sales" : "Purchase"]),
+    ...(canSeeMasters ? ([["overview", "Overview"]] as [string, string][]) : []),
+  ];
   const tabs =
-    canSeePurchase && canSeeMasters ? (
+    choices.length > 1 ? (
       <div className="home-tabs" role="tablist">
-        {(
-          [
-            ["purchase", "Purchase"],
-            ["overview", "Overview"],
-          ] as const
-        ).map(([k, label]) => (
+        {choices.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "active" : "secondary"} onClick={() => setTab(k)}>
             {label}
           </button>
         ))}
       </div>
     ) : null;
-  if (company && canSeePurchase && (tab === "purchase" || !canSeeMasters)) return <PurchaseDashboard session={session} companyId={company.id} tabs={tabs} />;
+  if (company && tab === "sales") return <SalesDashboard session={session} companyId={company.id} tabs={tabs} />;
+  if (company && tab === "purchase") return <PurchaseDashboard session={session} companyId={company.id} tabs={tabs} />;
 
   const hello = `Welcome, ${session.user.name}`;
   if (!canSeeMasters || !company)

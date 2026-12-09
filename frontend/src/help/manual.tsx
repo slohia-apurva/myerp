@@ -384,6 +384,51 @@ export const MANUAL: Chapter[] = [
             grade. Each box's link opens its report.
           </li>
         </ul>
+        <h3>Sales home page</h3>
+        <p>
+          Anyone whose role works in sales starts on the "Sales" page of the
+          Dashboard; an Owner starts on "Overview" and clicks "Sales" beside it.
+          Only your own entries are counted: sales orders whose Salesman is
+          linked to you in Masters › People, or that you made, with their pick
+          lists, delivery notes and invoices, and the bills of customers you are
+          the salesman of. An Owner sees everyone's. If you are not linked to a
+          salesman, a note says so and only the entries you made are counted.
+          Picking and despatch are done by the stock keeper.
+        </p>
+        <ul>
+          <li>
+            The buttons "New Sales Order", "Sales Invoices", "Accounts
+            Receivable" and "Stock Summary" open those screens. "All branches"
+            can be changed to one branch.
+          </li>
+          <li>
+            Six figures for today: "To Despatch Today" (orders whose Delivery By
+            is today, their value and how many are picked), "Late Orders" (past
+            Delivery By, not all sent), "Waiting for Stock" (open orders with no
+            pick list yet), "Delivered, Not Billed" (delivery notes with no
+            invoice), "To Collect This Week" (bills due by Sunday, with what is
+            overdue) and "Sold This Month" (taxable value less credit notes,
+            with last month).
+          </li>
+          <li>
+            "To Do" lists only what needs doing: draft sales orders, orders On
+            Hold, pick lists picked with no delivery note, delivery notes
+            waiting for an invoice, invoices waiting for their e-invoice (IRN),
+            draft invoices (Bill and Hold ones too) and customers with bills
+            overdue more than 30 days. Each line's button opens the list that
+            holds the work.
+          </li>
+          <li>
+            Below: "Orders Due: Late, Today and Next 7 Days" (each line marked
+            "Late", "Waiting for Stock", "Picking" or "Picked"; click an order to
+            open it), "Collections Due This Week" (the biggest customers to
+            collect from), "Sales by Month" for the last four months, "This Month
+            by Item Group" (a pie of the main item groups), "Shipments On The
+            Way" (open shipments, delayed ones first, and those delivered in the
+            last 3 days), "My Customers This Month" (sold, orders and overdue)
+            and your "Latest Notices".
+          </li>
+        </ul>
       </>
     ),
   },
@@ -1264,7 +1309,9 @@ export const MANUAL: Chapter[] = [
             manufacturing order adds it to the manufacturing date to work out the
             best-before date), the "MRP (₹)" and the "USP (₹)" (Unit Selling
             Price, an amount) with "USP Per" (the unit it is for, such as
-            Kilogram (Kg)). The "BOMs" box below lists the item's BOM versions,
+            Kilogram (Kg)) and the "Retention Sample Qty" (in the default unit:
+            a Manufacturing Order made for a shortage adds it when the item has
+            no Max Stock or Min Order Qty). The "BOMs" box below lists the item's BOM versions,
             with "Open" and "New BOM" (see "BOMs"). MRP for items we only trade
             is not kept here.
           </li>
@@ -6810,16 +6857,45 @@ export const MANUAL: Chapter[] = [
           per stock unit. Goods go to the billing address when the order has
           no other "Ship To". The company's bank account and UPI QR code print
           under "Payment Details" once they are set under Company › "Printing".
-          Submit also makes
-          the order's pick list (see "Pick lists"): a note at the top says
-          whether every item was found in stock, with "Open Pick List", and
+          Submit first checks every stock line at the order's "Despatch From"
+          (stock there less what open pick lists and manufacturing orders keep
+          aside; Quarantine and Rejected batches left out). When every line is
+          in stock, Submit makes the order's pick list (see "Pick lists"). When
+          any line is short, no pick list is made: the order shows "Waiting for
+          Stock" (also a view of the list), "Items" gets a "Free Now" column,
+          and each short item goes to its Main Fulfilment as described under
+          "Purchase orders for shortages" below. Each time a Goods Receipt or a
+          received Stock Transfer brings goods into the branch, the orders
+          there that are waiting are checked again, earliest "Delivery Date"
+          first, and the first one with every line in stock gets its pick list.
+          No part pick list is made by itself; if the customer agrees to a part
+          despatch, "Create ▾" › "Pick List" asks "n of m items in stock. Make
+          a pick list for what is in stock?" and the rest goes on waiting.
+          "Customer Provided" items are not offered in the order's item picker and cannot be put on a sales order: they are
+          the customer's own goods. Once there is a pick list, a note at the
+          top says whether every item was found in stock, with "Open Pick List", and
           the boxes under it count the pick lists, delivery notes and
           invoices made from the order. "Create ▾" holds "Pick List" (a new
           one, when the order has none that is open or picked) and "Delivery
           Note" (once the pick list is submitted; see "Delivery notes"); the
           Sales Invoice joins it when it is built. The "Delivered" box shows, per item, what was ordered, sent
           and still to go; "Close Line" (with a reason) closes a balance that
-          will not be sent, and "Reopen Line" opens it again. "Cancel order"
+          will not be sent, and "Reopen Line" opens it again. "Close Order…"
+          at the top closes every line still to go at once, with one reason.
+          Before you confirm, a yellow "What closing does" box shows what
+          will happen: the balance stops counting as wanted (Stock Check,
+          reorder and picking leave it out); a pick list that kept stock aside
+          for the line lets go of it, and a pick list left with nothing to
+          pick is cancelled; draft purchase orders, manufacturing orders and
+          stock transfers made from the order for that item are listed with
+          links, but are not changed, so cut or cancel them yourself.
+          Submitted ones are never touched. If the order was "Waiting for
+          Stock" only for the line you close, and everything else is in stock,
+          its pick list is made at once. Reopening a line does not bring
+          back its pick list rows: make a new pick list from "Create ▾". A
+          closed line shows "Closed" beside its item in the Items table.
+          Anyone who may submit sales orders may close and reopen lines.
+          "Cancel order"
           (with a reason) works on a draft or an order nothing has gone
           against, and cancels its pick list too. "Duplicate" makes a new
           draft from the order.
@@ -6840,9 +6916,17 @@ export const MANUAL: Chapter[] = [
           "Purchase Orders" counts the drafts made for the order. In "Items",
           "Expected" shows what the branch will have once its orders go out and
           come in, and "Covered By" shows the draft purchase order or "Draft
-          ST" (the stock transfer), "To make"
-          for an item the branch manufactures (Manufacturing Orders come
-          later), or "In stock". The drafts are not sent: someone in Purchase
+          ST" (the stock transfer), "Draft MO" for an item the branch
+          manufactures, or "In stock". An item the branch makes gets a draft
+          Manufacturing Order (when the company uses Production), with its
+          default BOM version and the item's Pack Details, due on the order's
+          Delivery Date. It makes up to "Max Stock" when the item has one at the
+          branch; it is rounded up to whole steps of "Min Order Qty" when the
+          item has one; otherwise it makes the shortage plus the item's
+          "Retention Sample Qty". Its materials are then checked the same way:
+          a short bought material joins the draft purchase orders, a short
+          made one gets its own draft Manufacturing Order, and so on down; the
+          note shows them under the item they go into ("material for …"). The drafts are not sent: someone in Purchase
           checks each one and submits it. When the order changes, or a draft
           was cancelled, "Create ▾" then "Purchase Orders for Shortages" runs
           the check again. Cancelling the sales order leaves its drafts for
@@ -7136,7 +7220,8 @@ export const MANUAL: Chapter[] = [
         <h3>Find the delivery notes</h3>
         <p>
           Click "Entry", point at "Sales" and click "Delivery Note". Pick
-          "Draft", "Submitted", "Cancelled" or "All" in the box above the
+          "Draft", "Submitted", "Submitted, Not Billed" (gone out, no sales
+          invoice submitted yet), "Cancelled" or "All" in the box above the
           list; every column has its own "Search" box. Click a note to see it
           at the right with "Open" and "Print". Who may see or make delivery
           notes: people whose role may see or make sales or stock entries.

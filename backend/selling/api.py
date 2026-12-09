@@ -54,7 +54,7 @@ from core.price_lists import TYPED, check_rate, find_price, find_rate, is_locked
 from core.price_lists import source_words as price_source_words
 from core.terms import terms_for
 from posting.models import GLEntry
-from selling import stock
+from selling import closing, stock
 from selling.models import PickList, SalesOrder, SalesOrderCharge, SalesOrderLine
 from shipping.models import CourierAccount
 from tenancy.context import tenant_atomic
@@ -220,6 +220,8 @@ def _order_out(o: SalesOrder, lines: bool = True) -> dict:
         "hold": o.hold or None,
         "bill_and_hold": o.bill_and_hold,
         "in_place": o.in_place,
+        # No pick list yet: not every line in stock (Sidharth, 2026-12-08).
+        "waiting_for_stock": o.waiting_for_stock and o.status in SalesOrder.OPEN,
         "min_order_value": str(o.customer.min_order_value),
         "customer": o.customer_id,
         "customer_name": o.customer.name,
@@ -290,6 +292,20 @@ def _order_out(o: SalesOrder, lines: bool = True) -> dict:
         from selling.delivery import brief as note_brief
 
         data["delivery_notes"] = [note_brief(n) for n in o.delivery_notes.order_by("id")]
+        if data["waiting_for_stock"]:
+            # What is free now for each line, and how many items are in full.
+            from selling import picking
+
+            cover = picking.free_now(o)
+            items = {ln.item_id: ln.item for ln in o.lines.all()}
+            for row in data["lines"]:
+                if row["item"] in cover:
+                    free = stock.in_unit(items[row["item"]], cover[row["item"]][1], row["unit"])
+                    row["free_now"] = _plain(free.quantize(Decimal("0.001")))
+            data["stock_cover"] = {
+                "in_stock": sum(1 for want, free in cover.values() if free >= want),
+                "items": len(cover),
+            }
         planned = _planned(o, data["lines"])
         data["purchase_orders"], data["shortages"], data["stock_transfers"] = planned
         data["credit_warning"] = (
@@ -318,7 +334,8 @@ def _planned(o: SalesOrder, lines: list[dict]) -> tuple[list[dict], list[dict], 
             continue
         for ln in t.lines.all():
             moves.setdefault(ln.item_id, t)
-    notes = {n["item"]: n for n in (o.shortages or [])}
+    # The order's own items (materials of the orders it made are noted apart).
+    notes = {n["item"]: n for n in (o.shortages or []) if not n.get("used_by")}
     items = {ln.item_id: ln.item for ln in o.lines.all()}
     for row in lines:
         note = notes.get(row["item"])
@@ -339,6 +356,13 @@ def _planned(o: SalesOrder, lines: list[dict]) -> tuple[list[dict], list[dict], 
                 "transfer": moved.pk,
                 "supplier": f"From {moved.from_branch.name}",
             }
+        elif note["action"] == "mo" and note.get("mo"):
+            row["cover"] = {
+                "kind": "mo",
+                "text": f"Draft MO {note.get('qty', '')} {note.get('unit_name', '')}".strip(),
+                "order": None,
+                "mo": note["mo"],
+            }
         elif po is not None:
             label = po.number or "Draft PO"
             row["cover"] = {
@@ -354,6 +378,7 @@ def _planned(o: SalesOrder, lines: list[dict]) -> tuple[list[dict], list[dict], 
                 "transfer": "To transfer",
                 "no_supplier": "No supplier",
                 "failed": "No PO made",
+                "make_failed": "No MO made",
                 "unplanned": "Short, not planned",
                 "po": "PO cancelled",
             }.get(note["action"], "")
@@ -579,6 +604,9 @@ def _save_order(o: SalesOrder, data: dict) -> None:
         unit_row = ItemUnit.objects.filter(item=item, unit_id=line["unit"]).first()
         if item.pk not in allowed and not (o.pk and o.lines.filter(item=item).exists()):
             problems.append(f"{item.name} is not sold to this customer.")
+        if item.default_request_type == Item.CUSTOMER_PROVIDED:
+            # The customer's own goods are never sold (Sidharth, 2026-12-08).
+            problems.append(f"{item.name} is a Customer Provided item and cannot be sold.")
         if unit_row is None:
             problems.append(f"Pick one of the units of {item.name}.")
         if line["qty"] <= 0:
@@ -784,7 +812,8 @@ def go_ahead(o: SalesOrder, user) -> None:
         in_place.go_ahead(o, user)
         return
     if not o.bill_and_hold:  # Bill and Hold goods are never picked or sent
-        picking.make(o, user)
+        # Only when every line is in stock, else it waits (Sidharth, 2026-12-08).
+        picking.make_when_in_stock(o, user)
     # Draft purchase orders for what the branch buys and will run short of
     # (Sidharth, 2026-11-21); items to make are noted until manufacturing is built.
     from buying import planning
@@ -825,7 +854,7 @@ def order_status(o: SalesOrder) -> None:
     o.save(update_fields=["status"])
 
 
-VIEWS = {"open", "draft", "hold", "done", "cancelled", "all"}
+VIEWS = {"open", "draft", "hold", "waiting", "done", "cancelled", "all"}
 
 
 # Each column search of the Sales Order list (SalesOrders.tsx COLUMNS) and what it looks in.
@@ -897,6 +926,8 @@ class OrderListView(APIView):
             rows = rows.filter(status__in=[SalesOrder.DRAFT, SalesOrder.ON_HOLD, *SalesOrder.OPEN])
         elif view == "hold":
             rows = rows.filter(status=SalesOrder.ON_HOLD)
+        elif view == "waiting":
+            rows = rows.filter(status__in=SalesOrder.OPEN, waiting_for_stock=True)
         elif view == "draft":
             rows = rows.filter(status=SalesOrder.DRAFT)
         elif view == "done":
@@ -1016,52 +1047,103 @@ class OrderCancelView(APIView):
 
 
 class OrderLineCloseView(APIView):
-    """POST {reason} closes a line whose balance will not be sent; POST
-    {"reopen": true} opens it again."""
+    """GET shows what closing the line would do (selling/closing.py); POST
+    {reason} closes a line whose balance will not be sent; POST {"reopen": true}
+    opens it again."""
 
     permission_classes = [Signed]
 
-    @tenant_atomic()
-    def post(self, request, pk: int, line: int):
-        _check(request, SUBMIT)
-        o = _order(request, pk, lock=True)
+    def _line(self, o: SalesOrder, line: int) -> SalesOrderLine:
         ln = o.lines.select_related("item", "unit").filter(pk=line).first()
         if ln is None:
             raise NotFound("No such line on this order.")
         if o.status not in (*SalesOrder.OPEN, SalesOrder.DELIVERED, SalesOrder.CLOSED):
             raise ValidationError({"detail": "Only a submitted order's lines can be closed."})
+        return ln
+
+    def get(self, request, pk: int, line: int):
+        _check(request, SUBMIT)
+        o = _order(request, pk)
+        return Response(closing.effects(o, [self._line(o, line)]))
+
+    @tenant_atomic()
+    def post(self, request, pk: int, line: int):
+        _check(request, SUBMIT)
+        o = _order(request, pk, lock=True)
+        ln = self._line(o, line)
         if request.data.get("reopen"):
             if not ln.closed_at:
                 raise ValidationError({"detail": "This line is not closed."})
-            change = f"Line {ln.position} {ln.item.name} reopened"
+            said = [f"Line {ln.position} {ln.item.name} reopened"]
             ln.closed_at, ln.closed_by, ln.close_reason = None, None, ""
+            ln.save(update_fields=["closed_at", "closed_by", "close_reason"])
         else:
             if ln.closed_at:
                 raise ValidationError({"detail": "This line is already closed."})
-            if not ln.item.maintain_stock or ln.delivered_qty >= ln.qty:
+            if not closing.closable(ln):
                 raise ValidationError({"detail": "Nothing is pending on this line."})
-            reason = str(request.data.get("reason", "")).strip()
-            if not reason:
-                raise ValidationError({"reason": ["Say why the rest will not be sent."]})
-            change = (
-                f"Line {ln.position} {ln.item.name} closed, "
-                f"{_plain(ln.qty - ln.delivered_qty)} {ln.unit.short_name} not going: "
-                f"{reason[:200]}"
-            )
-            ln.closed_at, ln.closed_by, ln.close_reason = timezone.now(), request.user, reason[:200]
-        ln.save(update_fields=["closed_at", "closed_by", "close_reason"])
+            reason = _close_reason(request)
+            said = closing.close(o, [ln], request.user, reason)
+            said[0] += f": {reason[:200]}"
         order_status(o)
-        AuditEntry.objects.create(
-            user=request.user,
-            user_name=request.user.display_name[:150],
-            company=o.company,
-            record_type="sales_order",
-            record_id=o.pk,
-            record_name=str(o)[:200],
-            action=AuditEntry.UPDATE,
-            changes=[{"field": "line_closed", "label": "Line", "old": None, "new": change}],
-        )
+        _close_audit(request, o, said)
         return Response(_fresh(o))
+
+
+class OrderCloseView(APIView):
+    """ "Close Order…" (Sidharth, 2026-12-08): GET shows what closing every line
+    still pending would do; POST {reason} closes them all with one reason."""
+
+    permission_classes = [Signed]
+
+    def _pending(self, o: SalesOrder) -> list[SalesOrderLine]:
+        if o.status not in SalesOrder.OPEN:
+            raise ValidationError({"detail": "Only an order with goods still to go can be closed."})
+        lines = [
+            ln
+            for ln in o.lines.select_related("item", "unit").order_by("position")
+            if closing.closable(ln)
+        ]
+        if not lines:
+            raise ValidationError({"detail": "Nothing is pending on this order."})
+        return lines
+
+    def get(self, request, pk: int):
+        _check(request, SUBMIT)
+        o = _order(request, pk)
+        return Response(closing.effects(o, self._pending(o)))
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, SUBMIT)
+        o = _order(request, pk, lock=True)
+        lines = self._pending(o)
+        reason = _close_reason(request)
+        said = closing.close(o, lines, request.user, reason)
+        said.insert(0, f"Order closed: {reason[:200]}")
+        order_status(o)
+        _close_audit(request, o, said)
+        return Response(_fresh(o))
+
+
+def _close_reason(request) -> str:
+    reason = str(request.data.get("reason", "")).strip()
+    if not reason:
+        raise ValidationError({"reason": ["Say why the rest will not be sent."]})
+    return reason
+
+
+def _close_audit(request, o: SalesOrder, said: list[str]) -> None:
+    AuditEntry.objects.create(
+        user=request.user,
+        user_name=request.user.display_name[:150],
+        company=o.company,
+        record_type="sales_order",
+        record_id=o.pk,
+        record_name=str(o)[:200],
+        action=AuditEntry.UPDATE,
+        changes=[{"field": "line_closed", "label": "Line", "old": None, "new": "; ".join(said)}],
+    )
 
 
 # What the form needs ----------------------------------------------------------------
@@ -1253,7 +1335,13 @@ class OrderItemsView(APIView):
         day = _day(request.query_params.get("date"))
         branch, area = _place(company, request.query_params)
         items = list(
-            picked(items_for_party(customer.party, "customer"), request.query_params)
+            # The customer's own goods are never sold, so never offered (Sidharth, 2026-12-08).
+            picked(
+                items_for_party(customer.party, "customer").exclude(
+                    default_request_type=Item.CUSTOMER_PROVIDED
+                ),
+                request.query_params,
+            )
             .select_related("sales_unit", "stock_unit")
             .prefetch_related("units__unit", "gst_rates")
         )
