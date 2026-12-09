@@ -240,6 +240,24 @@ def print_data(inv: PurchaseInvoice, self_invoice: bool = False) -> dict:
     data["dues"] = dues if inv.status != PurchaseInvoice.CANCELLED else []
     data["posting"] = [e for e in data.get("entries") or [] if e.get("ledger")]
     data["amount_words"] = words.amount(inv.total, "INR", "Indian Rupee")
+    if inv.currency != "INR" and inv.exchange_rate and not self_invoice:
+        # An import bill: its own currency first, rupees under each amount
+        # (Sidharth, 2026-12-09).
+        from core.models import Currency
+
+        name = Currency.objects.filter(code=inv.currency).values_list("name", flat=True).first()
+        data["fc"] = {"currency": inv.currency, "rate": inv.exchange_rate, "total": inv.fc_total}
+        shown = inv.exchange_rate.normalize()
+        if shown == shown.quantize(Decimal("0.01")):
+            shown = shown.quantize(Decimal("0.01"))
+        at = len([k for k, _ in data["print_meta"] if k != "Entered By"])
+        data["print_meta"][at:at] = [
+            ("Currency", inv.currency),
+            ("Exchange Rate", f"₹{shown:f} per {inv.currency}"),
+        ]
+        data["amount_words"] = (
+            f"{words.amount(inv.fc_total, inv.currency, name or '')} ({data['amount_words']})"
+        )
     data["submitted_by_signature"] = (
         inv.submitted_by.signature_url()
         if inv.submitted_by and inv.status != PurchaseInvoice.DRAFT
