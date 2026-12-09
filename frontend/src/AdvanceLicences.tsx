@@ -1,4 +1,4 @@
-import { ExportOrdersBox, type ExportOrderRow } from "./ExportLicences";
+import { ExportInvoicesBox, ExportOrdersBox, type ExportInvoiceRow, type ExportOrderRow } from "./ExportLicences";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { Attachments } from "./Attachments";
@@ -88,6 +88,8 @@ type Licence = {
   extensions: Extension[];
   /** Submitted export sales orders with lines under the licence (2026-12-09). */
   export_orders?: ExportOrderRow[];
+  /** Submitted export invoices with a shipping bill (2026-12-09). */
+  export_invoices?: ExportInvoiceRow[];
   /** Bills of entry that took goods off the licence (preview 9). */
   bills?: {
     entry: number;
@@ -1000,6 +1002,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           )}
         </Section>
       )}
+      {l && <ExportInvoicesBox companyId={props.companyId} rows={l.export_invoices ?? []} currency={l.currency} />}
       {l && <ExportOrdersBox companyId={props.companyId} rows={l.export_orders ?? []} />}
       <Section title="Extensions and Closing">
         {extensions.length > 0 && (

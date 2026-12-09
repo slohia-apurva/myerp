@@ -312,9 +312,11 @@ def picker_lines(company) -> list[dict]:
 
 def exported(lic: EpcgLicence) -> dict[int, Decimal]:
     """By financial year: FOB in rupees of our own exports of the listed
-    products. They will come from export sales invoices (Sidharth, 2026-12-07);
-    until Sales has them nothing is exported."""
-    return {}
+    products: submitted export invoices with their shipping bill whose sales
+    order lines picked this licence (Sidharth, 2026-12-09)."""
+    from selling.export_licences import epcg_exported
+
+    return epcg_exported(lic)
 
 
 def _share(done: Decimal, of: Decimal) -> Decimal:
@@ -722,6 +724,7 @@ def licence_out(lic: EpcgLicence, today: datetime.date | None = None, full: bool
     return data | {
         # Submitted export sales orders whose lines picked this licence (2026-12-09).
         "export_orders": export_licences.orders_under_epcg(lic),
+        "export_invoices": export_licences.exports_under_epcg(lic),
         "export_on_order": str(export_licences.epcg_on_order(lic)),
         "imports": [
             {

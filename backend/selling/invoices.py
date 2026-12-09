@@ -59,6 +59,7 @@ from core.price_lists import TYPED
 from posting import accounts, service
 from posting import api as posting_api
 from posting.service import GLLine, Voucher
+from selling import export_licences
 from selling.api import _charges, _company, _split, charges_gst, place_state
 from selling.models import (
     DeliveryNote,
@@ -139,6 +140,7 @@ def _line_out(ln: SalesInvoiceLine) -> dict:
         "igst": str(ln.igst),
         "amount": str(ln.amount),
         "cost": str(ln.cost),
+        **export_licences.line_out(ol),
     }
 
 
@@ -302,6 +304,12 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
         from selling.in_place import made
 
         data["in_place_made"] = made(inv)
+    if party is not None and party.gst_type == Party.OVERSEAS:
+        data["export"] = export_out(inv)
+        if lines:
+            from selling import export_licences
+
+            data["export_rows"] = export_licences.invoice_rows(inv)
     if lines:
         from selling.credit_notes import invoice_credited
 
@@ -321,6 +329,121 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
             and GstPortalLogin.objects.filter(gstin=gstin).exists()
         )
     return data
+
+
+def export_out(inv: SalesInvoice) -> dict:
+    """The invoice's Export Details (overseas customers only)."""
+    from selling.export_licences import invoice_fob
+
+    fob_fc, fob_inr = invoice_fob(inv)
+    value_fc = (inv.total / inv.export_rate).quantize(Decimal("0.01")) if inv.export_rate else None
+    country = inv.customer.party.country if inv.customer.party_id else ""
+    return {
+        "currency": inv.export_currency,
+        "rate": _plain(inv.export_rate) if inv.export_rate else "",
+        "terms": inv.export_terms,
+        "port_of_loading": inv.port_of_loading,
+        "port_of_discharge": inv.port_of_discharge,
+        "freight": str(inv.export_freight) if inv.export_freight is not None else "",
+        "insurance": str(inv.export_insurance) if inv.export_insurance is not None else "",
+        "shipping_bill_no": inv.shipping_bill_no,
+        "shipping_bill_date": inv.shipping_bill_date,
+        "value_fc": str(value_fc) if value_fc is not None else None,
+        "fob_fc": str(fob_fc) if fob_fc is not None else None,
+        "fob_inr": str(fob_inr) if fob_inr is not None else None,
+        "country": str(country or ""),
+    }
+
+
+class ExportSerializer(serializers.Serializer):
+    currency = serializers.CharField(max_length=3, required=False, allow_blank=True, default="")
+    rate = serializers.DecimalField(
+        max_digits=18, decimal_places=6, required=False, allow_null=True, min_value=0
+    )
+    terms = serializers.ChoiceField(
+        choices=SalesInvoice.EXPORT_TERMS, required=False, allow_blank=True, default=""
+    )
+    port_of_loading = serializers.CharField(
+        max_length=6, required=False, allow_blank=True, default=""
+    )
+    port_of_discharge = serializers.CharField(
+        max_length=60, required=False, allow_blank=True, default=""
+    )
+    freight = serializers.DecimalField(
+        max_digits=18, decimal_places=2, required=False, allow_null=True, min_value=0
+    )
+    insurance = serializers.DecimalField(
+        max_digits=18, decimal_places=2, required=False, allow_null=True, min_value=0
+    )
+    shipping_bill_no = serializers.CharField(
+        max_length=20, required=False, allow_blank=True, default=""
+    )
+    shipping_bill_date = serializers.DateField(required=False, allow_null=True)
+
+
+def set_export(inv: SalesInvoice, data: dict) -> None:
+    """Export Details, on a draft or a submitted invoice: they post nothing.
+    The shipping bill is typed after Submit; with it the export counts on the
+    licences (Sidharth, 2026-12-09)."""
+    errors = {}
+    currency = data.get("currency", "").strip().upper()
+    if currency and not re.fullmatch(r"[A-Z]{3}", currency):
+        errors["currency"] = ["Give the currency as its 3-letter code (USD, EUR, GBP)."]
+    if currency == "INR":
+        errors["currency"] = ["An export invoice carries the foreign currency it is sold in."]
+    rate = data.get("rate")
+    if rate is not None and rate <= 0:
+        errors["rate"] = ["Give the customs exchange rate, rupees for one unit of the currency."]
+    port = re.sub(r"\s", "", data.get("port_of_loading", "")).upper()
+    if port and not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{3,4}", port):
+        errors["port_of_loading"] = ["Give the port code, as INCCU1 or INNSA1."]
+    sb = re.sub(r"\s", "", data.get("shipping_bill_no", ""))
+    if sb and not sb.isdigit():
+        errors["shipping_bill_no"] = ["A shipping bill number is digits only."]
+    if sb and inv.status != SalesInvoice.SUBMITTED:
+        errors["shipping_bill_no"] = ["Type the shipping bill after Submit."]
+    day = data.get("shipping_bill_date")
+    if sb and not day:
+        errors["shipping_bill_date"] = ["Give the shipping bill date."]
+    elif day and day < inv.invoice_date:
+        errors["shipping_bill_date"] = ["The shipping bill is dated before the invoice."]
+    elif day and day > timezone.localdate():
+        errors["shipping_bill_date"] = ["The shipping bill date is in the future."]
+    if errors:
+        raise ValidationError(errors)
+    inv.export_currency, inv.export_rate = currency, rate
+    inv.export_terms = data.get("terms", "")
+    inv.port_of_loading = port
+    inv.port_of_discharge = data.get("port_of_discharge", "").strip()
+    inv.export_freight, inv.export_insurance = data.get("freight"), data.get("insurance")
+    inv.shipping_bill_no = sb
+    inv.shipping_bill_date = day if sb else None
+    from selling.export_licences import invoice_fob
+
+    fob, _ = invoice_fob(inv)
+    if fob is not None and fob <= 0 and inv.total > 0:
+        raise ValidationError(
+            {"freight": ["Freight and insurance come to the whole invoice value."]}
+        )
+
+
+def export_problems(inv: SalesInvoice) -> list[str]:
+    """What an overseas customer's invoice needs before Submit."""
+    party = inv.customer.party
+    if party is None or party.gst_type != Party.OVERSEAS:
+        return []
+    missing = [
+        label
+        for value, label in (
+            (inv.export_currency, "Currency"),
+            (inv.export_rate, "Exchange Rate"),
+            (inv.port_of_loading, "Port Of Loading"),
+        )
+        if not value
+    ]
+    if missing:
+        return [f'Fill in {", ".join(missing)} under "Export Details" before Submit.']
+    return []
 
 
 def _fresh(inv: SalesInvoice) -> dict:
@@ -745,6 +868,8 @@ def _submit(inv: SalesInvoice, user) -> None:
     attachments.require_file(inv, KIND)
     if not inv.lines.exists():
         raise ValidationError({"detail": "There is nothing to bill."})
+    if problems := export_problems(inv):
+        raise ValidationError({"detail": problems[0]})
     from selling import in_place
 
     staying = in_place.is_in_place(inv)
@@ -889,6 +1014,14 @@ def _num(value) -> float:
     return float(Decimal(str(value)))
 
 
+def _country_code(party: Party) -> str:
+    """The party's country as its 2-letter code, from the central countries list."""
+    from tenancy.models import Country
+
+    found = Country.objects.filter(name__iexact=(party.country or "").strip()).first()
+    return found.code if found else ""
+
+
 def einvoice_json(inv: SalesInvoice) -> list[dict]:
     """The invoice as the e-invoice portal's bulk upload takes it (a list of one).
     The e-way bill details go in with it, so the portal makes both."""
@@ -975,6 +1108,17 @@ def einvoice_json(inv: SalesInvoice) -> list[dict]:
         "RndOffAmt": _num(inv.round_off),
         "TotInvVal": _num(inv.total),
     }
+    if overseas:
+        exp = {"CntCode": _country_code(party)}
+        if inv.export_currency:
+            exp["ForCur"] = inv.export_currency
+        if inv.port_of_loading:
+            exp["Port"] = inv.port_of_loading
+        if inv.shipping_bill_no:
+            exp["ShipBNo"] = inv.shipping_bill_no
+        if inv.shipping_bill_date:
+            exp["ShipBDt"] = inv.shipping_bill_date.strftime("%d/%m/%Y")
+        doc["ExpDtls"] = {k: v for k, v in exp.items() if v}
     if (inv.vehicle_no or inv.transporter_id) and eway_with_einvoice(inv):
         ewb = {"Distance": inv.distance_km or 0}
         if inv.transporter and inv.transporter.gstin:
@@ -1318,6 +1462,28 @@ class InvoiceTransportView(APIView):
         _set_transport(inv, dict(serializer.validated_data))
         inv.save()
         tracking.sync(inv, request.user)
+        return Response(_fresh(inv))
+
+
+class InvoiceExportView(APIView):
+    """POST: the Export Details of an overseas customer's invoice, draft or
+    submitted (they post nothing); the shipping bill only after Submit."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, "create")
+        inv = _invoice(request, pk, lock=True)
+        if inv.status == SalesInvoice.CANCELLED:
+            raise ValidationError({"detail": "This invoice is cancelled."})
+        party = inv.customer.party
+        if party is None or party.gst_type != Party.OVERSEAS:
+            raise ValidationError({"detail": "Only an overseas customer's invoice is an export."})
+        serializer = ExportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        set_export(inv, dict(serializer.validated_data))
+        inv.save()
         return Response(_fresh(inv))
 
 

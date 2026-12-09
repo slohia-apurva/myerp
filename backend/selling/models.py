@@ -550,6 +550,21 @@ class SalesInvoice(models.Model):
     igst_total = models.DecimalField(**MONEY, default=Decimal("0"))
     round_off = models.DecimalField(**MONEY, default=Decimal("0"))
     total = models.DecimalField(**MONEY, default=Decimal("0"))
+    # Export Details, an overseas customer's invoice only (Sidharth, 2026-12-09,
+    # preview mockups/so-export-licence/6). Typed; they post nothing. The rates stay
+    # in rupees; the FOB in the currency is the invoice value at the customs rate,
+    # less freight and insurance. Once the shipping bill is typed, the export counts
+    # on the advance and EPCG licences its lines are under (selling/export_licences.py).
+    EXPORT_TERMS = [("FOB", "FOB"), ("CIF", "CIF"), ("CFR", "CFR"), ("EXW", "EXW")]
+    export_currency = models.CharField(max_length=3, blank=True)
+    export_rate = models.DecimalField(**QTY, null=True, blank=True)  # rupees per unit
+    export_terms = models.CharField(max_length=3, choices=EXPORT_TERMS, blank=True)
+    port_of_loading = models.CharField(max_length=6, blank=True)  # e.g. INCCU1
+    port_of_discharge = models.CharField(max_length=60, blank=True)
+    export_freight = models.DecimalField(**MONEY, null=True, blank=True)  # in the currency
+    export_insurance = models.DecimalField(**MONEY, null=True, blank=True)
+    shipping_bill_no = models.CharField(max_length=20, blank=True)
+    shipping_bill_date = models.DateField(null=True, blank=True)
     # The note's FIFO cost, moved to Cost of Goods Sold on Submit.
     cost_total = models.DecimalField(**MONEY, default=Decimal("0"))
     # From the government portal, typed in after Submit.

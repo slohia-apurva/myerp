@@ -6463,10 +6463,19 @@ export const MANUAL: Chapter[] = [
             "Used So Far", "Balance" and "Duty Saved So Far".
           </li>
           <li>
+            "Exports Under This Licence" lists each export sales invoice line
+            counted on the licence once its shipping bill is typed (see "Sales
+            invoices"): the invoice, shipping bill, customer, Export S.No, item,
+            quantity in the licence's unit, and FOB in the licence currency and
+            in rupees. They move "Exported So Far", "Export Done" and "Duty At
+            Risk".
+          </li>
+          <li>
             "Export Orders Under This Licence" lists the submitted sales orders
             for overseas customers whose lines are under this licence (see
             "Sales orders"), with the Export S.No, item, quantity and what is
-            still on order, and above it the total on order for each S.No.
+            still on order (less what has been shipped), and above it the total
+            on order for each S.No.
           </li>
           <li>
             "Extensions and Closing": "+ Add Extension" records a DGFT letter
@@ -6536,8 +6545,9 @@ export const MANUAL: Chapter[] = [
           <li>
             "Export Obligation" shows Block 1 and Block 2, what is counted so far and the time left; "Year By Year" shows each licensing year with
             the average to keep and what counts above it. Until a machine is bought under the licence the obligation is the licence's own
-            figure; after that it follows the duty actually saved (6 times it, or 6 × 75% for an Indian machine). Exports count once export invoices are in Sales; until then the
-            "Exports Against This Licence" box is empty, and nothing is typed on this page.
+            figure; after that it follows the duty actually saved (6 times it, or 6 × 75% for an Indian machine). Exports count from the export sales invoices
+            whose lines picked this licence, once their shipping bill is typed, in the year of the shipping bill: "Exports Against This Licence"
+            lists each with its FOB ₹. Nothing is typed on this page.
           </li>
           <li>
             "Export Orders Under This Licence" lists the submitted sales orders for overseas customers whose lines picked this licence under "EPCG
@@ -7059,8 +7069,11 @@ export const MANUAL: Chapter[] = [
             submitted order shows the licences under each item.
           </li>
           <li>
-            Customers in India see none of this. Exports are counted on the
-            licence from the export sales invoice, in a later step.
+            Customers in India see none of this. The split goes on to the
+            delivery note and the sales invoice by itself (the licence that ends
+            first is used up first when only part of a line is sent). The export
+            counts on the licences from the sales invoice, once its shipping bill
+            is typed (see "Sales invoices").
           </li>
         </ul>
         <h3>Credit limit</h3>
@@ -7649,6 +7662,32 @@ export const MANUAL: Chapter[] = [
           job-work service billed under its SAC carries the item's "Delivery
           HSN" on the "e-Way Bill" print; for an invoice of services alone,
           make the e-way bill on the e-way bill portal under that code.
+        </p>
+        <h3>Export Details and shipping bill</h3>
+        <p>
+          An overseas customer's invoice carries no GST (export under LUT) and
+          has an "Export Details" box. Fill in the "Currency" (its 3-letter
+          code, as USD), the "Exchange Rate ₹" (the customs notified rate on the
+          invoice date) and the "Port Of Loading" (its code, as INCCU1): Submit
+          needs all three. "Terms", "Port Of Discharge", "Freight" and
+          "Insurance" (in the invoice currency) are optional. The box shows the
+          "Invoice Value" in that currency and the "FOB": the invoice value
+          less freight and insurance, in the currency and in rupees. The
+          "Items" box then shows each line's FOB, its share by value, and the
+          advance and EPCG licences the sales order put the line under. Click
+          "Save Export Details"; these post nothing, so they can be changed
+          after Submit too ("Change").
+        </p>
+        <p>
+          After Submit, click "Type Shipping Bill" and give the "Shipping Bill
+          No" (digits only) and "Shipping Bill Date". Only then does the export
+          count on the licences: the "Exports Counted On Licences" box shows,
+          for each advance licence Export S.No, the quantity and FOB counted,
+          and for the EPCG licence the FOB. Until the shipping bill is typed the
+          same box shows what will count, and the licence pages still show the
+          quantity as on order. Cancelling the invoice takes the export off the
+          licences again. The currency, port and shipping bill also go into the
+          e-invoice JSON.
         </p>
         <h3>Transport and Shipment</h3>
         <p>

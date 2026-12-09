@@ -20,6 +20,7 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { invoiceBase, makeSalesInvoice } from "./SalesInvoices";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
+import { LineLicenceNote, type LineLicences } from "./ExportLicences";
 
 /** Entry > Sales > Delivery Note: the goods going out to the customer (Sidharth, 2026-11-20,
  * previews 7-9 in mockups/sales). Made from a picked pick list with its bins and batches; Submit
@@ -62,7 +63,7 @@ type Line = {
   amount: string;
   cost: string;
   bins: Bin[];
-};
+} & LineLicences;
 type Note = {
   id: number;
   company: number;
@@ -668,6 +669,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                         <td>
                           <b>{l.item_name}</b>
                           <div className="small">{l.item_number && `${l.item_number} · `}HSN {l.hsn}</div>
+                          <LineLicenceNote line={l} unitName={l.unit_name} />
                         </td>
                         <td className="num">{l.ordered}</td>
                         <td className="num">{l.sent_earlier}</td>

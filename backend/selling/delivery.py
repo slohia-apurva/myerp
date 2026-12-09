@@ -44,7 +44,7 @@ from posting import accounts, service
 from posting import api as posting_api
 from posting.models import StockLot
 from posting.service import GLLine, StockLine, Voucher
-from selling import picking, stock
+from selling import export_licences, picking, stock
 from selling.api import _company, _split, order_status
 from selling.models import (
     DeliveryNote,
@@ -149,6 +149,8 @@ def _line_out(ln: DeliveryNoteLine, note: DeliveryNote) -> dict:
         "amount": str(ln.amount),
         "cost": str(ln.cost),
         "bins": [_bin_out(b, factor) for b in bins],
+        # The order line's advance and EPCG licences (export orders, 2026-12-09).
+        **export_licences.line_out(ol),
     }
 
 
