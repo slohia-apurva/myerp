@@ -657,6 +657,20 @@ def _save_order(o: SalesOrder, data: dict) -> None:
                 amount=taxable + tax,
             )
         )
+    # Items bought to be sold and held as the customer's stock ("Purchase (for Sale
+    # and CA Stock)") are never sent: such an order is Bill and Hold by itself, and
+    # goods to be sent go on an order of their own (Sidharth, 2026-12-08).
+    held_items = [r.item for r in rows if r.item.default_request_type == Item.PURCHASE_FOR_CUSTOMER]
+    if held_items and not line_errors:
+        sent = [r.item for r in rows if r.item.maintain_stock and r.item not in held_items]
+        if sent:
+            names = ", ".join(dict.fromkeys(i.name for i in held_items))
+            line_errors = [
+                f"Put {names} on a separate order: it is held for the customer, not sent "
+                f"(this order also sends {', '.join(dict.fromkeys(i.name for i in sent))})."
+            ]
+        else:
+            data["bill_and_hold"] = True
     if data.get("bill_and_hold") and not line_errors:
         from selling.bill_and_hold import order_problems
 
