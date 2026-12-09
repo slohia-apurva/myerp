@@ -547,10 +547,7 @@ def _mr(r):
                 ("manufacturing_order", ManufacturingOrder.objects.filter(pk__in=mos)),
             ],
         ),
-        (
-            "Received",
-            [("later", "Stock Receipt", "coming next: the customer's goods received against it")],
-        ),
+        ("Received", [("stock_receipt", r.stock_receipts.all())]),
     ]
 
 

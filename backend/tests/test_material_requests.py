@@ -217,3 +217,86 @@ def test_the_list_and_options(owner, job):  # noqa: F811
     ).json()
     assert [c["id"] for c in opts["customers"]] == [w["local"]]
     assert {i["id"] for i in opts["items"]} == {w["blend"], w["tin"], w["pouch"]}
+
+
+def test_stock_receipts_against_the_request_fill_received_and_pending(owner, job):  # noqa: F811
+    """Part 2: the customer's Stock Receipt picks "Against Request"; each line's
+    Received counts the submitted receipts, the request is Received when all
+    came, and a cancelled receipt takes it back."""
+    w = job
+    so = submit_both(owner, w)
+    [ask] = [n for n in so["shortages"] if n["action"] == "ask"][:1]
+    rid = ask["request"]
+    assert call(owner, "post", f"material-requests/{rid}/submit/").status_code == 200
+    form = call(
+        owner,
+        "get",
+        f"companies/{w['company']}/customer-stock/form/?kind=receipt&customer={w['local']}",
+    ).json()
+    [offered] = form["requests"]
+    assert offered["id"] == rid and len(offered["lines"]) == 3
+
+    def receipt(lines, **more):
+        body = {
+            "kind": "receipt",
+            "customer": w["local"],
+            "branch": w["branch"],
+            "entry_date": TODAY.isoformat(),
+            "material_request": rid,
+            "lines": [
+                {
+                    "item": item,
+                    "unit": unit,
+                    "puts": [
+                        {
+                            "location": w["bin"],
+                            "packages": 1,
+                            "package_type": "bag",
+                            "package_qty": qty,
+                        }
+                    ],
+                }
+                for item, unit, qty in lines
+            ],
+            "submit": True,
+            **more,
+        }
+        made = call(owner, "post", f"companies/{w['company']}/customer-stock/", body)
+        assert made.status_code == 201, made.json()
+        return made.json()
+
+    first = receipt([(w["blend"], w["kg"], "50"), (w["tin"], w["pcs"], "240")])
+    assert first["material_request_number"]
+    req = call(owner, "get", f"material-requests/{rid}/").json()
+    got = {ln["item"]: (ln["received"], ln["pending"]) for ln in req["lines"]}
+    assert got[w["blend"]] == ("50", "24") and got[w["tin"]] == ("240", "0")
+    assert req["status"] == "submitted" and req["lines_received"] == 1
+    receipt([(w["blend"], w["kg"], "24"), (w["pouch"], w["pcs"], "50")])
+    req = call(owner, "get", f"material-requests/{rid}/").json()
+    assert req["status"] == "received" and req["lines_received"] == 3
+    assert call(owner, "get", form_url := (
+        f"companies/{w['company']}/customer-stock/form/?kind=receipt&customer={w['local']}"
+    )).json()["requests"] == []  # fmt: skip
+    # Cancelling a receipt puts its goods back on Pending.
+    gone = call(owner, "post", f"customer-stock/{first['id']}/cancel/", {"reason": "Wrong lot"})
+    assert gone.status_code == 200, gone.json()
+    req = call(owner, "get", f"material-requests/{rid}/").json()
+    assert req["status"] == "submitted"
+    assert len(call(owner, "get", form_url).json()["requests"]) == 1
+    # Another customer's request is refused.
+    with use_tenant(w["tenant"]):
+        MaterialRequest.objects.filter(pk=rid).update(customer_id=w["far"])
+    wrong = call(
+        owner,
+        "post",
+        f"companies/{w['company']}/customer-stock/",
+        {
+            "kind": "receipt",
+            "customer": w["local"],
+            "branch": w["branch"],
+            "entry_date": TODAY.isoformat(),
+            "material_request": rid,
+            "lines": [],
+        },
+    )
+    assert wrong.status_code == 400 and "material_request" in wrong.json()

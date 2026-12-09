@@ -99,6 +99,9 @@ type Entry = {
   /** Bill and Hold: the delivery note that made this receipt; it goes back only with that note. */
   delivery_note?: number | null;
   delivery_note_number?: string;
+  /** The Material Request to Customer these goods come against (Sidharth, 2026-12-09). */
+  material_request?: number | null;
+  material_request_number?: string;
   transporter: number | null;
   transporter_name: string;
   vehicle_no: string;
@@ -143,6 +146,15 @@ type Setup = {
   }[];
   package_types: { id: string; name: string }[];
   items: FormItem[];
+  /** The customer's submitted Material Requests still waiting for goods. */
+  requests?: OpenRequest[];
+};
+type OpenRequest = {
+  id: number;
+  number: string;
+  needed_by: string | null;
+  sales_order_number: string;
+  lines: { item: number; item_name: string; unit: number; unit_name: string; pending: string }[];
 };
 type Problem = { line: number | null; text: string };
 
@@ -367,6 +379,7 @@ type Fields = {
   eway_bill_no: string;
   stores_person: string;
   notes: string;
+  material_request: string;
 };
 /** A delivery line gives its qty; a receipt line its "Put away into bins" rows (open = shown). */
 type DraftLine = { key: number; item: string; unit: string; qty: string; puts: PutRow[]; open: boolean };
@@ -384,6 +397,7 @@ const blank = (): Fields => ({
   eway_bill_no: "",
   stores_person: "",
   notes: "",
+  material_request: hashParam("request") ?? "",
 });
 const fieldsOf = (e: Entry): Fields => ({
   customer: String(e.customer),
@@ -398,6 +412,7 @@ const fieldsOf = (e: Entry): Fields => ({
   eway_bill_no: e.eway_bill_no,
   stores_person: e.stores_person ? String(e.stores_person) : "",
   notes: e.notes,
+  material_request: e.material_request ? String(e.material_request) : "",
 });
 const linesOf = (e: Entry): DraftLine[] =>
   (e.lines ?? []).map((l) => ({
@@ -514,6 +529,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
       challan_date: fields.challan_date || null,
       transporter: Number(fields.transporter) || null,
       stores_person: Number(fields.stores_person) || null,
+      material_request: receipt ? Number(fields.material_request) || null : null,
       lines: lines
         .filter((l) => l.item)
         .map((l) =>
@@ -571,9 +587,25 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
     if (v === fields.customer) return;
     const filled = lines.filter((l) => l.item).length;
     if (filled && !window.confirm(`Remove the ${filled === 1 ? "line" : `${filled} lines`} of ${customerName}?`)) return;
-    setFields((f) => ({ ...f, customer: v }));
+    setFields((f) => ({ ...f, customer: v, material_request: "" }));
     if (filled) setLines([emptyLine()]);
   };
+  // "Against Request": the lines start as the request's pending items, bins and bags to fill in.
+  const requests = setup?.requests ?? [];
+  const request = requests.find((r) => String(r.id) === fields.material_request);
+  const fillFrom = (r: OpenRequest | undefined) => {
+    if (!r || lines.some((l) => l.item)) return;
+    setLines(r.lines.map((x) => ({ key: newKey(), item: String(x.item), unit: String(x.unit), qty: "", puts: [emptyPut()], open: true })));
+  };
+  const pickRequest = (v: string) => {
+    setFields((f) => ({ ...f, material_request: v }));
+    fillFrom(requests.find((r) => String(r.id) === v));
+  };
+  // Opened from the request's "Create ▾ › Stock Receipt": fill its lines once the list has come.
+  useEffect(() => {
+    if (!id && request) fillFrom(request);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, request?.id]);
   if (id && !e)
     return (
       <section className="page">
@@ -719,6 +751,32 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                   />
                   <span className="small">Only customers with "Customer Provided" items are listed</span>
                 </label>
+                {receipt && (
+                  <label>
+                    Against Request
+                    <Combobox
+                      value={fields.material_request}
+                      onChange={pickRequest}
+                      empty="None"
+                      ariaLabel="Against Request"
+                      options={[
+                        ...(e?.material_request && !requests.some((r) => r.id === e.material_request)
+                          ? [{ value: String(e.material_request), label: e.material_request_number ?? "" }]
+                          : []),
+                        ...requests.map((r) => ({
+                          value: String(r.id),
+                          label: r.number,
+                          hint: `${r.lines.length} ${r.lines.length === 1 ? "item" : "items"} pending${r.sales_order_number ? ` · ${r.sales_order_number}` : ""}`,
+                        })),
+                      ]}
+                    />
+                    <span className="small">
+                      {request
+                        ? `Pending: ${request.lines.map((x) => `${x.item_name} ${x.pending} ${x.unit_name}`).join("; ")}`
+                        : "The customer's Material Request these goods answer, if any. It fills the lines with what is pending."}
+                    </span>
+                  </label>
+                )}
                 <label>
                   <span className="req">Branch</span>
                   <Combobox
@@ -812,6 +870,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                     ["E-way Bill No", e.eway_bill_no],
                     [text.person, e.stores_person_name],
                     ["Reason", e.reason],
+                    ["Against Request", e.material_request_number ?? ""],
                   ]}
                 />
               )

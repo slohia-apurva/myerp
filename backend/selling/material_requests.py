@@ -816,3 +816,69 @@ class MailView(APIView):
             changes=[{"field": FIELD, "label": "Mail", "old": None, "new": record}],
         )
         return Response({"sent_to": to, "cc": cc, "mailed": mailed(req)})
+
+
+# Goods in against a request (part 2) ---------------------------------------------------
+
+
+def recount(req: MaterialRequest) -> None:
+    """Received on each line: what the customer's submitted Stock Receipts
+    against the request brought in of that item, in its stock unit. All in:
+    Received; else back to Submitted (a receipt was cancelled)."""
+    from core.models import ItemUnit
+    from stock.models import CustomerStock, CustomerStockLine
+
+    if req.status not in (R.SUBMITTED, R.RECEIVED):
+        return
+    came: dict[int, Decimal] = {}
+    factors: dict[tuple[int, int], Decimal] = {}
+    for ln in CustomerStockLine.objects.filter(
+        entry__material_request=req, entry__status=CustomerStock.SUBMITTED
+    ):
+        key = (ln.item_id, ln.unit_id)
+        if key not in factors:
+            u = ItemUnit.objects.filter(item_id=ln.item_id, unit_id=ln.unit_id).first()
+            factors[key] = u.factor if u is not None and u.factor else Decimal("1")
+        came[ln.item_id] = came.get(ln.item_id, ZERO) + ln.qty * factors[key]
+    lines = list(req.lines.all())
+    for ln in lines:
+        ln.received = came.get(ln.item_id, ZERO)
+    MaterialRequestLine.objects.bulk_update(lines, ["received"])
+    req.status = R.RECEIVED if all(ln.received >= ln.qty for ln in lines) else R.SUBMITTED
+    req.save(update_fields=["status"])
+
+
+def open_requests(company, customer: Ledger) -> list[dict]:
+    """The customer's submitted requests with something still to come, for the
+    Stock Receipt's "Against Request" picker: each line's item, stock unit and
+    pending quantity."""
+    rows = (
+        R.objects.filter(company=company, customer__party=customer.party_id, status=R.SUBMITTED)
+        .select_related("sales_order")
+        .prefetch_related("lines__item__stock_unit")
+        .order_by("request_date", "pk")
+    )
+    out = []
+    for req in rows:
+        pending = [
+            {
+                "item": ln.item_id,
+                "item_name": ln.item.name,
+                "unit": ln.item.stock_unit_id,
+                "unit_name": _unit(ln.item),
+                "pending": _plain(ln.qty - ln.received),
+            }
+            for ln in req.lines.all()
+            if ln.qty > ln.received
+        ]
+        if pending:
+            out.append(
+                {
+                    "id": req.pk,
+                    "number": req.number,
+                    "needed_by": req.needed_by,
+                    "sales_order_number": req.sales_order.number if req.sales_order_id else "",
+                    "lines": pending,
+                }
+            )
+    return out
