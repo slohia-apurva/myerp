@@ -519,6 +519,45 @@ export const MANUAL: Chapter[] = [
             it).
           </li>
         </ul>
+        <h3>Manufacturing home page</h3>
+        <p>
+          Anyone whose role works in production starts on the "Manufacturing"
+          page of the Dashboard; others who may see production click
+          "Manufacturing" beside their other pages. Only your own orders are
+          counted: those whose "Supervisor" is linked to you in Masters ›
+          People, that you made or that were shared with you ("Share With" on
+          the order), and drafts nobody supervises yet (such as those made on a
+          sales order's Submit). An Owner sees every order. "All branches" can
+          be changed to one branch.
+        </p>
+        <ul>
+          <li>
+            The buttons "New Manufacturing Order", "Manufacturing Orders",
+            "BOMs", "Stock Check" and "Stock Summary" open those screens.
+          </li>
+          <li>
+            Six figures: "Drafts to Check" (with those made from sales orders),
+            "Due This Week", "Late Orders" (past Due Date, not completed),
+            "Waiting for Materials" (open orders whose materials are not all
+            picked, and how many materials are short) and "In Process" (with
+            those not started). "Made This Month" stays grey until Production
+            Entry is built.
+          </li>
+          <li>
+            "To Do" lists only what needs doing: drafts to check and submit,
+            late orders, orders past their Start Date not started, draft
+            purchase orders made for short materials, orders waiting for their
+            materials to be picked, and items made here with no active BOM.
+          </li>
+          <li>
+            Below: "Orders Due: Late, Today and Next 7 Days", "Materials Short"
+            (what each order still needs beyond its picks, and the purchase
+            order, sub-order or transfer the sales order's Submit made for it),
+            "Orders by Week", "Open Orders by Status" and your "Latest Notices".
+            "Output and Yield This Month" fills in once Material Issue and
+            Production Entry are built.
+          </li>
+        </ul>
       </>
     ),
   },

@@ -1,8 +1,13 @@
 from django.urls import path
 
-from manufacturing import boms, orders, picks
+from manufacturing import boms, manufacturing_dashboard, orders, picks
 
 urlpatterns = [
+    path(
+        "companies/<int:pk>/manufacturing-dashboard/",
+        manufacturing_dashboard.ManufacturingDashboardView.as_view(),
+        name="manufacturing-dashboard",
+    ),
     path("boms/", boms.BomListView.as_view(), name="boms"),
     path("boms/<int:pk>/", boms.BomDetailView.as_view(), name="bom"),
     path("boms/<int:pk>/make-default/", boms.BomMakeDefaultView.as_view(), name="bom-default"),
