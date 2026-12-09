@@ -1311,7 +1311,9 @@ export const MANUAL: Chapter[] = [
             manufacturing order adds it to the manufacturing date to work out the
             best-before date), the "MRP (₹)" and the "USP (₹)" (Unit Selling
             Price, an amount) with "USP Per" (the unit it is for, such as
-            Kilogram (Kg)). The "BOMs" box below lists the item's BOM versions,
+            Kilogram (Kg)) and the "Retention Sample Qty" (in the default unit:
+            a Manufacturing Order made for a shortage adds it when the item has
+            no Max Stock or Min Order Qty). The "BOMs" box below lists the item's BOM versions,
             with "Open" and "New BOM" (see "BOMs"). MRP for items we only trade
             is not kept here.
           </li>
@@ -6887,7 +6889,22 @@ export const MANUAL: Chapter[] = [
           Note" (once the pick list is submitted; see "Delivery notes"); the
           Sales Invoice joins it when it is built. The "Delivered" box shows, per item, what was ordered, sent
           and still to go; "Close Line" (with a reason) closes a balance that
-          will not be sent, and "Reopen Line" opens it again. "Cancel order"
+          will not be sent, and "Reopen Line" opens it again. "Close Order…"
+          at the top closes every line still to go at once, with one reason.
+          Before you confirm, a yellow "What closing does" box shows what
+          will happen: the balance stops counting as wanted (Stock Check,
+          reorder and picking leave it out); a pick list that kept stock aside
+          for the line lets go of it, and a pick list left with nothing to
+          pick is cancelled; draft purchase orders, manufacturing orders and
+          stock transfers made from the order for that item are listed with
+          links, but are not changed, so cut or cancel them yourself.
+          Submitted ones are never touched. If the order was "Waiting for
+          Stock" only for the line you close, and everything else is in stock,
+          its pick list is made at once. Reopening a line does not bring
+          back its pick list rows: make a new pick list from "Create ▾". A
+          closed line shows "Closed" beside its item in the Items table.
+          Anyone who may submit sales orders may close and reopen lines.
+          "Cancel order"
           (with a reason) works on a draft or an order nothing has gone
           against, and cancels its pick list too. "Duplicate" makes a new
           draft from the order.
@@ -6908,9 +6925,17 @@ export const MANUAL: Chapter[] = [
           "Purchase Orders" counts the drafts made for the order. In "Items",
           "Expected" shows what the branch will have once its orders go out and
           come in, and "Covered By" shows the draft purchase order or "Draft
-          ST" (the stock transfer), "To make"
-          for an item the branch manufactures (Manufacturing Orders come
-          later), or "In stock". The drafts are not sent: someone in Purchase
+          ST" (the stock transfer), "Draft MO" for an item the branch
+          manufactures, or "In stock". An item the branch makes gets a draft
+          Manufacturing Order (when the company uses Production), with its
+          default BOM version and the item's Pack Details, due on the order's
+          Delivery Date. It makes up to "Max Stock" when the item has one at the
+          branch; it is rounded up to whole steps of "Min Order Qty" when the
+          item has one; otherwise it makes the shortage plus the item's
+          "Retention Sample Qty". Its materials are then checked the same way:
+          a short bought material joins the draft purchase orders, a short
+          made one gets its own draft Manufacturing Order, and so on down; the
+          note shows them under the item they go into ("material for …"). The drafts are not sent: someone in Purchase
           checks each one and submits it. When the order changes, or a draft
           was cancelled, "Create ▾" then "Purchase Orders for Shortages" runs
           the check again. Cancelling the sales order leaves its drafts for

@@ -4009,6 +4009,13 @@ label.attach-kind .combo * {
 .close-line .buttons {
   margin-top: 6px;
 }
+.close-line .use-note ul {
+  margin: 6px 0 0 18px;
+  padding: 0;
+}
+.pill.closed-mark {
+  margin-left: 8px;
+}
 
 /* "Email Supplier" on a purchase order: the fields beside the mail as it will go. */
 .supplier-mail {

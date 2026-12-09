@@ -1,6 +1,6 @@
 import { deliveryBase, makeDeliveryNote } from "./DeliveryNotes";
 import { HoldBanner, useHold } from "./HoldBanner";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
@@ -18,7 +18,7 @@ import { ActionsMenu, usePrintMenu } from "./Exchange";
 import { Cells, ListHeads, type Column } from "./Columns";
 import { PagedTotalRow, useEntryList } from "./EntryList";
 import { Pager } from "./Pager";
-import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
+import { Fold, hashParam, openNewTab, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { AddressBlock, ContactTicks, PaymentPanel, TotalsPanel, type Contact, type Place } from "./PurchaseOrders";
 import { OrderMail } from "./SupplierMail";
 import { type PickBrief } from "./PickLists";
@@ -57,7 +57,7 @@ type Line = {
   /** After Submit: In Stock - Reserved + Incoming at the branch, in the line's unit. */
   expected?: string;
   /** What covers a shortage: a draft PO made on Submit, "To make", or "In stock". */
-  cover?: { kind: string; text: string; order: number | null; supplier?: string; transfer?: number };
+  cover?: { kind: string; text: string; order: number | null; supplier?: string; transfer?: number; mo?: number };
   customer_code?: string;
   closed_at: string | null;
   closed_by_name: string;
@@ -157,6 +157,11 @@ type Shortage = {
   message: string;
   qty?: string;
   unit_name?: string;
+  /** A draft manufacturing order made for it (Sidharth, 2026-12-08). */
+  mo?: number;
+  /** A material of a manufacturing order made for the order: the item it goes into. */
+  used_by?: string;
+  level?: number;
   supplier_name?: string;
   by?: string;
   transfer?: number;
@@ -310,7 +315,6 @@ const nextDocs = (makePick: (() => void) | null, makeNote: (() => void) | null, 
     disabled: !planShort,
     title: "Runs the check again, e.g. after a line is added; goods already on order are not ordered twice",
   },
-  { label: "Manufacturing Orders (coming later)", disabled: true },
   { label: "Sales Invoice (coming later)", disabled: true },
 ];
 
@@ -1310,6 +1314,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const partyHold = useHold(companyId, order?.status === "draft" ? order.customer : null);
   const [error, setError] = useState<unknown>("");
   const [cancelling, setCancelling] = useState(false);
+  const [closingAll, setClosingAll] = useState(false);
   const [pickAsk, setPickAsk] = useState(false);
   const [reason, setReason] = useState("");
   const [files, setFiles] = useState(0);
@@ -1364,6 +1369,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const poHref = (pid: number) => `#/companies/${companyId}/purchase-orders?view=${pid}`;
   const pos = (order.purchase_orders ?? []).filter((p) => p.status !== "cancelled");
   const stHref = (tid: number) => `#/companies/${companyId}/stock-transfers?view=${tid}`;
+  const moHref = (mid: number) => `#/companies/${companyId}/manufacturing-orders?view=${mid}`;
   const sts = (order.stock_transfers ?? []).filter((t) => t.status !== "cancelled");
   const shortages = (order.shortages ?? []).filter((n) => n.action !== "ok");
   const planned = (order.shortages ?? []).length > 0;
@@ -1439,6 +1445,11 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
             {canCancel && !cancelling && (
               <button type="button" className="link danger" onClick={() => setCancelling(true)}>
                 Cancel order
+              </button>
+            )}
+            {can("submit") && open && !closingAll && (order.lines ?? []).some((l) => l.stock && Number(l.pending_qty) > 0) && (
+              <button type="button" className="link danger" onClick={() => setClosingAll(true)} title="Close every line still to go, with one reason">
+                Close Order…
               </button>
             )}
             {can("submit") && (open || held) && !mailing && (
@@ -1580,9 +1591,11 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               <span>
                 <b>Shortages planned on Submit:</b>
                 <ul>
-                  {shortages.map((n) => (
-                    <li key={n.item}>
-                      {n.item_name}: Expected {n.expected} {n.stock_unit}
+                  {shortages.map((n, k) => (
+                    <li key={k}>
+                      {n.used_by && <span style={{ paddingLeft: `${(n.level ?? 1) * 16}px` }}>↳ </span>}
+                      {n.item_name}
+                      {n.used_by && ` (material for ${n.used_by})`}: Expected {n.expected} {n.stock_unit}
                       {Number(n.safety) > 0 && `, below its safety stock of ${n.safety}`}
                       {" → "}
                       {n.action === "po" && n.order ? (
@@ -1593,8 +1606,15 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                           to {n.supplier_name} for {n.qty} {n.unit_name}
                           {n.by && `, Expected Delivery ${showDate(n.by)}`}
                         </>
+                      ) : n.action === "mo" && n.mo ? (
+                        <>
+                          <a href={moHref(n.mo)}>draft Manufacturing Order</a> for {n.qty} {n.unit_name}
+                          {n.by && `, due ${showDate(n.by)}`}
+                        </>
+                      ) : n.action === "make_failed" ? (
+                        `Manufacture: no order made: ${n.message}`
                       ) : n.action === "make" ? (
-                        "Manufacture: no order yet. Once Bills of Materials and Manufacturing Orders are built, Submit makes a Manufacturing Order here, and draft POs for any material that is short"
+                        "Manufacture: the company does not use the Production module, so no order was made"
                       ) : n.action === "st" && n.transfer ? (
                         <>
                           <a href={stHref(n.transfer)}>
@@ -1751,6 +1771,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                         <td>{i + 1}</td>
                         <td>
                           <b>{l.item_name}</b>
+                          {l.closed_at && <span className="pill closed-mark">Closed</span>}
                           <div className="small">{[l.item_number, l.customer_code && `code ${l.customer_code}`].filter(Boolean).join(" · ")}</div>
                           {l.description && <div className="line-desc">{l.description}</div>}
                         </td>
@@ -1778,6 +1799,10 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                             {l.cover &&
                               (l.cover.transfer ? (
                                 <a className="pill on" href={stHref(l.cover.transfer)} title={l.cover.supplier}>
+                                  {l.cover.text}
+                                </a>
+                              ) : l.cover.mo ? (
+                                <a className="pill on" href={moHref(l.cover.mo)}>
                                   {l.cover.text}
                                 </a>
                               ) : l.cover.order ? (
@@ -1815,7 +1840,14 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
             </div>
           </Fold>
           {!draft && order.status !== "cancelled" && (order.lines ?? []).some((l) => l.stock) && (
-            <DeliveredBox order={order} canClose={can("submit")} onDone={setOrder} />
+            <DeliveredBox
+              order={order}
+              companyId={companyId}
+              canClose={can("submit")}
+              closingAll={closingAll}
+              onStopAll={() => setClosingAll(false)}
+              onDone={setOrder}
+            />
           )}
           {!!order.charges?.length && (
             <Fold title="Charges" open>
@@ -1921,26 +1953,118 @@ function HoldNote({ order, hold }: { order: SalesOrder; hold: Hold }) {
   );
 }
 
+type CloseEffects = {
+  lines: { id: number; position: number; item_name: string; pending: string; unit_name: string }[];
+  pick_lists: { id: number; number: string; status: string; page: string; rows: { item_name: string; qty: string; unit_name: string; place: string }[] }[];
+  drafts: { kind: string; kind_label: string; id: number; number: string; page: string }[];
+};
+
+/** Asks why the rest will not be sent and shows first what closing does
+ * (Sidharth, 2026-12-08, preview mockups/so-line-close/1): the balance stops
+ * counting as wanted, pick lists let go of its stock, and drafts made from the
+ * order are listed with links to cut or cancel by hand (never changed here). */
+function ClosePanel({ companyId, path, label, onClose, onCancel }: { companyId: number; path: string; label: string; onClose: (reason: string) => void; onCancel: () => void }) {
+  const [reason, setReason] = useState("");
+  const [effects, setEffects] = useState<CloseEffects | null>(null);
+  const [error, setError] = useState<unknown>("");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), []);
+  useEffect(() => {
+    api<CloseEffects>(path)
+      .then(setEffects)
+      .catch(setError);
+  }, [path]);
+  const href = (page: string, id: number) => `#/companies/${companyId}/${page}?view=${id}`;
+  const link = (page: string, id: number, text: string) => (
+    <a
+      href={href(page, id)}
+      onClick={(e) => {
+        if (e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        openNewTab(href(page, id));
+      }}
+    >
+      {text}
+    </a>
+  );
+  return (
+    <div className="close-line no-print" ref={box}>
+      <ErrorNote error={error} />
+      <label>
+        <b>Why will the rest not be sent?</b>
+        <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Customer reduced the order" />
+      </label>
+      {effects && (
+        <div className="use-note">
+          <b>What closing does</b>
+          <ul>
+            {effects.lines.map((l) => (
+              <li key={l.id}>
+                Line {l.position} {l.item_name}: {l.pending} {l.unit_name} stops counting as wanted (Stock Check, reorder and picking leave it out).
+              </li>
+            ))}
+            {effects.pick_lists.map((p) => (
+              <li key={p.id}>
+                Pick list {link(p.page, p.id, p.number)} ({p.status === "picked" ? "picked: put the goods back" : "open"}) drops{" "}
+                {p.rows.map((r) => `${r.qty} ${r.unit_name} ${r.item_name} in ${r.place}`).join(", ")}, so that stock is free again. A list left with nothing to
+                pick for the order is cancelled.
+              </li>
+            ))}
+            {effects.drafts.map((d) => (
+              <li key={`${d.kind}-${d.id}`}>
+                Draft {d.kind_label} {link(d.page, d.id, d.number)} was made from this order for this item. It is not changed; check it and cut or cancel it.
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="buttons">
+        <button type="button" className="link" onClick={onCancel}>
+          Keep It Open
+        </button>
+        <button type="button" className="link danger" disabled={!effects} onClick={() => onClose(reason)}>
+          {label}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** "Delivered" box on a submitted order: ordered, delivered and pending per stock
  * line, with "Close Line" for a balance that will not be sent (with a reason) and
- * "Reopen Line". Deliveries come with the Delivery Note. */
-function DeliveredBox({ order, canClose, onDone }: { order: SalesOrder; canClose: boolean; onDone: (o: SalesOrder) => void }) {
+ * "Reopen Line"; "Close Order…" closes every pending line at once. Deliveries come
+ * with the Delivery Note. */
+function DeliveredBox({
+  order,
+  companyId,
+  canClose,
+  closingAll,
+  onStopAll,
+  onDone,
+}: {
+  order: SalesOrder;
+  companyId: number;
+  canClose: boolean;
+  closingAll: boolean;
+  onStopAll: () => void;
+  onDone: (o: SalesOrder) => void;
+}) {
   const [closing, setClosing] = useState<number | null>(null);
-  const [reason, setReason] = useState("");
   const [error, setError] = useState<unknown>("");
   const lines = (order.lines ?? []).filter((l) => l.stock);
-  const act = async (line: number, body: object) => {
+  const act = async (path: string, body: object) => {
     setError("");
     try {
-      const done = await api<SalesOrder>(`v1/sales-orders/${order.id}/lines/${line}/close/`, body);
+      const done = await api<SalesOrder>(path, body);
       setClosing(null);
-      setReason("");
+      onStopAll();
       onDone(done);
       announceSaved("sales_order_saved", { id: order.id, name: done.number });
     } catch (err) {
       setError(err);
     }
   };
+  const linePath = (line: number) => `v1/sales-orders/${order.id}/lines/${line}/close/`;
   const state = (l: Line): [string, string] => {
     const sent = Number(l.delivered_qty);
     const want = Number(l.qty);
@@ -1953,6 +2077,15 @@ function DeliveredBox({ order, canClose, onDone }: { order: SalesOrder; canClose
   return (
     <Fold title="Delivered" open summary={pending ? `${pending} line${pending > 1 ? "s" : ""} still to go` : "Nothing pending"}>
       <ErrorNote error={error} />
+      {closingAll && (
+        <ClosePanel
+          companyId={companyId}
+          path={`v1/sales-orders/${order.id}/close/`}
+          label="Close Order"
+          onCancel={onStopAll}
+          onClose={(reason) => act(`v1/sales-orders/${order.id}/close/`, { reason })}
+        />
+      )}
       <div className="table-scroll">
         <table className="grid">
           <thead>
@@ -1980,20 +2113,13 @@ function DeliveredBox({ order, canClose, onDone }: { order: SalesOrder; canClose
                       </div>
                     )}
                     {closing === l.id && (
-                      <div className="close-line no-print">
-                        <label>
-                          <b>Why will the rest not be sent?</b>
-                          <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Customer wants only part" />
-                        </label>
-                        <div className="buttons">
-                          <button type="button" className="link" onClick={() => setClosing(null)}>
-                            Keep it open
-                          </button>
-                          <button type="button" className="link danger" onClick={() => act(l.id, { reason })}>
-                            Close Line
-                          </button>
-                        </div>
-                      </div>
+                      <ClosePanel
+                        companyId={companyId}
+                        path={linePath(l.id)}
+                        label="Close Line"
+                        onCancel={() => setClosing(null)}
+                        onClose={(reason) => act(linePath(l.id), { reason })}
+                      />
                     )}
                   </td>
                   <td className="num">
@@ -2013,7 +2139,7 @@ function DeliveredBox({ order, canClose, onDone }: { order: SalesOrder; canClose
                       </button>
                     )}
                     {canClose && l.closed_at && (
-                      <button type="button" className="link" onClick={() => act(l.id, { reopen: true })}>
+                      <button type="button" className="link" onClick={() => act(linePath(l.id), { reopen: true })}>
                         Reopen Line
                       </button>
                     )}
