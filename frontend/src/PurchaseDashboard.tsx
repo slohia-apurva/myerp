@@ -15,7 +15,7 @@ type Todo = { key: string; count: number; text: string; link: string; button: st
 type Goods = { order_id: number; number: string; supplier: string; item: string; pending: string; unit: string; expected: string | null; late: number; days: number | null; status: "risk" | "late" | "today" | "" };
 type Home = {
   today: string;
-  mine: boolean;
+  everyone: boolean;
   linked: boolean;
   company_name: string;
   branches: { id: number; name: string }[];
@@ -129,7 +129,6 @@ export function MonthBars({ months, label = "Purchases by month" }: { months: { 
 
 /** The purchase home page. `tabs` is the Purchase / Overview switch, when the person has both. */
 export function PurchaseDashboard({ session, companyId, tabs }: { session: SignedIn; companyId: number; tabs?: React.ReactNode }) {
-  const [mine, setMine] = useKept("PurchaseHome.mine", false);
   const [branch, setBranch] = useKept("PurchaseHome.branch", "");
   const [data, setData] = useState<Home | null>(null);
   const [error, setError] = useState<unknown>("");
@@ -137,10 +136,9 @@ export function PurchaseDashboard({ session, companyId, tabs }: { session: Signe
   useEffect(() => {
     setError("");
     const q = new URLSearchParams();
-    if (mine) q.set("mine", "1");
     if (branch) q.set("branch", branch);
     api<Home>(`v1/companies/${companyId}/purchase-dashboard/?${q}`).then(setData, setError);
-  }, [companyId, mine, branch]);
+  }, [companyId, branch]);
   const base = `#/companies/${companyId}`;
   const f = data?.figures;
   const day = data ? new Date(`${data.today}T00:00:00`).toLocaleDateString("en-GB", { weekday: "long" }) : "";
@@ -151,10 +149,6 @@ export function PurchaseDashboard({ session, companyId, tabs }: { session: Signe
       <div className="home-bar">
         {tabs}
         <span style={{ flex: 1 }} />
-        <label className="report-tick">
-          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
-          My Orders Only (I am the purchaser)
-        </label>
         <Combobox ariaLabel="Branch" options={(data?.branches ?? []).map((b) => ({ value: String(b.id), label: b.name }))} value={branch} empty="All branches" onChange={setBranch} />
       </div>
       <div className="buttons home-quick">
@@ -172,7 +166,7 @@ export function PurchaseDashboard({ session, companyId, tabs }: { session: Signe
         </button>
       </div>
       <ErrorNote error={error} />
-      {data && mine && !data.linked && <p className="small warn">You are not linked to a purchaser in Masters › Salesmen and Purchasers, so only the orders you made are counted.</p>}
+      {data && !data.linked && <p className="small warn">You are not linked to a purchaser in Masters › People, so only the orders you made or that were shared with you are counted.</p>}
       {!data && !error && <p className="small">Loading…</p>}
       {data && f && (
         <>
@@ -345,7 +339,7 @@ export function PurchaseDashboard({ session, companyId, tabs }: { session: Signe
                 </table>
               )}
             </Box>
-            <Box title="My Suppliers This Month" link="Supplier Performance" href={`${base}/supplier-performance`}>
+            <Box title={data.everyone ? "Suppliers This Month" : "My Suppliers This Month"} link="Supplier Performance" href={`${base}/supplier-performance`}>
               {data.suppliers.length === 0 ? (
                 <p className="small">No bills this month yet.</p>
               ) : (
@@ -375,8 +369,7 @@ export function PurchaseDashboard({ session, companyId, tabs }: { session: Signe
         </>
       )}
       <p className="small no-print">
-        "Purchase" is the first page after sign-in for anyone whose role works in purchase (an Owner sees it as a tab beside "Overview"). Every count comes from the purchase reports, and each line's button or link opens the list or report that holds the work. "My Orders Only" keeps the orders whose Purchaser is linked to you (Masters › Salesmen and
-        Purchasers) or that you made. Goods receipts are not made here: they belong to the stock keeper at the warehouse.
+        "Purchase" is the first page after sign-in for anyone whose role works in purchase (an Owner sees it as a tab beside "Overview"). Only your own orders are counted: those whose Purchaser is linked to you (Masters › People), that you made or that were shared with you ("Share With" on the entry); an Owner sees everyone's. Every count comes from the purchase reports, and each line's button or link opens the list or report that holds the work. Goods receipts are not made here: they belong to the stock keeper at the warehouse.
       </p>
     </section>
   );

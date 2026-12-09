@@ -3,6 +3,7 @@ import { api, ApiError, upload } from "./api";
 import { Combobox } from "./Combobox";
 import { ErrorNote } from "./ErrorNote";
 import { SidePanel } from "./Master";
+import { ShareWith } from "./ShareWith";
 
 /** The "Attachments" box every entry screen carries (Sidharth, 2026-11-15): the supplier's
  * challan, LR, photos of the truck… Files stay with the entry after Submit and can still be
@@ -213,6 +214,7 @@ export function DocSide(props: { type: string; id: number | null; onChange?: () 
   return (
     <div className="doc-side">
       <Attachments type={props.type} id={props.id} onChange={props.onChange} />
+      <ShareWith type={props.type} id={props.id} onChange={props.onChange} />
       {props.children}
     </div>
   );
