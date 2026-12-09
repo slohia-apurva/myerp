@@ -343,6 +343,51 @@ export const MANUAL: Chapter[] = [
           list of all companies. Change the company at the top right to see
           another one.
         </p>
+        <h3>Owner home page</h3>
+        <p>
+          An Owner starts on the "Owner" page of the Dashboard: the whole
+          business on one page, with everyone's entries. "Sales" and
+          "Purchase" beside it open those pages with everyone's entries too,
+          and "Overview" keeps the company's setup at a glance. Pick "This
+          Company" or "All Group Companies" at the top right; with all group
+          companies every figure, list and chart adds up every company of the
+          group.
+        </p>
+        <ul>
+          <li>
+            The buttons "Trial Balance", "Accounts Receivable", "Accounts
+            Payable", "Stock Summary" and "Purchase MIS" open those reports.
+          </li>
+          <li>
+            Six figures: "Sold This Month" (taxable value less credit notes,
+            with last month and the change on the same days last year), "Bought
+            This Month", "Customers Owe" (with what is overdue and how many
+            customers are over 60 days late), "We Owe Suppliers" (with what is
+            overdue and how many MSME suppliers are late), "Stock Value" (at
+            cost today) and "Cash and Bank" (every cash and bank ledger today).
+          </li>
+          <li>
+            "Departments Today" gives one line each for Sales, Purchase,
+            Warehouse and Manufacturing: what needs doing and what is late;
+            "Open Sales" and "Open Purchase" open those pages.
+          </li>
+          <li>
+            "Needs Your Attention (Owner)" lists only what needs doing: orders On
+            Hold, customers or suppliers On Hold or To Call, customers over 60
+            days overdue, bills not in GSTR-2B, licences or certificates lapsing
+            within 90 days, items without a brand, and opening balances that do
+            not balance. Each line's button opens the screen that holds it.
+          </li>
+          <li>
+            Below: "Sales and Purchases by Month" (lines for the last four
+            months; a hollow dot is a month not yet over), "Money Owed by Age"
+            (what customers owe beside what we owe, by days overdue), "This
+            Month by Item Group" (with the gross margin on sales), "Top
+            Customers This Month" (with overdue and salesman), "Top Suppliers
+            This Month" (with on-time share and grade) and "People This Month"
+            (entries each person submitted and the value they invoiced).
+          </li>
+        </ul>
         <h3>Purchase home page</h3>
         <p>
           Anyone whose role works in purchase starts on the "Purchase" page of
