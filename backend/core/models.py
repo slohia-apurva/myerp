@@ -1054,7 +1054,7 @@ class Item(models.Model):
     REQUEST_TYPES = [
         (MANUFACTURE, "Manufacture"),
         (PURCHASE, "Purchase"),
-        (PURCHASE_FOR_CUSTOMER, "Purchase (for Sale and CA Stock)"),
+        (PURCHASE_FOR_CUSTOMER, "Purchase for Customer (Bill and Hold)"),
         (CUSTOMER_PROVIDED, "Customer Provided"),
     ]
     DAYS, MONTHS = "days", "months"

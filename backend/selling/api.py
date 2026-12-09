@@ -657,8 +657,8 @@ def _save_order(o: SalesOrder, data: dict) -> None:
                 amount=taxable + tax,
             )
         )
-    # Items bought to be sold and held as the customer's stock ("Purchase (for Sale
-    # and CA Stock)") are never sent: such an order is Bill and Hold by itself, and
+    # Items bought to be sold and held as the customer's stock ("Purchase for
+    # Customer (Bill and Hold)") are never sent: such an order is Bill and Hold by itself, and
     # goods to be sent go on an order of their own (Sidharth, 2026-12-08).
     held_items = [r.item for r in rows if r.item.default_request_type == Item.PURCHASE_FOR_CUSTOMER]
     if held_items and not line_errors:
