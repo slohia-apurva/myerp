@@ -97,7 +97,7 @@ export function SalesDashboard({ session, companyId, tabs }: { session: SignedIn
         )}
       </div>
       <ErrorNote error={error} />
-      {data && !data.linked && <p className="small warn">You are not linked to a salesman in Masters › People, so only the entries you made are counted.</p>}
+      {data && !data.linked && <p className="small warn">You are not linked to a salesman in Masters › People, so only the entries you made or that were shared with you are counted.</p>}
       {!data && !error && <p className="small">Loading…</p>}
       {data && f && (
         <>
@@ -322,7 +322,7 @@ export function SalesDashboard({ session, companyId, tabs }: { session: SignedIn
         </>
       )}
       <p className="small no-print">
-        "Sales" is the first page after sign-in for anyone whose role works in sales (an Owner sees it as a tab beside "Purchase" and "Overview"). Only your own entries are counted: orders whose Salesman is linked to you (Masters › People) or that you made, with their pick lists,
+        "Sales" is the first page after sign-in for anyone whose role works in sales (an Owner sees it as a tab beside "Purchase" and "Overview"). Only your own entries are counted: orders whose Salesman is linked to you (Masters › People), that you made or that were shared with you ("Share With" on the entry), with their pick lists,
         delivery notes and invoices, and the bills of customers you are the salesman of. An Owner sees everyone's. Each line's button or link opens the list that holds the work. Picking and despatch are done by the stock keeper.
       </p>
     </section>

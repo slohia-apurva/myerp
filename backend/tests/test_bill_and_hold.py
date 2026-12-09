@@ -1,6 +1,6 @@
 """Bill and Hold (Sidharth, 2026-12-01, previews mockups/bill-and-hold): goods bought
 for one customer are billed to them and kept at our factory as their own
-"Customer Provided" item. The sales order buys its full quantity; the goods
+"Customer Provided" item. The sales order buys what free stock cannot give; the goods
 receipt's Submit makes and submits the delivery note and the customer's stock
 receipt (same bins, same bag numbers) and leaves a draft invoice."""
 
@@ -184,6 +184,50 @@ def test_bill_and_hold_now_takes_what_we_hold(owner, held):  # noqa: F811
     assert done.json()["status"] == "delivered"
     none_left = call(owner, "post", f"sales-orders/{so['id']}/bill-and-hold/", {})
     assert none_left.status_code == 400
+
+
+def test_bill_and_hold_buys_only_what_stock_cannot_give(owner, held):  # noqa: F811
+    """Sidharth, 2026-12-08: free stock is used first; the tied PO is only for the
+    shortage, and none is made when stock covers the order."""
+    from tests.test_sales_orders import stock_in
+
+    w = held
+    stock_in(w, "bin", "120")  # 5 cartons of 24 packets
+    lines = [{"item": w["tea"], "unit": w["case"], "qty": "10", "rate": "2280"}]
+    so = call(owner, "post", url(w), order(w, lines=lines, bill_and_hold=True, submit=True))
+    assert so.status_code == 201, so.json()
+    so = so.json()
+    [po] = so["purchase_orders"]
+    with use_tenant(w["tenant"]):
+        made = PurchaseOrder.objects.get(pk=po["id"])
+        assert [ln.qty for ln in made.lines.all()] == [Decimal("5")]
+    [note] = so["shortages"]
+    assert (note["action"], note["short"], note["from_stock"]) == ("po", "120", "120")
+
+    # A second order of 1 carton: the stock is spoken for, so it is bought too.
+    one = [{"item": w["tea"], "unit": w["case"], "qty": "1", "rate": "2280"}]
+    again = call(owner, "post", url(w), order(w, lines=one, bill_and_hold=True, submit=True))
+    [po2] = again.json()["purchase_orders"]
+    with use_tenant(w["tenant"]):
+        assert [ln.qty for ln in PurchaseOrder.objects.get(pk=po2["id"]).lines.all()] == [
+            Decimal("1")
+        ]
+
+
+def test_bill_and_hold_covered_by_stock_buys_nothing(owner, held):  # noqa: F811
+    from tests.test_sales_orders import stock_in
+
+    w = held
+    stock_in(w, "bin", "240")
+    lines = [{"item": w["tea"], "unit": w["case"], "qty": "5", "rate": "2280"}]
+    so = call(owner, "post", url(w), order(w, lines=lines, bill_and_hold=True, submit=True))
+    so = so.json()
+    assert so["purchase_orders"] == []
+    [note] = so["shortages"]
+    assert (note["action"], note["from_stock"]) == ("ok", "120")
+    done = call(owner, "post", f"sales-orders/{so['id']}/bill-and-hold/", {})
+    assert done.status_code == 200, done.json()
+    assert done.json()["status"] == "delivered"
 
 
 def test_a_receipt_still_goes_in_when_the_goods_cannot_be_held(owner, held):  # noqa: F811

@@ -8,9 +8,10 @@ price moves, purchases of the last four months, the person's latest notices and 
 biggest suppliers this month. Goods receipt is not here: it belongs to the stock
 keeper at the warehouse.
 
-"My Orders Only" keeps the orders whose Purchaser (Masters › Salesmen and
-Purchasers) is linked to the signed-in person, or that the person made. Every
-figure comes from the same place as its own report.
+Only the person's own orders count (Sidharth, 2026-12-08): those whose Purchaser
+(Masters › People) is linked to them, that they made or that were shared with them
+(core/sharing.py). An Owner sees everyone's. Every figure comes from the same place
+as its own report.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from buying import supplier_performance as sp
 from buying import supplier_summary
 from buying.api import VIEW, _check, _company
 from buying.models import GoodsReceipt, GoodsReceiptLine, PurchaseInvoice, PurchaseOrder
+from core import sharing
 from core.api import Signed
 from core.models import (
     Ledger,
@@ -70,12 +72,29 @@ def _branches(company, params):
 
 
 def _mine(request, company) -> tuple[set[int] | None, bool]:
-    """The orders of the signed-in person (as purchaser, or made by them), and whether the
-    person is linked to a purchaser at all."""
-    people = list(SalesPerson.objects.filter(user=request.user).values_list("pk", flat=True))
+    """The orders of the signed-in person: as purchaser, made by them, or shared with
+    them (a goods receipt or purchase invoice shared brings its orders in), and whether
+    the person is linked to a purchaser at all. None (everyone's) for an Owner."""
+    if request.user.is_owner:
+        return None, True
+    user = request.user
+    people = list(SalesPerson.objects.filter(user=user).values_list("pk", flat=True))
+    shared = (
+        sharing.shared_ids(user, "purchase_order")
+        | set(
+            GoodsReceiptLine.objects.filter(
+                receipt_id__in=sharing.shared_ids(user, "goods_receipt")
+            ).values_list("order_line__order_id", flat=True)
+        )
+        | set(
+            PurchaseInvoice.objects.filter(
+                pk__in=sharing.shared_ids(user, "purchase_invoice")
+            ).values_list("lines__receipt_line__order_line__order_id", flat=True)
+        )
+    )
     ids = set(
         PurchaseOrder.objects.filter(company=company)
-        .filter(Q(purchaser_id__in=people) | Q(created_by=request.user))
+        .filter(Q(purchaser_id__in=people) | Q(created_by=user) | Q(pk__in=shared))
         .values_list("pk", flat=True)
     )
     return ids, bool(people)
@@ -239,8 +258,7 @@ def _documents(parties, today) -> int:
 def dashboard(request, company, params) -> dict:
     today = timezone.localdate()
     branches, branch = _branches(company, params)
-    only_mine = params.get("mine") == "1"
-    mine, linked = _mine(request, company) if only_mine else (None, True)
+    mine, linked = _mine(request, company)
     due, reorder = _goods(company, branches, today, mine)
     unbilled = _unbilled(company, branch, today, mine)
     fy = mis.fy_start(today)
@@ -368,7 +386,7 @@ def dashboard(request, company, params) -> dict:
     )[:3]
     return {
         "today": today,
-        "mine": only_mine,
+        "everyone": mine is None,
         "linked": linked,
         "figures": {
             "today_lines": len(today_lines),
@@ -424,7 +442,7 @@ def dashboard(request, company, params) -> dict:
 
 
 class PurchaseDashboardView(APIView):
-    """GET companies/<id>/purchase-dashboard/?branch=&mine=1"""
+    """GET companies/<id>/purchase-dashboard/?branch="""
 
     permission_classes = [Signed]
 

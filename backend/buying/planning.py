@@ -508,8 +508,10 @@ def for_sales_order(so, user, today=None) -> list[dict]:
     # both sold and a material is not ordered twice.
     queued: dict[int, Decimal] = defaultdict(lambda: ZERO)
     can_make = "production" in so.company.modules
-    # Bill and Hold (Sidharth, 2026-12-01): the order's goods are bought for it in
-    # full, whatever we hold, and become the customer's when they come in.
+    # Bill and Hold (Sidharth, 2026-12-01): the order's goods are bought for it and
+    # become the customer's when they come in. Only what our free stock (this order
+    # already counted in Reserved) cannot give is bought (Sidharth, 2026-12-08); the
+    # rest is held from stock with "Bill and Hold Now".
     held = None
     if so.bill_and_hold:
         from selling.bill_and_hold import held_need
@@ -532,8 +534,13 @@ def for_sales_order(so, user, today=None) -> list[dict]:
             + queued[item.pk]
         )
         floor = plan.safety_qty if plan is not None else ZERO
+        from_stock = ZERO
         if held is not None and level == 0:
-            plan, how, expected, floor = None, ItemPlan.PURCHASE, ZERO, held.get(item.pk, ZERO)
+            want = held.get(item.pk, ZERO)
+            # Never buy on this order for other orders' shortages: at most its own want.
+            expected = max(expected, -want)
+            from_stock = want + min(expected, ZERO)
+            plan, how, floor = None, ItemPlan.PURCHASE, ZERO
         note = {
             "item": item.pk,
             "item_name": item.name,
@@ -544,6 +551,7 @@ def for_sales_order(so, user, today=None) -> list[dict]:
             "action": "ok",
             "order": None,
             "message": "",
+            "from_stock": _plain(from_stock),
         }
         if used_by:
             note["used_by"] = used_by
