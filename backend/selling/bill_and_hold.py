@@ -7,8 +7,10 @@ names it once ("Customer Provided Item", Item.customer_item).
 
     Sales Order    "Bill and Hold" ticked: every stock line is an item bought
                    for this customer. No pick list. Submit makes draft purchase
-                   orders for the order's full quantities (buying/planning.py),
-                   tied to the order; a person submits them.
+                   orders tied to the order for what our free stock cannot
+                   give (buying/planning.py, Sidharth 2026-12-08); a person
+                   submits them. What we already have is held with "Bill and
+                   Hold Now"; anything bought over the order stays our own.
     Goods Receipt  its Submit (buying/receipts.py) does the rest at once, from
                    the receipt's own bins, batches and bags, so it is never
                    left out (Sidharth, 2026-12-01):
@@ -83,8 +85,8 @@ def order_problems(party, lines: list[SalesOrderLine]) -> list[str]:
 
 
 def held_need(o: SalesOrder) -> dict[int, Decimal]:
-    """What the order still wants of each stock item, in its stock unit: a Bill
-    and Hold order buys its full quantities, whatever we hold."""
+    """What the order still wants of each stock item, in its stock unit; planning
+    buys of it only what free stock cannot give."""
     need: dict[int, Decimal] = {}
     for ln in o.lines.select_related("item"):
         if ln.item.maintain_stock:
