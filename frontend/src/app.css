@@ -3646,6 +3646,14 @@ label.attach-kind .combo * {
 .grn-doc-h {
   margin: 12pt 0 4pt;
 }
+/* The Office Copy's postings start a page of their own (Sidharth, 2026-12-09). */
+.grn-office-page {
+  break-before: page;
+  margin-top: 16pt;
+}
+.grn-office {
+  font-weight: 700;
+}
 .grn-doc-kv {
   display: grid;
   grid-template-columns: 130pt 1fr;
