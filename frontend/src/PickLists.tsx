@@ -255,18 +255,12 @@ function PickListList({ companyId }: { companyId: number }) {
 
 // One list --------------------------------------------------------------------
 
-/** One row being edited: area › bin › batch › package, each a picker value
- * ("" not chosen yet, "none" for no batch or no package). */
-type DraftRow = { key: number; line: number; area: string; bin: string; batch: string; pkg: string; qty: string };
-let nextKey = 1;
-const idOr = (n: number | null | undefined) => (n == null ? "none" : String(n));
-
 function PickView({ companyId, id, session }: { companyId: number; id: number; session: SignedIn }) {
   const [pick, setPick] = useState<PickList | null>(null);
   const drafts = useSavedDrafts(companyId, "pick_list", pick && pick.status !== "open" ? pick.id : null, pick);
   const [error, setError] = useState<unknown>("");
   const [editing, setEditing] = useState(false);
-  const [rows, setRows] = useState<DraftRow[]>([]);
+  const [ticks, setTicks] = useState<Record<number, Ticks>>({});
   const [spots, setSpots] = useState<Record<number, Spot[]>>({});
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
@@ -301,19 +295,14 @@ function PickView({ companyId, id, session }: { companyId: number; id: number; s
   };
   const startEdit = () => {
     if (!pick?.items) return;
-    setRows(
-      pick.items.flatMap((i) =>
-        i.rows.map((r) => ({
-          key: nextKey++,
-          line: i.order_line,
-          area: idOr(r.area),
-          bin: String(r.location),
-          batch: idOr(r.batch),
-          pkg: idOr(r.package),
-          qty: r.qty,
-        })),
-      ),
-    );
+    const start: Record<number, Ticks> = {};
+    for (const i of pick.items) {
+      const mine: Ticks = {};
+      for (const r of i.rows) mine[spotKey(r)] = plain(Number(mine[spotKey(r)] ?? 0) + Number(r.qty));
+      start[i.order_line] = mine;
+    }
+    setTicks(start);
+    setSpots({});
     for (const i of pick.items)
       api<Spot[]>(`v1/pick-lists/${id}/places/?item=${i.item}`).then((s) => setSpots((all) => ({ ...all, [i.item]: s })), () => undefined);
     setEditing(true);
@@ -323,15 +312,14 @@ function PickView({ companyId, id, session }: { companyId: number; id: number; s
     setBusy(true);
     try {
       const body = {
-        rows: rows
-          .filter((r) => r.bin)
-          .map((r) => ({
-            order_line: r.line,
-            location: Number(r.bin),
-            batch: r.batch && r.batch !== "none" ? Number(r.batch) : null,
-            package: r.pkg && r.pkg !== "none" ? Number(r.pkg) : null,
-            qty: r.qty || "0",
-          })),
+        rows: Object.entries(ticks).flatMap(([line, mine]) =>
+          Object.entries(mine)
+            .filter(([, qty]) => Number(qty) > 0)
+            .map(([key, qty]) => {
+              const [location, batch, pkg] = key.split(":");
+              return { order_line: Number(line), location: Number(location), batch: batch ? Number(batch) : null, package: pkg ? Number(pkg) : null, qty };
+            }),
+        ),
       };
       done(await api<PickList>(`v1/pick-lists/${id}/`, body, "PATCH"));
     } catch (err) {
@@ -347,6 +335,7 @@ function PickView({ companyId, id, session }: { companyId: number; id: number; s
       </section>
     );
   const isOpen = pick.status === "open";
+  const ticksAddUp = (pick.items ?? []).every((i) => i.item in spots && !tally(i, ticks[i.order_line] ?? {}, spots[i.item]).bad);
   const printItems = [
     { label: "Pick list", onClick: () => pickPdf(pick.id) },
     { label: "Download PDF", onClick: () => pickPdf(pick.id, true) },
@@ -379,7 +368,12 @@ function PickView({ companyId, id, session }: { companyId: number; id: number; s
             )}
             <ActionsMenu label="Print" items={printItems} />
             {editing && (
-              <button type="button" disabled={busy} onClick={save}>
+              <button
+                type="button"
+                disabled={busy || !ticksAddUp}
+                title={ticksAddUp ? undefined : "The ticked packages must add up to what is ordered"}
+                onClick={save}
+              >
                 Save
               </button>
             )}
@@ -458,7 +452,7 @@ function PickView({ companyId, id, session }: { companyId: number; id: number; s
           )}
           <Fold title="What to Pick" open>
             {editing ? (
-              <EditRows pick={pick} rows={rows} setRows={setRows} spots={spots} />
+              <ChooseRows pick={pick} ticks={ticks} setTicks={setTicks} spots={spots} />
             ) : (
               <div className="table-scroll">
                 <table className="grid">
@@ -640,12 +634,34 @@ function DespatchFrom({ pick, busy, onPick }: { pick: PickList; busy: boolean; o
   );
 }
 
-/** The rows of an open list, to change: per item, Area › Bin › Batch ›
- * Package (each offering only what is free in the one before it) and the
- * quantity in the stock unit; "+ Add package" for another row. */
-function EditRows(p: { pick: PickList; rows: DraftRow[]; setRows: (f: (r: DraftRow[]) => DraftRow[]) => void; spots: Record<number, Spot[]> }) {
-  const set = (key: number, patch: Partial<DraftRow>) => p.setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const uniq = (list: { value: string; label: string; hint?: string }[]) => list.filter((o, n) => list.findIndex((x) => x.value === o.value) === n);
+/** Where a row takes from: "location:batch:package" ("" for no batch or package). */
+const spotKey = (s: { location: number; batch: number | null; package?: number | null }) => `${s.location}:${s.batch ?? ""}:${s.package ?? ""}`;
+const ROWS_A_PAGE = 10;
+
+/** What is ticked on one item of the list: spot key → quantity to take (stock unit). */
+type Ticks = Record<string, string>;
+
+/** How an item's ticks add up against what is still to go. */
+function tally(i: PickItem, ticks: Ticks, all: Spot[] | undefined) {
+  const want = Number(i.ordered) * Number(i.factor);
+  const keys = Object.keys(ticks);
+  const got = keys.reduce((t, k) => t + (Number(ticks[k]) || 0), 0);
+  const bags = keys.filter((k) => !k.endsWith(":") && Number(ticks[k]) > 0).length;
+  const freeLeft = (all ?? []).some((s) => !(spotKey(s) in ticks) && Number(s.free) > 0);
+  const over = got - want > 0.0005;
+  const short = want - got > 0.0005;
+  // Short is fine only when nothing free is left to tick (Sidharth, 2026-12-09, preview 2).
+  const bad = over || (short && freeLeft);
+  return { want, got, bags, over, short, freeLeft, bad };
+}
+
+/** "Edit" on an open list (Sidharth, 2026-12-09, preview
+ * mockups/pick-list-tick/2): per item, a grid of its free packages in the
+ * Despatch From, 10 rows a page, searched by package number and filtered by
+ * Show, Bin and Batch; the packages the rule chose come ticked. Untick one and
+ * tick another to change it; "Tick range" does PK-… to PK-… at once. Take Qty is
+ * the whole package, or less to open it. */
+function ChooseRows(p: { pick: PickList; ticks: Record<number, Ticks>; setTicks: (f: (t: Record<number, Ticks>) => Record<number, Ticks>) => void; spots: Record<number, Spot[]> }) {
   return (
     <div className="table-scroll">
       <table className="grid po-lines">
@@ -654,92 +670,230 @@ function EditRows(p: { pick: PickList; rows: DraftRow[]; setRows: (f: (r: DraftR
             <th>#</th>
             <th>Item</th>
             <th className="num">Ordered</th>
-            <th>Area</th>
-            <th>Bin</th>
-            <th>Batch</th>
-            <th>Package</th>
-            <th className="num">Pick Qty (Stock Unit)</th>
-            <th className="num">Still Short</th>
-            <th />
+            <th className="num">Ticked</th>
+            <th>Status</th>
           </tr>
         </thead>
-        <tbody>
-          {(p.pick.items ?? []).flatMap((i) => {
-            const mine = p.rows.filter((r) => r.line === i.order_line);
-            const want = Number(i.ordered) * Number(i.factor);
-            const got = mine.reduce((s, r) => s + (Number(r.qty) || 0), 0);
-            const short = Math.max(want - got, 0);
-            const all = p.spots[i.item] ?? [];
-            const lines = [...mine, null];
-            return lines.map((r, n) => {
-              const inArea = r ? all.filter((s) => idOr(s.area) === r.area) : [];
-              const inBin = r ? inArea.filter((s) => String(s.location) === r.bin) : [];
-              const inBatch = r ? inBin.filter((s) => idOr(s.batch) === r.batch) : [];
-              const free = (list: Spot[]) => `${plain(list.reduce((t, s) => t + Number(s.free), 0))} ${i.stock_unit_name} free`;
-              const areas = uniq(all.map((s) => ({ value: idOr(s.area), label: s.area_name || s.location_name, hint: free(all.filter((x) => x.area === s.area)) })));
-              const bins = uniq(inArea.map((s) => ({ value: String(s.location), label: s.location_name, hint: free(inArea.filter((x) => x.location === s.location)) })));
-              const batches = uniq(
-                inBin.map((s) => ({
-                  value: idOr(s.batch),
-                  label: s.batch_number || "No batch",
-                  hint: [s.expiry && `exp ${shortDate(s.expiry)}`, free(inBin.filter((x) => x.batch === s.batch))].filter(Boolean).join(" · "),
-                })),
-              );
-              const packages = uniq(
-                inBatch.map((s) => ({
-                  value: idOr(s.package),
-                  label: s.package_number || "No package",
-                  hint: free([s]),
-                })),
-              );
-              const cell = (value: string, options: { value: string; label: string; hint?: string }[], label: string, patch: (v: string) => Partial<DraftRow>) => (
-                <Combobox value={value} onChange={(v) => r && set(r.key, patch(v))} ariaLabel={`${label} for ${i.item_name}`} placeholder="Type to search…" options={options} />
-              );
-              return (
-                <tr key={`${i.order_line}-${r?.key ?? "add"}`}>
-                  <td>{n === 0 ? i.position : ""}</td>
-                  <td>{n === 0 ? i.item_name : ""}</td>
-                  <td className="num">{n === 0 ? `${i.ordered} ${i.unit_name} (${plain(want)} ${i.stock_unit_name})` : ""}</td>
-                  {r ? (
-                    <>
-                      <td>{cell(r.area, areas, "Area", (v) => ({ area: v, bin: "", batch: "", pkg: "" }))}</td>
-                      <td>{cell(r.bin, bins, "Bin", (v) => ({ bin: v, batch: "", pkg: "" }))}</td>
-                      <td>{cell(r.batch, batches, "Batch", (v) => ({ batch: v, pkg: "" }))}</td>
-                      <td>{cell(r.pkg, packages, "Package", (v) => ({ pkg: v }))}</td>
-                    </>
-                  ) : (
-                    <td colSpan={4}>
-                      <button
-                        type="button"
-                        className="link"
-                        onClick={() => p.setRows((rs) => [...rs, { key: nextKey++, line: i.order_line, area: "", bin: "", batch: "", pkg: "", qty: plain(short) }])}
-                      >
-                        + Add package
-                      </button>
-                    </td>
+        {(p.pick.items ?? []).map((i) => {
+          const ticks = p.ticks[i.order_line] ?? {};
+          const all = p.spots[i.item];
+          const t = tally(i, ticks, all);
+          const free = (all ?? []).reduce((s, x) => s + Number(x.free), 0);
+          const u = i.stock_unit_name;
+          return (
+            <tbody key={i.order_line}>
+              <tr>
+                <td>{i.position}</td>
+                <td>
+                  <b>{i.item_name}</b>
+                  {all && (
+                    <span className="small">
+                      {" "}
+                      · {all.filter((s) => s.package).length} free packages · {plain(free)} {u}
+                    </span>
                   )}
-                  <td className="num">
-                    {r && (
-                      <span>
-                        <input className="num" inputMode="decimal" aria-label={`Pick qty for ${i.item_name}`} value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} />{" "}
-                        {i.stock_unit_name}
-                      </span>
+                </td>
+                <td className="num">
+                  {i.ordered} {i.unit_name}
+                  {Number(i.factor) !== 1 && <span className="small"> ({plain(t.want)} {u})</span>}
+                </td>
+                <td className="num">
+                  {plain(t.got)} {u}
+                </td>
+                <td>{t.over ? <b className="error">Over {plain(t.got - t.want)} {u}</b> : t.short ? <b className="error">Short {plain(t.want - t.got)} {u}</b> : <span className="ok-note">✓ Full</span>}</td>
+              </tr>
+              <tr className="grn-put-row">
+                <td />
+                <td colSpan={4}>
+                  {all ? (
+                    <PackageGrid
+                      item={i}
+                      spots={all}
+                      ticks={ticks}
+                      onChange={(f) => p.setTicks((tt) => ({ ...tt, [i.order_line]: f(tt[i.order_line] ?? {}) }))}
+                      total={t}
+                    />
+                  ) : (
+                    <p className="small">Loading packages…</p>
+                  )}
+                </td>
+              </tr>
+            </tbody>
+          );
+        })}
+      </table>
+    </div>
+  );
+}
+
+function PackageGrid(p: { item: PickItem; spots: Spot[]; ticks: Ticks; onChange: (f: (t: Ticks) => Ticks) => void; total: ReturnType<typeof tally> }) {
+  const [search, setSearch] = useState("");
+  const [show, setShow] = useState("all");
+  const [bin, setBin] = useState("");
+  const [batch, setBatch] = useState("");
+  const [page, setPage] = useState(1);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const u = p.item.stock_unit_name;
+  const placeName = (s: Spot) => (s.area_name && s.area_name !== s.location_name ? `${s.area_name} › ${s.location_name}` : s.location_name);
+  const uniq = (list: { value: string; label: string }[]) => list.filter((o, n) => list.findIndex((x) => x.value === o.value) === n);
+  const bins = uniq(p.spots.map((s) => ({ value: String(s.location), label: placeName(s) })));
+  const batches = uniq(p.spots.map((s) => ({ value: String(s.batch ?? "none"), label: s.batch_number || "No batch" })));
+  const words = search.trim().toLowerCase();
+  const rows = p.spots.filter(
+    (s) =>
+      (!words || (s.package_number || "no package").toLowerCase().includes(words)) &&
+      (show === "all" || (show === "ticked") === spotKey(s) in p.ticks) &&
+      (!bin || String(s.location) === bin) &&
+      (!batch || String(s.batch ?? "none") === batch),
+  );
+  const pages = Math.max(1, Math.ceil(rows.length / ROWS_A_PAGE));
+  const at = Math.min(page, pages);
+  const shown = rows.slice((at - 1) * ROWS_A_PAGE, at * ROWS_A_PAGE);
+  const remaining = () => Math.max(p.total.want - p.total.got, 0);
+  /** A package is taken whole; stock with no package number takes what is still short. */
+  const take = (s: Spot) => (s.package ? s.free : plain(Math.min(Number(s.free), remaining()) || Number(s.free)));
+  const tick = (list: Spot[], on: boolean) =>
+    p.onChange((t) => {
+      const next = { ...t };
+      for (const s of list) {
+        const k = spotKey(s);
+        if (on && !(k in next)) next[k] = take(s);
+        if (!on) delete next[k];
+      }
+      return next;
+    });
+  const pageAllTicked = shown.length > 0 && shown.every((s) => spotKey(s) in p.ticks);
+  const numeric = { numeric: true, sensitivity: "base" } as const;
+  const inRange = (s: Spot) =>
+    !!s.package_number && (!from.trim() || s.package_number.localeCompare(from.trim(), undefined, numeric) >= 0) && (!to.trim() || s.package_number.localeCompare(to.trim(), undefined, numeric) <= 0);
+  const reset = (f: () => void) => {
+    f();
+    setPage(1);
+  };
+  const t = p.total;
+  return (
+    <div className="grn-put pick-choose">
+      <div className="grn-put-head">
+        <b>Choose packages</b> <span className="small-inline">· ticked packages are picked; search, then untick one and tick another of the same item</span>
+      </div>
+      <div className="pick-choose-tools no-print">
+        <input type="search" aria-label={`Search package no for ${p.item.item_name}`} placeholder="Search package no" value={search} onChange={(e) => reset(() => setSearch(e.target.value))} />
+        <Combobox
+          value={show}
+          onChange={(v) => reset(() => setShow(v || "all"))}
+          ariaLabel="Show"
+          options={[
+            { value: "all", label: "Show: All" },
+            { value: "ticked", label: "Show: Ticked" },
+            { value: "not", label: "Show: Not ticked" },
+          ]}
+        />
+        {bins.length > 1 && <Combobox value={bin} onChange={(v) => reset(() => setBin(v))} ariaLabel="Bin" placeholder="Bin: All" options={[{ value: "", label: "Bin: All" }, ...bins]} />}
+        {batches.length > 1 && <Combobox value={batch} onChange={(v) => reset(() => setBatch(v))} ariaLabel="Batch" placeholder="Batch: All" options={[{ value: "", label: "Batch: All" }, ...batches]} />}
+        <span className="pick-range">
+          <span className="small">Tick range</span>
+          <input aria-label="Range from package" placeholder="PK-…" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <span className="small">to</span>
+          <input aria-label="Range to package" placeholder="PK-…" value={to} onChange={(e) => setTo(e.target.value)} />
+          <button type="button" className="link" disabled={!from.trim() && !to.trim()} onClick={() => tick(p.spots.filter(inRange), true)}>
+            Tick
+          </button>
+          <button type="button" className="link" disabled={!from.trim() && !to.trim()} onClick={() => tick(p.spots.filter(inRange), false)}>
+            Untick
+          </button>
+        </span>
+      </div>
+      <div className="grn-put-scroll">
+        <table className="grid">
+          <thead>
+            <tr>
+              <th className="pick-tick">
+                <input type="checkbox" aria-label="Tick the rows shown" checked={pageAllTicked} disabled={!shown.length} onChange={() => tick(shown, !pageAllTicked)} />
+              </th>
+              <th>Package</th>
+              <th>Area › Bin</th>
+              <th>Batch</th>
+              <th>Expiry</th>
+              <th className="num">In Package</th>
+              <th className="num">Take Qty ({u})</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.length === 0 && (
+              <tr>
+                <td colSpan={7} className="small">
+                  {p.spots.length ? "No packages match." : "Nothing free in the Despatch From."}
+                </td>
+              </tr>
+            )}
+            {shown.map((s) => {
+              const k = spotKey(s);
+              const on = k in p.ticks;
+              return (
+                <tr key={k} className={on ? "pick-on" : ""}>
+                  <td className="pick-tick">
+                    <input type="checkbox" aria-label={`Pick ${s.package_number || "no package"}`} checked={on} onChange={() => tick([s], !on)} />
+                  </td>
+                  <td>
+                    {s.package_number ? (
+                      <>
+                        <b>{s.package_number}</b> <span className="small">· {s.package_label}</span>
+                      </>
+                    ) : (
+                      <span className="small">No package</span>
                     )}
                   </td>
-                  <td className="num">{n === 0 ? (short > 0 ? <b className="error">{plain(short)} {i.stock_unit_name}</b> : "✓") : ""}</td>
+                  <td>{placeName(s)}</td>
                   <td>
-                    {r && (
-                      <button type="button" className="link danger" aria-label="Remove row" onClick={() => p.setRows((rs) => rs.filter((x) => x.key !== r.key))}>
-                        ✕
-                      </button>
+                    <BatchLink id={s.batch} number={s.batch_number} />
+                  </td>
+                  <td>{shortDate(s.expiry)}</td>
+                  <td className="num">
+                    {s.free} {u}
+                  </td>
+                  <td className="num">
+                    {on ? (
+                      <input
+                        className="num"
+                        inputMode="decimal"
+                        aria-label={`Take qty from ${s.package_number || "no package"}`}
+                        value={p.ticks[k]}
+                        onChange={(e) => p.onChange((tt) => ({ ...tt, [k]: e.target.value }))}
+                      />
+                    ) : (
+                      <span className="small">—</span>
                     )}
                   </td>
                 </tr>
               );
-            });
-          })}
-        </tbody>
-      </table>
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="grn-put-foot">
+        <span className="small">
+          Rows {rows.length ? (at - 1) * ROWS_A_PAGE + 1 : 0}–{Math.min(at * ROWS_A_PAGE, rows.length)} of {rows.length}{" "}
+          {pages > 1 && (
+            <>
+              <button type="button" className="link" disabled={at <= 1} onClick={() => setPage(at - 1)}>
+                ‹ Previous
+              </button>{" "}
+              Page {at} of {pages}{" "}
+              <button type="button" className="link" disabled={at >= pages} onClick={() => setPage(at + 1)}>
+                Next ›
+              </button>
+            </>
+          )}
+        </span>
+        <span className={t.bad ? "error" : "ok-note"}>
+          {t.bad ? "" : "✓ "}
+          {t.bags} {t.bags === 1 ? "package" : "packages"} · {plain(t.got)} {u} of {plain(t.want)} {u}
+          {t.over && ` — ${plain(t.got - t.want)} ${u} over: untick one, or type less in the last one`}
+          {t.short && t.freeLeft && ` — ${plain(t.want - t.got)} ${u} short: tick another`}
+          {t.short && !t.freeLeft && ` — ${plain(t.want - t.got)} ${u} short: nothing more is free`}
+        </span>
+      </div>
     </div>
   );
 }

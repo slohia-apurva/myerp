@@ -104,3 +104,32 @@ def test_delivery_uses_up_bags_and_cancel_restores(seller, owner, books):  # noq
     gone = call(owner, "post", f"delivery-notes/{note['id']}/cancel/", {"reason": "Wrong lorry"})
     assert gone.status_code == 200, gone.json()
     assert state() == [("in_stock", "10"), ("in_stock", "10"), ("in_stock", "10")]
+
+
+def test_untick_one_bag_and_tick_another(seller, world):  # noqa: F811
+    """Choose packages by tick (Sidharth, 2026-12-09, preview
+    mockups/pick-list-tick/2): the grid lists the list's own bags and the free
+    ones; saving with one swapped for another keeps the qty and frees the first."""
+    receive(world, world["bin"], "40", "A-TICK", TODAY + datetime.timedelta(days=90))
+    one, two, three, four = bags(world, world["bin"], "A-TICK", 4)
+    pl = picked(seller, submit(seller, world, cases="1"))  # 24 packets: 2 bags + 4 of the third
+    assert packs(pl) == [(one, "10"), (two, "10"), (three, "4")]
+    path = f"pick-lists/{pl['id']}/"
+    places = call(seller, "get", f"{path}places/?item={world['tea']}").json()
+    assert {p["package_number"] for p in places} >= {one, two, three, four}
+    by_no = {p["package_number"]: p for p in places}
+    line = pl["items"][0]["order_line"]
+
+    def row(no, qty):
+        p = by_no[no]
+        return {"order_line": line, "location": p["location"], "batch": p["batch"],
+                "package": p["package"], "qty": qty}  # fmt: skip
+
+    swapped = [row(one, "10"), row(four, "10"), row(three, "4")]
+    saved = call(seller, "patch", path, {"rows": swapped})
+    assert saved.status_code == 200, saved.json()
+    assert sorted(packs(saved.json())) == sorted([(one, "10"), (four, "10"), (three, "4")])
+    assert saved.json()["all_in"]
+    # The unticked bag is free again for the next order.
+    nxt = picked(seller, submit(seller, world, cases="1"))
+    assert (two, "10") in packs(nxt)
