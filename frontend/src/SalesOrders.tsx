@@ -57,7 +57,7 @@ type Line = {
   /** After Submit: In Stock - Reserved + Incoming at the branch, in the line's unit. */
   expected?: string;
   /** What covers a shortage: a draft PO made on Submit, "To make", or "In stock". */
-  cover?: { kind: string; text: string; order: number | null; supplier?: string; transfer?: number };
+  cover?: { kind: string; text: string; order: number | null; supplier?: string; transfer?: number; mo?: number };
   customer_code?: string;
   closed_at: string | null;
   closed_by_name: string;
@@ -157,6 +157,11 @@ type Shortage = {
   message: string;
   qty?: string;
   unit_name?: string;
+  /** A draft manufacturing order made for it (Sidharth, 2026-12-08). */
+  mo?: number;
+  /** A material of a manufacturing order made for the order: the item it goes into. */
+  used_by?: string;
+  level?: number;
   supplier_name?: string;
   by?: string;
   transfer?: number;
@@ -310,7 +315,6 @@ const nextDocs = (makePick: (() => void) | null, makeNote: (() => void) | null, 
     disabled: !planShort,
     title: "Runs the check again, e.g. after a line is added; goods already on order are not ordered twice",
   },
-  { label: "Manufacturing Orders (coming later)", disabled: true },
   { label: "Sales Invoice (coming later)", disabled: true },
 ];
 
@@ -1365,6 +1369,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const poHref = (pid: number) => `#/companies/${companyId}/purchase-orders?view=${pid}`;
   const pos = (order.purchase_orders ?? []).filter((p) => p.status !== "cancelled");
   const stHref = (tid: number) => `#/companies/${companyId}/stock-transfers?view=${tid}`;
+  const moHref = (mid: number) => `#/companies/${companyId}/manufacturing-orders?view=${mid}`;
   const sts = (order.stock_transfers ?? []).filter((t) => t.status !== "cancelled");
   const shortages = (order.shortages ?? []).filter((n) => n.action !== "ok");
   const planned = (order.shortages ?? []).length > 0;
@@ -1586,9 +1591,11 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               <span>
                 <b>Shortages planned on Submit:</b>
                 <ul>
-                  {shortages.map((n) => (
-                    <li key={n.item}>
-                      {n.item_name}: Expected {n.expected} {n.stock_unit}
+                  {shortages.map((n, k) => (
+                    <li key={k}>
+                      {n.used_by && <span style={{ paddingLeft: `${(n.level ?? 1) * 16}px` }}>↳ </span>}
+                      {n.item_name}
+                      {n.used_by && ` (material for ${n.used_by})`}: Expected {n.expected} {n.stock_unit}
                       {Number(n.safety) > 0 && `, below its safety stock of ${n.safety}`}
                       {" → "}
                       {n.action === "po" && n.order ? (
@@ -1599,8 +1606,15 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                           to {n.supplier_name} for {n.qty} {n.unit_name}
                           {n.by && `, Expected Delivery ${showDate(n.by)}`}
                         </>
+                      ) : n.action === "mo" && n.mo ? (
+                        <>
+                          <a href={moHref(n.mo)}>draft Manufacturing Order</a> for {n.qty} {n.unit_name}
+                          {n.by && `, due ${showDate(n.by)}`}
+                        </>
+                      ) : n.action === "make_failed" ? (
+                        `Manufacture: no order made: ${n.message}`
                       ) : n.action === "make" ? (
-                        "Manufacture: no order yet. Once Bills of Materials and Manufacturing Orders are built, Submit makes a Manufacturing Order here, and draft POs for any material that is short"
+                        "Manufacture: the company does not use the Production module, so no order was made"
                       ) : n.action === "st" && n.transfer ? (
                         <>
                           <a href={stHref(n.transfer)}>
@@ -1785,6 +1799,10 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                             {l.cover &&
                               (l.cover.transfer ? (
                                 <a className="pill on" href={stHref(l.cover.transfer)} title={l.cover.supplier}>
+                                  {l.cover.text}
+                                </a>
+                              ) : l.cover.mo ? (
+                                <a className="pill on" href={moHref(l.cover.mo)}>
                                   {l.cover.text}
                                 </a>
                               ) : l.cover.order ? (
