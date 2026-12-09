@@ -1096,8 +1096,8 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         if isinstance(when, str):
             when = datetime.datetime.fromisoformat(when)
         when = timezone.localtime(when)
-        who = f" by {o['submitted_by_name']}" if o.get("submitted_by_name") else ""
-        approved = f"Approved{who} on {when:%d-%m-%Y %H:%M}"
+        who = f" By {o['submitted_by_name']}" if o.get("submitted_by_name") else ""
+        approved = f"Document Generated{who} on {when:%d-%m-%Y %H:%M}"
     sign_img = _image(o.get("submitted_by_signature"))
     sign = [Paragraph(f"For {t(lh['name'])}", style("for", 8, align="center"))]
     if sign_img is not None:

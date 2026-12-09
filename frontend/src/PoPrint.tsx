@@ -406,7 +406,7 @@ function useParts(order: Order) {
   const approved =
     order.status === "draft" || !order.submitted_at
       ? "Not yet approved"
-      : `Approved${order.submitted_by_name ? ` by ${order.submitted_by_name}` : ""} on ${dmy(order.submitted_at)} ${new Date(
+      : `Document Generated${order.submitted_by_name ? ` By ${order.submitted_by_name}` : ""} on ${dmy(order.submitted_at)} ${new Date(
           order.submitted_at,
         ).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
   const end = (

@@ -52,27 +52,31 @@ export function ranges(rows: PackageRow[]): string {
 /** The address a QR code on a bin opens. */
 export const binLink = (id: number) => `${window.location.origin}${window.location.pathname}#/bins/${id}`;
 
-/** One line per bin, item and batch: what the receipt put where. */
+/** One line per bin row of the receipt, as the screen shows them: "10 Bags × 250 nos"
+ * and the loose rest in the same bin are two lines (Sidharth, 2026-12-09). */
 type BinRow = { location: number | null; bin: string; line: ReceiptLine; batch: string; expiry: string | null; packs: string[]; bags: PackageRow[]; count: number; kind: string; qty: number };
 function binRows(r: GoodsReceipt): BinRow[] {
   const rows: BinRow[] = [];
+  // Bags are numbered on Submit in the order of the bin rows, so each row with
+  // packages takes the next ones of its bin, item and batch.
+  const used = new Map<string, number>();
   for (const l of r.lines ?? []) {
     for (const p of l.putaways) {
-      let row = rows.find((x) => x.location === p.location && x.line === l && x.batch === p.batch_number);
-      if (!row) {
-        row = { location: p.location, bin: p.location_name, line: l, batch: p.batch_number, expiry: p.expiry_date, packs: [], bags: [], count: 0, kind: "", qty: 0 };
-        rows.push(row);
-      }
-      row.qty += Number(p.qty);
+      const row: BinRow = { location: p.location, bin: p.location_name, line: l, batch: p.batch_number, expiry: p.expiry_date, packs: [], bags: [], count: 0, kind: "", qty: Number(p.qty) };
       if (p.packages) {
         row.packs.push(`${plural(p.packages, p.package_type_label)} × ${qty(p.package_qty)} ${l.unit_name}`);
-        row.count += p.packages;
-        row.kind = row.kind && row.kind !== p.package_type_label ? "Package" : p.package_type_label;
+        row.count = p.packages;
+        row.kind = p.package_type_label;
+        const key = `${p.location}|${l.item_number}|${p.batch_number}`;
+        const from = used.get(key) ?? 0;
+        row.bags = (r.packages ?? [])
+          .filter((k) => k.location === p.location && k.item_number === l.item_number && k.batch === p.batch_number)
+          .sort((a, b) => a.seq - b.seq)
+          .slice(from, from + p.packages);
+        used.set(key, from + p.packages);
       }
+      rows.push(row);
     }
-  }
-  for (const row of rows) {
-    row.bags = (r.packages ?? []).filter((k) => k.location === row.location && k.item_number === row.line.item_number && k.batch === row.batch);
   }
   return rows;
 }

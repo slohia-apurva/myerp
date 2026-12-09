@@ -626,11 +626,13 @@ function DespatchFrom({ pick, busy, onPick }: { pick: PickList; busy: boolean; o
           <Combobox value={place} onChange={setPlace} ariaLabel="Despatch From" options={options} />
         </label>
         <div className="buttons">
-          <button type="button" disabled={busy || !chosen || place === here} onClick={() => onPick(place)}>
+          {/* Also in the same place: stock that came in after the list was made, e.g. a Stock
+              Adjustment, is taken (Sidharth, 2026-12-09). */}
+          <button type="button" disabled={busy || !chosen} onClick={() => onPick(place)}>
             {chosen && place !== here ? `Pick again from ${chosen.label}` : "Pick again"}
           </button>
           <p className="small">
-            Chooses bins and batches again by the same rule, in the new place only. The sales order&apos;s Bill From does not change.
+            Chooses bins and batches again by the same rule, in the place shown (the same place too, to take stock that came in since). The sales order&apos;s Bill From does not change.
           </p>
         </div>
       </div>

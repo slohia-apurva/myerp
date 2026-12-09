@@ -295,3 +295,25 @@ def test_only_bags_of_that_receipt_go_back(store, owner, grn, alpha):
     assert back.status_code == 200, back.json()
     with use_tenant(alpha):
         assert {k.status for k in Package.objects.filter(pk__in=mine)} == {"in_stock"}
+
+
+def test_a_return_shows_gst_at_the_order_rate_then_the_bill_rate(store, buyer, received, alpha):
+    """Sidharth 2026-12-09: GST shows on the return (screen and challan), at the
+    order's rate until billed, then at the bill's; the return posts none."""
+    g = received
+    ret = _send_back(store, g)
+    box = next(ln for ln in ret["lines"] if ln["item_name"] == "Tea Box")
+    assert (box["gst_bill_rate"], box["taxable"]) == ("20", "60.00")
+    tax = D(box["taxable"]) * D(box["gst_rate"]) / 100
+    assert D(box["gst_amount"]) == tax.quantize(D("0.01")) > 0
+    assert D(ret["total_with_gst"]) == D(ret["taxable_total"]) + D(box["gst_amount"])
+    assert not any("GST" in e["ledger"] for e in ret["entries"])
+
+    draft = call(buyer, "get", f"{_inv_url(g)}draft-from/?receipt={g['receipt']}").json()
+    draft["lines"][1]["rate"] = "25"
+    inv = call(buyer, "post", _inv_url(g), _body(g, draft)).json()
+    call(buyer, "patch", f"purchase-invoices/{inv['id']}/",
+         _body(g, draft, bill_total=inv["total"], submit=True))  # fmt: skip
+    again = call(buyer, "get", f"purchase-returns/{ret['id']}/").json()
+    box = next(ln for ln in again["lines"] if ln["item_name"] == "Tea Box")
+    assert (box["gst_bill_rate"], box["taxable"]) == ("25", "75.00")

@@ -226,45 +226,88 @@ def make_when_in_stock(order: SalesOrder, user) -> PickList | None:
 
 def recheck(company, branch, user) -> list[PickList]:
     """After goods come in at a branch (a Goods Receipt, a Stock Transfer
-    received; later a Production Entry): each order there waiting for stock and
-    with no pick list holding stock gets its pick list once every line is in
-    stock, earliest Delivery date first, so an earlier order keeps the stock it
-    takes. Never fails the entry that called it."""
+    received, a Stock Adjustment gain, Opening Stock; later a Production Entry):
+    each order there waiting for stock and with no pick list holding stock gets
+    its pick list once every line is in stock, and an open pick list there that
+    came out short (and nobody has started scanning) chooses its bins again once
+    its place now holds everything (Sidharth, 2026-12-09). Earliest Delivery
+    date first, so an earlier order keeps the stock it takes. Never fails the
+    entry that called it. Returns the lists made or filled again."""
+    import logging
+
     from tenancy.context import tenant_atomic
 
-    made = []
-    rows = (
-        SalesOrder.objects.filter(
+    jobs: list[tuple[tuple, SalesOrder | None, PickList | None]] = []
+    waiting = SalesOrder.objects.filter(
+        company=company,
+        branch=branch,
+        status__in=SalesOrder.OPEN,
+        waiting_for_stock=True,
+        bill_and_hold=False,
+        in_place=False,
+    ).exclude(pick_lists__status__in=PickList.HOLDING)
+    for order in waiting:
+        jobs.append(((order.delivery_date, order.order_date, order.pk), order, None))
+    short_lists = (
+        PickList.objects.filter(
             company=company,
             branch=branch,
-            status__in=SalesOrder.OPEN,
-            waiting_for_stock=True,
-            bill_and_hold=False,
-            in_place=False,
+            status=PickList.OPEN,
+            order__status__in=SalesOrder.OPEN,
         )
-        .exclude(pick_lists__status__in=PickList.HOLDING)
-        .order_by("delivery_date", "order_date", "id")
+        .exclude(scans__isnull=False)
+        .select_related("order", "area", "branch")
     )
-    for order in rows:
+    for pick in short_lists:
+        o = pick.order
+        jobs.append(((o.delivery_date, o.order_date, o.pk), None, pick))
+    jobs.sort(key=lambda j: (j[0][0] or datetime.date.max, j[0][1], j[0][2]))
+
+    done = []
+    for _, order, pick in jobs:
         try:
             with tenant_atomic():
-                if not stock_lines(order):
-                    order.waiting_for_stock = False
-                    order.save(update_fields=["waiting_for_stock"])
-                    continue
-                if not all_in_stock(order):
-                    continue
-                pick = make(order, user)
-                order.waiting_for_stock = False
-                order.save(update_fields=["waiting_for_stock"])
-        except Exception:  # noqa: BLE001 - the receipt itself must still go through
-            import logging
-
-            logging.getLogger(__name__).exception("Pick list for waiting order %s", order.pk)
+                got = _wake(order, user) if order is not None else _refill(pick)
+        except Exception:  # noqa: BLE001 - the stock entry itself must still go through
+            logging.getLogger(__name__).exception(
+                "Pick list for order %s", order.pk if order is not None else pick.order_id
+            )
             continue
-        if pick is not None:
-            made.append(pick)
-    return made
+        if got is not None:
+            done.append(got)
+    return done
+
+
+def _wake(order: SalesOrder, user) -> PickList | None:
+    """A waiting order's pick list, once every line is in stock."""
+    if not stock_lines(order):
+        order.waiting_for_stock = False
+        order.save(update_fields=["waiting_for_stock"])
+        return None
+    if not all_in_stock(order):
+        return None
+    pick = make(order, user)
+    order.waiting_for_stock = False
+    order.save(update_fields=["waiting_for_stock"])
+    return pick
+
+
+def _refill(pick: PickList) -> PickList | None:
+    """An open list that came out short (made before the order waited for
+    stock, or made by hand): its bins and batches are chosen again, in the
+    same place, once that place holds every line in full. A list already full,
+    or one being scanned, is left as it is."""
+    if summary(pick)["all_in"]:
+        return None
+    full, count = coverage(pick, pick.branch, pick.area)
+    if not count or full < count:
+        return None
+    fill(pick)
+    order = pick.order
+    if order.waiting_for_stock:
+        order.waiting_for_stock = False
+        order.save(update_fields=["waiting_for_stock"])
+    return pick
 
 
 def make(order: SalesOrder, user) -> PickList | None:
