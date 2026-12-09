@@ -183,6 +183,12 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         q = d.quantize(Decimal("0.01")) if d == d.quantize(Decimal("0.01")) else d.normalize()
         return f"{fcode} {q:,f}"
 
+    fc_rate_shown = ""
+    if fc:
+        shown = Decimal(str(fc["rate"])).normalize()
+        q = shown.quantize(Decimal("0.01"))
+        fc_rate_shown = f"{q if shown == q else shown:f}"
+
     def under(fc_text: str, rupees: str) -> str:
         """The bill's own currency, with the rupee value under it, smaller."""
         return f"{t(fc_text)}<br/><font size=7 color='#3E4C59'>{t('₹' + rupees)}</font>"
@@ -619,7 +625,11 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             text += f"<br/><font size=7 color='#3E4C59'>{d}</font>"
         r = rate(x["rate"])
         if fc and x.get("fc_rate") is not None:
-            r = under(fc_rate(x["fc_rate"]), r)
+            # The exchange rate shows how the rupee rate came (Sidharth, 2026-12-09).
+            r = (
+                f"{t(fc_rate(x['fc_rate']))}<br/><font size=7 color='#3E4C59'>"
+                f"× {t(fc_rate_shown)}<br/>{t('₹' + r)}</font>"
+            )
         if Decimal(x.get("discount_pct") or 0) > 0:
             r += f"<br/><font size=7 color='#3E4C59'>less {_plain(x['discount_pct'])}%</font>"
         row = [
