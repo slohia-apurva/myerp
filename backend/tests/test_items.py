@@ -760,10 +760,10 @@ def test_bill_and_hold_links_a_purchased_item_to_the_customers_own_item(accounta
         default_request_type="customer_provided", customer=theirs,
     ).json()  # fmt: skip
     other = make(accountant, unit, name="Loose Tea", units=[]).json()
-    # Sidharth, 2026-12-08: the link needs Main Fulfilment "Purchase (for Sale and CA Stock)",
+    # Sidharth, 2026-12-08: the link needs Main Fulfilment "Purchase for Customer (Bill and Hold)",
     # and that Main Fulfilment needs the link.
     plain = make(accountant, unit, name="Assam Tea", units=[], customer_item=twin["id"])
-    assert "Purchase (for Sale and CA Stock)" in str(plain.json()["customer_item"])
+    assert "Purchase for Customer (Bill and Hold)" in str(plain.json()["customer_item"])
     bare = make(
         accountant, unit, name="Assam Tea", units=[], default_request_type="purchase_customer"
     )

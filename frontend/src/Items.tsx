@@ -157,7 +157,7 @@ export const REVERSE_CHARGES: [string, string][] = [
 const REQUEST_TYPES: [string, string][] = [
   ["manufacture", "Manufacture"],
   ["purchase", "Purchase"],
-  ["purchase_customer", "Purchase (for Sale and CA Stock)"],
+  ["purchase_customer", "Purchase for Customer (Bill and Hold)"],
   ["customer_provided", "Customer Provided"],
 ];
 const requestLabel = (code: string) => REQUEST_TYPES.find(([c]) => c === code)?.[1] ?? "";

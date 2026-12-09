@@ -318,7 +318,7 @@ def test_the_submitted_invoice_offers_the_held_goods_mail(owner, held, _secrets_
 
 def test_sale_and_ca_stock_items_make_the_order_bill_and_hold(owner, held):  # noqa: F811
     """Sidharth, 2026-12-08 (preview mockups/pick-when-in-stock/2-v2): an item of
-    Main Fulfilment "Purchase (for Sale and CA Stock)" is never sent, so its order
+    Main Fulfilment "Purchase for Customer (Bill and Hold)" is never sent, so its order
     is Bill and Hold by itself; goods to be sent go on an order of their own."""
     w = held
     with use_tenant(w["tenant"]):

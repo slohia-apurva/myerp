@@ -1341,7 +1341,7 @@ export const MANUAL: Chapter[] = [
             a grey bar saying why, for example "Not used: "Allow Purchase" is off
             and nothing is bought". What "General" says decides it: "Purchase"
             opens when the item is bought ("Main Fulfilment" "Purchase" or
-            "Purchase (for Sale and CA Stock)", "Allow Purchase" ticked, or a
+            "Purchase for Customer (Bill and Hold)", "Allow Purchase" ticked, or a
             branch that buys it); "Sales" when "Allow
             Sales" is ticked; "Manufacturing" when the item is made ("Main
             Fulfilment" "Manufacture", or a branch that makes it); "Customer
@@ -1415,7 +1415,7 @@ export const MANUAL: Chapter[] = [
             "Stock Report Customer" is the customer a white-label item is packed
             for. A traded item we buy for one customer, bill to them and keep at
             our factory as their goods (Bill and Hold) gets the "Main
-            Fulfilment" "Purchase (for Sale and CA Stock)". It is bought and
+            Fulfilment" "Purchase for Customer (Bill and Hold)". It is bought and
             planned like any purchased item, and "Sales" then shows the "Sale
             And CA Stock" box: in "Customer's Own Item (CA Item)", which must be
             filled, pick the customer's own item (one whose "Main Fulfilment" is
@@ -4204,8 +4204,8 @@ export const MANUAL: Chapter[] = [
         </p>
         <ol>
           <li>
-            Once, on our purchased item, set "Main Fulfilment" to "Purchase (for
-            Sale and CA Stock)" and, under "Sales", in the "Sale And CA Stock"
+            Once, on our purchased item, set "Main Fulfilment" to "Purchase for
+            Customer (Bill and Hold)" and, under "Sales", in the "Sale And CA Stock"
             box pick the "Customer's Own Item (CA Item)": the customer's own
             item (see "Items").
           </li>

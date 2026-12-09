@@ -771,7 +771,7 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
             raise ValidationError(
                 {
                     "customer_item": [
-                        'Only an item with Main Fulfilment "Purchase (for Sale and CA Stock)" '
+                        'Only an item with Main Fulfilment "Purchase for Customer (Bill and Hold)" '
                         "is linked to a customer's own item."
                     ]
                 }
