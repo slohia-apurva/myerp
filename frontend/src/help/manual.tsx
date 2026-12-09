@@ -4076,8 +4076,11 @@ export const MANUAL: Chapter[] = [
             item (see "Items").
           </li>
           <li>
-            Enter the customer's order as a Sales Order and tick "Bill and
-            Hold". Every item on it must be one bought for this customer. On
+            Enter the customer's order as a Sales Order. An order holding such
+            an item is "Bill and Hold" by itself on "Save" (the tick is set for
+            you); every item on it must be one bought for this customer, and an
+            order that also has goods to be sent is refused: put those on an
+            order of their own. On
             "Submit" no pick list is made; a draft Purchase Order for the full
             quantity is made for the item's Preferred Supplier, tied to the
             order. Check it and submit it as usual.

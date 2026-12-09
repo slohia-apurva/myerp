@@ -270,3 +270,22 @@ def test_the_submitted_invoice_offers_the_held_goods_mail(owner, held, _secrets_
     assert "IT-009001" in m.body and "Dear OHF Purchase" in m.body
     again = call(owner, "get", f"sales-invoices/{inv}/").json()
     assert "p@ohf.in" in again["hold_mail"]["text"]
+
+
+def test_sale_and_ca_stock_items_make_the_order_bill_and_hold(owner, held):  # noqa: F811
+    """Sidharth, 2026-12-08 (preview mockups/pick-when-in-stock/2-v2): an item of
+    Main Fulfilment "Purchase (for Sale and CA Stock)" is never sent, so its order
+    is Bill and Hold by itself; goods to be sent go on an order of their own."""
+    w = held
+    with use_tenant(w["tenant"]):
+        Item.objects.filter(pk=w["tea"]).update(default_request_type=Item.PURCHASE_FOR_CUSTOMER)
+    tea = {"item": w["tea"], "unit": w["case"], "qty": "1", "rate": "2280"}
+    made = call(owner, "post", url(w), order(w, lines=[tea]))
+    assert made.status_code == 201, made.json()
+    assert made.json()["bill_and_hold"] is True
+    loose = {"item": w["loose"], "unit": w["kg"], "qty": "5", "rate": "400"}
+    mixed = call(owner, "post", url(w), order(w, lines=[tea, loose]))
+    assert mixed.status_code == 400
+    assert "on a separate order: it is held for the customer, not sent" in str(
+        mixed.json()["lines"]
+    )
