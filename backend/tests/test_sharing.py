@@ -77,3 +77,56 @@ def test_only_who_may_see_the_entry(seller, world, alpha):
     got = call(buyer, "get", f"shares/?type=sales_order&id={so['id']}")
     assert got.status_code in (403, 404)
     assert call(seller, "get", "shares/?type=nothing&id=1").status_code == 404
+
+
+def test_share_an_item(seller, world, alpha):
+    """A master shared by every company is shared within the company being worked in;
+    its Activity stays with the group-wide change log."""
+    w = world
+    client_for(alpha, "other@x.in", "sales")
+    other = uid(alpha, "other@x.in")
+    where = f"shares/?type=item&id={w['tea']}&company={w['company']}"
+    got = call(seller, "get", where)
+    assert got.status_code == 200, got.json()
+    assert other in [p["id"] for p in got.json()["people"]]
+    # With no company given, the first one the person may work in.
+    first = call(seller, "get", f"shares/?type=item&id={w['tea']}")
+    assert first.status_code == 200, first.json()
+    body = {"type": "item", "id": w["tea"], "user": other, "company": w["company"]}
+    shared = call(seller, "post", "shares/", body)
+    assert shared.status_code == 201, shared.json()
+    with use_tenant(alpha):
+        note = Notification.objects.get(user__email="other@x.in")
+        assert note.title.startswith("Seller shared Item ") and note.company_id == w["company"]
+        assert note.link == f"#/items?open={w['tea']}"
+        assert AuditEntry.objects.filter(
+            record_type="item",
+            record_id=w["tea"],
+            company=None,
+            changes__0__new="Shared with Other",
+        ).exists()
+    log = call(seller, "get", f"audit/?type=item&id={w['tea']}").json()["entries"]
+    assert log[0]["changes"][0]["new"] == "Shared with Other"
+    off = call(seller, "delete", f"shares/{shared.json()['rows'][0]['id']}/")
+    assert off.status_code == 200 and off.json()["rows"] == []
+
+
+def test_shared_customer_brings_its_orders(seller, world, alpha):
+    w = world
+    receive(w, w["bin"], "600")
+    so = submit(seller, w, cases="5")
+    other = client_for(alpha, "other@x.in", "sales")
+    assert home(other, w)["orders"] == []
+    body = {"type": "ledger", "id": w["local"], "user": uid(alpha, "other@x.in")}
+    assert call(seller, "post", "shares/", body).status_code == 201
+    with use_tenant(alpha):
+        note = Notification.objects.get(user__email="other@x.in")
+        assert note.link == f"#/companies/{w['company']}/ledgers?open={w['local']}"
+    assert [o["order_id"] for o in home(other, w)["orders"]] == [so["id"]]
+
+
+def test_masters_need_masters_view(world, alpha):
+    w = world
+    nobody = client_for(alpha, "nobody@x.in", "nothing")
+    got = call(nobody, "get", f"shares/?type=item&id={w['tea']}&company={w['company']}")
+    assert got.status_code in (403, 404)

@@ -1,6 +1,7 @@
 import type { FormEvent, ReactNode } from "react";
 import { PageHeader } from "./Brand";
 import { ErrorNote } from "./ErrorNote";
+import { ShareWith } from "./ShareWith";
 
 /** Pieces every master screen shares in the new layout (Sidharth, 2026-11-13):
  * a right-hand column of panels, folding sections, and pages that open in the same tab. */
@@ -149,6 +150,8 @@ export function FormPage(props: {
   readOnly?: boolean;
   tips?: ReactNode;
   activity?: ReactNode;
+  /** A saved record: the "Share With" box (ShareWith.tsx). `master` for one shared by every company. */
+  share?: { type: string; id: number; master?: boolean };
   children: ReactNode;
 }) {
   return (
@@ -195,6 +198,7 @@ export function FormPage(props: {
               </div>
             </SidePanel>
           )}
+          {props.share && <ShareWith type={props.share.type} id={props.share.id} master={props.share.master} />}
           <SidePanel title="Tips">
             <p className="small">A red * marks a field that must be filled in.</p>
             {props.tips}

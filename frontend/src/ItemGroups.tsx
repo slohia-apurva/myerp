@@ -489,6 +489,7 @@ function GroupForm(props: {
       readOnly={props.readOnly}
       disabled={g ? { value: disabled, set: setDisabled } : undefined}
       activity={g ? <ChangeLog type="item_group" id={g.id} stamp={JSON.stringify(g)} /> : undefined}
+      share={g ? { type: "item_group", id: g.id, master: true } : undefined}
     >
       <InUseNote lock={g?.lock}>
         The group can move only within its own main group. Everything else stays open.

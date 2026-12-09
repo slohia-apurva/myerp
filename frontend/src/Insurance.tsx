@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { Attachments } from "./Attachments";
+import { ShareWith } from "./ShareWith";
 import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
@@ -579,7 +580,10 @@ function PolicyForm(props: {
         </Section>
       )}
       {p ? (
-        <Attachments type="insurance_policy" id={p.id} onChange={() => setFiles((n) => n + 1)} />
+        <>
+          <Attachments type="insurance_policy" id={p.id} onChange={() => setFiles((n) => n + 1)} />
+          <ShareWith type="insurance_policy" id={p.id} onChange={() => setFiles((n) => n + 1)} />
+        </>
       ) : (
         <Section title="Attachments">
           <p className="small">Save the policy first, then add its copy and the endorsements here.</p>

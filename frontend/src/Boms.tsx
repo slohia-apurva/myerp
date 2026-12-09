@@ -668,6 +668,7 @@ function BomForm(props: { title: string; bom: BomDetail | null; copyOf: BomDetai
         </p>
       }
       activity={b ? <ChangeLog type="bom" id={b.id} stamp={JSON.stringify(b)} /> : undefined}
+      share={b ? { type: "bom", id: b.id, master: true } : undefined}
     >
       <InUseNote lock={b?.lock} />
       <Section title="What It Makes">

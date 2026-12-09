@@ -262,6 +262,7 @@ function BrandForm(props: {
       readOnly={props.readOnly}
       disabled={b ? { value: disabled, set: setDisabled } : undefined}
       activity={b ? <ChangeLog type="brand" id={b.id} stamp={JSON.stringify(b)} /> : undefined}
+      share={b ? { type: "brand", id: b.id, master: true } : undefined}
     >
       <Section title="General">
         <p className="small">

@@ -94,6 +94,8 @@ class Mine:
             )
         )
         self.shared_invoices = sharing.shared_ids(user, "sales_invoice")
+        # A customer shared with the person brings its orders and invoices in.
+        self.shared_customers = sharing.shared_ids(user, "ledger")
 
     @property
     def linked(self) -> bool:
@@ -106,6 +108,7 @@ class Mine:
             Q(**{f"{prefix}salesman_id__in": self.people})
             | Q(**{f"{prefix}created_by": self.user})
             | Q(**{f"{prefix}pk__in": self.shared_orders})
+            | Q(**{f"{prefix}customer_id__in": self.shared_customers})
         )
 
     def invoices(self, rows):
@@ -120,11 +123,14 @@ class Mine:
                 | Q(delivery_notes__order__created_by=self.user)
                 | Q(pk__in=self.shared_invoices)
                 | Q(delivery_notes__order_id__in=self.shared_orders)
+                | Q(customer_id__in=self.shared_customers)
             ).values("pk")
         )
 
     def customer(self, ledger) -> bool:
-        return self.everyone or ledger.salesman_id in self.people
+        return (
+            self.everyone or ledger.salesman_id in self.people or ledger.pk in self.shared_customers
+        )
 
 
 def _open_lines(company, branch, mine: Mine):

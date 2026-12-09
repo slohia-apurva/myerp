@@ -73,7 +73,8 @@ def _branches(company, params):
 
 def _mine(request, company) -> tuple[set[int] | None, bool]:
     """The orders of the signed-in person: as purchaser, made by them, or shared with
-    them (a goods receipt or purchase invoice shared brings its orders in), and whether
+    them (a goods receipt or purchase invoice shared brings its orders in, a supplier
+    shared brings all of its orders), and whether
     the person is linked to a purchaser at all. None (everyone's) for an Owner."""
     if request.user.is_owner:
         return None, True
@@ -94,7 +95,13 @@ def _mine(request, company) -> tuple[set[int] | None, bool]:
     )
     ids = set(
         PurchaseOrder.objects.filter(company=company)
-        .filter(Q(purchaser_id__in=people) | Q(created_by=user) | Q(pk__in=shared))
+        .filter(
+            Q(purchaser_id__in=people)
+            | Q(created_by=user)
+            | Q(pk__in=shared)
+            # A supplier shared with the person brings its orders in.
+            | Q(supplier_id__in=sharing.shared_ids(user, "ledger"))
+        )
         .values_list("pk", flat=True)
     )
     return ids, bool(people)

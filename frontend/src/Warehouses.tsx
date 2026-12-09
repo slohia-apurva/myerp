@@ -525,6 +525,7 @@ function LocationForm(props: {
         kind === "rack" ? <p className="small">A rack with open bins cannot be disabled; disable its bins first.</p> : undefined
       }
       activity={location ? <ChangeLog type="warehouse_location" id={location.id} stamp={JSON.stringify(location)} /> : undefined}
+      share={location ? { type: "warehouse_location", id: location.id } : undefined}
     >
       <InUseNote lock={location?.lock} />
       <Section title={heading}>

@@ -1010,6 +1010,7 @@ function LedgerForm(props: {
         </label>
       }
       activity={l ? <ChangeLog company={props.companyId} type="ledger" id={l.id} stamp={JSON.stringify(l)} /> : undefined}
+      share={l ? { type: "ledger", id: l.id } : undefined}
     >
       <InUseNote lock={l?.lock} />
       {l?.system === "fixed" && (

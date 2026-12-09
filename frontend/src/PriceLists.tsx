@@ -306,6 +306,7 @@ function ListForm(props: {
         </p>
       }
       activity={l ? <ChangeLog type="price_list" id={l.id} stamp={JSON.stringify(l)} /> : undefined}
+      share={l ? { type: "price_list", id: l.id, master: true } : undefined}
     >
       <InUseNote lock={l?.lock} />
       <Section title="General">
