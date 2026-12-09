@@ -89,7 +89,9 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
 
     A purchase invoice (buying.invoice_pdf) also gives "box_titles" for the
     three address boxes, "after_total" rows under the grand total (TDS, Net
-    Payable), and "dues" and "posting" tables after the totals.
+    Payable), and "dues" and "posting" tables after the totals. An import bill
+    gives "fc" ({"currency", "rate"}): rates and amounts then print in that
+    currency first, each with its rupee value under it (Sidharth, 2026-12-09).
     """
     sale = "customer_name" in o
     doc_title = o.get("doc_title") or ("SALES ORDER" if sale else "PURCHASE ORDER")
@@ -169,6 +171,21 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     def money(v) -> str:
         d = Decimal(str(v or 0)).quantize(Decimal("0.01"))
         return _indian_int(f"{d:f}") if inr else f"{d:,.2f}"
+
+    fc = o.get("fc") or {}
+    fcode = fc.get("currency") or ""
+
+    def fc_money(v) -> str:
+        return f"{fcode} {Decimal(str(v or 0)).quantize(Decimal('0.01')):,.2f}"
+
+    def fc_rate(v) -> str:
+        d = Decimal(str(v or 0))
+        q = d.quantize(Decimal("0.01")) if d == d.quantize(Decimal("0.01")) else d.normalize()
+        return f"{fcode} {q:,f}"
+
+    def under(fc_text: str, rupees: str) -> str:
+        """The bill's own currency, with the rupee value under it, smaller."""
+        return f"{t(fc_text)}<br/><font size=7 color='#3E4C59'>{t('₹' + rupees)}</font>"
 
     def rate(v) -> str:
         d = Decimal(str(v or 0))
@@ -562,11 +579,19 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     qty_total = sum((Decimal(x["qty"]) for x in lines), Decimal(0))
     items_value = sum((Decimal(x["taxable"]) for x in lines), Decimal(0))
     charges_value = sum((Decimal(x["amount"]) for x in charges), Decimal(0))
+    fc_items = sum((Decimal(x.get("fc_amount") or 0) for x in lines), Decimal(0))
+    fc_charges = sum((Decimal(x.get("fc_amount") or 0) for x in charges), Decimal(0))
+
+    def both(fc_value, rupees) -> str:
+        return under(fc_money(fc_value), money(rupees)) if fc else money(rupees)
+
     hsn_head = "HSN / SAC" if charges else "HSN"
-    heads = ["#", "Item and Description", hsn_head, "Qty", "Unit", f"Rate {sym}"]
+    heads = ["#", "Item and Description", hsn_head, "Qty", "Unit", f"Rate {sym}".strip()]
     if gst:
         heads.append("GST %")
-    heads.append(f"{'Taxable Amount' if gst else 'Amount'} {sym}")
+    heads.append(f"{'Taxable Amount' if gst else 'Amount'} {sym}".strip())
+    if fc:
+        heads[5], heads[-1] = "Rate", "Amount"
     ncol = len(heads)
     right_cols = {3, 5, ncol - 1} | ({6} if gst else set())
     data = [[Paragraph(t(h), head_r if i in right_cols else head) for i, h in enumerate(heads)]]
@@ -593,6 +618,8 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             d = t(x["description"]).replace("\n", "<br/>")
             text += f"<br/><font size=7 color='#3E4C59'>{d}</font>"
         r = rate(x["rate"])
+        if fc and x.get("fc_rate") is not None:
+            r = under(fc_rate(x["fc_rate"]), r)
         if Decimal(x.get("discount_pct") or 0) > 0:
             r += f"<br/><font size=7 color='#3E4C59'>less {_plain(x['discount_pct'])}%</font>"
         row = [
@@ -605,7 +632,10 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         ]
         if gst:
             row.append(Paragraph(_plain(x["gst_rate"]), body_r))
-        row.append(Paragraph(money(x["taxable"]), body_r))
+        amount = money(x["taxable"])
+        if fc and x.get("fc_amount") is not None:
+            amount = under(fc_money(x["fc_amount"]), amount)
+        row.append(Paragraph(amount, body_r))
         if i % 2:
             styles.append(("BACKGROUND", (0, len(data)), (-1, len(data)), c(ALT)))
         data.append(row)
@@ -619,7 +649,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             Paragraph(unit if charges else "", bold_s),
         ]
         + [""] * (ncol - 6)
-        + [Paragraph(money(items_value), bold_r)]
+        + [Paragraph(both(fc_items, items_value), bold_r)]
     )
     styles.append(("LINEABOVE", (1, total_row), (-1, total_row), 0.8, c(DEEP)))
     if charges:
@@ -651,7 +681,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             ]
             if gst:
                 row.append(Paragraph(_plain(x["gst_rate"]), body_r))
-            row.append(Paragraph(money(x["amount"]), body_r))
+            row.append(Paragraph(both(x.get("fc_amount"), x["amount"]), body_r))
             styles.append(("SPAN", (3, n), (5, n)))
             if i % 2:
                 styles.append(("BACKGROUND", (0, n), (-1, n), c(ALT)))
@@ -660,11 +690,11 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         data.append(
             ["", Paragraph("Charges Total", bold_s)]
             + [""] * (ncol - 3)
-            + [Paragraph(money(charges_value), bold_r)]
+            + [Paragraph(both(fc_charges, charges_value), bold_r)]
         )
         styles += [("SPAN", (1, n), (ncol - 2, n)), ("LINEABOVE", (1, n), (-1, n), 0.8, c(DEEP))]
     # HSN wide enough for 8 digits on one line.
-    fixed = {0: 16, 2: 50, 3: 44, 4: 34, 5: 56, ncol - 1: 70}
+    fixed = {0: 16, 2: 50, 3: 44, 4: 34, 5: 64 if fc else 56, ncol - 1: 76 if fc else 70}
     if gst:
         fixed[6] = 34
     item_w = width - sum(fixed.values())
@@ -771,7 +801,10 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         )
     tot_rows = []
     if charges:
-        tot_rows += [("Items", money(items_value), False), ("Charges", money(charges_value), False)]
+        tot_rows += [
+            ("Items", fc_money(fc_items) if fc else money(items_value), False),
+            ("Charges", fc_money(fc_charges) if fc else money(charges_value), False),
+        ]
     if gst:
         tot_rows.append(("Taxable", money(o["taxable_total"]), bool(charges)))
         if igst:
@@ -785,9 +818,12 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             tot_rows.append(
                 (f"SGST{half}" if one is not None else "SGST", money(o["sgst_total"]), False)
             )
-    if inr and not o.get("hide_round_off"):
+    if inr and not o.get("hide_round_off") and not fc:
         tot_rows.append(("Round Off", money(o["round_off"]), False))
     grand = o.get("total_label") or f"Total{'' if inr else ' (' + o['currency'] + ')'}"
+    shown_total = f"{sym}{money(o['total'])}"
+    if fc:
+        grand, shown_total = f"Total ({fcode})", fc_money(fc["total"])
     tdata = [
         [Paragraph(t(k), bold_s if b else body), Paragraph(t(v), bold_r if b else body_r)]
         for k, v, b in tot_rows
@@ -796,9 +832,16 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     tdata.append(
         [
             Paragraph(t(grand), style("g", 10.5, 13, bold)),
-            Paragraph(t(f"{sym}{money(o['total'])}"), style("gr", 10.5, 13, bold, DEEP, "right")),
+            Paragraph(t(shown_total), style("gr", 10.5, 13, bold, DEEP, "right")),
         ]
     )
+    if fc:
+        tdata.append(
+            [
+                Paragraph("Total (INR)", bold_s),
+                Paragraph(t(f"₹{money(o['total'])}"), style("gri", 9, 12, bold, DEEP, "right")),
+            ]
+        )
     after = len(tdata)
     for k, v, b in o.get("after_total") or []:
         tdata.append(
@@ -807,7 +850,8 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                 Paragraph(t(v), style("av", 9, 12, bold, DEEP, "right") if b else body_r),
             ]
         )
-    totals = Table(tdata, colWidths=[86, 94])
+    # The amount column takes ₹99,99,99,999.99 at 10.5 pt on one line.
+    totals = Table(tdata, colWidths=[80, 116])
     totals.setStyle(
         TableStyle(
             [
@@ -854,15 +898,24 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     if o.get("dues"):
         dh = style("dh", 7.5, colour=MUTED)
         dhr = style("dhr", 7.5, colour=MUTED, align="right")
-        ddata = [[Paragraph("Due Date", dh), Paragraph(f"Amount {sym}", dhr)]]
+        ddata = [[Paragraph("Due Date", dh), Paragraph(f"Amount {'' if fc else sym}".strip(), dhr)]]
         ddata += [
-            [Paragraph(t(_dmy(d["due_date"])), body), Paragraph(money(d["amount"]), body_r)]
+            [
+                Paragraph(t(_dmy(d["due_date"])), body),
+                Paragraph(
+                    both(d["fc_amount"], d["amount"])
+                    if fc and d.get("fc_amount") is not None
+                    else money(d["amount"]),
+                    body_r,
+                ),
+            ]
             for d in o["dues"]
         ]
-        dt = Table(ddata, colWidths=[70, 80], hAlign="LEFT")
+        dt = Table(ddata, colWidths=[70, 90 if fc else 80], hAlign="LEFT")
         dt.setStyle(
             TableStyle(
                 [
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
                     ("LEFTPADDING", (0, 0), (-1, -1), 3),
                     ("RIGHTPADDING", (0, 0), (-1, -1), 3),
                     ("TOPPADDING", (0, 0), (-1, -1), 2),

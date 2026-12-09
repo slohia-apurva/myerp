@@ -141,3 +141,42 @@ def test_an_import_bill_is_entered_in_its_currency_at_its_rate(buyer, owner, imp
         assert gl_balance(accounts.system_ledger(company, accounts.GRNI)) == 0
         assert gl_balance(Ledger.objects.get(pk=g["ceylon"])) == -D("240975.00")
         assert gl_balance(accounts.system_ledger(company, accounts.PRICE_DIFFERENCE)) == D("306")
+
+
+def test_an_import_bill_prints_its_currency_with_rupees_under(buyer, imported, alpha):  # noqa: F811
+    """Sidharth, 2026-12-09: the import bill print shows the rate and amount in
+    the supplier's currency first and the rupee value under each."""
+    import os
+
+    from buying import invoice_pdf
+    from buying.models import PurchaseInvoice
+    from tests.test_purchase_invoice_print import _dress
+
+    g = imported
+    _dress(alpha, {**g, "local": g["ceylon"]})
+    base = f"companies/{g['company']}/purchase-invoices/"
+    draft = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}").json()
+    made = call(buyer, "post", base, _body(draft, bill_total="2550", submit=True))
+    assert made.status_code == 201, made.json()
+    inv = made.json()
+    with use_tenant(alpha):
+        data = invoice_pdf.print_data(PurchaseInvoice.objects.get(pk=inv["id"]))
+    assert data["fc"] == {"currency": "USD", "rate": D("94.2"), "total": D("2550.00")}
+    assert data["amount_words"].startswith("US Dollars Two Thousand Five Hundred Fifty only")
+    assert "Rupees Two Lakh Forty Thousand Two Hundred Ten only" in data["amount_words"]
+    got = buyer.get(f"/api/v1/purchase-invoices/{inv['id']}/pdf/", HTTP_HOST="alpha.localhost")
+    assert got.status_code == 200 and got.content.startswith(b"%PDF")
+    if keep := os.environ.get("KEEP_PRINTS"):
+        with open(os.path.join(keep, "import-purchase-invoice.pdf"), "wb") as f:
+            f.write(got.content)
+    text = _text(got.content)
+    assert "USD 2.55" in text and "₹240.21" in text
+    assert "USD 2,550.00" in text and "₹2,40,210.00" in text
+    assert "Total (INR)" in text and "₹94.20 per USD" in text
+
+
+def _text(pdf: bytes) -> str:
+    import pypdfium2
+
+    doc = pypdfium2.PdfDocument(pdf)
+    return "\n".join(page.get_textpage().get_text_range() for page in doc)
