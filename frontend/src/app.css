@@ -6523,3 +6523,22 @@ details.fold.off > summary .fold-title::before {
   border-radius: 2px;
   vertical-align: -1px;
 }
+
+/* Owner home, "Departments Today": the text and late badges wrap inside the box
+   instead of pushing the table past its right edge; only the Open button keeps one line. */
+table.report.owner-depts td {
+  white-space: normal;
+  vertical-align: top;
+}
+table.report.owner-depts td.num {
+  white-space: nowrap;
+  width: 1%;
+}
+table.report.owner-depts .dept-late {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+table.report.owner-depts .dept-late .pill {
+  white-space: nowrap;
+}
