@@ -6607,3 +6607,8 @@ table.report.owner-depts .dept-late {
 table.report.owner-depts .dept-late .pill {
   white-space: nowrap;
 }
+
+/* Pallet Load on the Delivery Note (2026-12-09): the pallet's own cell spans its items. */
+.pallet-load .pallet-cell { background: #f6f8f7; vertical-align: top; min-width: 120px; }
+.pallet-load .pallet-cell button { margin-top: 6px; }
+.pallet-load td input.num { width: 110px; }

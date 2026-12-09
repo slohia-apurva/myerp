@@ -44,7 +44,7 @@ from posting import accounts, service
 from posting import api as posting_api
 from posting.models import StockLot
 from posting.service import GLLine, StockLine, Voucher
-from selling import export_licences, picking, stock
+from selling import export_licences, pallets, picking, stock
 from selling.api import _company, _split, order_status
 from selling.models import (
     DeliveryNote,
@@ -218,6 +218,7 @@ def note_out(n: DeliveryNote, lines: bool = True) -> dict:
             "bins__location", "bins__batch", "bins__package"
         )
         data["lines"] = [_line_out(ln, n) for ln in rows]
+        data["pallet_load"] = pallets.pallets_out(n)
         data["salesman_name"] = n.order.salesman.name if n.order.salesman_id else ""
     return data
 
@@ -339,6 +340,7 @@ class NoteSerializer(serializers.Serializer):
     )
     notes = serializers.CharField(required=False, allow_blank=True, default="")
     bins = BinSerializer(many=True, required=False)
+    pallet_load = pallets.PalletSerializer(required=False)
     submit = serializers.BooleanField(required=False, default=False)
 
 
@@ -530,6 +532,7 @@ def problems(n: DeliveryNote) -> list[dict]:
                     f"{unit}. Another entry has taken stock from it since it was picked.",
                 }
             )
+    out += pallets.problems(n)
     return out
 
 
@@ -877,6 +880,8 @@ class NoteDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         _save(n, data)
+        if "pallet_load" in data:
+            pallets.save(n, data["pallet_load"])
         if data.get("submit"):
             if answer := refused(n, request.user):
                 return answer
@@ -1044,6 +1049,11 @@ class NotePdfView(APIView):
                 "rows": rows,
             }
             title = f"Packing List {data['number'] or 'Draft'}"
+            if data["pallet_load"]["pallets"]:
+                sheet["title"] = "Bins, Batches and Packages"
+                sheets_first = [pallets.packing_sheet(data["pallet_load"])]
+            else:
+                sheets_first = []
         else:
             rows = [
                 [
@@ -1070,7 +1080,7 @@ class NotePdfView(APIView):
                 "text": [2],
             }
             title = f"Delivery Challan {data['number'] or 'Draft'}"
-        sheets = [sheet]
+        sheets = [*sheets_first, sheet] if packing else [sheet]
         if request.query_params.get("layout") == "office":  # with our postings
             from posting import print_postings
 

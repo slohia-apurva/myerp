@@ -11,6 +11,7 @@ from selling import (
     hold,
     invoices,
     material_requests,
+    pallets,
     pick_lists,
     receivables,
     receivables_pdf,
@@ -166,6 +167,16 @@ urlpatterns = [
         name="delivery-note-places",
     ),
     path("delivery-notes/<int:pk>/pdf/", delivery.NotePdfView.as_view(), name="delivery-note-pdf"),
+    path(
+        "delivery-notes/<int:pk>/pallets/",
+        pallets.NotePalletsView.as_view(),
+        name="delivery-note-pallets",
+    ),
+    path(
+        "delivery-notes/<int:pk>/pallet-labels/",
+        pallets.NotePalletLabelsView.as_view(),
+        name="delivery-note-pallet-labels",
+    ),
     path(
         "delivery-notes/<int:pk>/invoice/",
         invoices.InvoiceFromNoteView.as_view(),

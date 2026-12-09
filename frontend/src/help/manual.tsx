@@ -7453,6 +7453,27 @@ export const MANUAL: Chapter[] = [
             and says "Submitted as …" with the date and time.
           </li>
         </ol>
+        <h3>Pallet Load</h3>
+        <p>
+          First choose the bins, batches and package numbers on the item lines,
+          as above. Then, in the "Pallet Load" box, put the quantities onto
+          pallets: click "+ Add Pallet" (P-01, P-02 …), pick the item and type
+          its quantity. The quantity fills with what is still left of that item;
+          make it less when the item goes over another pallet too. "+ Add Item to
+          P-01" puts a second item on the same pallet. "Remove Pallet" and ✕
+          take a pallet or one item off. Type the "Pallet Weight Kg" once (the
+          empty pallet). Cartons, net and gross kg are worked out from the item's
+          units (Items › Units: the biggest unit is the carton, with its net and
+          gross weight); an item with no weights shows –. The table under it
+          shows, for each item, what is "Sent", what is "On Pallets" and what is
+          "Left", with a ✓ when all of it is loaded. With pallets, "Packages"
+          under Transport is the number of pallets and "Gross Weight (kg)" their
+          total. On a draft "Save" keeps the load with the note; Submit is
+          refused while an item has more on pallets than the note sends. The
+          load posts nothing, so after Submit it can still be changed with "Save
+          Pallet Load". Leave the box empty when goods go loose. Bill and Hold
+          and Goods Stay in Place notes have no pallets.
+        </p>
         <h3>When Submit is refused</h3>
         <p>
           Everything that stops it shows in one popup, each with "Go to line":
@@ -7482,7 +7503,8 @@ export const MANUAL: Chapter[] = [
           and bag counts stay true. "Print ▾" holds "Delivery
           Challan" (items, HSN, quantities, values and GST, with the
           transport), "Packing List" (bins, batches and packages, with a "Checked"
-          column) and "Download PDF". "Create ▾ › Sales Invoice" makes the
+          column; with pallets, first pallet by pallet), "Pallet Labels" (one A5
+          label per pallet) and "Download PDF". "Create ▾ › Sales Invoice" makes the
           note's invoice (see Sales invoices); the note then shows "Billed on"
           with the invoice number. A billed note cannot be cancelled until its
           invoice is cancelled. "Cancel Note" (with a reason) puts the

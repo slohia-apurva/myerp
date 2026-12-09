@@ -268,3 +268,73 @@ def test_list_and_prints(seller, books):  # noqa: F811
         assert ("Office Copy · Ledger Posting · Not yet posted" in text) == (layout == "office")
     places = call(seller, "get", f"delivery-notes/{note['id']}/places/?item={w['tea']}").json()
     assert [p["batch_number"] for p in places] == ["A-LATE"]
+
+
+def test_pallet_load(seller, books):  # noqa: F811
+    """Pallet Load (Sidharth, 2026-12-09, preview mockups/pallet-load/2): item
+    quantities onto pallets; one line over several pallets; weights from the
+    item's carton; fills Packages and Gross Weight; prints and labels."""
+    from core.models import ItemUnit
+
+    w = books
+    with use_tenant(w["tenant"]):
+        ItemUnit.objects.filter(item=w["tea"], unit=w["case"]).update(
+            net_kg=Decimal("2.4"), gross_kg=Decimal("3.1")
+        )
+    receive(w, w["bin"], "300", "A-LATE", LATER)
+    _so, pl = picked_list(seller, w)
+    note = new_note(seller, pl)
+    line = note["lines"][0]["id"]
+    url = f"delivery-notes/{note['id']}/pallets/"
+    over = call(
+        seller,
+        "post",
+        url,
+        {"pallet_kg": "20", "rows": [{"pallet_no": 1, "line": line, "qty": "11"}]},
+    )
+    assert over.status_code == 400, over.json()
+    rows = [
+        {"pallet_no": 3, "line": line, "qty": "6"},
+        {"pallet_no": 5, "line": line, "qty": "4"},
+    ]
+    got = call(seller, "post", url, {"pallet_kg": "20", "rows": rows})
+    assert got.status_code == 200, got.json()
+    n = got.json()
+    load = n["pallet_load"]
+    assert [p["pallet"] for p in load["pallets"]] == ["P-01", "P-02"]
+    assert [p["gross_kg"] for p in load["pallets"]] == ["38.600", "32.400"]
+    assert [r["cartons"] for r in load["rows"]] == ["6", "4"]
+    assert load["net_kg"] == "24.000" and load["gross_kg"] == "71.000"
+    assert load["check"][0]["done"] and load["check"][0]["where"] == "P-01, P-02"
+    assert n["packages"] == 2 and Decimal(n["gross_weight"]) == Decimal("71")
+    # Packing List pallet by pallet, and one label per pallet.
+    got = seller.get(
+        f"/api/v1/delivery-notes/{note['id']}/pdf/?layout=packing", HTTP_HOST="alpha.localhost"
+    )
+    text = _pdf_text(got.content)
+    assert "Pallet Load" in text and "P-02" in text
+    got = seller.get(
+        f"/api/v1/delivery-notes/{note['id']}/pallet-labels/", HTTP_HOST="alpha.localhost"
+    )
+    assert got.status_code == 200 and got["Content-Type"] == "application/pdf"
+    # Fewer sent than on pallets stops Submit.
+    less = body(n)
+    less["bins"][0]["qty"] = str(Decimal(less["bins"][0]["qty"]) - 24)
+    assert call(seller, "patch", f"delivery-notes/{note['id']}/", less).status_code == 200
+    refused = call(seller, "post", f"delivery-notes/{note['id']}/submit/", {})
+    assert refused.status_code == 400
+    assert "on pallets" in str(refused.json())
+    # Fixed through the note's own Save; it submits, and the load can still
+    # change after Submit.
+    rows[1]["qty"] = "3"
+    fixed = call(
+        seller,
+        "patch",
+        f"delivery-notes/{note['id']}/",
+        {**less, "pallet_load": {"pallet_kg": "20", "rows": rows}},
+    )
+    assert fixed.status_code == 200, fixed.json()
+    assert fixed.json()["pallet_load"]["check"][0]["done"]
+    done = call(seller, "post", f"delivery-notes/{note['id']}/submit/", {})
+    assert done.status_code == 200, done.json()
+    assert call(seller, "post", url, {"pallet_kg": "22", "rows": rows}).status_code == 200
