@@ -4031,9 +4031,16 @@ export const MANUAL: Chapter[] = [
           <li>
             Enter the customer's order as a Sales Order and tick "Bill and
             Hold". Every item on it must be one bought for this customer. On
-            "Submit" no pick list is made; a draft Purchase Order for the full
-            quantity is made for the item's Preferred Supplier, tied to the
-            order. Check it and submit it as usual.
+            "Submit" no pick list is made. Our free stock of the item is used
+            first (what other orders, transfers and manufacturing orders have
+            not already claimed, plus what is coming on open Purchase Orders);
+            a draft Purchase Order for only the rest is made for the item's
+            Preferred Supplier, tied to the order, and none when stock covers
+            it all. The order's "Shortages planned on Submit" note says how
+            much comes from stock: hold that part with "Bill and Hold Now".
+            Check the Purchase Order and submit it as usual. You may raise its
+            quantity (say buy 200 for an order of 100): only what the order
+            wants is held for the customer, the rest stays our own stock.
           </li>
           <li>
             When the goods come, make the Purchase Receipt (Goods Receipt) as
