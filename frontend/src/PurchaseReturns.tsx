@@ -15,7 +15,7 @@ import { Cells, ListHeads, type Column } from "./Columns";
 import { PagedTotalRow, useEntryList } from "./EntryList";
 import { Pager } from "./Pager";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
-import { EntriesBox, type Entry } from "./PurchaseInvoices";
+import { EntriesBox, Totals, type Entry } from "./PurchaseInvoices";
 import { useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections, draftOr, openDraft, useSavedDrafts } from "./Connections";
@@ -56,6 +56,13 @@ type Line = {
   qty: string;
   value?: string;
   debited_qty?: string;
+  /** GST on the goods going back (Sidharth 2026-12-09): at the bill's rate and GST when
+   * billed, else the order's. Shown only; the Debit Note reverses the input GST. */
+  gst_bill_rate: string;
+  gst_rate: string;
+  gst_interstate: boolean;
+  taxable?: string;
+  gst_amount?: string;
 };
 type Return = {
   id: number;
@@ -79,6 +86,11 @@ type Return = {
   eway_bill_no: string;
   notes: string;
   value: string;
+  taxable_total?: string;
+  cgst_total?: string;
+  sgst_total?: string;
+  igst_total?: string;
+  total_with_gst?: string;
   cancel_reason: string;
   created_by_name: string;
   submitted_at: string | null;
@@ -101,6 +113,10 @@ type DraftFrom = {
   vehicle_no: string;
   lines: Line[];
 };
+const GST_NOTE =
+  "Taxable and GST are at the supplier's bill rate (the order's rate until billed), as printed on the Return Challan and needed for the e-way bill. " +
+  "This return posts no GST; the Debit Note reverses the input GST.";
+
 type Returnable = { id: number; number: string; receipt_date: string; supplier_name: string; challan_no: string };
 
 const REASONS = [
@@ -417,6 +433,14 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
   // At the receipt's own value per unit, as the server works it out.
   const value = (l: Line) => (num(l.received_qty) ? r2((num(l.qty) * num(l.receipt_value)) / num(l.received_qty)) : 0);
   const total = r2(lines.reduce((s, l) => s + value(l), 0));
+  // GST on what goes back, as the server works it out (shown only, never posted here).
+  const gst = lines.map((l) => {
+    const taxable = r2(num(l.qty) * num(l.gst_bill_rate));
+    const tax = r2((taxable * num(l.gst_rate)) / 100);
+    const c = l.gst_interstate ? 0 : r2(tax / 2);
+    return { taxable, tax, c, s: l.gst_interstate ? 0 : r2(tax - c), i: l.gst_interstate ? tax : 0 };
+  });
+  const gstSum = (k: "taxable" | "tax" | "c" | "s" | "i") => r2(gst.reduce((s, x) => s + x[k], 0));
 
   const close = () =>
     closeThisTab(() => {
@@ -572,6 +596,10 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
                         <th>Unit</th>
                         <th className="num">Receipt Rate</th>
                         <th className="num">Value ₹</th>
+                        <th className="num">Bill Rate</th>
+                        <th className="num">Taxable ₹</th>
+                        <th className="num">GST %</th>
+                        <th className="num">GST ₹</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -599,11 +627,15 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
                           <td>{l.unit_name}</td>
                           <td className="num">{money(l.receipt_rate)}</td>
                           <td className="num">{money(String(value(l)))}</td>
+                          <td className="num">{money(l.gst_bill_rate)}</td>
+                          <td className="num">{money(String(gst[i].taxable))}</td>
+                          <td className="num">{Number(l.gst_rate)}</td>
+                          <td className="num">{money(String(gst[i].tax))}</td>
                         </tr>
                         {bagged(l) && (
                           <tr className="grn-put-row">
                             <td />
-                            <td colSpan={9}>
+                            <td colSpan={13}>
                               <TakeBags line={l} onChange={(picks) => changePicks(i, picks)} />
                             </td>
                           </tr>
@@ -613,6 +645,12 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
                     </tbody>
                   </table>
                 </div>
+                {gstSum("taxable") > 0 && (
+                  <>
+                    <Totals taxable={gstSum("taxable")} cgst={gstSum("c")} sgst={gstSum("s")} igst={gstSum("i")} roundOff={0} total={r2(gstSum("taxable") + gstSum("tax"))} />
+                    <p className="small">{GST_NOTE}</p>
+                  </>
+                )}
                 <p className="small">
                   Every line of the receipt is listed; type the quantity going back. It cannot be more than what is still in that bin. Where the bin holds bags of this receipt, pick
                   each bag going back under "Take from bins" (only this receipt's bags are offered); part of a bag may go back.
@@ -874,6 +912,10 @@ function ReturnView({ companyId, id, can, canDebit }: { companyId: number; id: n
                     <th>Unit</th>
                     <th className="num">Receipt Rate</th>
                     <th className="num">Value ₹</th>
+                    <th className="num">Bill Rate</th>
+                    <th className="num">Taxable ₹</th>
+                    <th className="num">GST %</th>
+                    <th className="num">GST ₹</th>
                     <th className="num">Debited</th>
                   </tr>
                 </thead>
@@ -892,12 +934,22 @@ function ReturnView({ companyId, id, can, canDebit }: { companyId: number; id: n
                       <td>{l.unit_name}</td>
                       <td className="num">{money(l.receipt_rate)}</td>
                       <td className="num">{money(l.value ?? "0")}</td>
+                      <td className="num">{money(l.gst_bill_rate)}</td>
+                      <td className="num">{money(l.taxable ?? "0")}</td>
+                      <td className="num">{Number(l.gst_rate)}</td>
+                      <td className="num">{money(l.gst_amount ?? "0")}</td>
                       <td className="num">{Number(l.debited_qty ?? 0)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            {Number(ret.taxable_total ?? 0) > 0 && (
+              <>
+                <Totals taxable={ret.taxable_total ?? 0} cgst={ret.cgst_total ?? 0} sgst={ret.sgst_total ?? 0} igst={ret.igst_total ?? 0} roundOff={0} total={ret.total_with_gst ?? 0} />
+                <p className="small">{GST_NOTE}</p>
+              </>
+            )}
           </Fold>
           <EntriesBox entries={ret.entries ?? []} dues={[]} draft={draft} />
           {ret.notes && (

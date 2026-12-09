@@ -685,6 +685,12 @@ def _submit(e: StockAdjustment, user) -> None:
     e.submitted_at = timezone.now()
     e.submitted_by = user
     e.save()
+    if any(ln.direction == GAIN for ln in lines):
+        # Goods found: sales orders there waiting for stock, or whose open pick
+        # list came out short, get their bins chosen now (Sidharth, 2026-12-09).
+        from selling.picking import recheck
+
+        recheck(e.company, e.branch, user)
 
 
 def _cancel(e: StockAdjustment, user, reason: str) -> None:

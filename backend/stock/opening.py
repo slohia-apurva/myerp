@@ -473,6 +473,10 @@ def _submit(e: OpeningStock, user) -> None:
     e.submitted_at = timezone.now()
     e.submitted_by = user
     e.save()
+    # Sales orders there waiting for stock get their pick list (Sidharth, 2026-12-09).
+    from selling.picking import recheck
+
+    recheck(e.company, e.branch, user)
 
 
 def _make_bags(e: OpeningStock, lines: list[OpeningStockLine]) -> None:
