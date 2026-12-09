@@ -97,6 +97,7 @@ DOCUMENT_TYPES = [
     ("stock_transfer", "Stock transfer", "ST", False),
     ("stock_receipt", "Stock receipt (customer's goods)", "SR", False),
     ("stock_delivery", "Stock delivery (customer's goods)", "SD", False),
+    ("material_request", "Material request to customer", "MRC", False),
     ("own_use", "Own use", "OU", False),
     ("opening_stock", "Opening stock", "OS", False),
     ("stock_adjustment", "Stock adjustment", "SA", False),

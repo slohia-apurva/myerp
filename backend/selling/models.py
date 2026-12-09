@@ -790,3 +790,72 @@ class InPlaceTransfer(models.Model):
 
     def __str__(self) -> str:
         return f"{self.invoice} -> {self.purchase_invoice}"
+
+
+class MaterialRequest(models.Model):
+    """Material Request to Customer (Sidharth, 2026-12-09, previews
+    mockups/customer-material-request/1-5): the customer's own goods (Customer
+    Provided items) that job work for their sales order needs and we do not
+    hold. Made as a draft on Submit of the sales order, one per customer per
+    order, a material needed by several products on one line with the total.
+    A person checks it, submits it (numbered, series "material_request") and
+    mails it with "Email Customer". Quantity only: nothing in the books."""
+
+    DRAFT, SUBMITTED, RECEIVED, CANCELLED = "draft", "submitted", "received", "cancelled"
+    STATUSES = [
+        (DRAFT, "Draft"),
+        (SUBMITTED, "Submitted"),
+        (RECEIVED, "Received"),
+        (CANCELLED, "Cancelled"),
+    ]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    customer = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="+")
+    # Where the goods are to be sent: the order's Despatch From branch.
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
+    sales_order = models.ForeignKey(
+        SalesOrder,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="material_requests",
+    )
+    number = models.CharField(max_length=30, blank=True)  # given on Submit
+    request_date = models.DateField()
+    needed_by = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-request_date", "-id"]
+
+    def __str__(self) -> str:
+        return self.number or f"Draft material request {self.pk}"
+
+
+class MaterialRequestLine(models.Model):
+    """One of the customer's items and how much of it is needed, in its stock
+    unit. `uses` says which manufacturing orders it is for and how the total
+    splits: [{"mo": id, "item_name": "...", "qty": "125"}]."""
+
+    request = models.ForeignKey(MaterialRequest, on_delete=models.CASCADE, related_name="lines")
+    position = models.PositiveIntegerField()
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    qty = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.000001"))])
+    received = models.DecimalField(**QTY, default=Decimal("0"))
+    uses = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.item} × {self.qty}"
