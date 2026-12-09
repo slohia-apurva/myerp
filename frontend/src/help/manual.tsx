@@ -353,10 +353,11 @@ export const MANUAL: Chapter[] = [
         <ul>
           <li>
             The buttons "New Purchase Order", "New Purchase Invoice", "Stock
-            Check" and "Purchase MIS" open those screens. Tick "My Orders Only
-            (I am the purchaser)" to count only the orders whose Purchaser is
-            linked to you in Masters › Salesmen and Purchasers, or that you
-            made. "All branches" can be changed to one branch.
+            Check" and "Purchase MIS" open those screens. Only your own
+            orders are counted: those whose Purchaser is linked to you in
+            Masters › People, that you made, or that were shared with you
+            ("Share With" on the entry); an Owner sees everyone's. "All
+            branches" can be changed to one branch.
           </li>
           <li>
             Six figures for today: "Goods Due Today" (with the lines already
@@ -389,9 +390,10 @@ export const MANUAL: Chapter[] = [
           Anyone whose role works in sales starts on the "Sales" page of the
           Dashboard; an Owner starts on "Overview" and clicks "Sales" beside it.
           Only your own entries are counted: sales orders whose Salesman is
-          linked to you in Masters › People, or that you made, with their pick
-          lists, delivery notes and invoices, and the bills of customers you are
-          the salesman of. An Owner sees everyone's. If you are not linked to a
+          linked to you in Masters › People, that you made or that were shared
+          with you ("Share With" on the entry), with their pick lists, delivery
+          notes and invoices, and the bills of customers you are the salesman
+          of. An Owner sees everyone's. If you are not linked to a
           salesman, a note says so and only the entries you made are counted.
           Picking and despatch are done by the stock keeper.
         </p>
@@ -5120,6 +5122,20 @@ export const MANUAL: Chapter[] = [
           order after Submit, and more can still be added later. Adding or
           removing a file is written to the order's Activity, which sits below
           in the same column. Anyone who may make orders may add files; others, such as "Storekeeper", only see and open them. If the company has ticked this entry under "Attachment Needed to Submit" (Companies › "Attachments"), "Submit" is refused until at least one file is added; the draft is saved, so add the file and press "Submit" again.
+        </p>
+        <h3>Share With</h3>
+        <p>
+          Under "Attachments", every entry screen has a "Share With" box. Once
+          the entry is saved, type a name under "Add Person" and pick the person
+          (only people who may work in this company are listed). They get a bell
+          notice ("… shared Purchase Order … with you", which opens the entry),
+          and from then on the entry counts as theirs on their home page, as if
+          they had made it: a shared order brings its receipts, pick lists,
+          notes and bills with it. Each person shows with who shared it and
+          when; "Remove" takes them off again. Anyone who may see the entry may
+          share it, before or after Submit. Sharing only shows: it never lets a
+          person change an entry their role may not. Adding or removing a person
+          is written to the entry's Activity.
         </p>
         <h3>Connections</h3>
         <p>

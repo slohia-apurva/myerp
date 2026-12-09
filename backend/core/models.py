@@ -1917,6 +1917,35 @@ class Attachment(models.Model):
         return self.filename
 
 
+class RecordShare(models.Model):
+    """An entry shared with a person (Sidharth, 2026-12-08, preview
+    mockups/role-dashboards/2): the "Share With" box on every screen. The person
+    then counts it as their own on their home page and gets a bell notice.
+    Sharing only shows; it never lets anyone change what their role may not."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="+")
+    record_type = models.CharField(max_length=30)  # as for attachments, e.g. "sales_order"
+    record_id = models.PositiveBigIntegerField()
+    user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="+")
+    shared_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    shared_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        indexes = [
+            models.Index(fields=["record_type", "record_id"]),
+            models.Index(fields=["user", "record_type"]),
+        ]
+        constraints = [
+            models.UniqueConstraint("record_type", "record_id", "user", name="record_share_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.record_type} {self.record_id} with {self.user_id}"
+
+
 class MailAccount(models.Model):
     """The company's own mailbox that MyERP sends mail from (Sidharth,
     2026-11-15): one shared mailbox, such as purchase@…, on Google Workspace

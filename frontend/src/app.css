@@ -3523,6 +3523,35 @@ td.nowrap {
   border-width: 1px;
   border-style: solid;
 }
+/* The "Share With" box under Attachments (ShareWith.tsx). */
+.share-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.share-row:first-of-type {
+  border-top: 0;
+}
+.share-row > span {
+  display: flex;
+  flex-direction: column;
+}
+label.share-add {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--green);
+  font-weight: 700;
+}
+label.share-add .combo,
+label.share-add .combo * {
+  color: var(--ink);
+  font-weight: 400;
+}
 label.attach-kind {
   display: flex;
   flex-direction: column;

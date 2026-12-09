@@ -53,7 +53,14 @@ def test_goods_received_then_billed(buyer, received):
     assert [x["key"] for x in d["todo"]][:2] == ["drafts", "stock_check"]
 
 
-def test_goods_due_late_and_my_orders(buyer, world, alpha):
+def buyer_id(alpha):
+    from accounts.models import User
+
+    with use_tenant(alpha):
+        return User.objects.get(email="buyer@x.in").pk
+
+
+def test_goods_due_late_and_my_orders(buyer, owner, world, alpha):
     g = world
     po = call(buyer, "post", f"companies/{g['company']}/purchase-orders/", order(g, submit=True))
     assert po.status_code == 201, po.json()
@@ -70,16 +77,27 @@ def test_goods_due_late_and_my_orders(buyer, world, alpha):
     assert d["goods"][0]["late"] == 3 and d["goods"][0]["status"] in ("late", "risk")
     t = todo(d)
     assert t["drafts"] == 1 and t["remind"] == 1
-    # My Orders Only: the buyer made both orders.
-    d = home(buyer, g, mine="1")
-    assert d["figures"]["late_orders"] == 1 and todo(d)["drafts"] == 1
+    # Only the buyer's own orders count: they made both.
+    assert d["everyone"] is False
     # Someone else's: none of these orders are theirs.
     with use_tenant(alpha):
         PurchaseOrder.objects.filter(company_id=g["company"]).update(created_by=None)
         assert not SalesPerson.objects.filter(user__email="buyer@x.in").exists()
-    d = home(buyer, g, mine="1")
+    d = home(buyer, g)
     assert d["figures"]["late_orders"] == 0 and todo(d)["drafts"] == 0
     assert d["linked"] is False
+    # Shared with the buyer ("Share With"): the late order counts again.
+    shared = call(
+        owner,
+        "post",
+        "shares/",
+        {"type": "purchase_order", "id": po.json()["id"], "user": buyer_id(alpha)},
+    )
+    assert shared.status_code == 201, shared.json()
+    assert home(buyer, g)["figures"]["late_orders"] == 1
+    # The Owner sees everyone's.
+    d = home(owner, g)
+    assert d["everyone"] is True and d["figures"]["late_orders"] == 1
 
 
 def test_who_may_see_it(buyer, world, alpha):
