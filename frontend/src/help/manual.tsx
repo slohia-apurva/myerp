@@ -384,6 +384,51 @@ export const MANUAL: Chapter[] = [
             grade. Each box's link opens its report.
           </li>
         </ul>
+        <h3>Sales home page</h3>
+        <p>
+          Anyone whose role works in sales starts on the "Sales" page of the
+          Dashboard; an Owner starts on "Overview" and clicks "Sales" beside it.
+          Only your own entries are counted: sales orders whose Salesman is
+          linked to you in Masters › People, or that you made, with their pick
+          lists, delivery notes and invoices, and the bills of customers you are
+          the salesman of. An Owner sees everyone's. If you are not linked to a
+          salesman, a note says so and only the entries you made are counted.
+          Picking and despatch are done by the stock keeper.
+        </p>
+        <ul>
+          <li>
+            The buttons "New Sales Order", "Sales Invoices", "Accounts
+            Receivable" and "Stock Summary" open those screens. "All branches"
+            can be changed to one branch.
+          </li>
+          <li>
+            Six figures for today: "To Despatch Today" (orders whose Delivery By
+            is today, their value and how many are picked), "Late Orders" (past
+            Delivery By, not all sent), "Waiting for Stock" (open orders with no
+            pick list yet), "Delivered, Not Billed" (delivery notes with no
+            invoice), "To Collect This Week" (bills due by Sunday, with what is
+            overdue) and "Sold This Month" (taxable value less credit notes,
+            with last month).
+          </li>
+          <li>
+            "To Do" lists only what needs doing: draft sales orders, orders On
+            Hold, pick lists picked with no delivery note, delivery notes
+            waiting for an invoice, invoices waiting for their e-invoice (IRN),
+            draft invoices (Bill and Hold ones too) and customers with bills
+            overdue more than 30 days. Each line's button opens the list that
+            holds the work.
+          </li>
+          <li>
+            Below: "Orders Due: Late, Today and Next 7 Days" (each line marked
+            "Late", "Waiting for Stock", "Picking" or "Picked"; click an order to
+            open it), "Collections Due This Week" (the biggest customers to
+            collect from), "Sales by Month" for the last four months, "This Month
+            by Item Group" (a pie of the main item groups), "Shipments On The
+            Way" (open shipments, delayed ones first, and those delivered in the
+            last 3 days), "My Customers This Month" (sold, orders and overdue)
+            and your "Latest Notices".
+          </li>
+        </ul>
       </>
     ),
   },
@@ -1166,8 +1211,9 @@ export const MANUAL: Chapter[] = [
             Only the sections the item needs open. A section it does not need is
             a grey bar saying why, for example "Not used: "Allow Purchase" is off
             and nothing is bought". What "General" says decides it: "Purchase"
-            opens when the item is bought ("Main Fulfilment" "Purchase", "Allow
-            Purchase" ticked, or a branch that buys it); "Sales" when "Allow
+            opens when the item is bought ("Main Fulfilment" "Purchase" or
+            "Purchase (for Sale and CA Stock)", "Allow Purchase" ticked, or a
+            branch that buys it); "Sales" when "Allow
             Sales" is ticked; "Manufacturing" when the item is made ("Main
             Fulfilment" "Manufacture", or a branch that makes it); "Customer
             Provided" when the customer supplies it; "Stock And Planning" when
@@ -1238,12 +1284,18 @@ export const MANUAL: Chapter[] = [
             for an item on which the salesman gets no commission. For a service,
             "Use as Sales Charge" offers it under "Charges" on a sales order.
             "Stock Report Customer" is the customer a white-label item is packed
-            for. The "Bill and Hold" box is for an item we buy only for one
-            customer, bill to them and keep at our factory as their goods: in
-            "Customer Provided Item" pick the customer's own item (one whose
-            "Main Fulfilment" is "Customer Provided", with the same stock unit,
-            and "Track batches" ticked if this item tracks batches); leave it
-            empty for every other item. Once it is set, the bag labels and A4
+            for. A traded item we buy for one customer, bill to them and keep at
+            our factory as their goods (Bill and Hold) gets the "Main
+            Fulfilment" "Purchase (for Sale and CA Stock)". It is bought and
+            planned like any purchased item, and "Sales" then shows the "Sale
+            And CA Stock" box: in "Customer's Own Item (CA Item)", which must be
+            filled, pick the customer's own item (one whose "Main Fulfilment" is
+            "Customer Provided", with the same stock unit, and "Track batches"
+            ticked if this item tracks batches); the "Customer" beside it comes
+            from that item and cannot be typed. Only these items take a CA
+            Item. We may buy more than the order (say 200 for an order of 100):
+            only what the order wants is held for the customer, the rest stays
+            our own stock for later sale. Once it is set, the bag labels and A4
             label sheet of a goods receipt carry a boxed line "For
             &lt;customer&gt; · Customer Item &lt;code&gt;" under our item, and the
             Purchase Order, Goods Receipt Note, Bin Sheets, Purchase Invoice,
@@ -4016,8 +4068,9 @@ export const MANUAL: Chapter[] = [
         </p>
         <ol>
           <li>
-            Once, on our purchased item, open "Stock Planning" and in the "Bill
-            and Hold" box pick the "Customer Provided Item": the customer's own
+            Once, on our purchased item, set "Main Fulfilment" to "Purchase (for
+            Sale and CA Stock)" and, under "Sales", in the "Sale And CA Stock"
+            box pick the "Customer's Own Item (CA Item)": the customer's own
             item (see "Items").
           </li>
           <li>
@@ -6795,9 +6848,23 @@ export const MANUAL: Chapter[] = [
           per stock unit. Goods go to the billing address when the order has
           no other "Ship To". The company's bank account and UPI QR code print
           under "Payment Details" once they are set under Company › "Printing".
-          Submit also makes
-          the order's pick list (see "Pick lists"): a note at the top says
-          whether every item was found in stock, with "Open Pick List", and
+          Submit first checks every stock line at the order's "Despatch From"
+          (stock there less what open pick lists and manufacturing orders keep
+          aside; Quarantine and Rejected batches left out). When every line is
+          in stock, Submit makes the order's pick list (see "Pick lists"). When
+          any line is short, no pick list is made: the order shows "Waiting for
+          Stock" (also a view of the list), "Items" gets a "Free Now" column,
+          and each short item goes to its Main Fulfilment as described under
+          "Purchase orders for shortages" below. Each time a Goods Receipt or a
+          received Stock Transfer brings goods into the branch, the orders
+          there that are waiting are checked again, earliest "Delivery Date"
+          first, and the first one with every line in stock gets its pick list.
+          No part pick list is made by itself; if the customer agrees to a part
+          despatch, "Create ▾" › "Pick List" asks "n of m items in stock. Make
+          a pick list for what is in stock?" and the rest goes on waiting.
+          "Customer Provided" items are not offered in the order's item picker and cannot be put on a sales order: they are
+          the customer's own goods. Once there is a pick list, a note at the
+          top says whether every item was found in stock, with "Open Pick List", and
           the boxes under it count the pick lists, delivery notes and
           invoices made from the order. "Create ▾" holds "Pick List" (a new
           one, when the order has none that is open or picked) and "Delivery
@@ -7134,7 +7201,8 @@ export const MANUAL: Chapter[] = [
         <h3>Find the delivery notes</h3>
         <p>
           Click "Entry", point at "Sales" and click "Delivery Note". Pick
-          "Draft", "Submitted", "Cancelled" or "All" in the box above the
+          "Draft", "Submitted", "Submitted, Not Billed" (gone out, no sales
+          invoice submitted yet), "Cancelled" or "All" in the box above the
           list; every column has its own "Search" box. Click a note to see it
           at the right with "Open" and "Print". Who may see or make delivery
           notes: people whose role may see or make sales or stock entries.

@@ -494,9 +494,13 @@ class OrderPickView(APIView):
             raise ValidationError({"detail": "Only a submitted, open order gets a pick list."})
         if o.pick_lists.filter(status__in=PickList.HOLDING).exists():
             raise ValidationError({"detail": "This order already has a pick list."})
+        covered = picking.all_in_stock(o)
         p = picking.make(o, request.user)
         if p is None:
             raise ValidationError({"detail": "Nothing on this order is left to pick."})
+        if covered and o.waiting_for_stock:  # the rest waits on, if any is short
+            o.waiting_for_stock = False
+            o.save(update_fields=["waiting_for_stock"])
         return Response(_fresh(p), status=201)
 
 

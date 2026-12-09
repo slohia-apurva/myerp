@@ -760,7 +760,18 @@ def test_bill_and_hold_links_a_purchased_item_to_the_customers_own_item(accounta
         default_request_type="customer_provided", customer=theirs,
     ).json()  # fmt: skip
     other = make(accountant, unit, name="Loose Tea", units=[]).json()
-    bought = make(accountant, unit, name="Assam Tea", units=[], customer_item=twin["id"])
+    # Sidharth, 2026-12-08: the link needs Main Fulfilment "Purchase (for Sale and CA Stock)",
+    # and that Main Fulfilment needs the link.
+    plain = make(accountant, unit, name="Assam Tea", units=[], customer_item=twin["id"])
+    assert "Purchase (for Sale and CA Stock)" in str(plain.json()["customer_item"])
+    bare = make(
+        accountant, unit, name="Assam Tea", units=[], default_request_type="purchase_customer"
+    )
+    assert "CA Item" in str(bare.json()["customer_item"])
+    bought = make(
+        accountant, unit, name="Assam Tea", units=[], customer_item=twin["id"],
+        default_request_type="purchase_customer",
+    )  # fmt: skip
     assert bought.status_code == 201, bought.json()
     got = bought.json()
     assert (got["customer_item_number"], got["customer_item_customer"]) == (
@@ -772,6 +783,8 @@ def test_bill_and_hold_links_a_purchased_item_to_the_customers_own_item(accounta
             f"Customer Item {twin['item_number']} (OHF Tea (customer's))"
         )
         assert held_as(Item.objects.get(pk=other["id"])) == ""
+        # Stock planning buys it like any purchased item.
+        assert Item.objects.get(pk=got["id"]).planned_as == "purchase"
 
     path = f"items/{got['id']}/"
     # Only a customer's own item, never itself, and in the same stock unit.
@@ -791,6 +804,12 @@ def test_bill_and_hold_links_a_purchased_item_to_the_customers_own_item(accounta
     # A customer's own item has no customer item of its own.
     mine = call(accountant, "patch", f"items/{twin['id']}/", {"customer_item": twin["id"]})
     assert mine.status_code == 400
+    # Back to plain Purchase: the link goes with it.
+    back = call(
+        accountant, "patch", path, {"default_request_type": "purchase", "customer_item": None}
+    )
+    assert back.status_code == 200, back.json()
+    assert back.json()["customer_item"] is None
     # The search behind the picker offers only customers' own items.
     found = call(accountant, "get", "items/?search=1&request_type=customer_provided&q=")
     assert {r["id"] for r in found.json()} == {twin["id"], cartons["id"]}

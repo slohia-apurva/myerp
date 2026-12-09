@@ -15,6 +15,7 @@ from tests.test_sales_orders import (  # noqa: F401  (fixtures)
     order,
     owner,
     seller,
+    stock_in,
     url,
     world,
 )
@@ -44,10 +45,12 @@ def held_rows(w, so_id):
 
 
 def test_close_line_frees_pick_list_and_lists_drafts(seller, world):  # noqa: F811
+    # Every line in stock, so Submit makes the pick list (not Waiting for Stock).
     receive(world, world["bin"], "600")
+    stock_in(world, "bin", "20", item="loose", n=900)
     so = submitted(seller, world)
     tea = next(ln for ln in so["lines"] if ln["item"] == world["tea"])
-    assert held_rows(world, so["id"]) == 1
+    assert held_rows(world, so["id"]) == 2
     # A draft PO made from this order for the tea, as planning would.
     with use_tenant(world["tenant"]):
         company = Company.objects.get(pk=world["company"])
@@ -70,8 +73,8 @@ def test_close_line_frees_pick_list_and_lists_drafts(seller, world):  # noqa: F8
     assert [(d["kind"], d["id"]) for d in shown["drafts"]] == [("purchase_order", po.pk)]
     done = call(seller, "post", path, {"reason": "Customer took less"}).json()
     assert next(ln for ln in done["lines"] if ln["id"] == tea["id"])["pending_qty"] == "0"
-    # The bin's stock is free again; the list stays for the loose leaf still to go.
-    assert held_rows(world, so["id"]) == 0
+    # The tea's stock is free again; the list stays for the loose leaf still to go.
+    assert held_rows(world, so["id"]) == 1
     with use_tenant(world["tenant"]):
         assert PickList.objects.get(order_id=so["id"]).status == PickList.OPEN
         # The draft PO is only listed, never changed.
@@ -80,7 +83,9 @@ def test_close_line_frees_pick_list_and_lists_drafts(seller, world):  # noqa: F8
 
 
 def test_close_order_closes_every_pending_line(seller, world):  # noqa: F811
+    # Every line in stock, so Submit makes the pick list (not Waiting for Stock).
     receive(world, world["bin"], "600")
+    stock_in(world, "bin", "20", item="loose", n=900)
     so = submitted(seller, world)
     path = f"sales-orders/{so['id']}/close/"
     assert "Say why" in str(call(seller, "post", path, {}).json())

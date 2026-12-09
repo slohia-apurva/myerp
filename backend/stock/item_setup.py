@@ -299,7 +299,7 @@ def rows_for(company, params, today: datetime.date) -> dict:
     rows = []
     for item in items:
         lines = plans_of.get(item.pk, [])
-        how = {p["fulfilment"] for p in lines} if lines else {item.default_request_type} - {""}
+        how = {p["fulfilment"] for p in lines} if lines else {item.planned_as} - {""}
         cp = Item.CUSTOMER_PROVIDED
         own = item.default_request_type != cp and cp not in how
         goods = item.item_type == Item.GOODS

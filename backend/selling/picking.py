@@ -184,6 +184,89 @@ def stock_lines(order: SalesOrder) -> list[SalesOrderLine]:
     ]
 
 
+def free_now(order: SalesOrder) -> dict[int, tuple[Decimal, Decimal]]:
+    """For each stock item still to go on the order: (wanted, free), in its
+    stock unit. Free is what the pick rule could take in the order's Despatch
+    From now: stock less what open pick lists and manufacturing orders keep
+    aside, held-back batches left out."""
+    want: dict[int, Decimal] = {}
+    items: dict[int, Item] = {}
+    for ln in stock_lines(order):
+        want[ln.item_id] = want.get(ln.item_id, ZERO) + pending(ln) * factor(ln)
+        items[ln.item_id] = ln.item
+    return {
+        item_id: (
+            qty,
+            sum((s.free for s in spots(items[item_id], order.branch, order.area)), ZERO),
+        )
+        for item_id, qty in want.items()
+    }
+
+
+def all_in_stock(order: SalesOrder) -> bool:
+    """Every stock line could be picked in full now (Sidharth, 2026-12-08)."""
+    return all(free >= want for want, free in free_now(order).values())
+
+
+def make_when_in_stock(order: SalesOrder, user) -> PickList | None:
+    """Sales order Submit (Sidharth, 2026-12-08, preview
+    mockups/pick-when-in-stock/2-v2): the pick list only when every line is in
+    stock; else the order waits ("Waiting for Stock") and gets its pick list
+    when goods come in (`recheck`). No part pick list is made by itself."""
+    if not stock_lines(order):
+        return None
+    if all_in_stock(order):
+        order.waiting_for_stock = False
+        order.save(update_fields=["waiting_for_stock"])
+        return make(order, user)
+    order.waiting_for_stock = True
+    order.save(update_fields=["waiting_for_stock"])
+    return None
+
+
+def recheck(company, branch, user) -> list[PickList]:
+    """After goods come in at a branch (a Goods Receipt, a Stock Transfer
+    received; later a Production Entry): each order there waiting for stock and
+    with no pick list holding stock gets its pick list once every line is in
+    stock, earliest Delivery date first, so an earlier order keeps the stock it
+    takes. Never fails the entry that called it."""
+    from tenancy.context import tenant_atomic
+
+    made = []
+    rows = (
+        SalesOrder.objects.filter(
+            company=company,
+            branch=branch,
+            status__in=SalesOrder.OPEN,
+            waiting_for_stock=True,
+            bill_and_hold=False,
+            in_place=False,
+        )
+        .exclude(pick_lists__status__in=PickList.HOLDING)
+        .order_by("delivery_date", "order_date", "id")
+    )
+    for order in rows:
+        try:
+            with tenant_atomic():
+                if not stock_lines(order):
+                    order.waiting_for_stock = False
+                    order.save(update_fields=["waiting_for_stock"])
+                    continue
+                if not all_in_stock(order):
+                    continue
+                pick = make(order, user)
+                order.waiting_for_stock = False
+                order.save(update_fields=["waiting_for_stock"])
+        except Exception:  # noqa: BLE001 - the receipt itself must still go through
+            import logging
+
+            logging.getLogger(__name__).exception("Pick list for waiting order %s", order.pk)
+            continue
+        if pick is not None:
+            made.append(pick)
+    return made
+
+
 def make(order: SalesOrder, user) -> PickList | None:
     """A new open pick list for what is still to go on the order, with bins and
     batches chosen by the rule. None when no line holds a stock item."""
