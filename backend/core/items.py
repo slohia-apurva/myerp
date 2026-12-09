@@ -760,6 +760,21 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
         raise ValidationError(
             {"customer": [f"{item.customer.name} is not a customer. Pick a customer."]}
         )
+    if item.default_request_type != Item.PURCHASE_FOR_CUSTOMER:
+        # Only an item bought for one customer has the customer's own item (CA item).
+        if item.customer_item_id is not None:
+            raise ValidationError(
+                {
+                    "customer_item": [
+                        'Only an item with Main Fulfilment "Purchase (for Sale and CA Stock)" '
+                        "is linked to a customer's own item."
+                    ]
+                }
+            )
+    elif item.customer_item_id is None:
+        raise ValidationError(
+            {"customer_item": ["Pick the customer's own item (CA Item) this item is bought for."]}
+        )
     _check_customer_item(item)
     if not item.default_request_type and item.plans.exists():
         raise ValidationError(

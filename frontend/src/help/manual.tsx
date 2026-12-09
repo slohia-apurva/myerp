@@ -1166,8 +1166,9 @@ export const MANUAL: Chapter[] = [
             Only the sections the item needs open. A section it does not need is
             a grey bar saying why, for example "Not used: "Allow Purchase" is off
             and nothing is bought". What "General" says decides it: "Purchase"
-            opens when the item is bought ("Main Fulfilment" "Purchase", "Allow
-            Purchase" ticked, or a branch that buys it); "Sales" when "Allow
+            opens when the item is bought ("Main Fulfilment" "Purchase" or
+            "Purchase (for Sale and CA Stock)", "Allow Purchase" ticked, or a
+            branch that buys it); "Sales" when "Allow
             Sales" is ticked; "Manufacturing" when the item is made ("Main
             Fulfilment" "Manufacture", or a branch that makes it); "Customer
             Provided" when the customer supplies it; "Stock And Planning" when
@@ -1238,12 +1239,18 @@ export const MANUAL: Chapter[] = [
             for an item on which the salesman gets no commission. For a service,
             "Use as Sales Charge" offers it under "Charges" on a sales order.
             "Stock Report Customer" is the customer a white-label item is packed
-            for. The "Bill and Hold" box is for an item we buy only for one
-            customer, bill to them and keep at our factory as their goods: in
-            "Customer Provided Item" pick the customer's own item (one whose
-            "Main Fulfilment" is "Customer Provided", with the same stock unit,
-            and "Track batches" ticked if this item tracks batches); leave it
-            empty for every other item. Once it is set, the bag labels and A4
+            for. A traded item we buy for one customer, bill to them and keep at
+            our factory as their goods (Bill and Hold) gets the "Main
+            Fulfilment" "Purchase (for Sale and CA Stock)". It is bought and
+            planned like any purchased item, and "Sales" then shows the "Sale
+            And CA Stock" box: in "Customer's Own Item (CA Item)", which must be
+            filled, pick the customer's own item (one whose "Main Fulfilment" is
+            "Customer Provided", with the same stock unit, and "Track batches"
+            ticked if this item tracks batches); the "Customer" beside it comes
+            from that item and cannot be typed. Only these items take a CA
+            Item. We may buy more than the order (say 200 for an order of 100):
+            only what the order wants is held for the customer, the rest stays
+            our own stock for later sale. Once it is set, the bag labels and A4
             label sheet of a goods receipt carry a boxed line "For
             &lt;customer&gt; · Customer Item &lt;code&gt;" under our item, and the
             Purchase Order, Goods Receipt Note, Bin Sheets, Purchase Invoice,
@@ -4016,8 +4023,9 @@ export const MANUAL: Chapter[] = [
         </p>
         <ol>
           <li>
-            Once, on our purchased item, open "Stock Planning" and in the "Bill
-            and Hold" box pick the "Customer Provided Item": the customer's own
+            Once, on our purchased item, set "Main Fulfilment" to "Purchase (for
+            Sale and CA Stock)" and, under "Sales", in the "Sale And CA Stock"
+            box pick the "Customer's Own Item (CA Item)": the customer's own
             item (see "Items").
           </li>
           <li>

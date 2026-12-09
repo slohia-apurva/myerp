@@ -154,6 +154,7 @@ export const REVERSE_CHARGES: [string, string][] = [
 const REQUEST_TYPES: [string, string][] = [
   ["manufacture", "Manufacture"],
   ["purchase", "Purchase"],
+  ["purchase_customer", "Purchase (for Sale and CA Stock)"],
   ["customer_provided", "Customer Provided"],
 ];
 const requestLabel = (code: string) => REQUEST_TYPES.find(([c]) => c === code)?.[1] ?? "";
@@ -801,7 +802,7 @@ function AccountsView({ itemId }: { itemId: number }) {
 function sectionsOff(i: Item) {
   const cp = i.default_request_type === "customer_provided";
   const makes = i.default_request_type === "manufacture" || i.plans.some((p) => p.fulfilment === "manufacture");
-  const buys = i.default_request_type === "purchase" || i.allow_purchase || i.plans.some((p) => p.fulfilment === "purchase");
+  const buys = i.default_request_type === "purchase" || i.default_request_type === "purchase_customer" || i.allow_purchase || i.plans.some((p) => p.fulfilment === "purchase");
   return {
     purchase: cp ? "Not used: a Customer Provided item is not bought." : buys ? undefined : 'Not used: "Allow Purchase" is off and nothing is bought.',
     sales: cp ? "Not used: a Customer Provided item is not sold." : i.allow_sales ? undefined : 'Not used: "Allow Sales" is off.',
@@ -944,7 +945,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
               <Fold off title="Sales" summary={off.sales} />
             ) : (
               <>
-                <Fold title="Sales" summary={[i.stock_report_customer_name && `Packed for ${i.stock_report_customer_name}`, i.customer_item_number && "Bill and Hold"].filter(Boolean).join(" · ")}>
+                <Fold title="Sales" summary={[i.stock_report_customer_name && `Packed for ${i.stock_report_customer_name}`, i.customer_item_number && "Sale And CA Stock"].filter(Boolean).join(" · ")}>
                   <Facts
                     rows={[
                       ["Default sales unit", unit(i.sales_unit, i.sales_unit_name)],
@@ -952,10 +953,12 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                       ["Salesman commission", i.no_salesman_commission ? "None" : "Given"],
                       ...(i.item_type === "service" ? ([["Use as Sales Charge", i.sales_charge ? "Yes" : "No"]] as [string, string][]) : []),
                       ["Stock Report Customer", i.stock_report_customer_name ?? ""],
-                      [
-                        "Customer Provided Item",
-                        i.customer_item_number ? `${i.customer_item_name} · ${i.customer_item_number} (${i.customer_item_customer ?? ""}), Bill and Hold` : "",
-                      ],
+                      ...(i.default_request_type === "purchase_customer"
+                        ? ([
+                            ["Customer's Own Item (CA Item)", i.customer_item_number ? `${i.customer_item_name} · ${i.customer_item_number}` : ""],
+                            ["Customer", i.customer_item_customer ?? ""],
+                          ] as [string, string][])
+                        : []),
                     ]}
                   />
                   {i.sales_description && <div className="rich">{i.sales_description}</div>}
@@ -1537,7 +1540,7 @@ function ItemForm(props: {
       qc_required: qc,
       default_request_type: requestType,
       customer: requestType === "customer_provided" && owner ? Number(owner) : null,
-      customer_item: requestType !== "customer_provided" && heldAs ? Number(heldAs) : null,
+      customer_item: requestType === "purchase_customer" && heldAs ? Number(heldAs) : null,
       stock_report_customer: requestType !== "customer_provided" && reportTo ? Number(reportTo) : null,
       notes,
       sales_description: salesText,
@@ -1584,7 +1587,7 @@ function ItemForm(props: {
   const branchLabel = (b: PlanBranch) => (many ? `${b.company_name} › ${b.name}` : b.name);
   const setPlan = (k: number, change: Partial<PlanRow>) => setPlans(plans.map((p, j) => (j === k ? { ...p, ...change } : p)));
   const addPlan = () =>
-    setPlans([...plans, { branch: "", fulfilment: requestType || "purchase", transfer_from: "", transfer_days: "", safety_qty: "", order_up_to: "" }]);
+    setPlans([...plans, { branch: "", fulfilment: requestType === "purchase_customer" ? "purchase" : requestType || "purchase", transfer_from: "", transfer_days: "", safety_qty: "", order_up_to: "" }]);
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const supplierNames = namesOf("Supplier").length;
   const customerNames = namesOf("Customer").length;
@@ -1617,7 +1620,7 @@ function ItemForm(props: {
   const offWhy = {
     purchase: cpItem
       ? "Not used: a Customer Provided item is not bought."
-      : requestType === "purchase" || allowPurchase || plans.some((p) => p.fulfilment === "purchase")
+      : requestType === "purchase" || requestType === "purchase_customer" || allowPurchase || plans.some((p) => p.fulfilment === "purchase")
         ? undefined
         : 'Not used: "Allow Purchase" is off and nothing is bought. Tick "Allow Purchase" in General to open it.',
     sales: cpItem ? "Not used: a Customer Provided item is not sold." : allowSales ? undefined : 'Not used: "Allow Sales" is off. Tick it in General to open it.',
@@ -2000,16 +2003,16 @@ function ItemForm(props: {
             </div>
           </Section>
         )}
-          {requestType !== "customer_provided" && stocked && (
-            <Section title="Bill and Hold">
+          {requestType === "purchase_customer" && (
+            <Section title="Sale And CA Stock">
               <div className="item-fields">
                 <div className="item-cols wide">
                   <label>
-                    Customer Provided Item
+                    <span className="req">Customer's Own Item (CA Item)</span>
                     <Combobox
+                      ariaLabel="Customer's Own Item (CA Item)"
                       value={heldAs}
                       onChange={setHeldAs}
-                      empty="None: not bought for one customer"
                       placeholder="Type to search the customers' own items…"
                       onType={typeTheirItem}
                       options={theirItems.map((x) => ({
@@ -2019,9 +2022,15 @@ function ItemForm(props: {
                       }))}
                     />
                     <span className="small">
-                      {heldAs && `For ${theirItems.find((x) => String(x.id) === heldAs)?.customer_name ?? from?.customer_item_customer ?? ""}. `}
-                      Only for an item we buy for one customer, bill to them and keep at our factory. Pick the customer's own item (Main Fulfilment "Customer Provided", same stock unit). Bag labels and prints of this item then show both codes.
+                      We buy this item for the customer, bill it and keep their share at our factory as their own stock (CA Stock). Pick their own item (Main Fulfilment "Customer Provided", same stock unit). Anything bought over the order stays our own stock for later sale. Bag labels and prints show both codes.
                     </span>
+                  </label>
+                </div>
+                <div className="item-cols wide">
+                  <label>
+                    Customer
+                    <input readOnly disabled value={heldAs ? (theirItems.find((x) => String(x.id) === heldAs)?.customer_name ?? from?.customer_item_customer ?? "") : ""} />
+                    <span className="small">Comes from the CA Item.</span>
                   </label>
                 </div>
               </div>

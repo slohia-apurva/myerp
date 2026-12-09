@@ -49,6 +49,7 @@ const ITEMS = [
 const FULFILMENTS = [
   { value: "none", label: "Not Set" },
   { value: "purchase", label: "Purchase" },
+  { value: "purchase_customer", label: "Purchase (for Sale and CA Stock)" },
   { value: "manufacture", label: "Manufacture" },
   { value: "customer_provided", label: "Customer Provided" },
 ];

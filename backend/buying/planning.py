@@ -469,7 +469,7 @@ def for_sales_order(so, user, today=None) -> list[dict]:
         held = held_need(so)
     for item in sorted(items.values(), key=lambda i: i.name.lower()):
         plan = plans.get(item.pk)
-        how = plan.fulfilment if plan is not None else item.default_request_type
+        how = plan.fulfilment if plan is not None else item.planned_as
         expected = have.get(item.pk, ZERO) - out_qty.get(item.pk, ZERO) + in_qty.get(item.pk, ZERO)
         floor = plan.safety_qty if plan is not None else ZERO
         if held is not None:

@@ -1045,9 +1045,13 @@ class Item(models.Model):
     GOODS, SERVICE = "goods", "service"
     TYPES = [(GOODS, "Goods"), (SERVICE, "Service")]
     MANUFACTURE, PURCHASE, CUSTOMER_PROVIDED = "manufacture", "purchase", "customer_provided"
+    # Bought for one customer, billed to them and kept as their stock (CA stock): the
+    # Bill and Hold item (Sidharth, 2026-12-08). Planning buys it like Purchase.
+    PURCHASE_FOR_CUSTOMER = "purchase_customer"
     REQUEST_TYPES = [
         (MANUFACTURE, "Manufacture"),
         (PURCHASE, "Purchase"),
+        (PURCHASE_FOR_CUSTOMER, "Purchase (for Sale and CA Stock)"),
         (CUSTOMER_PROVIDED, "Customer Provided"),
     ]
     DAYS, MONTHS = "days", "months"
@@ -1119,6 +1123,7 @@ class Item(models.Model):
     # "Main Fulfilment": how a shortage of the item is filled (bought, made or
     # given by the customer); each branch line of Stock Planning starts from it.
     default_request_type = models.CharField(max_length=20, choices=REQUEST_TYPES, blank=True)
+
     maintain_stock = models.BooleanField(default=True)
     allow_purchase = models.BooleanField(default=True)
     allow_sales = models.BooleanField(default=True)
@@ -1174,6 +1179,13 @@ class Item(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+    @property
+    def planned_as(self) -> str:
+        """The Main Fulfilment as stock planning reads it: an item bought for one
+        customer is bought like any other."""
+        t = self.default_request_type
+        return self.PURCHASE if t == self.PURCHASE_FOR_CUSTOMER else t
 
 
 class ItemPlan(models.Model):
