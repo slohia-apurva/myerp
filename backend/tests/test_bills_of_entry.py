@@ -9,6 +9,7 @@ from core.models import Ledger
 from posting import accounts
 from posting.service import gl_balance, stock_value
 from tenancy.context import use_tenant
+from tests.test_books_reports import _pdf_text
 from tests.test_goods_receipts import grn, store  # noqa: F401
 from tests.test_import_bills import imported  # noqa: F401
 from tests.test_purchase_orders import TODAY, buyer, call, owner, world  # noqa: F401
@@ -81,6 +82,13 @@ def test_a_bill_of_entry_adds_duty_to_stock_and_takes_igst_credit(buyer, owner, 
         payable = accounts.system_ledger(company, accounts.CUSTOMS_DUTY_PAYABLE)
         assert gl_balance(payable) == -D("39818.00")
         assert gl_balance(accounts.system_ledger(company, accounts.INPUT_IGST)) == D("13352.90")
+
+    # The print carries the postings too (Sidharth, 2026-12-09).
+    slip = call(buyer, "get", f"bills-of-entry/{e['id']}/pdf/")
+    assert slip.status_code == 200, slip.content
+    text = _pdf_text(slip.content)
+    assert "Ledger Posting" in text and "Customs Duty Payable" in text
+    assert "Stock Entries" in text and "Not yet posted" not in text
 
     # Nothing is left to clear; the receipt cannot be cancelled meanwhile.
     more = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}")

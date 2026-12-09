@@ -1633,6 +1633,7 @@ class PdfView(APIView):
 
     def get(self, request, pk: int):
         from core import printout
+        from posting import print_postings
 
         _check(request, VIEW)
         e = _entry(request, pk)
@@ -1696,7 +1697,10 @@ class PdfView(APIView):
             "rows": rows,
         }  # fmt: skip
         title = f"Bill of Entry {data['number'] or 'Draft'}"
-        response = printout.pdf_response(title, scope, [sheet], data["number"] or KIND)
+        extra = print_postings.sheets(
+            ledger_posting(e), e.company, [KIND_OUT, KIND], e.pk, e.status == "draft"
+        )
+        response = printout.pdf_response(title, scope, [sheet, *extra], data["number"] or KIND)
         if request.query_params.get("download") != "1":
             response["Content-Disposition"] = response["Content-Disposition"].replace(
                 "attachment", "inline"

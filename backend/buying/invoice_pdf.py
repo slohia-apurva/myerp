@@ -250,6 +250,10 @@ def print_data(inv: PurchaseInvoice, self_invoice: bool = False) -> dict:
         from buying.expense_against import print_tables
 
         data["linked_tables"] = print_tables(inv)
+        if inv.kind == PurchaseInvoice.REGULAR:  # bills without goods move no stock
+            from posting.print_postings import stock_table
+
+            data["linked_tables"].insert(0, stock_table(inv.company, "purchase_invoice", inv.pk))
     if self_invoice:
         _as_self_invoice(data, inv)
     return data

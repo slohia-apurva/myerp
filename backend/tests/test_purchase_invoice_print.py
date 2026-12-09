@@ -94,6 +94,10 @@ def test_a_bill_against_a_goods_receipt_prints_its_receipt_order_and_posting(
     assert f"GRN {received['receipt_number']}" in data["lines"][0]["description"]
     assert data["lines"][0]["description"].startswith("Assam CTC BOP")
     assert {e["ledger"] for e in data["posting"]} >= {"Goods Received but Bills not Received"}
+    # The stock its goods receipt moved prints too (Sidharth, 2026-12-09).
+    [stock] = [x for x in data["linked_tables"] if x["title"] == "Stock Entries"]
+    assert received["receipt_number"] in stock["note"]
+    assert [r[0] for r in stock["rows"]] == ["CTC Tea", "CTC Tea", "Tea Box"]
     assert data["dues"] and data["doc_title"] == "PURCHASE INVOICE"
     down = buyer.get(
         f"/api/v1/purchase-invoices/{bill['id']}/pdf/?download=1", HTTP_HOST="alpha.localhost"

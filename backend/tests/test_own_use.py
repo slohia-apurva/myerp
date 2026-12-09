@@ -11,6 +11,7 @@ from buying import planning
 from core.models import Branch, Item, Ledger, LedgerGroup
 from posting.models import GLEntry, StockMove
 from tenancy.context import use_tenant
+from tests.test_books_reports import _pdf_text
 from tests.test_delivery_notes import books  # noqa: F401  (fixture)
 from tests.test_pick_lists import receive
 from tests.test_sales_orders import (  # noqa: F401  (fixtures)
@@ -82,6 +83,9 @@ def test_own_use_posts_at_fifo_cost(stores, owner, books):  # noqa: F811
         assert [(m.qty, m.value) for m in moves] == [(Decimal("-24"), Decimal("-240.00"))]
     slip = call(stores, "get", f"own-use/{e['id']}/pdf/")
     assert slip.status_code == 200 and slip["Content-Type"] == "application/pdf"
+    text = _pdf_text(slip.content)  # the postings print too (Sidharth, 2026-12-09)
+    assert "Ledger Posting" in text and "Staff Welfare" in text
+    assert "Stock Entries" in text and "Not yet posted" not in text
     gone = call(owner, "post", f"own-use/{e['id']}/cancel/", {"reason": "Not used"})
     assert gone.status_code == 200, gone.json()
     assert ("Staff Welfare", Decimal("0.00"), Decimal("240.00"), True) in gl(w, e["id"])

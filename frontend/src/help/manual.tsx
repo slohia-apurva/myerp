@@ -5546,6 +5546,17 @@ export const MANUAL: Chapter[] = [
           entry the strip says "Reversed on cancel". A draft has no stock
           entries yet: they appear once it is submitted.
         </p>
+        <h3>Postings on prints</h3>
+        <p>
+          Our own documents print their "Ledger Posting" and "Stock Entries"
+          after the lines, as the screen shows them: the "Purchase Invoice"
+          (its "Stock Entries" are those of the goods receipt that brought the
+          goods, named under the box), the "Bill of Entry", the "Issue Slip"
+          of Own Use, "Opening Stock" and "Stock Adjustment". A draft prints
+          "Not yet posted: what Submit will post"; a cancelled entry prints
+          "Cancelled: reversed". Documents that go to a supplier, customer or
+          driver print without them.
+        </p>
         <p>
           A submitted receipt shows "Submitted as … on … at …", its "Ledger
           Posting" and its "Activity".
@@ -6073,7 +6084,8 @@ export const MANUAL: Chapter[] = [
             the item and its quantity in the stock unit with the next unit up
             under it ("30 pkt" over "3 ctn"),
             the charges, the tax summary, the totals with "Less TDS" and "Net
-            Payable", the "Ledger Posting", the "Due Dates" and the signature. A
+            Payable", the "Ledger Posting", the "Stock Entries" of its goods
+            receipt, the "Due Dates" and the signature. A
             draft prints with "DRAFT" across it. In the list, "Print" beside
             "Open" prints the selected bill. "Scan e-invoice QR", bills before the
             goods come and imports' bills come in later pieces of work.
