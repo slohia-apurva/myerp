@@ -690,6 +690,10 @@ def _receive(t: StockTransfer, data: dict, user) -> None:
     t.received_at = timezone.now()
     t.received_by = user
     t.save()
+    # Sales orders there waiting for stock get their pick list (Sidharth, 2026-12-08).
+    from selling.picking import recheck
+
+    recheck(t.company, t.to_branch, user)
 
 
 def _transit_values(t: StockTransfer) -> list[Decimal]:

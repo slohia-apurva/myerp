@@ -102,7 +102,7 @@ def test_at_or_above_the_minimum_goes_ahead(seller, held, alpha):  # noqa: F811
     w = held
     made = call(seller, "post", url(w), order(w, lines=small(w, "11"), submit=True)).json()
     assert made["status"] == "ordered" and not made["hold"]  # 25,080
-    assert len(made["pick_lists"]) == 1
+    assert made["pick_lists"] == [] and made["waiting_for_stock"]  # nothing in stock yet
     assert not outbox.outbox
 
 
@@ -145,7 +145,7 @@ def test_edit_and_submit_again_at_the_minimum_ends_the_hold(seller, held):  # no
     ).json()
     assert (done["status"], done["number"]) == ("ordered", number)
     assert done["hold"]["ended"] == "Submitted again at or above the minimum"
-    assert len(done["pick_lists"]) == 1
+    assert done["pick_lists"] == [] and done["waiting_for_stock"]  # nothing in stock yet
 
 
 def test_release_hold_needs_the_cancel_right(seller, owner, held, alpha):  # noqa: F811
@@ -155,7 +155,7 @@ def test_release_hold_needs_the_cancel_right(seller, owner, held, alpha):  # noq
     assert call(seller, "post", f"sales-orders/{so['id']}/release/").status_code == 403
     done = call(owner, "post", f"sales-orders/{so['id']}/release/")
     assert done.status_code == 200, done.json()
-    assert done.json()["status"] == "ordered" and len(done.json()["pick_lists"]) == 1
+    assert done.json()["status"] == "ordered" and done.json()["waiting_for_stock"]
     assert "Released" in done.json()["hold"]["ended"]
     again = call(owner, "post", f"sales-orders/{so['id']}/release/")
     assert again.status_code == 400

@@ -837,6 +837,10 @@ def _submit(r: GoodsReceipt, user) -> None:
     from selling.bill_and_hold import after_receipt
 
     after_receipt(r, user)
+    # Sales orders there waiting for stock get their pick list (Sidharth, 2026-12-08).
+    from selling.picking import recheck
+
+    recheck(r.company, r.branch, user)
 
 
 def _make_packages(r: GoodsReceipt, lines: list[GoodsReceiptLine]) -> None:

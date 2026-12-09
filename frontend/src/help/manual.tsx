@@ -6803,9 +6803,23 @@ export const MANUAL: Chapter[] = [
           per stock unit. Goods go to the billing address when the order has
           no other "Ship To". The company's bank account and UPI QR code print
           under "Payment Details" once they are set under Company › "Printing".
-          Submit also makes
-          the order's pick list (see "Pick lists"): a note at the top says
-          whether every item was found in stock, with "Open Pick List", and
+          Submit first checks every stock line at the order's "Despatch From"
+          (stock there less what open pick lists and manufacturing orders keep
+          aside; Quarantine and Rejected batches left out). When every line is
+          in stock, Submit makes the order's pick list (see "Pick lists"). When
+          any line is short, no pick list is made: the order shows "Waiting for
+          Stock" (also a view of the list), "Items" gets a "Free Now" column,
+          and each short item goes to its Main Fulfilment as described under
+          "Purchase orders for shortages" below. Each time a Goods Receipt or a
+          received Stock Transfer brings goods into the branch, the orders
+          there that are waiting are checked again, earliest "Delivery Date"
+          first, and the first one with every line in stock gets its pick list.
+          No part pick list is made by itself; if the customer agrees to a part
+          despatch, "Create ▾" › "Pick List" asks "n of m items in stock. Make
+          a pick list for what is in stock?" and the rest goes on waiting.
+          "Customer Provided" items are not offered in the order's item picker and cannot be put on a sales order: they are
+          the customer's own goods. Once there is a pick list, a note at the
+          top says whether every item was found in stock, with "Open Pick List", and
           the boxes under it count the pick lists, delivery notes and
           invoices made from the order. "Create ▾" holds "Pick List" (a new
           one, when the order has none that is open or picked) and "Delivery

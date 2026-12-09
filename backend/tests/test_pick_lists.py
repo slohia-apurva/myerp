@@ -61,13 +61,20 @@ def new_bin(w, name):
         ).pk
 
 
-def submit(client, w, cases="25", area=True, **more):
+def submit(client, w, cases="25", area=True, manual=True, **more):
     lines = [{"item": w["tea"], "unit": w["case"], "qty": cases, "rate": "2280"}]
     body = order(w, lines=lines, area=w["fg"] if area else None, **more)
     so = call(client, "post", url(w), body).json()
     done = call(client, "post", f"sales-orders/{so['id']}/submit/", {})
     assert done.status_code == 200, done.json()
-    return done.json()
+    out = done.json()
+    if out["waiting_for_stock"] and manual:
+        # Short: no pick list on Submit (Sidharth, 2026-12-08); these tests make
+        # one by hand ("Create ▾ › Pick List") to see what the rule picks.
+        made = call(client, "post", f"sales-orders/{so['id']}/pick-list/", {})
+        assert made.status_code == 201, made.json()
+        out = call(client, "get", f"sales-orders/{so['id']}/").json()
+    return out
 
 
 def picked(client, so):
@@ -261,3 +268,78 @@ def test_the_print_is_bin_by_bin_with_short_items(seller, world):  # noqa: F811
         body = pick_pdf(data, _letterhead(p.company), "By Customer")
     assert [r["location_name"] for _, r in bin_rows(data)] == ["FG-R1-A0", "FG-R1-B1"]
     assert body.startswith(b"%PDF") and data["items"][0]["short"] != "0"
+
+
+# Waiting for Stock (Sidharth, 2026-12-08, preview mockups/pick-when-in-stock/2-v2) ---
+
+
+def test_short_order_waits_with_no_pick_list(seller, world):  # noqa: F811
+    receive(world, world["bin"], "300", "A-LATE", TODAY + datetime.timedelta(days=200))
+    so = submit(seller, world, manual=False)  # 25 cartons = 600 packets; 300 there
+    assert so["status"] == "ordered" and so["pick_lists"] == []
+    assert so["waiting_for_stock"] is True
+    assert so["stock_cover"] == {"in_stock": 0, "items": 1}
+    assert so["lines"][0]["free_now"] == "12.5"
+    rows = call(seller, "get", url(world) + "?view=waiting").json()
+    assert [r["id"] for r in rows] == [so["id"]]
+    # A part pick list by hand still works; the rest goes on waiting.
+    made = call(seller, "post", f"sales-orders/{so['id']}/pick-list/", {})
+    assert made.status_code == 201, made.json()
+    assert call(seller, "get", f"sales-orders/{so['id']}/").json()["waiting_for_stock"] is True
+
+
+def test_order_in_stock_gets_its_pick_list_at_once(seller, world):  # noqa: F811
+    receive(world, world["bin"], "700", "A-LATE", TODAY + datetime.timedelta(days=200))
+    so = submit(seller, world, manual=False)
+    assert so["waiting_for_stock"] is False and len(so["pick_lists"]) == 1
+    assert so["pick_lists"][0]["all_in"] is True
+
+
+def test_goods_coming_in_pick_the_earliest_delivery_first(seller, world):  # noqa: F811
+    from selling import picking
+    from selling.models import PickList, SalesOrder
+
+    later = submit(
+        seller,
+        world,
+        cases="20",
+        manual=False,
+        delivery_date=str(TODAY + datetime.timedelta(days=9)),
+    )
+    sooner = submit(
+        seller,
+        world,
+        cases="20",
+        manual=False,
+        delivery_date=str(TODAY + datetime.timedelta(days=3)),
+    )
+    assert later["waiting_for_stock"] and sooner["waiting_for_stock"]
+    # 500 packets come in: enough for one order of 480, not for both.
+    receive(world, world["bin"], "500", "A-LATE", TODAY + datetime.timedelta(days=200))
+    with use_tenant(world["tenant"]):
+        branch = Branch.objects.get(pk=world["branch"])
+        user = SalesOrder.objects.get(pk=sooner["id"]).submitted_by
+        made = picking.recheck(branch.company, branch, user)
+        assert [p.order_id for p in made] == [sooner["id"]]
+        assert SalesOrder.objects.get(pk=sooner["id"]).waiting_for_stock is False
+        assert SalesOrder.objects.get(pk=later["id"]).waiting_for_stock is True
+        assert not PickList.objects.filter(order_id=later["id"]).exists()
+    # More comes in: the later order gets its list too.
+    receive(world, world["bin"], "500", "A-LATE", TODAY + datetime.timedelta(days=200))
+    with use_tenant(world["tenant"]):
+        made = picking.recheck(branch.company, branch, user)
+        assert [p.order_id for p in made] == [later["id"]]
+
+
+def test_customer_provided_items_cannot_be_sold(seller, world):  # noqa: F811
+    offered = call(seller, "get", url(world) + f"items/?customer={world['local']}").json()
+    assert world["tea"] in [i["id"] for i in offered]
+    with use_tenant(world["tenant"]):
+        Item.objects.filter(pk=world["tea"]).update(default_request_type=Item.CUSTOMER_PROVIDED)
+    lines = [{"item": world["tea"], "unit": world["case"], "qty": "1", "rate": "2280"}]
+    res = call(seller, "post", url(world), order(world, lines=lines))
+    assert res.status_code == 400
+    assert "is a Customer Provided item and cannot be sold" in str(res.json())
+    # Nor offered in the order's item picker (Sidharth, 2026-12-08).
+    offered = call(seller, "get", url(world) + f"items/?customer={world['local']}").json()
+    assert world["tea"] not in [i["id"] for i in offered]

@@ -220,6 +220,8 @@ def _order_out(o: SalesOrder, lines: bool = True) -> dict:
         "hold": o.hold or None,
         "bill_and_hold": o.bill_and_hold,
         "in_place": o.in_place,
+        # No pick list yet: not every line in stock (Sidharth, 2026-12-08).
+        "waiting_for_stock": o.waiting_for_stock and o.status in SalesOrder.OPEN,
         "min_order_value": str(o.customer.min_order_value),
         "customer": o.customer_id,
         "customer_name": o.customer.name,
@@ -290,6 +292,20 @@ def _order_out(o: SalesOrder, lines: bool = True) -> dict:
         from selling.delivery import brief as note_brief
 
         data["delivery_notes"] = [note_brief(n) for n in o.delivery_notes.order_by("id")]
+        if data["waiting_for_stock"]:
+            # What is free now for each line, and how many items are in full.
+            from selling import picking
+
+            cover = picking.free_now(o)
+            items = {ln.item_id: ln.item for ln in o.lines.all()}
+            for row in data["lines"]:
+                if row["item"] in cover:
+                    free = stock.in_unit(items[row["item"]], cover[row["item"]][1], row["unit"])
+                    row["free_now"] = _plain(free.quantize(Decimal("0.001")))
+            data["stock_cover"] = {
+                "in_stock": sum(1 for want, free in cover.values() if free >= want),
+                "items": len(cover),
+            }
         planned = _planned(o, data["lines"])
         data["purchase_orders"], data["shortages"], data["stock_transfers"] = planned
         data["credit_warning"] = (
@@ -579,6 +595,9 @@ def _save_order(o: SalesOrder, data: dict) -> None:
         unit_row = ItemUnit.objects.filter(item=item, unit_id=line["unit"]).first()
         if item.pk not in allowed and not (o.pk and o.lines.filter(item=item).exists()):
             problems.append(f"{item.name} is not sold to this customer.")
+        if item.default_request_type == Item.CUSTOMER_PROVIDED:
+            # The customer's own goods are never sold (Sidharth, 2026-12-08).
+            problems.append(f"{item.name} is a Customer Provided item and cannot be sold.")
         if unit_row is None:
             problems.append(f"Pick one of the units of {item.name}.")
         if line["qty"] <= 0:
@@ -784,7 +803,8 @@ def go_ahead(o: SalesOrder, user) -> None:
         in_place.go_ahead(o, user)
         return
     if not o.bill_and_hold:  # Bill and Hold goods are never picked or sent
-        picking.make(o, user)
+        # Only when every line is in stock, else it waits (Sidharth, 2026-12-08).
+        picking.make_when_in_stock(o, user)
     # Draft purchase orders for what the branch buys and will run short of
     # (Sidharth, 2026-11-21); items to make are noted until manufacturing is built.
     from buying import planning
@@ -825,7 +845,7 @@ def order_status(o: SalesOrder) -> None:
     o.save(update_fields=["status"])
 
 
-VIEWS = {"open", "draft", "hold", "done", "cancelled", "all"}
+VIEWS = {"open", "draft", "hold", "waiting", "done", "cancelled", "all"}
 
 
 # Each column search of the Sales Order list (SalesOrders.tsx COLUMNS) and what it looks in.
@@ -897,6 +917,8 @@ class OrderListView(APIView):
             rows = rows.filter(status__in=[SalesOrder.DRAFT, SalesOrder.ON_HOLD, *SalesOrder.OPEN])
         elif view == "hold":
             rows = rows.filter(status=SalesOrder.ON_HOLD)
+        elif view == "waiting":
+            rows = rows.filter(status__in=SalesOrder.OPEN, waiting_for_stock=True)
         elif view == "draft":
             rows = rows.filter(status=SalesOrder.DRAFT)
         elif view == "done":
@@ -1253,7 +1275,13 @@ class OrderItemsView(APIView):
         day = _day(request.query_params.get("date"))
         branch, area = _place(company, request.query_params)
         items = list(
-            picked(items_for_party(customer.party, "customer"), request.query_params)
+            # The customer's own goods are never sold, so never offered (Sidharth, 2026-12-08).
+            picked(
+                items_for_party(customer.party, "customer").exclude(
+                    default_request_type=Item.CUSTOMER_PROVIDED
+                ),
+                request.query_params,
+            )
             .select_related("sales_unit", "stock_unit")
             .prefetch_related("units__unit", "gst_rates")
         )
