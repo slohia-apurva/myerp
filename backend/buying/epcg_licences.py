@@ -717,7 +717,12 @@ def licence_out(lic: EpcgLicence, today: datetime.date | None = None, full: bool
     if not full:
         return data
     counts = _our_items(lic.company, lic.products.all())
+    from selling import export_licences
+
     return data | {
+        # Submitted export sales orders whose lines picked this licence (2026-12-09).
+        "export_orders": export_licences.orders_under_epcg(lic),
+        "export_on_order": str(export_licences.epcg_on_order(lic)),
         "imports": [
             {
                 "id": ln.pk,

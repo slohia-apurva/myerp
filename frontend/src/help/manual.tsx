@@ -6463,6 +6463,12 @@ export const MANUAL: Chapter[] = [
             "Used So Far", "Balance" and "Duty Saved So Far".
           </li>
           <li>
+            "Export Orders Under This Licence" lists the submitted sales orders
+            for overseas customers whose lines are under this licence (see
+            "Sales orders"), with the Export S.No, item, quantity and what is
+            still on order, and above it the total on order for each S.No.
+          </li>
+          <li>
             "Extensions and Closing": "+ Add Extension" records a DGFT letter
             that moves "Import Valid Till" or "Export Obligation Till": its
             "Date", "What" it moves, "DGFT Letter" and "New Date". The licence
@@ -6532,6 +6538,10 @@ export const MANUAL: Chapter[] = [
             the average to keep and what counts above it. Until a machine is bought under the licence the obligation is the licence's own
             figure; after that it follows the duty actually saved (6 times it, or 6 × 75% for an Indian machine). Exports count once export invoices are in Sales; until then the
             "Exports Against This Licence" box is empty, and nothing is typed on this page.
+          </li>
+          <li>
+            "Export Orders Under This Licence" lists the submitted sales orders for overseas customers whose lines picked this licence under "EPCG
+            Licence" (see "Sales orders"), with the item, its HSN, quantity and order value.
           </li>
           <li>
             An imported machine comes in under the licence on its bill of entry: under the fixed asset line, pick "EPCG Licence · S.No" (empty is
@@ -7012,6 +7022,47 @@ export const MANUAL: Chapter[] = [
             give the order its number. "Close" brings you back to the list.
           </li>
         </ol>
+        <h3>Export orders under advance and EPCG licences</h3>
+        <p>
+          When the customer is an overseas party, each line gets two more
+          pickers under the item, so that the export counts towards the
+          company's licences:
+        </p>
+        <ul>
+          <li>
+            "Advance Licence · Export S.No": the line's quantity is split over
+            the company's open advance licences whose export line has this item
+            under "Our Items". It fills in by itself: the licence whose "Export
+            Obligation Till" comes first takes what it still has left to export,
+            the next takes the rest, and anything no licence has room for is a
+            plain export. For example, if one licence has only 100 left, it
+            takes 100 and the next licence takes the balance. You can change a
+            licence or its quantity, remove one with ✕, or add one with "+ Add
+            Licence"; after that the split no longer fills in by itself for that
+            line. The line under the pickers says how much is a plain export,
+            or "adds up to …" when the licences take it all. "Save" and "Submit"
+            refuse a split that takes more than the line's quantity, or more
+            than a licence still has left (its obligation, less what was
+            exported, less what other submitted export orders hold).
+          </li>
+          <li>
+            "EPCG Licence": the EPCG licence this line's export counts for. Only
+            the company's own open EPCG licences whose "Products That Count"
+            hold the item's HSN are offered; when only one fits, it fills in by
+            itself. Pick "None" if the export should not count there.
+          </li>
+          <li>
+            "Advance Licences On This Order" and "EPCG Licences On This Order"
+            show, for each licence, the obligation, what was exported or counted
+            so far, what other submitted orders hold, this order, and what is
+            still to export after it. Click a licence number to open it. The
+            submitted order shows the licences under each item.
+          </li>
+          <li>
+            Customers in India see none of this. Exports are counted on the
+            licence from the export sales invoice, in a later step.
+          </li>
+        </ul>
         <h3>Credit limit</h3>
         <p>
           When what the customer owes plus this order is more than its credit
