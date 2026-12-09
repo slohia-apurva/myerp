@@ -106,6 +106,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         KeepTogether,
         LongTable,
         NextPageTemplate,
+        PageBreak,
         PageTemplate,
         Paragraph,
         Spacer,
@@ -871,19 +872,22 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             )
         )
         dues_parts = [Paragraph("DUE DATES", lab), dt, Spacer(1, 8)]
-    if o.get("posting"):
+
+    def posting_box(rows: list[dict], second: str = "For"):
+        """The LEDGER POSTING table: ledger, `second` (what for, or its group),
+        debit, credit and the total."""
         ph = style("ph", 7.5, colour=MUTED)
         phr = style("phr", 7.5, colour=MUTED, align="right")
         pdata = [
             [
                 Paragraph("Ledger", ph),
-                Paragraph("For", ph),
+                Paragraph(second, ph),
                 Paragraph(f"Debit {sym}", phr),
                 Paragraph(f"Credit {sym}", phr),
             ]
         ]
         dr = cr = Decimal(0)
-        for e in o["posting"]:
+        for e in rows:
             d, k = Decimal(e["debit"] or 0), Decimal(e["credit"] or 0)
             dr, cr = dr + d, cr + k
             pdata.append(
@@ -917,11 +921,10 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                 ]
             )
         )
-        story_tail += [Spacer(1, 14), KeepTogether([Paragraph("LEDGER POSTING", lab), pt])]
-    # Tracking tables after the posting, such as the bills an expense bill was
-    # spent for (buying/expense_against.py): {title, heads, rows, right, widths,
-    # total, note}.
-    for extra in o.get("linked_tables") or []:
+        return KeepTogether([Paragraph("LEDGER POSTING", lab), pt])
+
+    def extra_box(extra: dict):
+        """A tracking table: {title, heads, rows, right, widths, total, note}."""
         eh = style("eh", 7.5, colour=MUTED)
         ehr = style("ehr", 7.5, colour=MUTED, align="right")
         nums = extra["right"]
@@ -958,7 +961,14 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         part = [Paragraph(t(extra["title"]).upper(), lab), et]
         if extra.get("note"):
             part.append(Paragraph(t(extra["note"]), style("en", 7, 9.5, colour=MUTED)))
-        story_tail += [Spacer(1, 14), KeepTogether(part)]
+        return KeepTogether(part)
+
+    if o.get("posting"):
+        story_tail += [Spacer(1, 14), posting_box(o["posting"])]
+    # Tracking tables after the posting, such as the bills an expense bill was
+    # spent for (buying/expense_against.py).
+    for extra in o.get("linked_tables") or []:
+        story_tail += [Spacer(1, 14), extra_box(extra)]
     docs = imp.get("documents_labels") or []
     if is_import and (docs or imp.get("packing")):
         dl = []
@@ -1083,6 +1093,20 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         )
     )
     story_tail.append(end)
+    # Our Office Copy (Sidharth, 2026-12-09): the document as the party gets it,
+    # then a page of its postings (posting/print_postings.office_page).
+    if office := o.get("office"):
+        story_tail += [PageBreak(), Paragraph("OFFICE COPY · POSTINGS", lab)]
+        if office.get("intro"):
+            story_tail += [Paragraph(t(office["intro"]), style("oi", 8, 11, colour=MUTED))]
+        story_tail += [Spacer(1, 8)]
+        if office["posting"]:
+            story_tail += [posting_box(office["posting"], office["second"])]
+        else:
+            none = Paragraph(t(office["no_posting"]), body)
+            story_tail += [Paragraph("LEDGER POSTING", lab), none]
+        for extra in office["tables"]:
+            story_tail += [Spacer(1, 14), extra_box(extra)]
 
     # --- pages --------------------------------------------------------------------
     mark = _image(lh.get("mark"))

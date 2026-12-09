@@ -14,6 +14,7 @@ from core.models import Branch, Item, Package, WarehouseLocation
 from posting.models import GLEntry, StockLot, StockMove
 from selling import stock
 from tenancy.context import use_tenant
+from tests.test_books_reports import _pdf_text
 from tests.test_delivery_notes import books  # noqa: F401  (fixture)
 from tests.test_pick_lists import receive
 from tests.test_sales_orders import (  # noqa: F401  (fixtures)
@@ -155,6 +156,11 @@ def test_draft_dispatch_receive(stores, owner, depot):  # noqa: F811
     assert "Stock Adjustment" in posting["steps"][1]["books"]
     challan = call(stores, "get", f"stock-transfers/{t['id']}/pdf/")
     assert challan.status_code == 200 and challan["Content-Type"] == "application/pdf"
+    assert "Ledger Posting" not in _pdf_text(challan.content)  # the driver's copy
+    office = call(stores, "get", f"stock-transfers/{t['id']}/pdf/?layout=office")
+    text = _pdf_text(office.content)  # our Office Copy (Sidharth, 2026-12-09)
+    assert "Office Copy · Ledger Posting" in text and "Stock Adjustment" in text
+    assert "In Transit" in text
     refused = call(owner, "post", f"stock-transfers/{t['id']}/cancel/", {"reason": "x"})
     assert "Send the goods back" in str(refused.json())
 

@@ -11,6 +11,7 @@ import pytest
 from buying import invoice_pdf
 from buying.models import PurchaseInvoice
 from tenancy.context import use_tenant
+from tests.test_books_reports import _pdf_text
 from tests.test_direct_bills import _body, _url, office  # noqa: F401
 from tests.test_goods_receipts import box_line, grn, receipt, store, tea_line, url  # noqa: F401
 from tests.test_purchase_invoices import received  # noqa: F401
@@ -142,6 +143,7 @@ def _get(client, path, name):
     if keep := os.environ.get("KEEP_PRINTS"):
         with open(os.path.join(keep, f"{name}.pdf"), "wb") as f:
             f.write(got.content)
+    return got
 
 
 def test_the_return_challan_and_debit_note_print(store, buyer, received, alpha):
@@ -161,6 +163,19 @@ def test_the_return_challan_and_debit_note_print(store, buyer, received, alpha):
             "submit": True}  # fmt: skip
     note = call(buyer, "post", _dn_url(g), body).json()
     _get(buyer, f"debit-notes/{note['id']}/pdf/", "debit-note")
+    # The supplier's copies carry no postings; our Office Copy adds a page of
+    # them (Sidharth, 2026-12-09).
+    for path in (f"purchase-returns/{ret['id']}/pdf/", f"debit-notes/{note['id']}/pdf/"):
+        assert "LEDGER POSTING" not in _pdf_text(_get(buyer, path, "x").content)
+    text = _pdf_text(
+        _get(store, f"purchase-returns/{ret['id']}/pdf/?layout=office", "return-office").content
+    )
+    assert "OFFICE COPY · POSTINGS" in text and "Goods Received but Bills not Received" in text
+    assert "STOCK ENTRIES" in text
+    text = _pdf_text(
+        _get(buyer, f"debit-notes/{note['id']}/pdf/?layout=office", "debit-office").content
+    )
+    assert "OFFICE COPY · POSTINGS" in text and "This entry moves no stock." in text
     with use_tenant(alpha):
         challan = purchase_prints.return_data(PurchaseReturn.objects.get(pk=ret["id"]))
         dn = purchase_prints.debit_note_data(DebitNote.objects.get(pk=note["id"]))

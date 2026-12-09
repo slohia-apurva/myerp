@@ -130,9 +130,10 @@ const pillClass = (s: string) => (s === "received" ? "pill on" : s === "draft" |
 const plain = (n: number) => String(Number(n.toFixed(3)));
 const can = (session: SignedIn, action: string) => session.permissions.includes(`stock.${action}`);
 const today = () => new Date().toLocaleDateString("en-CA");
-const pdf = (id: number, download = false) => openTab(`/api/v1/stock-transfers/${id}/pdf/${download ? "?download=1" : ""}`);
+const pdf = (id: number, download = false, office = false) => openTab(`/api/v1/stock-transfers/${id}/pdf/${download ? "?download=1" : office ? "?layout=office" : ""}`);
 const printItems = (id: number) => [
   { label: "Delivery Challan", onClick: () => pdf(id) },
+  { label: "Office Copy (with postings)", onClick: () => pdf(id, false, true) },
   { label: "Download PDF", onClick: () => pdf(id, true) },
 ];
 

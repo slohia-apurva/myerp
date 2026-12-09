@@ -267,6 +267,7 @@ const printItems = (id: number, held = false) => [
     onClick: () => pdf(id, "copies"),
   },
   { label: "e-Way Bill", onClick: () => pdf(id, "eway") },
+  { label: "Office Copy (with postings)", onClick: () => pdf(id, "office") },
   ...(held ? [{ label: "Held Stock Statement", onClick: () => openTab(`/api/v1/sales-invoices/${id}/held-stock/`) }] : []),
   { label: "Download PDF", onClick: () => pdf(id, "invoice", true) },
 ];
