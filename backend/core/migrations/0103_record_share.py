@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0101_item_purchase_for_customer"),
+        ("core", "0102_item_retention_sample_qty"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
