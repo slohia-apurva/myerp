@@ -7192,15 +7192,24 @@ export const MANUAL: Chapter[] = [
         </p>
         <h3>Change an open list</h3>
         <p>
-          Click "Edit". Each item shows its rows with "Area", "Bin", "Batch",
-          "Package" and "Pick Qty (Stock Unit)". Each picker offers only what
-          is free in the one before it: the areas of the Despatch From branch,
-          the bins in that area, the batches in that bin and the packages of
-          that batch, each with how much is free. Change a row, remove it with
-          ✕, or click "+ Add package" to take some from another bag or bin.
-          "Still Short" shows what is left. Click "Save"; a row asking for
-          more than is free, a package on another list, or a line picking
-          more than was ordered, is refused with the reason.
+          Click "Edit". Under each item, "Choose packages" lists every free
+          package of the item in the Despatch From, 10 rows a page, with
+          "Package" (and "Bag 3 of 89"), "Area › Bin", "Batch", "Expiry", "In
+          Package" and "Take Qty". The packages the pick rule chose come
+          ticked. To take another bag instead, untick one and tick the other.
+          Type in "Search package no" to find a bag, and use "Show" (All,
+          Ticked or Not ticked), "Bin" and "Batch" to narrow the rows. The
+          tick box in the heading ticks or unticks the rows on the page. For a
+          big lot, type the first and last number under "Tick range" (for
+          example PK-001836 to PK-001915) and click "Tick" or "Untick". "Take
+          Qty" is the whole package; type less to take only part of it. Stock
+          with no package number shows as a "No package" row with its own
+          "Take Qty". The line under the grid adds up the ticks against what
+          was ordered: "Save" stays grey while they are more than ordered, or
+          less while free packages are still left to tick. Only free packages
+          are listed: not Quarantine or Rejected batches, and not packages on
+          another pick list or kept for a manufacturing order. Click "Save";
+          a package taken by someone else meanwhile is refused with the reason.
           "Discard changes" leaves the list as it was.
         </p>
         <h3>Pick from another branch</h3>

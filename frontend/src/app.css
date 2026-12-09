@@ -6524,6 +6524,37 @@ details.fold.off > summary .fold-title::before {
   vertical-align: -1px;
 }
 
+/* Pick list "Choose packages" grid (Sidharth, 2026-12-09, preview mockups/pick-list-tick/2). */
+.pick-choose-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+.pick-choose-tools input[type="search"] {
+  width: 220px;
+}
+.pick-choose-tools .combo {
+  width: 170px;
+}
+.pick-range {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.pick-range input {
+  width: 120px;
+}
+.pick-choose th.pick-tick,
+.pick-choose td.pick-tick {
+  width: 32px;
+}
+.pick-choose tr.pick-on > td {
+  background: #f0faf3;
+}
+
 /* Owner home, "Departments Today": the text and late badges wrap inside the box
    instead of pushing the table past its right edge; only the Open button keeps one line. */
 table.report.owner-depts td {
