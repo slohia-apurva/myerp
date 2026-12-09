@@ -476,6 +476,49 @@ export const MANUAL: Chapter[] = [
             and your "Latest Notices".
           </li>
         </ul>
+        <h3>Warehouse home page</h3>
+        <p>
+          The stock keeper starts on the "Warehouse" page of the Dashboard;
+          others who may see stock click "Warehouse" beside their other pages.
+          It counts the stores picked for you in Masters › People ("Stores
+          Looked After", shown once "Stores" is ticked), plus the entries you
+          made or that were shared with you ("Share With" on the entry). An
+          Owner sees every store. With more than one store, the picker at the
+          top right shows one store or all of them.
+        </p>
+        <ul>
+          <li>
+            The buttons "New Goods Receipt", "Scan Picking", "New Stock
+            Transfer", "Stock Summary" and "Racks and Bins" open those screens.
+            Goods receipts are made here, not on the Purchase page.
+          </li>
+          <li>
+            Six figures for today: "Goods Coming Today" (purchase order lines
+            due today or already late), "To Pick" (open pick lists, with those
+            due today), "Picked, Not Sent" (no delivery note yet), "Transfers
+            Arriving" (stock transfers on the way, with their bags), "MO
+            Materials to Pick" (open manufacturing orders whose materials are
+            not all issued) and "Batches Expiring" (within 30 days, with how
+            many are in Quarantine).
+          </li>
+          <li>
+            "To Do" lists only what needs doing: draft goods receipts, pick
+            lists to pick or picked with no delivery note, transfers to receive
+            or to send, manufacturing orders waiting for materials, customer
+            goods (Stock Receipt and Stock Delivery) drafts and batches in
+            Quarantine for over 7 days. Each line's button opens the list that
+            holds the work.
+          </li>
+          <li>
+            Below: "Goods Coming In: Late, Today and Next 3 Days" ("Receive"
+            opens a new goods receipt for the order, or "Open Saved Draft" when
+            one is saved), "Pick Lists to Pick", "Transfers and Customer Goods",
+            "Bags In and Out, Last 7 Days" (green in, gold out; today lighter),
+            "Stock in My Stores by Item Group" (a pie of bags in stock by main
+            item group) and "Batches Expiring or Held" (click a batch to trace
+            it).
+          </li>
+        </ul>
       </>
     ),
   },
@@ -2612,6 +2655,11 @@ export const MANUAL: Chapter[] = [
             Under "Works As", tick "Salesman", "Purchaser", "Stores", or more
             than one. A Salesman is offered on customers, a Purchaser on
             suppliers, Stores on goods receipts.
+          </li>
+          <li>
+            For a Stores person, pick the stores they look after under "Stores
+            Looked After" ("Add Store"; "Remove" takes one off). Their
+            Warehouse home page shows the work of these stores.
           </li>
           <li>
             If the person also signs in to MyERP, pick them in "MyERP User".

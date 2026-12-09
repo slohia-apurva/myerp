@@ -17,7 +17,7 @@ from accounts.models import User
 from core import duplicates, exchange, paging
 from core.api import EDIT, VIEW, Signed, _check
 from core.locks import refuse_key_changes
-from core.models import SalesPerson
+from core.models import Branch, SalesPerson
 from tenancy.context import tenant_atomic
 
 
@@ -27,9 +27,19 @@ class SalesPersonSerializer(serializers.ModelSerializer):
     )
     user_name = serializers.SerializerMethodField()
     party_count = serializers.IntegerField(read_only=True, default=0)
+    # Stores the person looks after (their Warehouse home page), Stores people only.
+    stores = serializers.PrimaryKeyRelatedField(
+        queryset=Branch.objects.all(), many=True, required=False
+    )
+    store_names = serializers.SerializerMethodField()
 
     def get_user_name(self, person) -> str:
         return person.user.display_name if person.user_id else ""
+
+    def get_store_names(self, person) -> list[str]:
+        if not person.pk:
+            return []
+        return [store_label(b) for b in person.stores.all()]
 
     class Meta:
         model = SalesPerson
@@ -39,6 +49,8 @@ class SalesPersonSerializer(serializers.ModelSerializer):
             "is_salesman",
             "is_purchaser",
             "is_stores",
+            "stores",
+            "store_names",
             "mobile",
             "email",
             "user",
@@ -47,6 +59,10 @@ class SalesPersonSerializer(serializers.ModelSerializer):
             "is_active",
             "party_count",
         ]
+
+
+def store_label(branch) -> str:
+    return f"{branch.company.name} · {branch.name}"
 
 
 def _save_person(person: SalesPerson, data: dict) -> SalesPerson:
@@ -105,7 +121,16 @@ def _save_person(person: SalesPerson, data: dict) -> SalesPerson:
         person.full_clean(validate_constraints=False)
     except DjangoValidationError as exc:
         raise ValidationError(exc.message_dict) from exc
+    stores = data.get("stores")
+    if stores and not person.is_stores:
+        raise ValidationError(
+            {"stores": ['Tick "Stores" to pick the stores this person looks after.']}
+        )
     person.save()
+    if stores is not None:
+        person.stores.set(stores if person.is_stores else [])
+    elif not person.is_stores:
+        person.stores.clear()
     return person
 
 
@@ -175,7 +200,7 @@ exchange.register(
         queryset=lambda ctx: SalesPerson.objects.select_related("user").order_by("name"),
         save=lambda ctx, person, data: _save_person(person or SalesPerson(), data),
         search=lambda ctx, rows, params: _search(rows, params),
-        exclude=("user_name", "party_count"),
+        exclude=("user_name", "party_count", "stores", "store_names"),
         codecs={"user": USER},
         labels={
             "is_salesman": "Salesman",
@@ -190,6 +215,7 @@ exchange.register(
 def _people():
     return (
         SalesPerson.objects.select_related("user")
+        .prefetch_related("stores__company")
         .annotate(party_count=Count("ledgers"))
         .order_by("name")
     )
@@ -314,3 +340,24 @@ class SalesPersonDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         _save_person(person, dict(serializer.validated_data))
         return Response(SalesPersonSerializer(_people().get(pk=person.pk)).data)
+
+
+class StoreChoicesView(APIView):
+    """GET: the stores a Stores person may look after: every active branch of the
+    companies the signed-in person may work in, as "Company · Branch"."""
+
+    permission_classes = [Signed]
+
+    def get(self, request):
+        _check(request, VIEW)
+        from core.companies import visible_companies
+
+        rows = Branch.objects.filter(
+            company__in=visible_companies(request.user), is_active=True
+        ).select_related("company")
+        return Response(
+            [
+                {"id": b.pk, "name": store_label(b)}
+                for b in sorted(rows, key=lambda b: (b.company.name, b.name))
+            ]
+        )

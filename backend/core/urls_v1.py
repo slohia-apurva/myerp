@@ -347,6 +347,9 @@ urlpatterns = [
     path("brands/", brands.BrandListView.as_view(), name="brands"),
     path("sales-people/", sales_people.SalesPersonListView.as_view(), name="sales-people"),
     path(
+        "sales-people/stores/", sales_people.StoreChoicesView.as_view(), name="sales-people-stores"
+    ),
+    path(
         "sales-people/<int:pk>/",
         sales_people.SalesPersonDetailView.as_view(),
         name="sales-person",

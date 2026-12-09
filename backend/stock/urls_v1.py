@@ -1,8 +1,13 @@
 from django.urls import path
 
-from stock import adjustment, customer, item_setup, opening, own_use, transfers
+from stock import adjustment, customer, item_setup, opening, own_use, transfers, warehouse_dashboard
 
 urlpatterns = [
+    path(
+        "companies/<int:pk>/warehouse-dashboard/",
+        warehouse_dashboard.WarehouseDashboardView.as_view(),
+        name="warehouse-dashboard",
+    ),
     path(
         "companies/<int:pk>/item-setup-check/",
         item_setup.ItemSetupCheckView.as_view(),
