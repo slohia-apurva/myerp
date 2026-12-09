@@ -933,6 +933,7 @@ class OpeningStockPdfView(APIView):
 
     def get(self, request, pk: int):
         from core import printout
+        from posting import print_postings
 
         _see(request)
         e = _entry(request, pk)
@@ -982,7 +983,15 @@ class OpeningStockPdfView(APIView):
             "rows": rows,
         }
         title = f"Opening Stock {data['number'] or 'Draft'}"
-        response = printout.pdf_response(title, scope, [sheet], data["number"] or KIND)
+        extra = print_postings.sheets(
+            {"rows": [], "posted": e.status != "draft"},
+            e.company,
+            [KIND],
+            e.pk,
+            e.status == "draft",
+            none_note="No ledger entry: the stock ledgers' opening balances carry this value.",
+        )
+        response = printout.pdf_response(title, scope, [sheet, *extra], data["number"] or KIND)
         if request.query_params.get("download") != "1":
             response["Content-Disposition"] = response["Content-Disposition"].replace(
                 "attachment", "inline"

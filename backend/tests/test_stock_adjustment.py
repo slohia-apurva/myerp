@@ -13,6 +13,7 @@ from posting import accounts
 from posting.models import GLEntry, StockMove
 from posting.service import StockLine, Voucher, post
 from tenancy.context import tenant_atomic, use_tenant
+from tests.test_books_reports import _pdf_text
 from tests.test_delivery_notes import books  # noqa: F401  (fixture)
 from tests.test_opening_stock import batched  # noqa: F401  (fixture)
 from tests.test_sales_orders import call, owner, world  # noqa: F401  (fixtures)
@@ -313,6 +314,9 @@ def test_stock_adjustment_prints(owner, counted):  # noqa: F811
     made = call(owner, "post", url(w), body(w, one)).json()
     slip = call(owner, "get", f"stock-adjustments/{made['id']}/pdf/")
     assert slip.status_code == 200 and slip["Content-Type"] == "application/pdf"
+    text = _pdf_text(slip.content)  # a draft: what Submit will post (Sidharth, 2026-12-09)
+    assert "Ledger Posting · Not yet posted" in text
+    assert "Stock Entries · Not yet posted" in text
 
 
 def test_a_submit_stopped_for_ledgers_keeps_one_draft(owner, counted):  # noqa: F811

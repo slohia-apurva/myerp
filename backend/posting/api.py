@@ -319,8 +319,8 @@ def stock_entries(company: Company, kinds: list[str], pk: int) -> dict:
     }
 
 
-def _moved_by(company: Company, kind: str, pk: int) -> list[dict]:
-    """The goods receipts (or delivery notes) an invoice billed, with what each moved."""
+def moving_docs(company: Company, kind: str, pk: int):
+    """The goods receipts (or delivery notes) an invoice billed."""
     if kind == "purchase_invoice":
         from buying.models import GoodsReceipt, PurchaseInvoiceLine
 
@@ -335,9 +335,14 @@ def _moved_by(company: Company, kind: str, pk: int) -> list[dict]:
         docs = DeliveryNote.objects.filter(
             company=company, pk__in=billed.values("note_line__note_id")
         )
+    return docs.order_by("id")
+
+
+def _moved_by(company: Company, kind: str, pk: int) -> list[dict]:
+    """The goods receipts (or delivery notes) an invoice billed, with what each moved."""
     source = MOVED_BY[kind]
     out = []
-    for d in docs.order_by("id"):
+    for d in moving_docs(company, kind, pk):
         moves = StockMove.objects.filter(
             voucher_type=source, voucher_id=d.pk, is_reversal=False
         ).select_related("item__stock_unit")

@@ -12,6 +12,7 @@ from core.models import Batch, Company, Item, Ledger, WarehouseLocation
 from posting.models import GLEntry, StockLot, StockMove
 from posting.service import StockLine, Voucher, post
 from tenancy.context import tenant_atomic, use_tenant
+from tests.test_books_reports import _pdf_text
 from tests.test_delivery_notes import books  # noqa: F401  (fixture)
 from tests.test_sales_orders import HOST, call, owner, world  # noqa: F401  (fixtures)
 from tests.test_stock_transfers import stores  # noqa: F401  (fixture)
@@ -251,6 +252,13 @@ def test_opening_stock_prints(owner, batched):  # noqa: F811
     made = call(owner, "post", url(w), body(w, [line(w, batch_number="L-1")])).json()
     slip = call(owner, "get", f"opening-stock/{made['id']}/pdf/")
     assert slip.status_code == 200 and slip["Content-Type"] == "application/pdf"
+    assert "Stock Entries · Not yet posted" in _pdf_text(slip.content)
+    done = call(owner, "post", f"opening-stock/{made['id']}/submit/", {})
+    assert done.status_code == 200, done.json()
+    text = _pdf_text(call(owner, "get", f"opening-stock/{made['id']}/pdf/").content)
+    # Postings print too (Sidharth, 2026-12-09): no GL, the batch moved into its bin.
+    assert "No ledger entry" in text and "Not yet posted" not in text
+    assert "Stock Entries" in text and "L-1" in text
 
 
 def test_every_bag_is_numbered_and_bags_are_a_must(owner, batched):  # noqa: F811

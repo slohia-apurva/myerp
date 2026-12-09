@@ -720,6 +720,7 @@ class OwnUsePdfView(APIView):
 
     def get(self, request, pk: int):
         from core import printout
+        from posting import print_postings
 
         _check(request, "view")
         e = _entry(request, pk)
@@ -758,7 +759,9 @@ class OwnUsePdfView(APIView):
             "rows": rows,
         }
         title = f"Issue Slip {data['number'] or 'Draft'}"
-        response = printout.pdf_response(title, scope, [sheet], data["number"] or KIND)
+        draft = e.status == "draft"
+        extra = print_postings.sheets(ledger_posting(e), e.company, [KIND], e.pk, draft)
+        response = printout.pdf_response(title, scope, [sheet, *extra], data["number"] or KIND)
         if request.query_params.get("download") != "1":
             response["Content-Disposition"] = response["Content-Disposition"].replace(
                 "attachment", "inline"
