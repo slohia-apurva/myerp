@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { StockEntries } from "./StockEntries";
-import { api, upload, type SignedIn } from "./api";
+import { api, ApiError, upload, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { PageHeader } from "./Brand";
@@ -421,6 +421,10 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
     try {
       done(current ? await api<Entry>(`v1/opening-stock/${current}/`, body, "PATCH") : await api<Entry>(`v1/companies/${companyId}/opening-stock/`, body));
     } catch (err) {
+      // A refused Submit (missing ledgers, attachments) still saved the draft: read it again, so
+      // pressing Submit once more submits that draft and does not make a second one (2026-12-09).
+      const kept = err instanceof ApiError ? (err.data as { id?: number } | undefined)?.id : undefined;
+      if (submit && (kept || current)) api<Entry>(`v1/opening-stock/${kept || current}/`).then(done, () => undefined);
       setError(err);
     }
     setBusy(false);
