@@ -51,6 +51,7 @@ from selling.models import (
     DeliveryNoteBin,
     DeliveryNoteLine,
     PickList,
+    SalesInvoice,
     SalesOrder,
     SalesOrderLine,
 )
@@ -773,6 +774,14 @@ NOTE_SORTS = {
 }
 
 
+def not_billed(rows):
+    """Submitted notes with no submitted invoice yet (the list's "Not Billed" view and
+    the sales home page's To Do)."""
+    return rows.filter(status=DeliveryNote.SUBMITTED).exclude(
+        invoices__status=SalesInvoice.SUBMITTED
+    )
+
+
 def _note_page(rows, params) -> dict:
     """?page=N: one page of 25 for the Delivery Note list (core/paging.py entry_page)."""
     return paging.entry_page(
@@ -786,7 +795,7 @@ def _note_page(rows, params) -> dict:
 
 
 class NoteListView(APIView):
-    """GET ?view=draft|submitted|cancelled|all&q=text: the company's notes."""
+    """GET ?view=draft|submitted|not_billed|cancelled|all&q=text: the company's notes."""
 
     permission_classes = [Signed]
 
@@ -797,6 +806,8 @@ class NoteListView(APIView):
         view = request.query_params.get("view", "all")
         if view in VIEWS:
             rows = rows.filter(status=view)
+        elif view == "not_billed":
+            rows = not_billed(rows)
         for word in request.query_params.get("q", "").split():
             rows = rows.filter(
                 Q(number__icontains=word)
