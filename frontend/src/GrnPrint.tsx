@@ -9,6 +9,8 @@ import type { Place } from "./PurchaseOrders";
 
 /** The goods receipt's prints (Sidharth, 2026-11-15, previews 42 and 44):
  * - "Goods Receipt Note": A4, no rates or values, with a bin-wise storage summary;
+ * - "Office Copy (with postings)" (Sidharth, 2026-12-09): the same note, then a page of its
+ *   "Ledger Posting" and "Stock Entries" for our file (the note itself carries no values);
  * - "Bin Sheets (A4)": one page per bin the receipt filled, to hang at the bin, with the
  *   bin's barcode and a QR code that opens "Bin contents" on a phone;
  * - "Bag Labels": one label per bag, 100 × 50 mm on a label printer or 24 to an A4 sheet;
@@ -31,8 +33,14 @@ type Letterhead = {
   fssai: string;
 };
 type Receipt = GoodsReceipt & { letterhead: Letterhead; supplier_place: Place & { name?: string }; branch_title?: string };
-export type PrintKind = "note" | "bins" | "labels" | "sheet" | "samples" | "samplesheet";
-export const PRINT_KINDS: PrintKind[] = ["note", "bins", "labels", "sheet", "samples", "samplesheet"];
+export type PrintKind = "note" | "office" | "bins" | "labels" | "sheet" | "samples" | "samplesheet";
+export const PRINT_KINDS: PrintKind[] = ["note", "office", "bins", "labels", "sheet", "samples", "samplesheet"];
+
+type PostingRow = { ledger_name: string; group_name: string; debit: string; credit: string; missing: boolean };
+type Posting = { posted: boolean; reversed: boolean; rows: PostingRow[]; note: string };
+type MoveRow = { item_name: string; item_number: string; place: string; batch: string; qty_in: string; qty_out: string; unit: string; rate: string; value: string };
+type Moves = { posted: boolean; reversed: boolean; rows: MoveRow[] };
+type Postings = { ledger: Posting; stock: Moves };
 
 const dmy = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "");
 const qty = (v: string | number | null | undefined) => Number(v ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 6 });
@@ -84,23 +92,31 @@ function binRows(r: GoodsReceipt): BinRow[] {
 export function GrnPrint({ id, kind, only }: { id: number; kind: PrintKind; only: number[] }) {
   const [r, setR] = useState<Receipt | null>(null);
   const [error, setError] = useState<unknown>("");
+  const [postings, setPostings] = useState<Postings | null>(null);
   useEffect(() => {
     api<Receipt>(`v1/goods-receipts/${id}/?print=1`).then(setR, setError);
   }, [id]);
+  useEffect(() => {
+    if (kind !== "office" || !r) return;
+    Promise.all([
+      api<Posting>(`v1/goods-receipts/${id}/ledger-posting/`),
+      api<Moves>(`v1/companies/${r.company}/stock-entries/?kind=goods_receipt&id=${id}`),
+    ]).then(([ledger, stock]) => setPostings({ ledger, stock }), setError);
+  }, [kind, id, r]);
   useEffect(() => {
     document.body.classList.add("printing-doc");
     return () => document.body.classList.remove("printing-doc");
   }, []);
   useEffect(() => {
-    if (!r) return;
-    const what = { note: "Goods receipt note", bins: "Bin sheets", labels: "Bag labels", sheet: "Bag labels", samples: "Retention sample labels", samplesheet: "Retention sample labels" }[kind];
+    if (!r || (kind === "office" && !postings)) return;
+    const what = { note: "Goods receipt note", office: "Goods receipt note (office copy)", bins: "Bin sheets", labels: "Bag labels", sheet: "Bag labels", samples: "Retention sample labels", samplesheet: "Retention sample labels" }[kind];
     document.title = `${what} ${r.number || "draft"}`;
     // Sample labels are set up first (how many, size, which batches); printed with "Print Labels".
     if (kind === "samples" || kind === "samplesheet") return;
     // Give the QR pictures a moment to load before the print window opens.
     const t = setTimeout(() => window.print(), kind === "bins" ? 900 : 400);
     return () => clearTimeout(t);
-  }, [r, kind]);
+  }, [r, kind, postings]);
   if (!r)
     return (
       <section className="page">
@@ -128,6 +144,12 @@ export function GrnPrint({ id, kind, only }: { id: number; kind: PrintKind; only
         </button>
       </div>
       {kind === "note" && <ReceiptNote r={r} />}
+      {kind === "office" && (
+        <>
+          <ReceiptNote r={r} office />
+          {postings ? <OfficePostings r={r} postings={postings} /> : <ErrorNote error={error} />}
+        </>
+      )}
       {kind === "bins" && <BinSheets r={r} />}
       {kind === "labels" && <BagLabels co={r.letterhead.name} foot={`${dmy(r.receipt_date)} · GRN ${r.number}`} bags={bags} />}
       {kind === "sheet" && <LabelSheets number={r.number} bags={bags} />}
@@ -135,8 +157,10 @@ export function GrnPrint({ id, kind, only }: { id: number; kind: PrintKind; only
   );
 }
 
+const NOTE_PAGE = `@page { size: A4; margin: 12mm 11mm 14mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 600 8pt Inter, sans-serif; color: #14532d; } }`;
 const PAGE_RULES: Record<PrintKind, string> = {
-  note: `@page { size: A4; margin: 12mm 11mm 14mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 600 8pt Inter, sans-serif; color: #14532d; } }`,
+  note: NOTE_PAGE,
+  office: NOTE_PAGE,
   bins: `@page { size: A4; margin: 12mm 12mm 12mm; }`,
   labels: `@page { size: 100mm 50mm; margin: 0; }`,
   sheet: `@page { size: A4; margin: 0; }`,
@@ -146,7 +170,7 @@ const PAGE_RULES: Record<PrintKind, string> = {
 
 // Goods Receipt Note -----------------------------------------------------------------
 
-function ReceiptNote({ r }: { r: Receipt }) {
+function ReceiptNote({ r, office = false }: { r: Receipt; office?: boolean }) {
   const lh = r.letterhead;
   const sp = r.supplier_place ?? {};
   const rows = binRows(r);
@@ -188,6 +212,7 @@ function ReceiptNote({ r }: { r: Receipt }) {
           <h1>GOODS RECEIPT NOTE</h1>
           <div className="po-no">{r.number || "Draft · number on Submit"}</div>
           <div className="po-date">Date {dmy(r.receipt_date)}</div>
+          {office && <div className="po-date grn-office">Office Copy</div>}
         </div>
       </div>
       <div className="grn-doc-cards">
@@ -340,6 +365,92 @@ function ReceiptNote({ r }: { r: Receipt }) {
         <div>Authorised Signatory</div>
       </div>
       <div className="grn-doc-foot">{r.number || "Draft"} · Computer-generated goods receipt · No rates or values are printed</div>
+    </div>
+  );
+}
+
+/** The Office Copy's own page: what the receipt posted, as its screen shows it. */
+function OfficePostings({ r, postings }: { r: Receipt; postings: Postings }) {
+  const { ledger, stock } = postings;
+  const sum = (xs: string[]) => xs.reduce((s, v) => s + Number(v || 0), 0);
+  const amt = (v: string | number) => (Number(v) ? Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "");
+  const state = r.status === "draft" ? " Not yet posted: these lines are what Submit will post." : r.status === "cancelled" ? " Cancelled: these entries were reversed." : "";
+  return (
+    <div className="grn-doc grn-office-page">
+      <div className="po-lab grn-doc-h">Office Copy · Postings</div>
+      <div className="po-mut">
+        {r.number || "Draft"} · The pages before this are the note as it goes out; this page is for our office file only.{state}
+      </div>
+      <div className="po-lab grn-doc-h">Ledger Posting</div>
+      {ledger.rows.length ? (
+        <table className="po-items">
+          <thead>
+            <tr>
+              <th>Ledger</th>
+              <th>Ledger Group</th>
+              <th className="po-r">Debit ₹</th>
+              <th className="po-r">Credit ₹</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ledger.rows.map((x, i) => (
+              <tr key={i} className={i % 2 ? "alt" : undefined}>
+                <td>{x.missing ? `${x.ledger_name} (not set yet)` : x.ledger_name}</td>
+                <td>{x.group_name}</td>
+                <td className="po-r">{amt(x.debit)}</td>
+                <td className="po-r">{amt(x.credit)}</td>
+              </tr>
+            ))}
+            <tr className="po-total">
+              <td colSpan={2}>Total</td>
+              <td className="po-r">{amt(sum(ledger.rows.map((x) => x.debit)))}</td>
+              <td className="po-r">{amt(sum(ledger.rows.map((x) => x.credit)))}</td>
+            </tr>
+          </tbody>
+        </table>
+      ) : (
+        <div>{ledger.note || "No ledger entry."}</div>
+      )}
+      <div className="po-lab grn-doc-h">Stock Entries</div>
+      {stock.rows.length ? (
+        <table className="po-items">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Store › Bin</th>
+              <th>Batch</th>
+              <th className="po-r">In</th>
+              <th className="po-r">Out</th>
+              <th>Unit</th>
+              <th className="po-r">Rate ₹</th>
+              <th className="po-r">Value ₹</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stock.rows.map((x, i) => (
+              <tr key={i} className={i % 2 ? "alt" : undefined}>
+                <td>
+                  {x.item_name}
+                  <div className="po-mut">{x.item_number}</div>
+                </td>
+                <td>{x.place}</td>
+                <td>{x.batch || "–"}</td>
+                <td className="po-r">{x.qty_in && qty(x.qty_in)}</td>
+                <td className="po-r">{x.qty_out && qty(x.qty_out)}</td>
+                <td>{x.unit}</td>
+                <td className="po-r">{amt(x.rate)}</td>
+                <td className="po-r">{amt(x.value)}</td>
+              </tr>
+            ))}
+            <tr className="po-total">
+              <td colSpan={7}>Total</td>
+              <td className="po-r">{amt(sum(stock.rows.map((x) => x.value)))}</td>
+            </tr>
+          </tbody>
+        </table>
+      ) : (
+        <div>{r.status === "draft" ? "Not yet posted: the stock moves when this receipt is submitted." : "This receipt moved no stock."}</div>
+      )}
     </div>
   );
 }

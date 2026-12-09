@@ -313,6 +313,7 @@ function printMenu(companyId: number, id: number | null, opts: { submitted?: boo
   const noSubmit = opts.submitted ? undefined : "Samples are labelled once the receipt is submitted";
   return [
     { label: "Goods Receipt Note", onClick: open("note") },
+    { label: "Office Copy (with postings)", onClick: open("office") },
     { label: "Bin Sheets (A4)", onClick: open("bins") },
     { label: "Bag Labels (label printer, 100 × 50 mm)", onClick: open("labels"), disabled: !opts.submitted, title: noBags },
     { label: "Bag Labels (A4 sheet, 24 per page)", onClick: open("sheet"), disabled: !opts.submitted, title: noBags },

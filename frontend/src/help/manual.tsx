@@ -5636,6 +5636,12 @@ export const MANUAL: Chapter[] = [
             or values are printed.
           </li>
           <li>
+            "Office Copy (with postings)": the same note marked "Office Copy",
+            then a page of its own with the "Ledger Posting" and "Stock
+            Entries" (rates and values) for our file. A draft's page says "Not
+            yet posted".
+          </li>
+          <li>
             "Bin Sheets (A4)": one A4 page for each bin the receipt put goods
             into, to stick on or hang at the bin. The bin's name is printed
             large with its barcode and a QR code, then what this receipt put
