@@ -1057,6 +1057,8 @@ class OrderCancelView(APIView):
 
         for p in o.pick_lists.filter(status__in=PickList.HOLDING):
             cancel(p, request.user, "The sales order was cancelled.")
+        # Draft material requests to the customer are no longer needed.
+        o.material_requests.filter(status="draft").delete()
         return Response(_fresh(o))
 
 

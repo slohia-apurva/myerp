@@ -56,3 +56,15 @@ def _credit_note(request, pk: int) -> attachments.Found:
 
 
 attachments.register("credit_note", _credit_note, "Credit Note")
+
+
+def _material_request(request, pk: int) -> attachments.Found:
+    from selling.material_requests import _request
+
+    if not request.user.can("sales.view"):
+        raise attachments.NotFound("No such material request.")
+    return attachments.Found(_request(request, pk), request.user.can("sales.create"))
+
+
+# The customer's reply, their challan copy.
+attachments.register("material_request", _material_request, "Material Request")

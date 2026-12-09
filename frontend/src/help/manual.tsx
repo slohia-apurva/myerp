@@ -7706,6 +7706,83 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "material-requests",
+    title: "Material requests to customers",
+    summary:
+      "Asking a customer for their own goods (Customer Provided items) that job work for their order needs and we do not hold.",
+    body: (
+      <>
+        <p>
+          When we make goods as job work for a customer, the Bill of Materials uses
+          their own goods: their tea, their printed tins or pouches (items whose
+          "Main Fulfilment" is "Customer Provided", with that customer set on the
+          item). If those goods are not with us, the customer must send them. A
+          Material Request to Customer lists what to send, how much, by when and
+          where. Nothing goes into the books.
+        </p>
+        <p>
+          <b>Made on Submit of the Sales Order.</b> When a Sales Order's "Submit"
+          makes draft Manufacturing Orders, their materials are checked. A short
+          material of the customer's own is put on a draft Material Request to
+          that customer: one request per customer per order. A material needed
+          by several products on the order is one line with the total; its "For"
+          column shows each Manufacturing Order and how much of the total it
+          needs. The order's "Shortages planned on Submit" note links the draft.
+          Quantities are in the item's stock unit and are only what is short
+          (the Manufacturing Order already holds the Bill of Materials' loss %
+          and any retention samples). "Needed By" is the day before the
+          earliest Manufacturing Order is due, and never before today.
+        </p>
+        <p>
+          <b>Nothing is mailed by itself.</b> Open the draft (Entry › Sales ›
+          "Material Request to Customer", or the link on the Sales Order), press
+          "Edit" to change quantities, add another of the customer's own items
+          or remove a line, then press "Submit". The request gets its number and
+          the "Email Customer" box opens, filled in:
+        </p>
+        <ul>
+          <li>
+            "To" is whom the order's mails go to (else the customer's main
+            contact); "CC" holds the store's email, the salesman and you.
+          </li>
+          <li>
+            The mail lists each item with the customer's own item code and our
+            item code, and the quantity.
+          </li>
+          <li>
+            "Send to" gives our company name, the "Deliver To" branch's address,
+            GSTIN, and the receiving person with their phone, from the Branch
+            master ("Contact Person", "Phone"). Fill those in once on each branch.
+            The customer is asked to send a delivery challan quoting the request
+            number and our item codes, and an e-way bill where needed.
+          </li>
+          <li>
+            The request goes as a PDF ("Print ▾" shows the same one). Change the
+            words if needed and press "Send". The request then shows when it was
+            mailed and to whom; "Email Customer" can send it again as a reminder.
+          </li>
+        </ul>
+        <p>
+          A request can also be made by hand with "New" on the list: pick the
+          customer (only customers who have their own items with us are
+          offered), the branch the goods are to come to, and their items. A
+          draft can be deleted ("Delete Draft"); a submitted one is cancelled
+          with a reason ("Cancel Request"). Cancelling a Sales Order deletes its
+          draft requests.
+        </p>
+        <p>
+          The list shows 25 requests a page, newest first, with a "Search" box
+          under each heading; "Show" picks Open, Drafts, Submitted, Received,
+          Cancelled or All. Each request has the "Attachments" box (for the
+          customer's reply or challan) and the "Connections" box, which links the
+          Sales Order and its Manufacturing Orders. Receiving the goods against a
+          request, with "Received" and "Pending" filled in for each line, is
+          coming next.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "credit-notes",
     title: "Credit notes",
     summary:

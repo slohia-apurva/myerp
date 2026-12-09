@@ -168,6 +168,9 @@ type Shortage = {
   /** Bill and Hold: what free stock gives, in stock units, held with "Bill and Hold Now" (Sidharth, 2026-12-08). */
   from_stock?: string;
   from_name?: string;
+  /** A Customer Provided material: the draft Material Request to its customer (Sidharth, 2026-12-09). */
+  request?: number;
+  customer_name?: string;
 };
 type Customer = {
   id: number;
@@ -1372,6 +1375,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const pos = (order.purchase_orders ?? []).filter((p) => p.status !== "cancelled");
   const stHref = (tid: number) => `#/companies/${companyId}/stock-transfers?view=${tid}`;
   const moHref = (mid: number) => `#/companies/${companyId}/manufacturing-orders?view=${mid}`;
+  const mrHref = (rid: number) => `#/companies/${companyId}/material-requests?view=${rid}`;
   const sts = (order.stock_transfers ?? []).filter((t) => t.status !== "cancelled");
   const shortages = (order.shortages ?? []).filter((n) => n.action !== "ok" || Number(n.from_stock ?? 0) > 0);
   const planned = (order.shortages ?? []).length > 0;
@@ -1617,6 +1621,12 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                           <a href={moHref(n.mo)}>draft Manufacturing Order</a> for {n.qty} {n.unit_name}
                           {n.by && `, due ${showDate(n.by)}`}
                         </>
+                      ) : n.action === "ask" && n.request ? (
+                        <>
+                          the customer's own goods: <a href={mrHref(n.request)}>draft Material Request</a> to {n.customer_name} for {n.qty} {n.unit_name}
+                        </>
+                      ) : n.action === "ask" || n.action === "ask_failed" ? (
+                        `the customer's own goods: no request made: ${n.message}`
                       ) : n.action === "make_failed" ? (
                         `Manufacture: no order made: ${n.message}`
                       ) : n.action === "make" ? (

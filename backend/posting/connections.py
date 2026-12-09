@@ -39,6 +39,7 @@ SEE = {
     "manufacturing_order": ("production.view",),
     "stock_transfer": ("stock.view",),
     "stock_receipt": ("stock.view",),
+    "material_request": ("sales.view",),
 }
 LABELS = {
     **NAMES,
@@ -74,6 +75,7 @@ SHORT = {
     "stock_transfer": "Transfer",
     "expense_bill": "Expenses",
     "stock_receipt": "Stock Receipt",
+    "material_request": "Material Request",
 }
 PURCHASE_CHAIN = [
     "purchase_order",
@@ -99,6 +101,7 @@ def _date(obj):
         "adj_date",
         "boe_date",
         "complaint_date",
+        "request_date",
         "transfer_date",
         "entry_date",
     ):
@@ -122,7 +125,7 @@ def _note(kind: str, obj) -> str:
     if kind == "debit_note":
         bits.append(obj.get_reason_display())
     if kind == "manufacturing_order":
-        bits.append(f"{obj.item.code} · {obj.item.name}" if obj.item_id else "")
+        bits.append(f"{obj.item.item_number} · {obj.item.name}" if obj.item_id else "")
     total = getattr(obj, "total", None)
     if total and kind != "purchase_order" and kind != "sales_order":
         bits.append(rupees(total))
@@ -417,6 +420,7 @@ def _so(o):
                 ("purchase_order", o.purchase_orders.all()),
                 ("manufacturing_order", ManufacturingOrder.objects.filter(sales_order=o)),
                 ("stock_transfer", o.stock_transfers.all()),
+                ("material_request", o.material_requests.all()),
             ],
         ),
         (
@@ -507,9 +511,16 @@ def _cn(n):
     ]
 
 
+def _requests_for(mo):
+    from selling.models import MaterialRequest
+
+    return MaterialRequest.objects.filter(lines__uses__contains=[{"mo": mo.pk}]).distinct()
+
+
 def _mo(o):
     return [], [
         ("Came From", [("sales_order", [o.sales_order] if o.sales_order_id else [])]),
+        ("Customer's Goods", [("material_request", _requests_for(o))]),
         (
             "Made From It",
             [
@@ -520,6 +531,25 @@ def _mo(o):
                 ),
                 ("later", "Production Entry", "not built yet: what was made will show here"),
             ],
+        ),
+    ]
+
+
+def _mr(r):
+    from manufacturing.models import ManufacturingOrder
+
+    mos = {u.get("mo") for ln in r.lines.all() for u in ln.uses if u.get("mo")}
+    return [], [
+        (
+            "Came From",
+            [
+                ("sales_order", [r.sales_order] if r.sales_order_id else []),
+                ("manufacturing_order", ManufacturingOrder.objects.filter(pk__in=mos)),
+            ],
+        ),
+        (
+            "Received",
+            [("later", "Stock Receipt", "coming next: the customer's goods received against it")],
         ),
     ]
 
@@ -540,10 +570,18 @@ def _models():
         TdsAdjustment,
     )
     from manufacturing.models import ManufacturingOrder
-    from selling.models import CreditNote, DeliveryNote, PickList, SalesInvoice, SalesOrder
+    from selling.models import (
+        CreditNote,
+        DeliveryNote,
+        MaterialRequest,
+        PickList,
+        SalesInvoice,
+        SalesOrder,
+    )
     from stock.models import StockTransfer
 
     return {
+        "material_request": (MaterialRequest, _mr),
         "supplier_complaint": (SupplierComplaint, _sc),
         "bill_of_entry": (BillOfEntry, _boe),
         "purchase_order": (PurchaseOrder, _po),

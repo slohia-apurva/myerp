@@ -1,7 +1,14 @@
 """Sales orders count as entries for the Owner's "Reset data" tool."""
 
 from core.data_reset import register_entries
-from selling.models import CreditNote, DeliveryNote, PickList, SalesInvoice, SalesOrder
+from selling.models import (
+    CreditNote,
+    DeliveryNote,
+    MaterialRequest,
+    PickList,
+    SalesInvoice,
+    SalesOrder,
+)
 
 
 def _orders(company):
@@ -29,6 +36,17 @@ def _credit_notes(company):
     return rows.filter(company=company) if company else rows
 
 
+def _material_requests(company):
+    rows = MaterialRequest.objects.all()
+    return rows.filter(company=company) if company else rows
+
+
+# Material requests point at sales orders.
+register_entries(
+    "Material requests to customers",
+    lambda c: _material_requests(c).count(),
+    lambda c: _material_requests(c).delete(),
+)
 # Credit notes point at invoices, invoices at delivery notes, notes at pick lists,
 # and those at sales orders,
 # so they go first.

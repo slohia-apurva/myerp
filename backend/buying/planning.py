@@ -518,7 +518,13 @@ def for_sales_order(so, user, today=None) -> list[dict]:
 
         held = held_need(so)
 
-    def consider(item: Item, level: int = 0, used_by: str = "", path: frozenset = frozenset()):
+    # Customer Provided materials short for the draft MOs (Sidharth, 2026-12-09):
+    # asked of their customer on one draft Material Request per customer.
+    to_ask: dict[int, dict] = {}
+
+    def consider(
+        item: Item, level: int = 0, used_by: str = "", path: frozenset = frozenset(), mo=None
+    ):
         ids = [item.pk]
         plan = (
             ItemPlan.objects.filter(branch=branch, item=item)
@@ -557,12 +563,35 @@ def for_sales_order(so, user, today=None) -> list[dict]:
             note["used_by"] = used_by
             note["level"] = level
         notes.append(note)
-        if expected >= floor or how == ItemPlan.CUSTOMER_PROVIDED:
+        if expected >= floor:
             return
         target = floor
         if plan is not None and plan.order_up_to is not None:
             target = plan.order_up_to
         need = target - expected
+        if how == ItemPlan.CUSTOMER_PROVIDED:
+            # Only what the order's own manufacturing orders lack, never a refill.
+            if mo is None:
+                return
+            need = -expected if expected < 0 else ZERO
+            if need <= 0:
+                return
+            note.update(short=_plain(need), action="ask")
+            note.update(qty=_plain(need), unit_name=note["stock_unit"])
+            if not item.customer_id:
+                note.update(action="ask_failed", message="The item has no Customer set.")
+                return
+            queued[item.pk] += need
+            ask = to_ask.setdefault(item.customer_id, {"party": item.customer, "items": {}})
+            row = ask["items"].setdefault(
+                item.pk, {"item": item, "qty": ZERO, "uses": [], "notes": []}
+            )
+            row["qty"] += need
+            row["uses"].append(
+                {"mo": mo.pk, "item_name": mo.item.name, "qty": _plain(need), "due": mo.due_date}
+            )
+            row["notes"].append(note)
+            return
         note["short"] = _plain(need)
         if how == ItemPlan.MANUFACTURE:
             note["action"] = "make"
@@ -589,7 +618,7 @@ def for_sales_order(so, user, today=None) -> list[dict]:
                 "item__stock_unit", "item__preferred_supplier"
             ).order_by("position"):
                 if line.item.maintain_stock:
-                    consider(line.item, level + 1, item.name, path | {item.pk})
+                    consider(line.item, level + 1, item.name, path | {item.pk}, mo)
         elif how == ItemPlan.TRANSFER:
             note["action"] = "transfer"
             if plan is not None and plan.transfer_from_id:
@@ -681,9 +710,30 @@ def for_sales_order(so, user, today=None) -> list[dict]:
                 transfer=moved.pk,
                 by=moved.expected_date.isoformat() if moved.expected_date else "",
             )
+    for ask in to_ask.values():
+        _ask_customer(so, ask, user, today)
     so.shortages = notes
     so.save(update_fields=["shortages"])
     return notes
+
+
+def _ask_customer(so, ask: dict, user, today) -> None:
+    """One draft Material Request to Customer for the customer's short goods,
+    a material needed by several orders on one line with the total."""
+    from selling.material_requests import make_draft
+
+    rows = list(ask["items"].values())
+    try:
+        with tenant_atomic():
+            req = make_draft(so, ask["party"], rows, user, today)
+    except ValidationError as exc:
+        for row in rows:
+            for note in row["notes"]:
+                note.update(action="ask_failed", message=_said(exc.detail))
+        return
+    for row in rows:
+        for note in row["notes"]:
+            note.update(request=req.pk, customer_name=ask["party"].name)
 
 
 def daily_run(company, now=None) -> list[StockCheckRun]:

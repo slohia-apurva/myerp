@@ -10,6 +10,7 @@ from selling import (
     held_mail,
     hold,
     invoices,
+    material_requests,
     pick_lists,
     receivables,
     receivables_pdf,
@@ -284,4 +285,40 @@ urlpatterns = [
         "credit-notes/<int:pk>/json/", credit_notes.NoteJsonView.as_view(), name="credit-note-json"
     ),
     path("credit-notes/<int:pk>/pdf/", credit_notes.NotePdfView.as_view(), name="credit-note-pdf"),
+    # Material requests to customers (their own goods short for job work).
+    path(
+        "companies/<int:pk>/material-requests/",
+        material_requests.ListView.as_view(),
+        name="material-requests",
+    ),
+    path(
+        "companies/<int:pk>/material-requests/options/",
+        material_requests.OptionsView.as_view(),
+        name="material-requests-options",
+    ),
+    path(
+        "material-requests/<int:pk>/",
+        material_requests.DetailView.as_view(),
+        name="material-request",
+    ),
+    path(
+        "material-requests/<int:pk>/submit/",
+        material_requests.SubmitView.as_view(),
+        name="material-request-submit",
+    ),
+    path(
+        "material-requests/<int:pk>/cancel/",
+        material_requests.CancelView.as_view(),
+        name="material-request-cancel",
+    ),
+    path(
+        "material-requests/<int:pk>/mail/",
+        material_requests.MailView.as_view(),
+        name="material-request-mail",
+    ),
+    path(
+        "material-requests/<int:pk>/pdf/",
+        material_requests.PdfView.as_view(),
+        name="material-request-pdf",
+    ),
 ]

@@ -237,6 +237,7 @@ def _register() -> None:
         CreditNote,
         DeliveryNote,
         DeliveryNoteBin,
+        MaterialRequest,
         PickList,
         SalesInvoice,
         SalesOrder,
@@ -798,6 +799,22 @@ def _register() -> None:
                         lambda i: "; ".join(
                             f"{ln.item} {_number(ln.qty)} @ {_number(ln.rate)}"
                             for ln in i.lines.select_related("item")
+                        )
+                        or None,
+                    ),
+                },
+            ),
+            MaterialRequest: Tracked(
+                "material_request",
+                "Material request to customer",
+                by_company,
+                labels={"branch": "Deliver to", "needed_by": "Needed by"},
+                extras={
+                    "request_status": ("Status", lambda r: r.get_status_display()),
+                    "request_lines": (
+                        "Items",
+                        lambda r: "; ".join(
+                            f"{ln.item} {_number(ln.qty)}" for ln in r.lines.select_related("item")
                         )
                         or None,
                     ),
