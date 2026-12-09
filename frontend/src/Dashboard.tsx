@@ -7,6 +7,7 @@ import { useKept } from "./Keep";
 import { PurchaseDashboard } from "./PurchaseDashboard";
 import { SalesDashboard } from "./SalesDashboard";
 import { WarehouseDashboard } from "./WarehouseDashboard";
+import { OwnerDashboard } from "./OwnerDashboard";
 
 /** What the dashboard reads of a company and its ledgers. */
 type Overview = {
@@ -39,9 +40,22 @@ export function Dashboard({ session, company }: { session: SignedIn; company?: C
   // keeper, who may only look at sales and purchase, starts on "Warehouse".
   const works = (k: string) => session.permissions.includes(`${k === "warehouse" ? "stock" : k}.create`);
   const homes = [...seen.filter(works), ...seen.filter((k) => !works(k))];
-  const [kept, setTab] = useKept<string>("Dashboard.tab", session.user.is_owner || homes.length === 0 ? "overview" : homes[0]);
+  // The Owner starts on the "Owner" page (Sidharth, 2026-12-09): the whole business at once.
+  const isOwner = !!company && session.user.is_owner;
+  const [kept, setTab] = useKept<string>("Dashboard.tab", isOwner ? "owner" : homes.length === 0 ? "overview" : homes[0]);
   // A kept tab the person can no longer see falls back to the first they can.
-  const tab = kept === "overview" ? (canSeeMasters || homes.length === 0 ? "overview" : homes[0]) : (homes as readonly string[]).includes(kept) ? kept : (homes[0] ?? "overview");
+  const tab =
+    kept === "owner" && isOwner
+      ? "owner"
+      : kept === "overview"
+        ? canSeeMasters || homes.length === 0
+          ? "overview"
+          : homes[0]
+        : (homes as readonly string[]).includes(kept)
+          ? kept
+          : isOwner
+            ? "owner"
+            : (homes[0] ?? "overview");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [ledgers, setLedgers] = useState<LedgerCounts>({ total: 0, customers: 0, suppliers: 0 });
   const [partyRenewals, setPartyRenewals] = useState<PartyRenewal[]>([]);
@@ -73,6 +87,7 @@ export function Dashboard({ session, company }: { session: SignedIn; company?: C
   }, []);
 
   const choices: [string, string][] = [
+    ...(isOwner ? ([["owner", "Owner"]] as [string, string][]) : []),
     ...seen.map((k): [string, string] => [k, k === "sales" ? "Sales" : k === "purchase" ? "Purchase" : "Warehouse"]),
     ...(canSeeMasters ? ([["overview", "Overview"]] as [string, string][]) : []),
   ];
@@ -86,6 +101,7 @@ export function Dashboard({ session, company }: { session: SignedIn; company?: C
         ))}
       </div>
     ) : null;
+  if (company && tab === "owner") return <OwnerDashboard session={session} companyId={company.id} tabs={tabs} openHome={setTab} />;
   if (company && tab === "sales") return <SalesDashboard session={session} companyId={company.id} tabs={tabs} />;
   if (company && tab === "purchase") return <PurchaseDashboard session={session} companyId={company.id} tabs={tabs} />;
   if (company && tab === "warehouse") return <WarehouseDashboard session={session} companyId={company.id} tabs={tabs} />;

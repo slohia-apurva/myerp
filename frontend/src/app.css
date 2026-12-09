@@ -6509,3 +6509,17 @@ details.fold.off > summary .fold-title {
 details.fold.off > summary .fold-title::before {
   visibility: hidden;
 }
+
+/* Chart legends on the Owner's home page (OwnerDashboard.tsx). */
+.owner-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.owner-legend i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}

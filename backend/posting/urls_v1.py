@@ -1,8 +1,13 @@
 from django.urls import path
 
-from posting import api, books, connections, ledger_pdf, reports, trace
+from posting import api, books, connections, ledger_pdf, owner_dashboard, reports, trace
 
 urlpatterns = [
+    path(
+        "companies/<int:pk>/owner-dashboard/",
+        owner_dashboard.OwnerDashboardView.as_view(),
+        name="owner-dashboard",
+    ),
     path("postings/", api.PostingsView.as_view(), name="postings"),
     path("companies/<int:pk>/ask-ledgers/", api.AskLedgersView.as_view(), name="ask-ledgers"),
     path("batches/<int:pk>/trace/", trace.BatchTraceView.as_view(), name="batch-trace"),
