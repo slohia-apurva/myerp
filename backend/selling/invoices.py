@@ -1378,9 +1378,7 @@ class InvoiceLedgerPostingView(APIView):
     def get(self, request, pk: int):
         _check(request, "view")
         inv = _invoice(request, pk)
-        if inv.status == SalesInvoice.DRAFT:
-            return Response(_posting_preview(inv))
-        return Response(posting_api.posted(KIND, inv.pk))
+        return Response(ledger_posting(inv))
 
 
 class InvoiceJsonView(APIView):
@@ -1525,12 +1523,27 @@ def print_data(inv: SalesInvoice) -> dict:
     return data
 
 
-def invoice_pdf(inv: SalesInvoice, copies: list[str]) -> bytes:
+def ledger_posting(inv: SalesInvoice) -> dict:
+    """The "Ledger Posting" section: a draft shows what Submit will post."""
+    if inv.status == SalesInvoice.DRAFT:
+        return _posting_preview(inv)
+    return posting_api.posted(KIND, inv.pk)
+
+
+def invoice_pdf(inv: SalesInvoice, copies: list[str], office: bool = False) -> bytes:
+    """The Tax Invoice in `copies`; `office`: our Office Copy, the invoice then a
+    page of its postings (Sidharth, 2026-12-09)."""
     from reportlab.platypus import NextPageTemplate, PageBreak
 
     from buying.po_pdf import order_pdf
 
     data = print_data(inv)
+    if office:
+        from posting import print_postings
+
+        data["office"] = print_postings.office_page(
+            print_postings.entries_of(ledger_posting(inv)), inv.company, KIND, inv.pk, inv.status
+        )
     prefix: list = []
     for label in copies[:-1]:
         prefix += order_pdf(data, label, story_only=True)
@@ -1582,8 +1595,9 @@ def _eway_pdf(inv: SalesInvoice):
 
 
 class InvoicePdfView(APIView):
-    """GET ?layout=invoice|copies|eway (&download=1): the Tax Invoice (Original
-    for Recipient), the three copies, or the e-way bill details."""
+    """GET ?layout=invoice|copies|office|eway (&download=1): the Tax Invoice
+    (Original for Recipient), the three copies, our Office Copy with its
+    postings, or the e-way bill details."""
 
     permission_classes = [Signed]
 
@@ -1594,8 +1608,10 @@ class InvoicePdfView(APIView):
         if layout == "eway":
             response = _eway_pdf(inv)
         else:
-            copies = COPIES if layout == "copies" else COPIES[:1]
-            response = HttpResponse(invoice_pdf(inv, copies), content_type="application/pdf")
+            office = layout == "office"
+            copies = COPIES if layout == "copies" else ["Office Copy"] if office else COPIES[:1]
+            content = invoice_pdf(inv, copies, office=office)
+            response = HttpResponse(content, content_type="application/pdf")
             name = (inv.number or "draft-invoice").replace("/", "-")
             response["Content-Disposition"] = f'attachment; filename="{name}.pdf"'
         if request.query_params.get("download") != "1":

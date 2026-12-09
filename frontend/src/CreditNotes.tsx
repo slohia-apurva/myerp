@@ -141,9 +141,10 @@ const shortDate = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").rev
 const at = (iso: string) => `${new Date(iso).toLocaleDateString("en-GB")} at ${new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
 const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" ? "pill warn" : "pill");
 const can = (session: SignedIn, action: string) => session.permissions.includes(`sales.${action}`);
-const pdf = (id: number, download = false) => openTab(`/api/v1/credit-notes/${id}/pdf/${download ? "?download=1" : ""}`);
+const pdf = (id: number, download = false, office = false) => openTab(`/api/v1/credit-notes/${id}/pdf/${download ? "?download=1" : office ? "?layout=office" : ""}`);
 const printItems = (id: number) => [
   { label: "Credit Note", onClick: () => pdf(id) },
+  { label: "Office Copy (with postings)", onClick: () => pdf(id, false, true) },
   { label: "Download PDF", onClick: () => pdf(id, true) },
 ];
 /** "Create ▾" on a submitted credit note: what follows from it, built one by one. */

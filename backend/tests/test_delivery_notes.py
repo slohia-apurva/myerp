@@ -14,6 +14,7 @@ from posting import accounts
 from posting.models import GLEntry, StockMove
 from selling.models import SalesOrderLine
 from tenancy.context import use_tenant
+from tests.test_books_reports import _pdf_text
 from tests.test_pick_lists import new_bin, picked, receive, submit
 from tests.test_sales_orders import (  # noqa: F401  (fixtures)
     TODAY,
@@ -256,10 +257,14 @@ def test_list_and_prints(seller, books):  # noqa: F811
     note = new_note(seller, pl)
     listed = call(seller, "get", f"companies/{w['company']}/delivery-notes/?view=draft").json()
     assert [n["id"] for n in listed] == [note["id"]]
-    for layout in ("challan", "packing"):
+    for layout in ("challan", "packing", "office"):
         got = seller.get(
             f"/api/v1/delivery-notes/{note['id']}/pdf/?layout={layout}", HTTP_HOST="alpha.localhost"
         )
         assert got.status_code == 200 and got["Content-Type"] == "application/pdf"
+        # Only our Office Copy has the postings (Sidharth, 2026-12-09); a draft's
+        # say what Submit will post.
+        text = _pdf_text(got.content)
+        assert ("Office Copy · Ledger Posting · Not yet posted" in text) == (layout == "office")
     places = call(seller, "get", f"delivery-notes/{note['id']}/places/?item={w['tea']}").json()
     assert [p["batch_number"] for p in places] == ["A-LATE"]

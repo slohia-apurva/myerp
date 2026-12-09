@@ -278,6 +278,20 @@ def tds_adjustment_pdf(adj: TdsAdjustment) -> bytes:
     return printout.pdf(title, scope, sheets, mark)
 
 
+def _office(data: dict, entry, kind: str) -> None:
+    """Our Office Copy (Sidharth, 2026-12-09): the document as the supplier gets
+    it, then a page of its Ledger Posting and Stock Entries."""
+    from posting import print_postings
+
+    if kind == "debit_note":
+        from buying.debit_notes import _entries
+    else:
+        from buying.returns import _entries
+    data["office"] = print_postings.office_page(
+        _entries(entry), entry.company, kind, entry.pk, entry.status, second="For"
+    )
+
+
 # Views -----------------------------------------------------------------------
 
 
@@ -293,7 +307,12 @@ class DebitNotePdfView(APIView):
 
         _check(request, VIEW)
         note = _note(request, pk)
-        return _respond(order_pdf(debit_note_data(note)), note.number, "draft-debit-note", request)
+        data = debit_note_data(note)
+        label = ""
+        if request.query_params.get("layout") == "office":  # with our postings
+            _office(data, note, "debit_note")
+            label = "Office Copy"
+        return _respond(order_pdf(data, label), note.number, "draft-debit-note", request)
 
 
 class ReturnPdfView(APIView):
@@ -307,7 +326,12 @@ class ReturnPdfView(APIView):
 
         _check(request, VIEW)
         r = _return(request, pk)
-        return _respond(order_pdf(return_data(r)), r.number, "draft-return-challan", request)
+        data = return_data(r)
+        label = ""
+        if request.query_params.get("layout") == "office":  # with our postings
+            _office(data, r, "purchase_return")
+            label = "Office Copy"
+        return _respond(order_pdf(data, label), r.number, "draft-return-challan", request)
 
 
 class TdsAdjustmentPdfView(APIView):

@@ -11,6 +11,7 @@ import pytest
 from selling.credit_notes import print_data
 from selling.models import CreditNote
 from tenancy.context import use_tenant
+from tests.test_books_reports import _pdf_text
 from tests.test_credit_notes import billed, body
 from tests.test_delivery_notes import books  # noqa: F401  (fixture)
 from tests.test_sales_orders import call, owner, seller, world  # noqa: F401  (fixtures)
@@ -60,6 +61,15 @@ def test_goods_back_print(seller, books):  # noqa: F811
     assert line["description"].startswith("Batch A-LATE · Exp ")
     pdf = seller.get(f"/api/v1/credit-notes/{note['id']}/pdf/", HTTP_HOST="alpha.localhost")
     assert pdf.status_code == 200 and pdf["Content-Type"] == "application/pdf"
+    assert "LEDGER POSTING" not in _pdf_text(pdf.content)
+    # Our Office Copy adds a page of postings; the party's copy has none
+    # (Sidharth, 2026-12-09).
+    office = seller.get(
+        f"/api/v1/credit-notes/{note['id']}/pdf/?layout=office", HTTP_HOST="alpha.localhost"
+    )
+    text = _pdf_text(office.content)
+    assert "OFFICE COPY · POSTINGS" in text and "LEDGER POSTING" in text
+    assert "STOCK ENTRIES" in text
 
 
 def test_rate_difference_print(seller, books):  # noqa: F811

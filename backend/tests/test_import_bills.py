@@ -141,3 +141,54 @@ def test_an_import_bill_is_entered_in_its_currency_at_its_rate(buyer, owner, imp
         assert gl_balance(accounts.system_ledger(company, accounts.GRNI)) == 0
         assert gl_balance(Ledger.objects.get(pk=g["ceylon"])) == -D("240975.00")
         assert gl_balance(accounts.system_ledger(company, accounts.PRICE_DIFFERENCE)) == D("306")
+
+
+def test_an_import_bill_prints_its_currency_with_rupees_under(buyer, imported, alpha):  # noqa: F811
+    """Sidharth, 2026-12-09: the import bill print shows the rate and amount in
+    the supplier's currency first and the rupee value under each."""
+    import os
+
+    from buying import invoice_pdf
+    from buying.models import PurchaseInvoice
+    from tests.test_purchase_invoice_print import _dress
+
+    g = imported
+    _dress(alpha, {**g, "local": g["ceylon"]})
+    base = f"companies/{g['company']}/purchase-invoices/"
+    draft = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}").json()
+    with use_tenant(alpha):
+        tea = Item.objects.get(pk=g["tea"])
+        freight = Item.objects.create(
+            item_number="FRT-01", name="Ocean Freight", hsn="0902", item_group=tea.item_group,
+            brand=tea.brand, stock_unit=tea.stock_unit, item_type=Item.SERVICE,
+            maintain_stock=False, purchase_charge=True, add_to_stock="value",
+        )  # fmt: skip
+    # USD 120.00 of freight on the supplier's bill, added to stock cost.
+    charge = {"item": freight.pk, "amount": "120", "gst_rate": "0", "in_stock_cost": True}
+    made = call(buyer, "post", base, _body(draft, bill_total="2670", charges=[charge],
+                                           submit=True))  # fmt: skip
+    assert made.status_code == 201, made.json()
+    inv = made.json()
+    assert inv["charges"][0]["fc_amount"] == "120.00", inv["charges"]
+    with use_tenant(alpha):
+        data = invoice_pdf.print_data(PurchaseInvoice.objects.get(pk=inv["id"]))
+    assert data["fc"] == {"currency": "USD", "rate": D("94.2"), "total": D("2670.00")}
+    assert data["amount_words"].startswith("US Dollars Two Thousand Six Hundred Seventy only")
+    assert "Rupees Two Lakh Fifty-One Thousand Five Hundred Fourteen only" in data["amount_words"]
+    got = buyer.get(f"/api/v1/purchase-invoices/{inv['id']}/pdf/", HTTP_HOST="alpha.localhost")
+    assert got.status_code == 200 and got.content.startswith(b"%PDF")
+    if keep := os.environ.get("KEEP_PRINTS"):
+        with open(os.path.join(keep, "import-purchase-invoice.pdf"), "wb") as f:
+            f.write(got.content)
+    text = _text(got.content)
+    assert "USD 2.55" in text and "× 94.20" in text and "₹240.21" in text
+    assert "USD 2,550.00" in text and "₹2,40,210.00" in text
+    assert "USD 120.00" in text and "₹11,304.00" in text and "USD 2,670.00" in text
+    assert "Total (INR)" in text and "₹94.20 per USD" in text
+
+
+def _text(pdf: bytes) -> str:
+    import pypdfium2
+
+    doc = pypdfium2.PdfDocument(pdf)
+    return "\n".join(page.get_textpage().get_text_range() for page in doc)

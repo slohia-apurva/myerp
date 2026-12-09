@@ -16,7 +16,7 @@ from decimal import Decimal
 
 from core.models import Company
 from core.printout import indian
-from posting.api import MOVED_BY, moving_docs, stock_entries
+from posting.api import MOVED_BY, STOCK_KINDS, moving_docs, stock_entries
 from posting.service import money
 
 ZERO = Decimal("0")
@@ -98,15 +98,28 @@ def stock_sheet(company: Company, kinds: list[str], pk: int, draft: bool) -> dic
 
 
 def sheets(
-    posting: dict, company: Company, kinds: list[str], pk: int, draft: bool, none_note: str = ""
+    posting: dict,
+    company: Company,
+    kinds: list[str],
+    pk: int,
+    draft: bool,
+    none_note: str = "",
+    office: bool = False,
 ) -> list[dict]:
-    """Both boxes for a plain columnar print, after its own table."""
-    return [ledger_sheet(posting, none_note), stock_sheet(company, kinds, pk, draft)]
+    """Both boxes for a plain columnar print, after its own table. An Office Copy
+    (`office`) starts them on a page of their own, after the party's copy."""
+    out = [ledger_sheet(posting, none_note), stock_sheet(company, kinds, pk, draft)]
+    if office:
+        out[0] = {**out[0], "title": f"Office Copy · {out[0]['title']}", "new_page": True}
+    return out
 
 
-def stock_table(company: Company, kind: str, pk: int, draft: bool = False) -> dict:
+def stock_table(
+    company: Company, kind: str, pk: int, draft: bool = False, kinds: list[str] | None = None
+) -> dict:
     """The Stock Entries box for a coloured document print. An invoice moves no
-    stock itself: the box lists what its goods receipts (delivery notes) moved."""
+    stock itself: the box lists what its goods receipts (delivery notes) moved.
+    `kinds`: the voucher types the entry moves stock under, if not just `kind`."""
     note = ""
     if kind in MOVED_BY:
         source = MOVED_BY[kind]
@@ -122,12 +135,16 @@ def stock_table(company: Company, kind: str, pk: int, draft: bool = False) -> di
             else "This bill moves no stock: it has no goods receipt or delivery note."
         )
         box = {"rows": rows}
+    elif kind not in STOCK_KINDS and not kinds:
+        box, note = {"rows": []}, "This entry moves no stock."
     elif draft:
         box, note = {"rows": []}, "Not yet posted: the stock moves when this entry is submitted."
     else:
-        box = stock_entries(company, [kind], pk)
+        box = stock_entries(company, kinds or [kind], pk)
         if box.get("reversed"):
             note = "Cancelled: these moves were reversed."
+        elif not box["rows"]:
+            note = "This entry moved no stock."
     rows_, value = _stock_rows(box["rows"])
     # The coloured print shows numbers as given: write them the Indian way.
     rows_ = [[indian(v) if i in (4, 5, 7, 8) else v for i, v in enumerate(r)] for r in rows_]
@@ -139,4 +156,45 @@ def stock_table(company: Company, kind: str, pk: int, draft: bool = False) -> di
         "rows": rows_,
         "total": (["Total"] + [""] * 7 + [indian(str(money(value)))]) if rows_ else None,
         "note": note,
+    }
+
+
+def entries_of(posting: dict) -> list[dict]:
+    """An entry's Ledger Posting (posting/api.py shape) as the coloured print's
+    posting rows, with the ledger's group as the second column."""
+    return [
+        {
+            "ledger": f"{r['ledger_name']} (not set yet)" if r.get("missing") else r["ledger_name"],
+            "why": r.get("group_name") or "",
+            "debit": r["debit"],
+            "credit": r["credit"],
+        }
+        for r in posting.get("rows") or []
+    ]
+
+
+def office_page(
+    entries: list[dict],
+    company: Company,
+    kind: str,
+    pk: int,
+    status: str,
+    second: str = "Ledger Group",
+    kinds: list[str] | None = None,
+    no_posting: str = "No ledger entry.",
+) -> dict:
+    """`o["office"]` for buying.po_pdf.order_pdf: the page of postings our Office
+    Copy adds after the document as the party gets it."""
+    state = {
+        "draft": " Not yet posted: these lines are what Submit will post.",
+        "cancelled": " Cancelled: these entries were reversed.",
+    }.get(status, "")
+    entries = [e for e in entries if e.get("ledger")]
+    return {
+        "intro": "The pages before this are the document as the party gets it; this page "
+        "is for our office file only." + state,
+        "posting": entries,
+        "second": second,
+        "no_posting": no_posting,
+        "tables": [stock_table(company, kind, pk, status == "draft", kinds)],
     }

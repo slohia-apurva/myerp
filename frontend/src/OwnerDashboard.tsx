@@ -183,7 +183,9 @@ export function OwnerDashboard({ session, companyId, tabs, openHome }: { session
         <b>{label}</b>
       </td>
       <td>{doing}</td>
-      <td>{late}</td>
+      <td>
+        <span className="dept-late">{late}</span>
+      </td>
       <td className="num">
         {tab && (
           <button type="button" className="secondary" onClick={() => openHome(tab)}>
@@ -273,7 +275,7 @@ export function OwnerDashboard({ session, companyId, tabs, openHome }: { session
           </div>
           <div className="mis-grid two">
             <Box title="Departments Today">
-              <table className="report">
+              <table className="report owner-depts">
                 <thead>
                   <tr>
                     <th>Department</th>
@@ -289,7 +291,8 @@ export function OwnerDashboard({ session, companyId, tabs, openHome }: { session
                       "Sales",
                       `${plural(d.sales.today, "order", "orders")} to despatch today · ${plural(d.sales.to_bill, "note", "notes")} to bill`,
                       <>
-                        {pill(d.sales.late, plural(d.sales.late, "late order", "late orders"), "solid-bad")} {pill(d.sales.waiting, `${d.sales.waiting} waiting for stock`, "warn")}
+                        {pill(d.sales.late, plural(d.sales.late, "late order", "late orders"), "solid-bad")}
+                        {pill(d.sales.waiting, `${d.sales.waiting} waiting for stock`, "warn")}
                       </>,
                       "sales",
                     )}
@@ -306,7 +309,10 @@ export function OwnerDashboard({ session, companyId, tabs, openHome }: { session
                       "warehouse",
                       "Warehouse",
                       `${plural(d.warehouse.picks, "pick list", "pick lists")} open · ${plural(d.warehouse.transfers, "transfer", "transfers")} on the way`,
-                      pill(d.warehouse.receipts + d.warehouse.notes, `${d.warehouse.receipts} draft receipts · ${d.warehouse.notes} draft notes`, "warn"),
+                      <>
+                        {pill(d.warehouse.receipts, plural(d.warehouse.receipts, "draft receipt", "draft receipts"), "warn")}
+                        {pill(d.warehouse.notes, plural(d.warehouse.notes, "draft delivery note", "draft delivery notes"), "warn")}
+                      </>,
                     )}
                   {d.manufacturing &&
                     deptRow(

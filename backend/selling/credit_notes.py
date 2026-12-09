@@ -1076,10 +1076,26 @@ def print_data(note: CreditNote) -> dict:
     return data
 
 
-def note_pdf(note: CreditNote) -> bytes:
-    from buying.po_pdf import order_pdf
+def ledger_posting(note: CreditNote) -> dict:
+    """The "Ledger Posting" section: a draft shows what Submit will post."""
+    if note.status == CreditNote.DRAFT:
+        return _posting_preview(note)
+    return posting_api.posted(KIND, note.pk)
 
-    return order_pdf(print_data(note), "Original for Recipient")
+
+def note_pdf(note: CreditNote, office: bool = False) -> bytes:
+    """The Credit Note for the customer; `office`: our Office Copy, the note then
+    a page of its postings (Sidharth, 2026-12-09)."""
+    from buying.po_pdf import order_pdf
+    from posting import print_postings
+
+    data = print_data(note)
+    if not office:
+        return order_pdf(data, "Original for Recipient")
+    data["office"] = print_postings.office_page(
+        print_postings.entries_of(ledger_posting(note)), note.company, KIND, note.pk, note.status
+    )
+    return order_pdf(data, "Office Copy")
 
 
 # Views -----------------------------------------------------------------------
@@ -1310,9 +1326,7 @@ class NoteLedgerPostingView(APIView):
     def get(self, request, pk: int):
         _check(request, "view")
         note = _note(request, pk)
-        if note.status == CreditNote.DRAFT:
-            return Response(_posting_preview(note))
-        return Response(posting_api.posted(KIND, note.pk))
+        return Response(ledger_posting(note))
 
 
 class NoteJsonView(APIView):
@@ -1342,14 +1356,16 @@ class NoteJsonView(APIView):
 
 
 class NotePdfView(APIView):
-    """GET (&download=1): the Credit Note in the GST format."""
+    """GET (?layout=office)(&download=1): the Credit Note in the GST format, or
+    our Office Copy with its postings."""
 
     permission_classes = [Signed]
 
     def get(self, request, pk: int):
         _check(request, "view")
         note = _note(request, pk)
-        response = HttpResponse(note_pdf(note), content_type="application/pdf")
+        office = request.query_params.get("layout") == "office"
+        response = HttpResponse(note_pdf(note, office), content_type="application/pdf")
         name = (note.number or "draft-credit-note").replace("/", "-")
         how = "attachment" if request.query_params.get("download") == "1" else "inline"
         response["Content-Disposition"] = f'{how}; filename="{name}.pdf"'

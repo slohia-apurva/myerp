@@ -1150,7 +1150,24 @@ class TransferPdfView(APIView):
             "text": [2],
         }
         title = f"Delivery Challan {data['number'] or 'Draft'}"
-        response = printout.pdf_response(title, scope, [sheet], data["number"] or "stock-transfer")
+        sheets = [sheet]
+        if request.query_params.get("layout") == "office":  # with our postings
+            from posting import print_postings
+
+            title += " · Office Copy"
+            received = t.status == StockTransfer.RECEIVED  # a transit loss posts on Receive
+            books = posting_api.posted(KIND_RECEIPT, t.pk) if received else {"rows": []}
+            sheets += print_postings.sheets(
+                {**books, "posted": t.status != StockTransfer.DRAFT},
+                t.company,
+                [KIND, KIND_IN, KIND_RECEIPT],
+                t.pk,
+                t.status == StockTransfer.DRAFT,
+                none_note="No ledger entry: both stores are in the same company, so only the "
+                "stock moves.",
+                office=True,
+            )
+        response = printout.pdf_response(title, scope, sheets, data["number"] or "stock-transfer")
         if request.query_params.get("download") != "1":
             response["Content-Disposition"] = response["Content-Disposition"].replace(
                 "attachment", "inline"

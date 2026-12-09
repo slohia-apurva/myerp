@@ -5560,7 +5560,12 @@ export const MANUAL: Chapter[] = [
           of Own Use, "Opening Stock" and "Stock Adjustment". A draft prints
           "Not yet posted: what Submit will post"; a cancelled entry prints
           "Cancelled: reversed". Documents that go to a supplier, customer or
-          driver print without them.
+          driver print without them: the "Tax Invoice", "Credit Note",
+          "Delivery Challan" of a delivery note or a stock transfer, "Debit
+          Note", "Return Challan" and the customer's "Receipt Slip" or
+          "Delivery Challan". For our file, their "Print ▾" has "Office Copy
+          (with postings)": the same document, then a page of its own headed
+          "Office Copy" with the "Ledger Posting" and "Stock Entries".
         </p>
         <p>
           A submitted receipt shows "Submitted as … on … at …", its "Ledger

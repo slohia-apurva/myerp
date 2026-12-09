@@ -179,7 +179,7 @@ const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" 
 const plain = (n: number) => String(Number(n.toFixed(3)));
 const can = (session: SignedIn, action: string) => session.permissions.includes(`stock.${action}`);
 const today = () => new Date().toLocaleDateString("en-CA");
-const pdf = (id: number, download = false) => openTab(`/api/v1/customer-stock/${id}/pdf/${download ? "?download=1" : ""}`);
+const pdf = (id: number, download = false, office = false) => openTab(`/api/v1/customer-stock/${id}/pdf/${download ? "?download=1" : office ? "?layout=office" : ""}`);
 const recordType = (kind: Kind) => (kind === "receipt" ? "stock_receipt" : "stock_delivery");
 
 export function CustomerStockPage({ companyId, session, kind }: { companyId: number; session: SignedIn; kind: Kind }) {
@@ -601,6 +601,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
           label: receipt ? "Receipt Slip" : "Delivery Challan",
           onClick: () => pdf(e.id),
         },
+        { label: "Office Copy (with postings)", onClick: () => pdf(e.id, false, true) },
         ...(receipt
           ? [
               {
