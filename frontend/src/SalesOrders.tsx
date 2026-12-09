@@ -165,6 +165,8 @@ type Shortage = {
   supplier_name?: string;
   by?: string;
   transfer?: number;
+  /** Bill and Hold: what free stock gives, in stock units, held with "Bill and Hold Now" (Sidharth, 2026-12-08). */
+  from_stock?: string;
   from_name?: string;
 };
 type Customer = {
@@ -1371,7 +1373,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const stHref = (tid: number) => `#/companies/${companyId}/stock-transfers?view=${tid}`;
   const moHref = (mid: number) => `#/companies/${companyId}/manufacturing-orders?view=${mid}`;
   const sts = (order.stock_transfers ?? []).filter((t) => t.status !== "cancelled");
-  const shortages = (order.shortages ?? []).filter((n) => n.action !== "ok");
+  const shortages = (order.shortages ?? []).filter((n) => n.action !== "ok" || Number(n.from_stock ?? 0) > 0);
   const planned = (order.shortages ?? []).length > 0;
   const planShort = async () => {
     setError("");
@@ -1593,6 +1595,10 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                 <ul>
                   {shortages.map((n, k) => (
                     <li key={k}>
+                      {n.action === "ok" ? (
+                        `${n.item_name}: ${n.from_stock} ${n.stock_unit} from our stock, nothing to buy. Hold it with "Bill and Hold Now".`
+                      ) : (
+                        <>
                       {n.used_by && <span style={{ paddingLeft: `${(n.level ?? 1) * 16}px` }}>↳ </span>}
                       {n.item_name}
                       {n.used_by && ` (material for ${n.used_by})`}: Expected {n.expected} {n.stock_unit}
@@ -1629,6 +1635,9 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                         "no Stock Planning line or Main Fulfilment on the item, so nothing was ordered"
                       ) : (
                         `no purchase order made: ${n.message}`
+                      )}
+                      {Number(n.from_stock ?? 0) > 0 && `; ${n.from_stock} ${n.stock_unit} from our stock: hold it with "Bill and Hold Now"`}
+                        </>
                       )}
                     </li>
                   ))}

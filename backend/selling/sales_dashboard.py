@@ -8,9 +8,10 @@ sales of the last four months, this month by item group, shipments on the way, t
 biggest customers this month and the person's latest notices.
 
 Only the person's own records count (Sidharth, 2026-12-08: "by default show only the
-data of the user"): orders whose Salesman (Masters › People) is linked to them or that
-they made, and the delivery notes, pick lists and invoices of those orders, and
-invoices they made or of customers they are the salesman of. An Owner sees everyone's.
+data of the user"): orders whose Salesman (Masters › People) is linked to them, that
+they made or that were shared with them (core/sharing.py), and the delivery notes, pick
+lists and invoices of those orders, and invoices they made, that were shared with them
+or of customers they are the salesman of. An Owner sees everyone's.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core import sharing
 from core.api import Signed
 from core.models import ItemGroup, Notification, Party, SalesPerson
 from selling import receivables as ar
@@ -76,6 +78,22 @@ class Mine:
         self.everyone = bool(user.is_owner)
         self.user = user
         self.people = list(SalesPerson.objects.filter(user=user).values_list("pk", flat=True))
+        # Shared with the person (the "Share With" box): an order counts with its pick
+        # lists and notes, and a pick list or note shared brings its order in.
+        self.shared_orders = (
+            sharing.shared_ids(user, "sales_order")
+            | set(
+                PickList.objects.filter(pk__in=sharing.shared_ids(user, "pick_list")).values_list(
+                    "order_id", flat=True
+                )
+            )
+            | set(
+                DeliveryNote.objects.filter(
+                    pk__in=sharing.shared_ids(user, "delivery_note")
+                ).values_list("order_id", flat=True)
+            )
+        )
+        self.shared_invoices = sharing.shared_ids(user, "sales_invoice")
 
     @property
     def linked(self) -> bool:
@@ -85,7 +103,9 @@ class Mine:
         if self.everyone:
             return rows
         return rows.filter(
-            Q(**{f"{prefix}salesman_id__in": self.people}) | Q(**{f"{prefix}created_by": self.user})
+            Q(**{f"{prefix}salesman_id__in": self.people})
+            | Q(**{f"{prefix}created_by": self.user})
+            | Q(**{f"{prefix}pk__in": self.shared_orders})
         )
 
     def invoices(self, rows):
@@ -98,6 +118,8 @@ class Mine:
                 | Q(customer__salesman_id__in=self.people)
                 | Q(delivery_notes__order__salesman_id__in=self.people)
                 | Q(delivery_notes__order__created_by=self.user)
+                | Q(pk__in=self.shared_invoices)
+                | Q(delivery_notes__order_id__in=self.shared_orders)
             ).values("pk")
         )
 
