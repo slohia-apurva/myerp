@@ -142,11 +142,12 @@ const today = () => new Date().toISOString().slice(0, 10);
 const invoiceLabel = (i: { number: string; bill_no: string; bill_date: string | null }) => `${i.number} · Bill ${i.bill_no}${i.bill_date ? ` of ${showDate(i.bill_date)}` : ""}`;
 /** "Print ▾": the debit note as a PDF made on the server (buying/purchase_prints.py), in the
  * one print tab or downloaded; a new entry prints once it is saved. */
-const pdf = (id: number, download = false) => openTab(`/api/v1/debit-notes/${id}/pdf/${download ? "?download=1" : ""}`);
+const pdf = (id: number, download = false, office = false) => openTab(`/api/v1/debit-notes/${id}/pdf/${download ? "?download=1" : office ? "?layout=office" : ""}`);
 const printItems = (id: number | null) => {
   const why = id ? undefined : "Save it first";
   return [
     { label: "Debit Note", onClick: () => id && pdf(id), disabled: !id, title: why },
+    { label: "Office Copy (with postings)", onClick: () => id && pdf(id, false, true), disabled: !id, title: why },
     { label: "Download PDF", onClick: () => id && pdf(id, true), disabled: !id, title: why },
   ];
 };

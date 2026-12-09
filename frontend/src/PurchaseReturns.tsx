@@ -139,11 +139,12 @@ const receiptLabel = (r: { number: string; receipt_date: string; challan_no: str
   [r.number, showDate(r.receipt_date), r.challan_no ? `Challan ${r.challan_no}` : ""].filter(Boolean).join(" · ");
 /** "Print ▾": the return challan as a PDF made on the server (buying/purchase_prints.py), in the
  * one print tab or downloaded; a new entry prints once it is saved. */
-const pdf = (id: number, download = false) => openTab(`/api/v1/purchase-returns/${id}/pdf/${download ? "?download=1" : ""}`);
+const pdf = (id: number, download = false, office = false) => openTab(`/api/v1/purchase-returns/${id}/pdf/${download ? "?download=1" : office ? "?layout=office" : ""}`);
 const printItems = (id: number | null) => {
   const why = id ? undefined : "Save it first";
   return [
     { label: "Return Challan", onClick: () => id && pdf(id), disabled: !id, title: why },
+    { label: "Office Copy (with postings)", onClick: () => id && pdf(id, false, true), disabled: !id, title: why },
     { label: "Download PDF", onClick: () => id && pdf(id, true), disabled: !id, title: why },
   ];
 };

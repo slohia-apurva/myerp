@@ -154,6 +154,7 @@ const pdf = (id: number, layout: string, download = false) =>
 const printItems = (id: number) => [
   { label: "Delivery Challan", onClick: () => pdf(id, "challan") },
   { label: "Packing List", onClick: () => pdf(id, "packing") },
+  { label: "Office Copy (with postings)", onClick: () => pdf(id, "office") },
   { label: "Download PDF", onClick: () => pdf(id, "challan", true) },
 ];
 /** "Create ▾" on a submitted note: the documents that follow from it, built one by one. */

@@ -1162,7 +1162,21 @@ class EntryPdfView(APIView):
             "text": [2],
         }
         title = f"{'Receipt Slip' if receipt else 'Delivery Challan'} {data['number'] or 'Draft'}"
-        response = printout.pdf_response(title, scope, [sheet], data["number"] or KINDS[e.kind])
+        sheets = [sheet]
+        if request.query_params.get("layout") == "office":  # with our postings
+            from posting import print_postings
+
+            title += " · Office Copy"
+            sheets += print_postings.sheets(
+                {"rows": [], "posted": e.status != "draft"},
+                e.company,
+                [KINDS[e.kind]],
+                e.pk,
+                e.status == "draft",
+                none_note="No ledger entry: the customer's own goods move by quantity only.",
+                office=True,
+            )
+        response = printout.pdf_response(title, scope, sheets, data["number"] or KINDS[e.kind])
         if request.query_params.get("download") != "1":
             response["Content-Disposition"] = response["Content-Disposition"].replace(
                 "attachment", "inline"

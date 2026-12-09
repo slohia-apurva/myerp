@@ -91,7 +91,13 @@ def _clean(sheets) -> list[dict]:
         rows = [(r + [""] * len(columns))[: len(columns)] for r in rows]
         text = [i for i in sheet.get("text") or [] if isinstance(i, int)]
         out.append(
-            {"title": str(sheet.get("title") or ""), "columns": columns, "rows": rows, "text": text}
+            {
+                "title": str(sheet.get("title") or ""),
+                "columns": columns,
+                "rows": rows,
+                "text": text,
+                "new_page": bool(sheet.get("new_page")),
+            }
         )
     if total > MAX_ROWS:
         raise ValidationError({"sheets": [f"Print at most {MAX_ROWS} rows at a time."]})
@@ -109,6 +115,7 @@ def pdf(title: str, scope: str, sheets: list[dict], mark: bytes | None = None) -
     from reportlab.lib.utils import ImageReader
     from reportlab.platypus import (
         LongTable,
+        PageBreak,
         Paragraph,
         SimpleDocTemplate,
         Spacer,
@@ -142,8 +149,10 @@ def pdf(title: str, scope: str, sheets: list[dict], mark: bytes | None = None) -
     ]
     for n, sheet in enumerate(sheets):
         columns, rows = sheet["columns"], sheet["rows"]
+        if sheet["new_page"] and n > 0:  # an office copy's postings (posting/print_postings)
+            story.append(PageBreak())
         if n > 0 or len(sheets) > 1 and sheet["title"] and sheet["title"] != title:
-            if n > 0:
+            if n > 0 and not sheet["new_page"]:
                 story.append(Spacer(1, 6 * mm))
             story.append(Paragraph(text(sheet["title"]), h2))
             story.append(Spacer(1, 2 * mm))

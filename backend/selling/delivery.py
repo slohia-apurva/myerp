@@ -916,6 +916,13 @@ class NoteCancelView(APIView):
         return Response(_fresh(n))
 
 
+def ledger_posting(n: DeliveryNote) -> dict:
+    """The "Ledger Posting" section: a draft shows what Submit will post."""
+    if n.status == DeliveryNote.DRAFT:
+        return _posting_preview(n)
+    return posting_api.posted(KIND, n.pk)
+
+
 class NoteLedgerPostingView(APIView):
     """GET: the "Ledger Posting" section. A draft shows what Submit will post."""
 
@@ -924,9 +931,7 @@ class NoteLedgerPostingView(APIView):
     def get(self, request, pk: int):
         _check(request, "view")
         n = _note(request, pk)
-        if n.status == DeliveryNote.DRAFT:
-            return Response(_posting_preview(n))
-        return Response(posting_api.posted(KIND, n.pk))
+        return Response(ledger_posting(n))
 
 
 class NotePlacesView(APIView):
@@ -962,8 +967,9 @@ class NotePlacesView(APIView):
 
 
 class NotePdfView(APIView):
-    """GET ?layout=challan|packing (&download=1): the Delivery Challan (items,
-    quantities, values, transport) or the Packing List (bins and batches)."""
+    """GET ?layout=challan|packing|office (&download=1): the Delivery Challan (items,
+    quantities, values, transport), the Packing List (bins and batches), or our
+    Office Copy: the challan with its postings on a page of their own."""
 
     permission_classes = [Signed]
 
@@ -1062,7 +1068,15 @@ class NotePdfView(APIView):
                 "text": [2],
             }
             title = f"Delivery Challan {data['number'] or 'Draft'}"
-        response = printout.pdf_response(title, scope, [sheet], data["number"] or "delivery-note")
+        sheets = [sheet]
+        if request.query_params.get("layout") == "office":  # with our postings
+            from posting import print_postings
+
+            title = f"Delivery Challan {data['number'] or 'Draft'} · Office Copy"
+            sheets += print_postings.sheets(
+                ledger_posting(n), n.company, [KIND], n.pk, n.status == "draft", office=True
+            )
+        response = printout.pdf_response(title, scope, sheets, data["number"] or "delivery-note")
         if request.query_params.get("download") != "1":
             response["Content-Disposition"] = response["Content-Disposition"].replace(
                 "attachment", "inline"

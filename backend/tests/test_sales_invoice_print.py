@@ -12,6 +12,7 @@ from core.models import Package
 from selling.invoices import _packages, print_data
 from selling.models import DeliveryNoteBin, SalesInvoice
 from tenancy.context import use_tenant
+from tests.test_books_reports import _pdf_text
 from tests.test_delivery_notes import books  # noqa: F401  (fixture)
 from tests.test_sales_invoices import sent_note
 from tests.test_sales_order_print import bank
@@ -97,6 +98,15 @@ def test_one_page_invoice(owner, seller, books):  # noqa: F811
             HTTP_HOST="alpha.localhost",
         )
         assert pdf.status_code == 200 and pdf["Content-Type"] == "application/pdf"
+        assert "LEDGER POSTING" not in _pdf_text(pdf.content)
+    # Our Office Copy adds a page of postings; the party's copy has none
+    # (Sidharth, 2026-12-09).
+    office = seller.get(
+        f"/api/v1/sales-invoices/{inv['id']}/pdf/?layout=office", HTTP_HOST="alpha.localhost"
+    )
+    text = _pdf_text(office.content)
+    assert "Office Copy" in text and "OFFICE COPY · POSTINGS" in text
+    assert "LEDGER POSTING" in text and "STOCK ENTRIES" in text and "Delivery Note" in text
 
 
 def test_package_runs():

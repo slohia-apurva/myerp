@@ -11,6 +11,7 @@ import pytest
 from core.models import Batch, Branch, Item, ItemUnit, Ledger, Package, SalesPerson, Unit
 from posting.models import GLEntry, StockMove
 from tenancy.context import use_tenant
+from tests.test_books_reports import _pdf_text
 from tests.test_sales_orders import (  # noqa: F401  (fixtures)
     TODAY,
     call,
@@ -130,6 +131,11 @@ def test_receipt_holds_the_customers_goods(stores, goods):  # noqa: F811
     assert w["tea"] not in [i["id"] for i in mine["items"]]  # our own goods are not offered
     pdf = call(stores, "get", f"customer-stock/{e['id']}/pdf/")
     assert pdf.status_code == 200 and pdf["Content-Type"] == "application/pdf"
+    assert "Ledger Posting" not in _pdf_text(pdf.content)
+    office = call(stores, "get", f"customer-stock/{e['id']}/pdf/?layout=office")
+    text = _pdf_text(office.content)  # our Office Copy (Sidharth, 2026-12-09)
+    assert "Office Copy · Ledger Posting" in text and "quantity only" in text
+    assert "Stock Entries" in text
 
 
 def test_delivery_takes_only_that_customers_stock(stores, owner, goods):  # noqa: F811
