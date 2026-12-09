@@ -41,6 +41,11 @@ urlpatterns = [
         name="sales-order-rate",
     ),
     path(
+        "companies/<int:pk>/sales-orders/export-licences/",
+        api.ExportLicencesView.as_view(),
+        name="sales-order-export-licences",
+    ),
+    path(
         "companies/<int:pk>/sales-orders/credit/",
         api.CreditView.as_view(),
         name="sales-order-credit",

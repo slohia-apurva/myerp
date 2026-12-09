@@ -54,8 +54,14 @@ from core.price_lists import TYPED, check_rate, find_price, find_rate, is_locked
 from core.price_lists import source_words as price_source_words
 from core.terms import terms_for
 from posting.models import GLEntry
-from selling import closing, stock
-from selling.models import PickList, SalesOrder, SalesOrderCharge, SalesOrderLine
+from selling import closing, export_licences, stock
+from selling.models import (
+    PickList,
+    SalesOrder,
+    SalesOrderCharge,
+    SalesOrderLine,
+    SalesOrderLineLicence,
+)
 from shipping.models import CourierAccount
 from tenancy.context import tenant_atomic
 from tenancy.models import GstRate
@@ -153,6 +159,7 @@ def _line_out(ln: SalesOrderLine, held: dict[int, Decimal] | None = None) -> dic
         "closed_at": ln.closed_at.isoformat() if ln.closed_at else None,
         "closed_by_name": ln.closed_by.display_name if ln.closed_by_id else "",
         "close_reason": ln.close_reason,
+        **export_licences.line_out(ln),
     }
     if held is not None and ln.item.maintain_stock:
         out["in_stock"] = _plain(
@@ -306,6 +313,8 @@ def _order_out(o: SalesOrder, lines: bool = True) -> dict:
                 "in_stock": sum(1 for want, free in cover.values() if free >= want),
                 "items": len(cover),
             }
+        # Export orders: what the lines take from advance and EPCG licences (2026-12-09).
+        data["export_licences"] = export_licences.summary(o)
         planned = _planned(o, data["lines"])
         data["purchase_orders"], data["shortages"], data["stock_transfers"] = planned
         data["credit_warning"] = (
@@ -425,11 +434,24 @@ def _orders(company):
             "terms_set",
             "created_by",
         )
-        .prefetch_related("lines__item__units", "lines__unit", "lines__closed_by", "charges__item")
+        .prefetch_related(
+            "lines__item__units",
+            "lines__unit",
+            "lines__closed_by",
+            "lines__epcg_licence__imports",
+            "lines__licence_parts__export_line__licence__extensions",
+            "lines__licence_parts__export_line__unit",
+            "charges__item",
+        )
     )
 
 
 # Saving ---------------------------------------------------------------------------
+
+
+class LicencePartSerializer(serializers.Serializer):
+    export_line = serializers.IntegerField()
+    qty = serializers.DecimalField(max_digits=18, decimal_places=6)
 
 
 class LineSerializer(serializers.Serializer):
@@ -442,6 +464,11 @@ class LineSerializer(serializers.Serializer):
     qty = serializers.DecimalField(max_digits=18, decimal_places=6)
     rate = serializers.DecimalField(max_digits=18, decimal_places=6)
     rate_source = serializers.CharField(required=False, allow_blank=True, max_length=80)
+    # Export orders only: the line's quantity split over advance licences' export
+    # lines; left out or empty: none. The rest is a plain export.
+    licence_parts = LicencePartSerializer(many=True, required=False, default=list)
+    # Export orders only: the EPCG licence the line's export counts for.
+    epcg_licence = serializers.IntegerField(required=False, allow_null=True)
 
 
 class ChargeSerializer(serializers.Serializer):
@@ -675,6 +702,17 @@ def _save_order(o: SalesOrder, data: dict) -> None:
         from selling.bill_and_hold import order_problems
 
         line_errors = order_problems(party, rows)
+    if not line_errors:
+        given = [
+            {"parts": line.get("licence_parts") or [], "epcg": line.get("epcg_licence")}
+            for line in data["lines"]
+        ]
+        line_errors = export_licences.check(
+            o, party, rows, given, export_licences.held_before(o), data["order_date"]
+        )
+        for r, g in zip(rows, given, strict=True):
+            r.epcg_licence_id = g["epcg"] or None
+            r._licence_parts = g["parts"]
     if line_errors:
         raise ValidationError({"lines": line_errors})
     charges = _charges(data.get("charges") or [], rows, o, with_gst, interstate, data)
@@ -710,6 +748,11 @@ def _save_order(o: SalesOrder, data: dict) -> None:
     for r in rows:
         r.order = o
     SalesOrderLine.objects.bulk_create(rows)
+    SalesOrderLineLicence.objects.bulk_create(
+        SalesOrderLineLicence(line=r, position=k, export_line_id=p["export_line"], qty=p["qty"])
+        for r in rows
+        for k, p in enumerate(getattr(r, "_licence_parts", []), start=1)
+    )
     o.charges.all().delete()
     for c in charges:
         c.order = o
@@ -796,6 +839,7 @@ def _submit(o: SalesOrder, user) -> None:
         o.order_date, PriceList.SELLING, o.customer,
     )  # fmt: skip
     fiscal.assert_open(o.company, o.order_date)
+    export_licences.check_submit(o)
     was_held = o.status == SalesOrder.ON_HOLD
     if not o.number:  # a held order keeps the number it was given
         o.number = numbering.next_document_number(o.company, "sales_order", o.order_date, o.branch)
@@ -1444,6 +1488,59 @@ class OrderRateView(APIView):
                 "source_label": price_source_words(source, PriceList.SELLING, price),
                 "locked": rate is not None,
                 "expired": price.expired,
+            }
+        )
+
+
+class FillLineSerializer(serializers.Serializer):
+    item = serializers.PrimaryKeyRelatedField(queryset=Item.objects.all())
+    unit = serializers.IntegerField()
+    qty = serializers.DecimalField(max_digits=18, decimal_places=6)
+    rate = serializers.DecimalField(max_digits=18, decimal_places=6, required=False, default=0)
+    licence_parts = LicencePartSerializer(many=True, required=False, default=list)
+    epcg_licence = serializers.IntegerField(required=False, allow_null=True)
+
+
+class FillSerializer(serializers.Serializer):
+    order_date = serializers.DateField()
+    order = serializers.IntegerField(required=False, allow_null=True)
+    lines = FillLineSerializer(many=True)
+
+
+class ExportLicencesView(APIView):
+    """POST {order_date, order?, lines: [{item, unit, qty, rate, licence_parts,
+    epcg_licence}]}: the open advance licences' export lines and the EPCG licences
+    an export order may use, the split each line gets by itself, and the boxes
+    "Advance/EPCG Licences On This Order" for the lines as they stand
+    (selling/export_licences.py)."""
+
+    permission_classes = [Signed]
+
+    def post(self, request, pk: int):
+        _check(request, VIEW)
+        company = _company(request, pk)
+        s = FillSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        day, order = s.validated_data["order_date"], s.validated_data.get("order")
+        lines = []
+        for line in s.validated_data["lines"]:
+            unit_row = ItemUnit.objects.filter(item=line["item"], unit_id=line["unit"]).first()
+            lines.append(
+                {
+                    "item": line["item"],
+                    "unit": line["unit"],
+                    "qty": max(line["qty"], ZERO) if unit_row else ZERO,
+                    "whole": bool(unit_row and unit_row.whole_numbers),
+                    "rate": max(line["rate"], ZERO),
+                    "parts": line["licence_parts"],
+                    "epcg": line.get("epcg_licence"),
+                }
+            )
+        return Response(
+            {
+                **export_licences.options(company, day, order),
+                "fills": export_licences.fill(company, day, lines, order),
+                "summary": export_licences.draft_summary(company, lines, order),
             }
         )
 

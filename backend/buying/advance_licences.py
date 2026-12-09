@@ -574,6 +574,17 @@ def _put_lines(lic, model, related, rows: list[dict]) -> None:
                     ]
                 }
             )
+    if model is AdvanceLicenceExport:
+        used = [ln.serial for ln in gone if ln.order_parts.exists()]
+        if used:
+            raise ValidationError(
+                {
+                    "exports": [
+                        f"Export S.No {', '.join(map(str, used))} is on sales orders; it "
+                        "cannot be taken off the licence."
+                    ]
+                }
+            )
     gone.delete()
 
 
@@ -635,6 +646,12 @@ def licence_out(lic: AdvanceLicence, today: datetime.date | None = None) -> dict
     imp = {r["id"]: r for r in f["imports"]}
     exp = {r["id"]: r for r in f["exports"]}
     by_serial = {x.serial: x for x in lic.exports.all()}
+    from selling import export_licences
+
+    sold = {
+        k: v.quantize(Decimal("0.001"))
+        for k, v in export_licences.on_order([x.pk for x in lic.exports.all()]).items()
+    }
     return {
         "id": lic.pk,
         "company": lic.company_id,
@@ -674,8 +691,13 @@ def licence_out(lic: AdvanceLicence, today: datetime.date | None = None) -> dict
             }
             for ln in lic.imports.all()
         ],
-        "exports": [_line_out(ln, exp[ln.pk]) for ln in lic.exports.all()],
+        "exports": [
+            {**_line_out(ln, exp[ln.pk]), "on_order_qty": str(sold.get(ln.pk, ZERO))}
+            for ln in lic.exports.all()
+        ],
         "orders": _orders_under(lic),
+        # Submitted export sales orders with lines under this licence (2026-12-09).
+        "export_orders": export_licences.orders_under_advance(lic),
         "bills": _bills_under(lic),
         "extensions": [
             {

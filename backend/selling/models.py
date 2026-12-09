@@ -176,12 +176,38 @@ class SalesOrderLine(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     close_reason = models.CharField(max_length=200, blank=True)
+    # An export line counts toward this EPCG licence's export obligation; only the
+    # licence's own company's exports count, and only for its listed products
+    # (Sidharth, 2026-12-09: the person picks it).
+    epcg_licence = models.ForeignKey(
+        "buying.EpcgLicence", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
 
     class Meta:
         ordering = ["position"]
 
     def __str__(self) -> str:
         return f"{self.item} × {self.qty}"
+
+
+class SalesOrderLineLicence(models.Model):
+    """Part of an export line's quantity under one advance licence's export line
+    (Export S.No). One line may be split over several licences by quantity; what no
+    licence takes is a plain export (Sidharth, 2026-12-09, preview 2)."""
+
+    line = models.ForeignKey(SalesOrderLine, on_delete=models.CASCADE, related_name="licence_parts")
+    position = models.PositiveSmallIntegerField()
+    export_line = models.ForeignKey(
+        "buying.AdvanceLicenceExport", on_delete=models.PROTECT, related_name="order_parts"
+    )
+    # In the order line's unit.
+    qty = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.000001"))])
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.export_line} × {self.qty}"
 
 
 class SalesOrderCharge(models.Model):

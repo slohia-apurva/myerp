@@ -26,13 +26,14 @@ import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { priceExpired, RateBox, RateSource, useExpiredPrices } from "./RateLock";
+import { ExportLicenceBoxes, ExportLicencePicker, LineLicenceNote, partsOf, useExportLicences, type ExportSummary, type LineLicences, type Part } from "./ExportLicences";
 
 /** Entry > Sales > Sales Order: what a customer asked the company for. A draft can be
  * changed; Submit gives it its number and fixes it. Nothing here posts to the books.
  * Goods go out from a branch, or from one area of it ("Despatch From"); the "In Stock"
  * column counts only there (Sidharth, 2026-11-19). */
 
-type Line = {
+type Line = LineLicences & {
   id: number;
   item: number;
   item_name: string;
@@ -78,6 +79,8 @@ type Charge = {
   igst: string;
 };
 type SalesOrder = {
+  /** Export orders: what the lines take from advance and EPCG licences. */
+  export_licences?: ExportSummary;
   id: number;
   number: string;
   status: string;
@@ -505,10 +508,16 @@ type Draft = {
   /** The rate comes from the customer's own price or price list and cannot be typed
    * over (Sidharth, 2026-11-26: never from MRP). */
   locked: boolean;
+  /** Export orders: the line's quantity under advance licences (the rest is a plain export). */
+  parts: Part[];
+  /** Export orders: the EPCG licence the line's export counts for ("" none). */
+  epcg: string;
+  /** Changed by the person: the split no longer fills in by itself. */
+  licenceTyped: boolean;
 };
 type ChargeDraft = { key: number; item: string; basis: string; rate: string; gst: string };
 let nextKey = 1;
-const blankLine = (): Draft => ({ key: nextKey++, item: "", description: "", unit: "", qty: "", rate: "", rateTyped: false, source: "", locked: false });
+const blankLine = (): Draft => ({ key: nextKey++, item: "", description: "", unit: "", qty: "", rate: "", rateTyped: false, source: "", locked: false, parts: [], epcg: "", licenceTyped: false });
 const blankCharge = (): ChargeDraft => ({ key: nextKey++, item: "", basis: "fixed", rate: "", gst: "" });
 const BASES: [string, string][] = [
   ["fixed", "Fixed"],
@@ -588,6 +597,10 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
       rateTyped: true,
       source: l.rate_locked ? l.rate_source : "",
       locked: !!l.rate_locked,
+      // A draft keeps its split; a duplicate works it out again.
+      parts: order ? partsOf(l) : [],
+      epcg: order && l.epcg_licence ? String(l.epcg_licence) : "",
+      licenceTyped: !!order,
     })),
     blankLine(),
   ]);
@@ -716,7 +729,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
         const it = items.find((i) => String(i.id) === patch.item);
         // The line starts in the item's Sales Unit; only the item's own units are offered.
         const unit = it ? String(it.units.some((u) => u.unit === it.sales_unit) ? it.sales_unit : (it.units[0]?.unit ?? "")) : "";
-        next = next.map((l) => (l.key === key ? { ...l, unit, description: it?.description ?? "", rateTyped: false, source: "" } : l));
+        next = next.map((l) => (l.key === key ? { ...l, unit, description: it?.description ?? "", rateTyped: false, source: "", parts: [], epcg: "", licenceTyped: false } : l));
       }
       if (next[next.length - 1].item) next = [...next, blankLine()];
       const now = next.find((l) => l.key === key)!;
@@ -727,6 +740,9 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   const remove = (key: number) => setLines((ls) => (ls.length > 1 ? ls.filter((l) => l.key !== key) : ls));
 
   const withGst = !!cust?.charges_gst;
+  // An overseas customer: the lines go under advance and EPCG licences (Sidharth, 2026-12-09).
+  const exporting = !!cust && !cust.charges_gst;
+  const licences = useExportLicences({ companyId, active: exporting, orderDate, orderId: order?.id ?? null, lines, setLines });
   const gstOf = (line: Draft) => (withGst ? Number(items.find((i) => String(i.id) === line.item)?.gst_rate ?? 0) : 0);
   const filled = lines.filter((l) => l.item);
   const worked = filled.map((l) => {
@@ -808,6 +824,12 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
         unit: Number(l.unit),
         qty: l.qty || "0",
         rate: l.rate || "0",
+        ...(exporting
+          ? {
+              licence_parts: l.parts.filter((p) => p.export_line && Number(p.qty) > 0).map((p) => ({ export_line: Number(p.export_line), qty: p.qty })),
+              epcg_licence: l.epcg ? Number(l.epcg) : null,
+            }
+          : {}),
       })),
       charges: chargeRows.map(({ c }) => ({ item: Number(c.item), basis: c.basis, rate: c.rate || "0", ...(withGst && c.gst !== "" ? { gst_rate: c.gst } : {}) })),
       submit,
@@ -1090,6 +1112,20 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                               onChange={(e) => change(l.key, { description: e.target.value })}
                             />
                           )}
+                          {l.item && exporting && (
+                            <ExportLicencePicker
+                              n={i + 1}
+                              itemId={l.item}
+                              hsn={it?.hsn ?? ""}
+                              qty={l.qty}
+                              unitName={u?.name ?? ""}
+                              parts={l.parts}
+                              epcg={l.epcg}
+                              advance={licences.advance}
+                              epcgs={licences.epcg}
+                              onChange={(parts, epcg) => change(l.key, { parts, epcg, licenceTyped: true })}
+                            />
+                          )}
                         </td>
                         <td className="num">
                           <input className="num" inputMode="decimal" aria-label={`Qty ${i + 1}`} value={l.qty} onChange={(e) => change(l.key, { qty: e.target.value })} />
@@ -1154,6 +1190,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
               </table>
             </div>
           </Fold>
+          {exporting && <ExportLicenceBoxes summary={licences.summary} />}
           <Fold title="Charges" open={charges.length > 0} summary={chargeRows.length ? `${chargeRows.length} · ₹${money(chargesValue)}${withGst ? " + GST" : ""}` : "None"}>
             <p className="small">Freight, packing and other charges billed to the customer: service items ticked "Use as Sales Charge" in the Items master.</p>
             {charges.length > 0 && (
@@ -1793,6 +1830,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                           {l.closed_at && <span className="pill closed-mark">Closed</span>}
                           <div className="small">{[l.item_number, l.customer_code && `code ${l.customer_code}`].filter(Boolean).join(" · ")}</div>
                           {l.description && <div className="line-desc">{l.description}</div>}
+                          <LineLicenceNote line={l} unitName={l.unit_name} />
                         </td>
                         <td>{l.hsn}</td>
                         <td className="num">{l.qty}</td>
@@ -1858,6 +1896,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               </table>
             </div>
           </Fold>
+          {order.export_licences && <ExportLicenceBoxes summary={order.export_licences} />}
           {!draft && order.status !== "cancelled" && (order.lines ?? []).some((l) => l.stock) && (
             <DeliveredBox
               order={order}

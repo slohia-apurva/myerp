@@ -1,3 +1,4 @@
+import { ExportOrdersBox, type ExportOrderRow } from "./ExportLicences";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { Attachments } from "./Attachments";
@@ -87,6 +88,8 @@ type Licence = {
   years?: Year[];
   extensions?: Extension[];
   machines?: Machine[];
+  /** Submitted export sales orders whose lines picked this licence (2026-12-09). */
+  export_orders?: ExportOrderRow[];
 };
 /** One machine bought under the licence: a bill of entry line (imported) or an Indian bill line (preview 5). */
 type Machine = {
@@ -746,11 +749,12 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
       {l && (
         <Section title="Exports Against This Licence">
           <p className="small">
-            Empty for now. Every export sales invoice of this company with a listed product, and its shipping bill under this licence, will show here by itself once export
-            invoices are built in Sales. Nothing is typed on this page.
+            Empty for now. Every export sales invoice of this company picked for this licence, and its shipping bill, will show here by itself once export invoices are
+            built in Sales. Nothing is typed on this page.
           </p>
         </Section>
       )}
+      {l && <ExportOrdersBox companyId={props.companyId} rows={l.export_orders ?? []} epcg />}
       {l && <InstallBox lic={l} readOnly={props.readOnly} onSaved={props.onSaved} />}
       <Section title="Extensions and Closing">
         {extensions.length > 0 && (

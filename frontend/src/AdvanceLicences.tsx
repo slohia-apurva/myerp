@@ -1,3 +1,4 @@
+import { ExportOrdersBox, type ExportOrderRow } from "./ExportLicences";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { Attachments } from "./Attachments";
@@ -85,6 +86,8 @@ type Licence = {
   imports: Line[];
   exports: Line[];
   extensions: Extension[];
+  /** Submitted export sales orders with lines under the licence (2026-12-09). */
+  export_orders?: ExportOrderRow[];
   /** Bills of entry that took goods off the licence (preview 9). */
   bills?: {
     entry: number;
@@ -838,7 +841,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
             </>
           )}
           <p className="small">
-            Bills of entry under this licence use up "Imports Allowed". Exports will count towards the "Export Obligation" once export invoices are in Sales. Only an Owner can
+            Bills of entry under this licence use up "Imports Allowed". Export sales orders put under it show in "Export Orders Under This Licence"; exports will count towards the "Export Obligation" once export invoices are in Sales. Only an Owner can
             change a licence.
           </p>
         </>
@@ -997,6 +1000,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           )}
         </Section>
       )}
+      {l && <ExportOrdersBox companyId={props.companyId} rows={l.export_orders ?? []} />}
       <Section title="Extensions and Closing">
         {extensions.length > 0 && (
           <table className="grid">
