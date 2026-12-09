@@ -1000,6 +1000,9 @@ class SalesPerson(models.Model):
     # Stores: receives goods and checks quality; picked as "Received By" and
     # "QC By" on a Goods Receipt (Sidharth, 2026-11-17, preview 88).
     is_stores = models.BooleanField("stores", default=False)
+    # The stores (branches) a Stores person looks after: their Warehouse home page
+    # shows these (Sidharth, 2026-12-09, preview mockups/role-dashboards/4).
+    stores = models.ManyToManyField("Branch", blank=True, related_name="+")
     mobile = models.CharField(max_length=20, blank=True)
     email = models.EmailField(blank=True)
     # Only when the person also signs in to MyERP.

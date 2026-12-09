@@ -25,6 +25,9 @@ export type SalesPerson = {
   is_salesman: boolean;
   is_purchaser: boolean;
   is_stores: boolean;
+  /** The stores (branches) a Stores person looks after: their Warehouse home page. */
+  stores: number[];
+  store_names: string[];
   mobile: string;
   email: string;
   user: number | null;
@@ -243,6 +246,7 @@ function PeopleList(props: { session: SignedIn; canEdit: boolean }) {
                 rows={[
                   ["Name", current.name],
                   ["Works As", worksAs(current)],
+                  ...(current.is_stores ? ([["Stores", current.store_names.join(", ") || "None picked"]] as [string, string][]) : []),
                   ["Mobile", current.mobile],
                   ["Email", current.email],
                   ["MyERP User", current.user_name || "None (no sign-in)"],
@@ -340,6 +344,8 @@ function PersonForm(props: {
   const [salesman, setSalesman] = useState(from ? from.is_salesman : props.startAs === "salesman");
   const [purchaser, setPurchaser] = useState(from ? from.is_purchaser : props.startAs === "purchaser");
   const [stores, setStores] = useState(from ? from.is_stores : props.startAs === "stores");
+  const [places, setPlaces] = useState<number[]>(from?.stores ?? []);
+  const [storeChoices, setStoreChoices] = useState<{ id: number; name: string }[]>([]);
   const [mobile, setMobile] = useState(p?.mobile ?? "");
   const [email, setEmail] = useState(p?.email ?? "");
   const [user, setUser] = useState<number | null>(p?.user ?? null);
@@ -350,13 +356,14 @@ function PersonForm(props: {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     api<User[]>("v1/people/").then(setUsers);
+    api<{ id: number; name: string }[]>("v1/sales-people/stores/").then(setStoreChoices, () => setStoreChoices([]));
   }, []);
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
     setBusy(true);
-    const body = { name, is_salesman: salesman, is_purchaser: purchaser, is_stores: stores, mobile, email, user, notes };
+    const body = { name, is_salesman: salesman, is_purchaser: purchaser, is_stores: stores, stores: stores ? places : [], mobile, email, user, notes };
     try {
       if (p) {
         await api(`v1/sales-people/${p.id}/`, { ...body, is_active: !disabled }, "PATCH");
@@ -437,6 +444,30 @@ function PersonForm(props: {
             Tick at least one. A Salesman is offered on customers, a Purchaser on suppliers, Stores as "Received By" and "QC By" on goods receipts.
           </p>
         </fieldset>
+        {stores && (
+          <fieldset className="item-checks">
+            <legend>Stores Looked After</legend>
+            {places.map((id) => (
+              <div key={id} className="share-row">
+                <span>{storeChoices.find((c) => c.id === id)?.name ?? from?.store_names[from.stores.indexOf(id)] ?? id}</span>
+                <button type="button" className="link danger" onClick={() => setPlaces(places.filter((x) => x !== id))}>
+                  Remove
+                </button>
+              </div>
+            ))}
+            <label className="share-add">
+              Add Store
+              <Combobox
+                ariaLabel="Add Store"
+                value=""
+                placeholder="Type a store"
+                options={storeChoices.filter((c) => !places.includes(c.id)).map((c) => ({ value: String(c.id), label: c.name }))}
+                onChange={(v) => v && setPlaces([...places, Number(v)])}
+              />
+            </label>
+            <p className="small">The stores this person works in: their Warehouse home page shows the goods coming in, picking, transfers and batches of these stores.</p>
+          </fieldset>
+        )}
       </Section>
     </FormPage>
   );

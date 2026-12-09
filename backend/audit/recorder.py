@@ -543,7 +543,12 @@ def _register() -> None:
                     "last_run_on": "Last run",
                 },
             ),
-            SalesPerson: Tracked("sales_person", "Person", lambda r: None),
+            SalesPerson: Tracked(
+                "sales_person",
+                "Person",
+                lambda r: None,
+                extras={"stores": ("Stores", lambda p: names(p.stores.all()))},
+            ),
             Item: Tracked(
                 "item",
                 "Item",
