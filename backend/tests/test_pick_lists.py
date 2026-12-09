@@ -343,3 +343,32 @@ def test_customer_provided_items_cannot_be_sold(seller, world):  # noqa: F811
     # Nor offered in the order's item picker (Sidharth, 2026-12-08).
     offered = call(seller, "get", url(world) + f"items/?customer={world['local']}").json()
     assert world["tea"] not in [i["id"] for i in offered]
+
+
+def test_goods_coming_in_fill_an_open_short_list_not_a_scanned_one(seller, world):  # noqa: F811
+    """Sidharth, 2026-12-09: an open list that came out short (made before
+    orders waited for stock, or by hand) chooses its bins again once its place
+    holds everything; a list somebody has started scanning is left alone."""
+    from selling import picking
+    from selling.models import PickList, PickScan, SalesOrder
+
+    short = submit(seller, world, cases="20")  # 480 packets, none there: list by hand
+    scanned = submit(seller, world, cases="1")
+    assert rows_of(picked(seller, short)) == [] and rows_of(picked(seller, scanned)) == []
+    with use_tenant(world["tenant"]):
+        PickScan.objects.create(
+            pick_list_id=scanned["pick_lists"][-1]["id"],
+            kind=PickScan.WRONG,
+            code="X",
+            by=SalesOrder.objects.get(pk=scanned["id"]).submitted_by,
+        )
+    receive(world, world["bin"], "600", "A-LATE", TODAY + datetime.timedelta(days=200))
+    with use_tenant(world["tenant"]):
+        branch = Branch.objects.get(pk=world["branch"])
+        user = SalesOrder.objects.get(pk=short["id"]).submitted_by
+        done = picking.recheck(branch.company, branch, user)
+        assert [p.order_id for p in done] == [short["id"]]
+        assert SalesOrder.objects.get(pk=short["id"]).waiting_for_stock is False
+        assert PickList.objects.filter(order_id=short["id"]).count() == 1
+    assert picked(seller, short)["all_in"] is True
+    assert rows_of(picked(seller, scanned)) == []

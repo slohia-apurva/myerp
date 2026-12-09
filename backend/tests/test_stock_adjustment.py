@@ -334,3 +334,23 @@ def test_a_submit_stopped_for_ledgers_keeps_one_draft(owner, counted):  # noqa: 
     assert again.status_code == 400 and again.json()["id"] == kept
     with use_tenant(w["tenant"]):
         assert list(StockAdjustment.objects.values_list("pk", "status")) == [(kept, "draft")]
+
+
+def test_goods_found_fill_a_short_pick_list(owner, counted):  # noqa: F811
+    """Sidharth, 2026-12-09: an order's pick list came out short ("Nothing
+    found"); a stock adjustment then found the goods. Its Submit chooses the
+    list's bins again, as a goods receipt would, and the order stops waiting."""
+    from tests.test_pick_lists import submit as order_submitted
+
+    w = counted
+    so = order_submitted(owner, w, cases="5", area=False)  # 5 cartons; only 50 packets there
+    assert so["waiting_for_stock"] is True
+    pl = call(owner, "get", f"pick-lists/{so['pick_lists'][-1]['id']}/").json()
+    assert pl["all_in"] is False
+    lines = [gain(w, "tea", [bags(w["bin"], 1, "500")], rate="10")]
+    made = call(owner, "post", url(w), body(w, lines, submit=True))
+    assert made.status_code == 201, made.json()
+    pl = call(owner, "get", f"pick-lists/{pl['id']}/").json()
+    assert pl["all_in"] is True, pl["text"]
+    so = call(owner, "get", f"sales-orders/{so['id']}/").json()
+    assert so["waiting_for_stock"] is False and len(so["pick_lists"]) == 1

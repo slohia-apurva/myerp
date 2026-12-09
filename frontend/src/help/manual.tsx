@@ -4778,7 +4778,12 @@ export const MANUAL: Chapter[] = [
             Customer Provided items cannot be adjusted here; their quantity is
             set on "Stock Receipt" and "Stock Delivery".
           </li>
-          <li>"Save" keeps a draft; "Submit" moves the stock and posts the books.</li>
+          <li>
+            "Save" keeps a draft; "Submit" moves the stock and posts the books.
+            Goods found are offered to sales orders at once: an order waiting
+            for stock gets its pick list, and a short open pick list chooses
+            its bins again (see "Sales orders").
+          </li>
         </ol>
         <h3>In the books</h3>
         <p>
@@ -7027,10 +7032,14 @@ export const MANUAL: Chapter[] = [
           any line is short, no pick list is made: the order shows "Waiting for
           Stock" (also a view of the list), "Items" gets a "Free Now" column,
           and each short item goes to its Main Fulfilment as described under
-          "Purchase orders for shortages" below. Each time a Goods Receipt or a
-          received Stock Transfer brings goods into the branch, the orders
-          there that are waiting are checked again, earliest "Delivery Date"
-          first, and the first one with every line in stock gets its pick list.
+          "Purchase orders for shortages" below. Each time a Goods Receipt, a
+          received Stock Transfer, a Stock Adjustment that finds goods or an
+          Opening Stock entry brings goods into the branch, the orders there
+          that are waiting are checked again, earliest "Delivery Date" first,
+          and the first one with every line in stock gets its pick list. An
+          open pick list that came out short ("Nothing found") and that nobody
+          has started scanning chooses its bins again at the same time, once
+          its place holds everything.
           No part pick list is made by itself; if the customer agrees to a part
           despatch, "Create ▾" › "Pick List" asks "n of m items in stock. Make
           a pick list for what is in stock?" and the rest goes on waiting.
@@ -7174,7 +7183,9 @@ export const MANUAL: Chapter[] = [
           ✓"); the order's own place is marked "(the order's)". Pick one and
           click "Pick again from …": the bins and batches are chosen again by
           the same rule, in that place only, and the tag at the top shows the
-          new place. The sales order's "Bill From" and tax do not change; the
+          new place. "Pick again" with the list's own place still shown
+          chooses again there, taking any stock that came in after the list
+          was made. The sales order's "Bill From" and tax do not change; the
           delivery note sends the goods from the pick list's branch. One list
           takes from one branch, and once it is submitted its place is fixed.
         </p>
