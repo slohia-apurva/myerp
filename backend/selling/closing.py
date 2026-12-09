@@ -13,7 +13,8 @@ What closing does:
   the order for the item are only LISTED with links, never changed (decided:
   "Inform with links only"); submitted ones are never touched.
 
-Reopening puts the balance back as pending; pick list rows do not come back
+An order Waiting for Stock whose other lines are all in stock gets its pick
+list at once. Reopening puts the balance back as pending; pick list rows do not come back
 (make a new pick list from "Create ▾")."""
 
 from collections import defaultdict
@@ -139,4 +140,21 @@ def close(order: SalesOrder, lines: list[SalesOrderLine], user, reason: str) -> 
             said.append(f"Pick list {p.number} cancelled")
         else:
             said.append(f"Pick list {p.number} lets go of the closed lines")
+    # An order waiting for stock (Sidharth, 2026-12-08) that waited only on the
+    # closed lines gets its pick list now rather than at the next receipt.
+    if order.waiting_for_stock:
+        if not picking.stock_lines(order):
+            order.waiting_for_stock = False
+            order.save(update_fields=["waiting_for_stock"])
+        elif (
+            not order.bill_and_hold
+            and not order.in_place
+            and not order.pick_lists.filter(status__in=PickList.HOLDING).exists()
+            and picking.all_in_stock(order)
+        ):
+            made = picking.make(order, user)
+            order.waiting_for_stock = False
+            order.save(update_fields=["waiting_for_stock"])
+            if made is not None:
+                said.append(f"Rest in stock: pick list {made.number} made")
     return said

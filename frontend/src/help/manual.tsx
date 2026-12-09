@@ -6880,7 +6880,9 @@ export const MANUAL: Chapter[] = [
           pick is cancelled; draft purchase orders, manufacturing orders and
           stock transfers made from the order for that item are listed with
           links, but are not changed, so cut or cancel them yourself.
-          Submitted ones are never touched. Reopening a line does not bring
+          Submitted ones are never touched. If the order was "Waiting for
+          Stock" only for the line you close, and everything else is in stock,
+          its pick list is made at once. Reopening a line does not bring
           back its pick list rows: make a new pick list from "Create ▾". A
           closed line shows "Closed" beside its item in the Items table.
           Anyone who may submit sales orders may close and reopen lines.

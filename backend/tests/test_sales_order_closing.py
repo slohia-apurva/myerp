@@ -112,3 +112,14 @@ def test_closing_needs_submit_right(owner, world):  # noqa: F811
         403,
         404,
     )
+
+
+def test_closing_the_short_line_of_a_waiting_order_makes_its_pick_list(seller, world):  # noqa: F811
+    receive(world, world["bin"], "600")  # the tea is in; the loose leaf is not
+    so = submitted(seller, world)
+    assert so["waiting_for_stock"] is True and held_rows(world, so["id"]) == 0
+    loose = next(ln for ln in so["lines"] if ln["item"] == world["loose"])
+    path = f"sales-orders/{so['id']}/lines/{loose['id']}/close/"
+    done = call(seller, "post", path, {"reason": "Customer will buy loose leaf later"}).json()
+    assert done["waiting_for_stock"] is False
+    assert held_rows(world, so["id"]) == 1
