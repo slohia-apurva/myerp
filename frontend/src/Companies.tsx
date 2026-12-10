@@ -7,7 +7,7 @@ import {
   type Creatable,
   useNewName,
 } from "./Create";
-import { ErrorNote, useOpenParam } from "./ErrorNote";
+import { ErrorNote, SaveErrorPopup, useOpenParam } from "./ErrorNote";
 import { Combobox } from "./Combobox";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Activity, WithActivity } from "./Audit";
@@ -307,6 +307,7 @@ function ModulesSection(props: {
           <>
             <ModulePicker modules={all} value={chosen} onChange={setChosen} />
             <ErrorNote error={error} />
+            <SaveErrorPopup error={error} />
             <div className="buttons">
               <button onClick={save}>Save</button>
               <button
@@ -929,6 +930,7 @@ function CompanyForm(props: {
         </fieldset>
       )}
       <ErrorNote error={error} />
+      <SaveErrorPopup error={error} />
       <div className="buttons">
         <button>Save</button>
         <button type="button" className="link" onClick={props.onCancel}>
@@ -1562,6 +1564,7 @@ function BranchForm(props: {
         </fieldset>
       </FormBody>
       <ErrorNote error={error} />
+      <SaveErrorPopup error={error} />
       <div className="buttons">
         {!props.readOnly && <button>Save</button>}
         <button type="button" className="link" onClick={props.onCancel}>
@@ -1834,6 +1837,7 @@ function CertificateForm(props: {
         </Section>
       </FormBody>
       <ErrorNote error={error} />
+      <SaveErrorPopup error={error} />
       <div className="buttons">
         {!props.readOnly && <button>Save</button>}
         <button type="button" className="link" onClick={props.onCancel}>

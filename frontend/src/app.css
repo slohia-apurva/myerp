@@ -6612,3 +6612,45 @@ table.report.owner-depts .dept-late .pill {
 .pallet-load .pallet-cell { background: #f6f8f7; vertical-align: top; min-width: 120px; }
 .pallet-load .pallet-cell button { margin-top: 6px; }
 .pallet-load td input.num { width: 110px; }
+
+/* A refused Save in a popup over the form (SaveErrorPopup, ErrorNote.tsx). */
+.popup.save-error {
+  width: min(640px, 100%);
+}
+.popup.save-error table.grid {
+  width: 100%;
+  margin: 10px 0 0;
+}
+.popup.save-error td {
+  vertical-align: top;
+}
+.save-error-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+.save-error-actions > * + * {
+  margin-left: 6px;
+}
+/* The field "Go to field" took the person to, marked for a moment. */
+.field-flash {
+  outline: 2px solid var(--green);
+  outline-offset: 4px;
+  border-radius: 6px;
+  transition: outline-color 0.4s;
+}
+.popup.save-error table.grid th {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--green);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.save-error-actions > a.button,
+.save-error-actions > button {
+  height: 32px;
+  font-size: 13.5px;
+}
+/* Field names read in Title Case, as the form's labels do. */
+.save-error-field {
+  text-transform: capitalize;
+}

@@ -131,10 +131,32 @@ export const MANUAL: Chapter[] = [
           item.
         </p>
         <p>
-          When you try, the form says which record is already there, for example
-          'There is already a unit with the name "Kilogram".', with a link "Open
+          When you try, the "Can't save yet" popup (below) says which record is already there, for example
+          'There is already a unit with the name "Kilogram".', with a button "Open
           “Kilogram”" that takes you to it. Imports check every row the same
           way, including two rows of the same file.
+        </p>
+
+        <h3>When "Save" is refused</h3>
+        <p>
+          If a master form cannot be saved (a required box is empty, a name is already taken, a
+          value is not allowed), a "Can't save yet" popup opens over the form. It lists each
+          problem on its own line: the "Field" and the "Problem". Nothing has been saved, and
+          everything you typed is kept.
+        </p>
+        <ul>
+          <li>
+            "Go to field" closes the popup, opens the section or tab that holds the field (for an
+            item, say, "General" or "Customer Provided") and puts the cursor in it, with a green
+            outline for a moment.
+          </li>
+          <li>"Open “…”" (for a name that is already taken) opens the record that has it.</li>
+          <li>"Close", or the Esc key, just closes the popup.</li>
+        </ul>
+        <p>
+          The same message also stays in red at the bottom of the form until you save again.
+          The popup is the same on every master: items, customers and suppliers, ledgers,
+          brands, units, item groups, users, companies, branches and the rest.
         </p>
 
         <h3>Searching a list</h3>
