@@ -2202,7 +2202,7 @@ function ItemForm(props: {
                 </thead>
                 <tbody>
                   {rates.map((r, i) => {
-                    const status = r.valid_from > todayIso ? "Starts later" : r.valid_from === rateToday(rates)?.valid_from ? "In force today" : rateInUse ? "Used on entries" : "Earlier rate";
+                    const status = r.valid_from > todayIso ? "Starts later" : r.valid_from === rateToday(rates.filter((o) => o.valid_from && o.rate))?.valid_from ? "In force today" : rateInUse ? "Used on entries" : "Earlier rate";
                     if (rateFixed(r))
                       return (
                         <tr key={i} className="locked-row">
