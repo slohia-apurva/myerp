@@ -8,7 +8,9 @@ owed on it is its total, less:
 * TDS: what the bill deducted, less what its debit notes took back, plus or
   minus TDS Adjustments made on it later (the supplier is owed the rest);
 * debit notes against it (returns and rate differences);
-* payments, once the Payment entry is built (the "Paid" column is 0 till then).
+* payments set against it (buying/payments.py, from 2026-12-10).
+What a payment pays over its bills ("On Account") is an advance: it shows as a
+line of its own, minus, until it is set against bills.
 That is exactly what the bill credited to the supplier's ledger, less what the
 notes and adjustments debited. Due dates are the bill's own (its credit term's
 parts, counted from the bill date). Debit notes and TDS Adjustments come off the
@@ -38,6 +40,8 @@ from rest_framework.views import APIView
 from buying.api import VIEW, _check, _company
 from buying.models import (
     DebitNote,
+    Payment,
+    PaymentLine,
     PurchaseInvoice,
     PurchaseInvoiceTds,
     TdsAdjustmentLine,
@@ -96,6 +100,9 @@ class Bill:
     # (due date, amount) parts, net of TDS, before notes and payments.
     parts: list[list] = field(default_factory=list)
     branch_id: int | None = None
+    opening_id: int | None = None
+    # Draft payments that already hold this bill: (payment id, amount).
+    drafts: list[tuple] = field(default_factory=list)
     # Worked out by `settle`.
     balance: Decimal = ZERO
     due_date: datetime.date | None = None
@@ -171,7 +178,13 @@ def group_ids(company, code: str, group: int | None) -> set[int] | None:
     raise ValidationError({"group": ["Pick a group from the list."]})
 
 
-def open_bills(
+def open_bills(company, as_on: datetime.date, **kw) -> list[Bill]:
+    """Every supplier bill on `as_on`, settled or not (the payment advice
+    shows bills a payment settled in full)."""
+    return [b for b in every_bill(company, as_on, **kw) if b.balance != 0]
+
+
+def every_bill(
     company,
     as_on: datetime.date,
     *,
@@ -181,7 +194,8 @@ def open_bills(
     supplier: int | None = None,
     group: int | None = None,
 ) -> list[Bill]:
-    """Every supplier bill with something still owed (or overpaid) on `as_on`."""
+    """Every supplier bill on `as_on`, settled or not (the payment advice
+    shows bills a payment settled in full)."""
     invoices = PurchaseInvoice.objects.filter(
         company=company, status=PurchaseInvoice.SUBMITTED, posting_date__lte=as_on
     ).select_related("supplier__party__credit_term", "supplier__salesman")
@@ -269,11 +283,68 @@ def open_bills(
                     bill_date=ob.bill_date,
                     amount=signed,
                     parts=[[ob.due_date or ob.bill_date, signed]],
+                    opening_id=ob.pk,
                 )
             )
+    _payments(company, as_on, out, ledgers, branch)
     for b in out:
         b.settle(as_on, by_bill)
-    return [b for b in out if b.balance != 0]
+    return out
+
+
+def _payments(company, as_on, out: list[Bill], ledgers, branch: int | None) -> None:
+    """Payments set against the bills (submitted, dated by `as_on`), the bills
+    already in a draft payment, and each payment's "On Account" advance as a
+    line of its own (minus)."""
+    by_inv = {b.invoice_id: b for b in out if b.invoice_id}
+    by_ob = {b.opening_id: b for b in out if b.opening_id}
+    if not by_inv and not by_ob and not ledgers.exists():
+        return
+    lines = PaymentLine.objects.filter(
+        Q(invoice_id__in=list(by_inv)) | Q(opening_bill_id__in=list(by_ob))
+    ).exclude(payment__status=Payment.CANCELLED)
+    for inv_id, ob_id, pay_id, number, status, day, amount in lines.order_by(
+        "payment__pay_date", "payment_id"
+    ).values_list(
+        "invoice_id",
+        "opening_bill_id",
+        "payment_id",
+        "payment__number",
+        "payment__status",
+        "payment__pay_date",
+        "amount",
+    ):
+        b = by_inv.get(inv_id) if inv_id else by_ob.get(ob_id)
+        if b is None:
+            continue
+        if status == Payment.DRAFT:
+            b.drafts.append((pay_id, amount))
+        elif day <= as_on:
+            b.paid += amount
+            b.paid_notes.append(number)
+    advances = Payment.objects.filter(
+        company=company,
+        status=Payment.SUBMITTED,
+        pay_date__lte=as_on,
+        on_account__gt=0,
+        supplier__in=ledgers,
+    ).select_related("supplier__party__credit_term", "supplier__salesman")
+    if branch:
+        advances = advances.filter(branch_id=branch)
+    for p in advances:
+        out.append(
+            Bill(
+                key=f"pv-{p.pk}",
+                supplier=p.supplier,
+                invoice_id=None,
+                bill_no=p.number,
+                our_no="On Account",
+                bill_date=p.pay_date,
+                amount=-p.on_account,
+                parts=[[p.pay_date, -p.on_account]],
+                branch_id=p.branch_id,
+            )
+        )
 
 
 # --- rows -------------------------------------------------------------------
@@ -309,6 +380,7 @@ def bill_row(b: Bill, labels: list[str]) -> dict:
         "dn_note": ", ".join(b.dn_notes),
         "paid": money(b.paid),
         "paid_note": ", ".join(b.paid_notes),
+        "in_draft": [pid for pid, _ in b.drafts],
         "balance": money(b.balance),
         "late": b.late,
         "age": labels[kind],

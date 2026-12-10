@@ -1,0 +1,1061 @@
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { api, type SignedIn } from "./api";
+import { DocSide, keptDraft } from "./Attachments";
+import { ChangeLog } from "./Audit";
+import { PageHeader } from "./Brand";
+import { Combobox } from "./Combobox";
+import { longDate, money } from "./Companies";
+import { announceSaved, closeThisTab, useCreated } from "./Create";
+import { ErrorNote } from "./ErrorNote";
+import { ActionsMenu, usePrintMenu } from "./Exchange";
+import { Cells, ListHeads, type Column } from "./Columns";
+import { useEntryList } from "./EntryList";
+import { Pager } from "./Pager";
+import { LedgerPosting } from "./LedgerPosting";
+import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
+import { useKept } from "./Keep";
+import { Connections } from "./Connections";
+import { useItemSearch } from "./ItemSearch";
+import { useReturns } from "./Refresh";
+
+/** Entry › Accounts › Payment (Sidharth, 2026-12-10, previews mockups/payment-voucher/1-3): money paid to
+ * ONE supplier from a bank or cash ledger, set against its open bills (Dr supplier, Cr bank). Pay Now can
+ * be less than a bill's balance (a part payment); anything over the bills is "On Account" (an advance).
+ * Submit and Cancel are the Owner's. The UTR is filled in later ("Set UTR"), also after Submit.
+ * "Make Payment" on Accounts Payable makes one draft per supplier (MakePaymentPopup). Served by buying/payments.py. */
+
+type Account = { id: number; holder_name: string; account_number: string; ifsc: string; bank_name: string; branch: string; is_main: boolean; verified: boolean; label: string };
+type Supplier = { id: number; name: string; is_active: boolean; vendor_number: string; pan: string; bank_accounts: Account[] };
+type Setup = { suppliers: Supplier[]; paid_from?: { id: number; name: string; cash: boolean; balance: string }[]; modes?: { value: string; label: string }[] };
+type OpenBill = {
+  key: string;
+  invoice: number | null;
+  bill_no: string;
+  our_no: string;
+  bill_date: string;
+  due_date: string | null;
+  late: number;
+  amount: string;
+  tds: string;
+  tds_note: string;
+  dn: string;
+  dn_note: string;
+  paid: string;
+  paid_note: string;
+  balance: string;
+  in_draft: { id: number; date: string }[];
+};
+type Bills = { bills: OpenBill[]; total_due: string; overdue: string; advance: string; credit_term: string; pan: string };
+type Line = {
+  key: string;
+  invoice: number | null;
+  bill_no: string;
+  our_no: string;
+  bill_date: string;
+  due_date: string | null;
+  amount: string;
+  tds: string;
+  tds_note: string;
+  dn: string;
+  dn_note: string;
+  paid_earlier: string;
+  paid_note: string;
+  pay_now: string;
+  still_due: string;
+};
+type Payment = {
+  id: number;
+  number: string;
+  status: string;
+  status_label: string;
+  supplier: number;
+  supplier_name: string;
+  vendor_number: string;
+  paid_from: number;
+  paid_from_name: string;
+  branch_name: string;
+  pay_date: string;
+  mode: string;
+  mode_label: string;
+  reference: string;
+  cheque_date: string | null;
+  bank_account: number | null;
+  bank_account_detail: Account | null;
+  narration: string;
+  on_account: string;
+  total: string;
+  cancel_reason: string;
+  created_by_name: string;
+  submitted_at: string | null;
+  lines?: Line[];
+};
+
+const base = (companyId: number) => `#/companies/${companyId}/payments`;
+const showDate = (iso: string | null) => (iso ? longDate(iso.slice(0, 10)) : "");
+const dmy = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "");
+const today = () => new Date().toISOString().slice(0, 10);
+const pillClass = (status: string) => (status === "submitted" ? "pill on" : "pill");
+const amt = (v: string) => (Number(v) ? money(v) : "");
+/** "Print ▾": the Payment Advice (for the supplier) or our Payment Voucher, made on the server
+ * (buying/payment_pdf.py), in the one print tab or downloaded. */
+const pdf = (id: number, voucher = false, download = false) => openTab(`/api/v1/payments/${id}/pdf/?${voucher ? "layout=voucher&" : ""}${download ? "download=1" : ""}`);
+const printItems = (id: number | null) => {
+  const why = id ? undefined : "Save it first";
+  return [
+    { label: "Payment Advice", onClick: () => id && pdf(id), disabled: !id, title: why },
+    { label: "Payment Voucher (office)", onClick: () => id && pdf(id, true), disabled: !id, title: why },
+    { label: "Download PDF", onClick: () => id && pdf(id, false, true), disabled: !id, title: why },
+  ];
+};
+
+export function PaymentsPage({ companyId, session }: { companyId: number; session: SignedIn }) {
+  const owner = session.user.is_owner;
+  const can = (p: string) => owner || session.permissions.includes(`accounts.${p}`);
+  const form = hashParam("form");
+  const view = Number(hashParam("view"));
+  if (form && can("create")) return <FormTab companyId={companyId} form={form} owner={owner} />;
+  if (view > 0) return <PaymentView companyId={companyId} id={view} can={can} owner={owner} />;
+  return <PaymentList companyId={companyId} canCreate={can("create")} />;
+}
+
+// The list ------------------------------------------------------------------------------------
+
+const VIEWS = [
+  { value: "submitted", label: "Submitted" },
+  { value: "draft", label: "Drafts" },
+  { value: "no_utr", label: "Submitted, UTR Not Yet In" },
+  { value: "cancelled", label: "Cancelled" },
+  { value: "all", label: "All" },
+];
+const COLUMNS: Column<Payment>[] = [
+  { key: "number", label: "Payment No", fixed: true, text: (r) => r.number || "Draft", cell: (r) => (r.number ? <b>{r.number}</b> : <span className="small">Draft</span>) },
+  { key: "date", label: "Date", standard: true, nowrap: true, text: (r) => `${dmy(r.pay_date)} ${showDate(r.pay_date)}`, cell: (r) => dmy(r.pay_date) },
+  { key: "supplier", label: "Supplier", standard: true, text: (r) => r.supplier_name, cell: (r) => r.supplier_name },
+  { key: "paid_from", label: "Paid From", standard: true, text: (r) => r.paid_from_name, cell: (r) => r.paid_from_name },
+  { key: "mode", label: "Mode", standard: true, nowrap: true, text: (r) => r.mode_label, cell: (r) => r.mode_label },
+  { key: "reference", label: "UTR / Cheque No", standard: true, text: (r) => r.reference, cell: (r) => r.reference || (r.mode !== "cash" && r.status === "submitted" ? <span className="small">Not yet in</span> : "") },
+  { key: "total", label: "Amount ₹", standard: true, num: true, text: (r) => `${r.total} ${money(r.total)}`, cell: (r) => money(r.total) },
+  { key: "status", label: "Status", standard: true, text: (r) => r.status_label, cell: (r) => <span className={pillClass(r.status)}>{r.status_label}</span> },
+];
+
+function PaymentList({ companyId, canCreate }: { companyId: number; canCreate: boolean }) {
+  const [view, setView] = useKept("Payments.view", () => listStart("submitted").view);
+  const list = useEntryList<Payment>({
+    name: "Payments",
+    list: "payments",
+    url: `v1/companies/${companyId}/payments/?view=${view}`,
+    all: COLUMNS,
+    start: listStart("").search,
+  });
+  const { columns, rows: shown, reload } = list;
+  const [selectedId, setSelectedId] = useKept<number | null>("Payments.selectedId", null);
+  useCreated("payment_saved", (c) => {
+    reload();
+    setSelectedId(c.id);
+  });
+  const selected = shown.find((r) => r.id === selectedId) ?? null;
+  const count = list.data?.count ?? 0;
+  const printing = usePrintMenu({ title: `Payments: ${VIEWS.find((v) => v.value === view)?.label ?? ""}`, scope: "", load: list.load });
+  return (
+    <section className="page">
+      <PageHeader
+        title="Payment"
+        crumbs={[{ label: "Entry › Accounts", href: base(companyId) }]}
+        sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "payment" : "payments"}. Money paid to suppliers against their bills; ticked bills on Accounts Payable make them too.`}
+        actions={
+          <>
+            <button type="button" className="secondary" onClick={() => openTab(`#/companies/${companyId}/accounts-payable`)}>
+              Accounts Payable
+            </button>
+            {printing.menu([...printing.items, columns.item])}
+            {canCreate && (
+              <button type="button" onClick={() => openTab(`${base(companyId)}?form=new`)}>
+                New Payment
+              </button>
+            )}
+          </>
+        }
+      />
+      <ErrorNote error={list.error} />
+      {printing.panel}
+      {columns.panel}
+      <div className={selected ? "side-layout" : "full-list"}>
+        <div className="side-main">
+          <div className="row filters no-print">
+            <span className="po-view">
+              <Combobox
+                value={view}
+                onChange={(v) => {
+                  setView(v);
+                  list.setPage(1);
+                }}
+                ariaLabel="Show"
+                options={VIEWS}
+              />
+            </span>
+            {list.filtered && (
+              <button type="button" className="link" onClick={() => list.setSearch({})}>
+                Clear searches
+              </button>
+            )}
+          </div>
+          <table className="pick po-list">
+            <thead>
+              <ListHeads shown={columns.shown} search={list.search} setSearch={list.setSearch} heading={columns.heading} />
+            </thead>
+            <tbody>
+              {list.data && shown.length === 0 && (
+                <tr>
+                  <td colSpan={columns.shown.length} className="small">
+                    No payments match.
+                  </td>
+                </tr>
+              )}
+              {shown.map((r) => (
+                <tr
+                  key={r.id}
+                  tabIndex={0}
+                  className={selected?.id === r.id ? "selected" : ""}
+                  onClick={() => setSelectedId(selected?.id === r.id ? null : r.id)}
+                  onDoubleClick={() => openTab(`${base(companyId)}?view=${r.id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") openTab(`${base(companyId)}?view=${r.id}`);
+                  }}
+                >
+                  <Cells shown={columns.shown} row={r} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <Pager data={list.data} noun="payments" onPage={list.setPage} />
+          {shown.length > 0 && <p className="small no-print">Click a payment to see it at the right (click it again to close the panel); double-click or press Enter to open it; "Close" there brings you back here.</p>}
+        </div>
+        {selected && (
+          <div className="side-col" aria-label="Payment details">
+            <SidePanel title={selected.number || "Draft payment"} tag={selected.status_label}>
+              <SideRows
+                rows={[
+                  ["Supplier", selected.supplier_name],
+                  ["Date", showDate(selected.pay_date)],
+                  ["Paid From", selected.paid_from_name],
+                  ["Mode", selected.mode_label],
+                  ["UTR / Cheque No", selected.reference || "Not yet in"],
+                  ["Amount", `₹${money(selected.total)}`],
+                  ["Made By", selected.created_by_name],
+                ]}
+              />
+              <div className="side-buttons">
+                <button type="button" onClick={() => openTab(`${base(companyId)}?view=${selected.id}`)}>
+                  Open
+                </button>
+                <button type="button" className="link" onClick={() => pdf(selected.id)}>
+                  Print
+                </button>
+              </div>
+            </SidePanel>
+            <SidePanel title="Activity">
+              <ChangeLog company={companyId} type="payment" id={selected.id} stamp={JSON.stringify(selected)} />
+            </SidePanel>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// The bills paid, as the view and the advice show them -------------------------------------------
+
+function PaidTable({ lines, onAccount }: { lines: Line[]; onAccount: string }) {
+  const sum = (k: keyof Line) => lines.reduce((n, l) => n + Number(l[k] || 0), 0);
+  return (
+    <div className="table-scroll">
+      <table className="grid po-lines">
+        <thead>
+          <tr>
+            <th>Bill No</th>
+            <th>Our Entry</th>
+            <th>Bill Date</th>
+            <th className="num">Bill Amount ₹</th>
+            <th className="num">TDS ₹</th>
+            <th className="num">Debit Notes ₹</th>
+            <th className="num">Paid Earlier ₹</th>
+            <th className="num">Paid Now ₹</th>
+            <th className="num">Still Due ₹</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l) => (
+            <tr key={l.key}>
+              <td>{l.bill_no}</td>
+              <td className="nowrap">{l.our_no}</td>
+              <td className="nowrap">{dmy(l.bill_date)}</td>
+              <td className="num">{money(l.amount)}</td>
+              <td className="num">
+                {amt(l.tds)}
+                {l.tds_note && <div className="small">{l.tds_note}</div>}
+              </td>
+              <td className="num">
+                {amt(l.dn)}
+                {l.dn_note && <div className="small">{l.dn_note}</div>}
+              </td>
+              <td className="num">
+                {amt(l.paid_earlier)}
+                {l.paid_note && <div className="small">{l.paid_note}</div>}
+              </td>
+              <td className="num">
+                <b>{money(l.pay_now)}</b>
+              </td>
+              <td className="num">{money(l.still_due)}</td>
+            </tr>
+          ))}
+          {Number(onAccount) > 0 && (
+            <tr>
+              <td colSpan={7}>
+                <b>On Account</b> <span className="small">an advance, set against bills later</span>
+              </td>
+              <td className="num">
+                <b>{money(onAccount)}</b>
+              </td>
+              <td />
+            </tr>
+          )}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colSpan={3}>
+              {lines.length} {lines.length === 1 ? "bill" : "bills"}
+            </td>
+            <td className="num">{money(sum("amount"))}</td>
+            <td className="num">{money(sum("tds"))}</td>
+            <td className="num">{money(sum("dn"))}</td>
+            <td className="num">{money(sum("paid_earlier"))}</td>
+            <td className="num">{money(sum("pay_now") + Number(onAccount || 0))}</td>
+            <td className="num">{money(sum("still_due"))}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+// The form ------------------------------------------------------------------------------------
+
+function FormTab({ companyId, form, owner }: { companyId: number; form: string; owner: boolean }) {
+  const [p, setP] = useState<Payment | null>(null);
+  const [error, setError] = useState<unknown>("");
+  useEffect(() => {
+    if (form !== "new") api<Payment>(`v1/payments/${Number(form)}/`).then(setP, setError);
+  }, [form]);
+  const title = form === "new" ? "New Payment" : "Edit Payment";
+  if (error || (form !== "new" && !p) || (p && p.status !== "draft"))
+    return (
+      <section className="page">
+        <PageHeader title={title} crumbs={[{ label: "Entry › Accounts › Payment", href: base(companyId) }]} />
+        <ErrorNote error={error || (p && p.status !== "draft" ? "A submitted payment cannot be changed. Cancel it instead." : "")} />
+      </section>
+    );
+  return <PaymentForm companyId={companyId} title={title} p={p} owner={owner} />;
+}
+
+function PaymentForm(props: { companyId: number; title: string; p: Payment | null; owner: boolean }) {
+  const { companyId, p } = props;
+  const visits = useReturns();
+  const [setup, setSetup] = useState<Setup | null>(null);
+  useEffect(() => {
+    api<Setup>(`v1/companies/${companyId}/payments/setup/`).then(setSetup, () => setSetup(null));
+  }, [companyId, visits]);
+  const [supplier, setSupplier] = useState(String(p?.supplier ?? hashParam("supplier") ?? ""));
+  const { items: suppliers, onType: findSuppliers } = useItemSearch<Supplier>(`v1/companies/${companyId}/payments/setup/`, [supplier], visits, (a) => (a as Setup).suppliers);
+  const [paidFrom, setPaidFrom] = useState(String(p?.paid_from ?? ""));
+  const [date, setDate] = useState(p?.pay_date ?? today());
+  const [mode, setMode] = useState(p?.mode ?? "neft");
+  const [account, setAccount] = useState(String(p?.bank_account ?? ""));
+  const [reference, setReference] = useState(p?.reference ?? "");
+  const [chequeDate, setChequeDate] = useState(p?.cheque_date ?? "");
+  const [narration, setNarration] = useState(p?.narration ?? "");
+  const [onAccount, setOnAccount] = useState(Number(p?.on_account ?? 0) ? String(p?.on_account) : "");
+  // The ticked bills, by key ("pi-12", "ob-3"), with their Pay Now.
+  const [pay, setPay] = useState<Record<string, string>>(() => Object.fromEntries((p?.lines ?? []).map((l) => [l.key, l.pay_now])));
+  const [bills, setBills] = useState<Bills | null>(null);
+  const [draftId, setDraftId] = useState<number | null>(p?.id ?? null);
+  const [saved, setSaved] = useState(0);
+  const [savedAt, setSavedAt] = useState("");
+  const [error, setError] = useState<unknown>("");
+  const [busy, setBusy] = useState(false);
+
+  const chosen = suppliers.find((s) => String(s.id) === supplier) ?? null;
+  const accounts = chosen?.bank_accounts ?? [];
+  const picked = accounts.find((a) => String(a.id) === account) ?? null;
+  const from = setup?.paid_from?.find((x) => String(x.id) === paidFrom) ?? null;
+
+  // The supplier's open bills, as on the date.
+  useEffect(() => {
+    if (!supplier) return setBills(null);
+    api<Bills>(`v1/companies/${companyId}/payments/bills/?supplier=${supplier}&date=${date}${draftId ? `&payment=${draftId}` : ""}`).then(setBills, setError);
+  }, [companyId, supplier, date, draftId, visits]);
+  // A supplier picked: its Main account to start, its old ticks dropped.
+  const pickSupplier = (v: string) => {
+    if (v === supplier) return;
+    setSupplier(v);
+    setPay({});
+    const s = suppliers.find((x) => String(x.id) === v);
+    const main = s?.bank_accounts.find((a) => a.is_main) ?? s?.bank_accounts[0];
+    setAccount(main ? String(main.id) : "");
+  };
+  const tick = (b: OpenBill, on: boolean) =>
+    setPay((prev) => {
+      const next = { ...prev };
+      if (on) next[b.key] = b.balance;
+      else delete next[b.key];
+      return next;
+    });
+  const billsTotal = useMemo(() => Object.values(pay).reduce((n, v) => n + Number(v || 0), 0), [pay]);
+  const total = billsTotal + Number(onAccount || 0);
+  const cash = mode === "cash";
+
+  const close = () =>
+    closeThisTab(() => {
+      window.location.hash = base(companyId);
+    });
+  const save = async (submit: boolean) => {
+    setError("");
+    setBusy(true);
+    const lines = (bills?.bills ?? []).filter((b) => pay[b.key] !== undefined).map((b) => ({ key: b.key, amount: pay[b.key] || "0" }));
+    // Ticked bills no longer in the list (paid elsewhere) are sent too, so Save says so.
+    for (const k of Object.keys(pay)) if (!lines.some((l) => l.key === k)) lines.push({ key: k, amount: pay[k] || "0" });
+    const body = {
+      supplier: Number(supplier),
+      paid_from: Number(paidFrom),
+      pay_date: date || null,
+      mode,
+      bank_account: !cash && account ? Number(account) : null,
+      reference,
+      cheque_date: mode === "cheque" && chequeDate ? chequeDate : null,
+      narration,
+      on_account: onAccount || "0",
+      lines,
+      submit,
+    };
+    try {
+      const done = draftId ? await api<Payment>(`v1/payments/${draftId}/`, body, "PATCH") : await api<Payment>(`v1/companies/${companyId}/payments/`, body);
+      announceSaved("payment_saved", { id: done.id, name: done.number || "Draft" });
+      if (submit) {
+        window.location.hash = `${base(companyId)}?view=${done.id}`;
+        return;
+      }
+      if (!draftId) {
+        setDraftId(done.id);
+        window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${base(companyId)}?form=${done.id}`);
+      }
+      setSaved((n) => n + 1);
+      setSavedAt(new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }));
+    } catch (err) {
+      const kept = keptDraft(err);
+      if (kept && !draftId) {
+        setDraftId(kept);
+        window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${base(companyId)}?form=${kept}`);
+      }
+      setError(err);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    setBusy(false);
+  };
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    save(false);
+  };
+  const ready = !!supplier && !!paidFrom && total > 0;
+  return (
+    <section className="page item-edit">
+      <PageHeader
+        title={draftId && !p ? "Edit Payment" : props.title}
+        sub={savedAt ? `Saved as a draft at ${savedAt}. Carry on, or click "Close" and finish it later.` : "Money paid to one supplier, set against its open bills."}
+        crumbs={[{ label: "Entry › Accounts › Payment", href: base(companyId) }]}
+        actions={
+          <>
+            <button type="button" className="link" onClick={close}>
+              Close
+            </button>
+            <ActionsMenu label="Print" items={printItems(draftId)} />
+            <button type="submit" form="payment-form" className={props.owner ? "secondary" : undefined} disabled={busy || !ready}>
+              Save
+            </button>
+            {props.owner && (
+              <button type="button" disabled={busy || !ready} onClick={() => save(true)}>
+                Submit
+              </button>
+            )}
+          </>
+        }
+      />
+      <form id="payment-form" className="doc-page" onSubmit={onSubmit}>
+        <div className="side-main">
+          <div className="item-head doc-head">
+            <p className="doc-title">{chosen?.name || "New Payment"}</p>
+            <p className="item-sub">
+              <b>{p?.number || "Number given on Submit"}</b>
+              <span className="tag">Draft</span>
+              {!props.owner && <span className="tag">The Owner submits</span>}
+            </p>
+          </div>
+          <ErrorNote error={error} />
+          <Fold title="Payment" open>
+            <p className="small">
+              <span className="req-star">*</span> Required
+            </p>
+            <div className="item-fields">
+              <label>
+                <span className="req">Date</span>
+                <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+              </label>
+              <label>
+                <span className="req">Paid From</span>
+                <Combobox required value={paidFrom} onChange={setPaidFrom} options={(setup?.paid_from ?? []).map((x) => ({ value: String(x.id), label: x.name }))} />
+                <span className="small">{from ? `Balance ₹${money(from.balance)} today` : "Bank and cash ledgers only"}</span>
+              </label>
+              <label>
+                <span className="req">Mode</span>
+                <Combobox required value={mode} onChange={setMode} options={setup?.modes ?? [{ value: "neft", label: "NEFT" }]} />
+              </label>
+              <label>
+                <span className="req">Supplier</span>
+                <Combobox
+                  required
+                  value={supplier}
+                  onChange={pickSupplier}
+                  onType={findSuppliers}
+                  options={[
+                    ...suppliers.filter((s) => s.is_active || String(s.id) === supplier),
+                    ...(p && !suppliers.some((s) => s.id === p.supplier) ? [{ id: p.supplier, name: p.supplier_name, vendor_number: p.vendor_number }] : []),
+                  ].map((s) => ({ value: String(s.id), label: s.vendor_number ? `${s.name} · ${s.vendor_number}` : s.name }))}
+                />
+              </label>
+              {!cash && (
+                <label>
+                  Pay To Account
+                  <Combobox value={account} onChange={setAccount} empty={accounts.length ? "None picked" : "No bank account on the supplier"} options={accounts.map((a) => ({ value: String(a.id), label: a.label }))} />
+                  <span className="small">{picked ? (picked.verified ? "✓ Verified with the bank" : "Not verified") : supplier ? "From the supplier's bank box" : ""}</span>
+                </label>
+              )}
+              {!cash && (
+                <label>
+                  {mode === "cheque" ? "Cheque No" : "UTR"}
+                  <input value={reference} maxLength={40} onChange={(e) => setReference(e.target.value)} />
+                  <span className="small">Not needed to Submit: fill it in once the bank has paid.</span>
+                </label>
+              )}
+              {mode === "cheque" && (
+                <label>
+                  Cheque Date
+                  <input type="date" value={chequeDate ?? ""} onChange={(e) => setChequeDate(e.target.value)} />
+                </label>
+              )}
+              <label className="wide">
+                Narration
+                <textarea rows={2} value={narration} onChange={(e) => setNarration(e.target.value)} />
+              </label>
+            </div>
+          </Fold>
+          <Fold title="Bills Paid" open summary={`₹${money(total)}`}>
+            {!supplier && <p className="small">Pick the supplier: its open bills list here.</p>}
+            {bills && (
+              <div className="table-scroll">
+                <table className="grid po-lines">
+                  <thead>
+                    <tr>
+                      <th className="no-print">Pay</th>
+                      <th>Bill No</th>
+                      <th>Our Entry</th>
+                      <th>Bill Date</th>
+                      <th>Due Date</th>
+                      <th className="num">Bill Amount ₹</th>
+                      <th className="num">TDS ₹</th>
+                      <th className="num">Debit Notes ₹</th>
+                      <th className="num">Paid Earlier ₹</th>
+                      <th className="num">Balance ₹</th>
+                      <th className="num">Pay Now ₹</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bills.bills.length === 0 && (
+                      <tr>
+                        <td colSpan={11} className="small">
+                          No open bills on this date. A payment can still go On Account.
+                        </td>
+                      </tr>
+                    )}
+                    {bills.bills.map((b) => {
+                      const on = pay[b.key] !== undefined;
+                      const part = on && Number(pay[b.key]) < Number(b.balance);
+                      return (
+                        <tr key={b.key} className={on ? "selected" : undefined}>
+                          <td className="no-print">
+                            <input type="checkbox" aria-label={`Pay bill ${b.bill_no}`} checked={on} onChange={(e) => tick(b, e.target.checked)} />
+                          </td>
+                          <td>
+                            {b.invoice ? (
+                              <a href={`#/companies/${companyId}/purchase-invoices?view=${b.invoice}`} target="_blank" rel="noreferrer">
+                                {b.bill_no}
+                              </a>
+                            ) : (
+                              b.bill_no
+                            )}
+                            {b.in_draft.length > 0 && <div className="small">in draft payment of {b.in_draft.map((d) => d.date).join(", ")}</div>}
+                          </td>
+                          <td className="nowrap">{b.our_no === "Opening" ? "Opening bill" : b.our_no}</td>
+                          <td className="nowrap">{dmy(b.bill_date)}</td>
+                          <td className="nowrap">
+                            {dmy(b.due_date)} {b.late > 0 ? <span className="pill bad">{b.late} days</span> : <span className="pill on">Not Due</span>}
+                          </td>
+                          <td className="num">{money(b.amount)}</td>
+                          <td className="num">
+                            {amt(b.tds)}
+                            {b.tds_note && <div className="small">{b.tds_note}</div>}
+                          </td>
+                          <td className="num">
+                            {amt(b.dn)}
+                            {b.dn_note && <div className="small">{b.dn_note}</div>}
+                          </td>
+                          <td className="num">
+                            {amt(b.paid)}
+                            {b.paid_note && <div className="small">{b.paid_note}</div>}
+                          </td>
+                          <td className="num">{money(b.balance)}</td>
+                          <td className="num">
+                            {on && (
+                              <>
+                                <input
+                                  className="num"
+                                  inputMode="decimal"
+                                  aria-label={`Pay now on ${b.bill_no}`}
+                                  value={pay[b.key]}
+                                  onChange={(e) => setPay((prev) => ({ ...prev, [b.key]: e.target.value }))}
+                                />
+                                {part && <div className="small">part · {money(String(Number(b.balance) - Number(pay[b.key] || 0)))} left</div>}
+                              </>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    <tr>
+                      <td />
+                      <td colSpan={9}>
+                        <b>On Account</b> <span className="small">paid over the ticked bills, kept as an advance to this supplier</span>
+                      </td>
+                      <td className="num">
+                        <input className="num" inputMode="decimal" aria-label="On Account" value={onAccount} placeholder="0.00" onChange={(e) => setOnAccount(e.target.value)} />
+                      </td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td />
+                      <td colSpan={8}>
+                        {Object.keys(pay).length} {Object.keys(pay).length === 1 ? "bill" : "bills"} ticked
+                      </td>
+                      <td className="num">Amount Paid</td>
+                      <td className="num">
+                        <b>{money(total)}</b>
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+            <p className="small">
+              Balance is the bill less TDS, debit notes and earlier payments, as on Accounts Payable; the grey line names what made each figure. Pay Now cannot be more than the
+              Balance. A bill in another draft payment says so; "Submit" checks every balance again, so a bill is never paid twice.
+            </p>
+          </Fold>
+          {draftId && <LedgerPosting url={`v1/payments/${draftId}/ledger-posting/`} stamp={saved} />}
+        </div>
+        <DocSide type="payment" id={draftId}>
+          {bills && (
+            <SidePanel title="Supplier">
+              <SideRows
+                rows={[
+                  ["Total Due", `₹${money(bills.total_due)}`],
+                  ["Overdue", `₹${money(bills.overdue)}`],
+                  ["Advance On Account", `₹${money(bills.advance)}`],
+                  ["Credit Term", bills.credit_term],
+                  ["PAN", bills.pan],
+                ]}
+              />
+            </SidePanel>
+          )}
+          {picked && !cash && (
+            <SidePanel title="Pay To Account">
+              <SideRows
+                rows={[
+                  ["Holder", picked.holder_name],
+                  ["Bank", picked.bank_name],
+                  ["Branch", picked.branch],
+                  ["Account", picked.account_number],
+                  ["IFSC", picked.ifsc],
+                ]}
+              />
+            </SidePanel>
+          )}
+        </DocSide>
+      </form>
+    </section>
+  );
+}
+
+// The view ------------------------------------------------------------------------------------
+
+function PaymentView({ companyId, id, can, owner }: { companyId: number; id: number; can: (p: string) => boolean; owner: boolean }) {
+  const [p, setP] = useState<Payment | null>(null);
+  const [error, setError] = useState<unknown>("");
+  const [cancelling, setCancelling] = useState(false);
+  const [reason, setReason] = useState("");
+  const [utr, setUtr] = useState<string | null>(null);
+  const [files, setFiles] = useState(0);
+  const reload = useCallback(() => {
+    api<Payment>(`v1/payments/${id}/`).then(setP, setError);
+  }, [id]);
+  useEffect(reload, [reload]);
+  useCreated("payment_saved", (c) => {
+    if (c.id === id) reload();
+  });
+  const close = () =>
+    closeThisTab(() => {
+      window.location.hash = base(companyId);
+    });
+  const cancel = async () => {
+    setError("");
+    try {
+      const done = await api<Payment>(`v1/payments/${id}/cancel/`, { reason });
+      setP(done);
+      setCancelling(false);
+      announceSaved("payment_saved", { id, name: done.number || "Draft" });
+    } catch (err) {
+      setError(err);
+    }
+  };
+  const saveUtr = async () => {
+    setError("");
+    try {
+      const done = await api<Payment>(`v1/payments/${id}/reference/`, { reference: utr });
+      setP(done);
+      setUtr(null);
+      announceSaved("payment_saved", { id, name: done.number || "Draft" });
+    } catch (err) {
+      setError(err);
+    }
+  };
+  if (!p)
+    return (
+      <section className="page">
+        <PageHeader title="Payment" crumbs={[{ label: "Entry › Accounts › Payment", href: base(companyId) }]} />
+        <ErrorNote error={error} />
+      </section>
+    );
+  const draft = p.status === "draft";
+  const mayCancel = draft ? can("create") : owner && p.status === "submitted";
+  const acct = p.bank_account_detail;
+  return (
+    <section className="page">
+      <PageHeader
+        title={p.number ? `Payment ${p.number}` : "Payment (draft)"}
+        sub={
+          p.number && p.submitted_at
+            ? `Submitted as ${p.number} on ${showDate(p.submitted_at)} at ${new Date(p.submitted_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`
+            : undefined
+        }
+        crumbs={[{ label: "Entry › Accounts › Payment", href: base(companyId) }]}
+        actions={
+          <>
+            <button type="button" className="link" onClick={close}>
+              Close
+            </button>
+            {draft && can("create") && (
+              <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=${p.id}`)}>
+                Edit
+              </button>
+            )}
+            {p.status === "submitted" && p.mode !== "cash" && can("create") && utr === null && (
+              <button type="button" className="link" onClick={() => setUtr(p.reference)}>
+                {p.reference ? "Change UTR" : "Set UTR"}
+              </button>
+            )}
+            {mayCancel && p.status !== "cancelled" && !cancelling && (
+              <button type="button" className="link danger" onClick={() => setCancelling(true)}>
+                Cancel payment
+              </button>
+            )}
+            <ActionsMenu label="Print" items={printItems(id)} />
+            {draft && can("create") && (
+              <button type="button" onClick={() => openTab(`${base(companyId)}?form=${p.id}`)}>
+                {owner ? "Open to Submit" : "Open"}
+              </button>
+            )}
+          </>
+        }
+      />
+      <div className="doc-page">
+        <div className="side-main">
+          <div className="item-head doc-head">
+            <p className="doc-title">{p.supplier_name}</p>
+            <p className="item-sub">
+              <b>{p.number || "Number given on Submit"}</b>
+              <span className={pillClass(p.status)}>{p.status_label}</span>
+              <span className="tag">{p.mode_label}</span>
+              {p.status === "submitted" && p.mode !== "cash" && !p.reference && <span className="tag">UTR not yet in</span>}
+            </p>
+          </div>
+          {p.status === "cancelled" && <p className="use-note">Cancelled: {p.cancel_reason}</p>}
+          {utr !== null && (
+            <div className="use-note no-print">
+              <label>
+                <b>{p.mode === "cheque" ? "Cheque No" : "UTR"} from the bank</b>
+                <input autoFocus value={utr} maxLength={40} onChange={(e) => setUtr(e.target.value)} placeholder="e.g. HDFCN52026121045871" />
+              </label>
+              <p className="small">It goes on the Payment Advice. Nothing is posted again.</p>
+              <div className="buttons">
+                <button type="button" className="link" onClick={() => setUtr(null)}>
+                  Cancel
+                </button>
+                <button type="button" onClick={saveUtr} disabled={!utr.trim()}>
+                  Save
+                </button>
+              </div>
+            </div>
+          )}
+          {cancelling && (
+            <div className="use-note no-print">
+              <label>
+                <b>Why is this payment cancelled?</b>
+                <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Paid from the wrong bank" />
+              </label>
+              <p className="small">{draft ? "The draft is set aside." : "The entries are reversed and the bills are open again on Accounts Payable."}</p>
+              <div className="buttons">
+                <button type="button" className="link" onClick={() => setCancelling(false)}>
+                  Keep the payment
+                </button>
+                <button type="button" className="link danger" onClick={cancel}>
+                  Cancel payment
+                </button>
+              </div>
+            </div>
+          )}
+          <ErrorNote error={error} />
+          <Fold title="Payment" open>
+            <dl className="kv">
+              {(
+                [
+                  ["Date", showDate(p.pay_date)],
+                  ["Supplier", p.vendor_number ? `${p.supplier_name} · ${p.vendor_number}` : p.supplier_name],
+                  ["Paid From", p.paid_from_name],
+                  ["Mode", p.mode_label],
+                  [p.mode === "cheque" ? "Cheque No" : "UTR", p.reference || (p.mode === "cash" ? "" : "Not yet in")],
+                  ["Cheque Date", showDate(p.cheque_date)],
+                  ["Pay To Account", acct ? `${acct.bank_name} · ${acct.account_number} · ${acct.ifsc}` : ""],
+                  ["Amount", `₹${money(p.total)}`],
+                  ["Narration", p.narration],
+                ] as [string, string][]
+              )
+                .filter(([, v]) => v)
+                .map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+            </dl>
+          </Fold>
+          <Fold title="Bills Paid" open summary={`₹${money(p.total)}`}>
+            <PaidTable lines={p.lines ?? []} onAccount={p.on_account} />
+          </Fold>
+          <LedgerPosting url={`v1/payments/${p.id}/ledger-posting/`} stamp={p.status} />
+          <Connections companyId={companyId} kind="payment" id={p.id} stamp={p.status} />
+        </div>
+        <DocSide type="payment" id={p.id} onChange={() => setFiles((n) => n + 1)}>
+          <SidePanel title="Activity">
+            <ChangeLog company={companyId} type="payment" id={p.id} stamp={JSON.stringify(p) + files} />
+          </SidePanel>
+        </DocSide>
+      </div>
+    </section>
+  );
+}
+
+// "Make Payment" from Accounts Payable and Payment Due / Cash Outflow --------------------------
+
+type Made = {
+  supplier: number;
+  supplier_name: string;
+  vendor_number: string;
+  bills: number;
+  amount: string;
+  bank_account: Account | null;
+  saved_draft: number | null;
+  saved_draft_date: string;
+  id?: number;
+};
+
+/** The ticked bills ("pi-12", "ob-3") become ONE draft payment PER SUPPLIER, never one combined
+ * voucher (Sidharth, 2026-11-28). The shared details are asked once; a supplier with a saved draft
+ * gets the bills added to it (Open Saved Draft). Each bill is paid in full; a part payment is set on
+ * the draft itself. */
+export function MakePaymentPopup(props: { companyId: number; bills: string[]; skipped?: number; onClose: (made: boolean) => void }) {
+  const { companyId, bills } = props;
+  const [setup, setSetup] = useState<Setup | null>(null);
+  const [date, setDate] = useState(today());
+  const [paidFrom, setPaidFrom] = useState("");
+  const [mode, setMode] = useState("neft");
+  const [rows, setRows] = useState<Made[] | null>(null);
+  const [made, setMade] = useState<Made[] | null>(null);
+  const [error, setError] = useState<unknown>("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api<Setup>(`v1/companies/${companyId}/payments/setup/`).then((s) => {
+      setSetup(s);
+      const bank = s.paid_from?.find((x) => !x.cash) ?? s.paid_from?.[0];
+      if (bank) setPaidFrom((v) => v || String(bank.id));
+    }, setError);
+  }, [companyId]);
+  const body = useMemo(() => ({ pay_date: date, paid_from: Number(paidFrom), mode, bills }), [date, paidFrom, mode, bills]);
+  useEffect(() => {
+    if (!paidFrom || !date || made) return;
+    api<{ payments: Made[] }>(`v1/companies/${companyId}/payments/make/`, { ...body, preview: true }).then(
+      (r) => {
+        setRows(r.payments);
+        setError("");
+      },
+      setError,
+    );
+  }, [companyId, body, paidFrom, date, made]);
+  const from = setup?.paid_from?.find((x) => String(x.id) === paidFrom);
+  const total = (rows ?? []).reduce((n, r) => n + Number(r.amount), 0);
+  const make = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api<{ payments: Made[] }>(`v1/companies/${companyId}/payments/make/`, body);
+      setMade(r.payments);
+      for (const m of r.payments) if (m.id) announceSaved("payment_saved", { id: m.id, name: "Draft" });
+    } catch (err) {
+      setError(err);
+    }
+    setBusy(false);
+  };
+  const open = (id: number) => openTab(`${base(companyId)}?form=${id}`);
+  return (
+    <div className="popup-back" role="presentation">
+      <div className="popup make-payment" role="dialog" aria-modal="true" aria-label="Make Payment">
+        <h3>Make Payment: one draft per supplier</h3>
+        <ErrorNote error={error} />
+        {!made && (
+          <div className="item-fields">
+            <label>
+              <span className="req">Date</span>
+              <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+            </label>
+            <label>
+              <span className="req">Paid From</span>
+              <Combobox required value={paidFrom} onChange={setPaidFrom} options={(setup?.paid_from ?? []).map((x) => ({ value: String(x.id), label: x.name }))} />
+              {from && <span className="small">Balance ₹{money(from.balance)} today</span>}
+            </label>
+            <label>
+              <span className="req">Mode</span>
+              <Combobox required value={mode} onChange={setMode} options={setup?.modes ?? [{ value: "neft", label: "NEFT" }]} />
+            </label>
+          </div>
+        )}
+        {rows && !made && (
+          <table className="grid po-lines">
+            <thead>
+              <tr>
+                <th>Supplier</th>
+                <th className="num">Bills</th>
+                <th className="num">Amount ₹</th>
+                {mode !== "cash" && <th>Pay To Account</th>}
+                <th>Draft</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.supplier}>
+                  <td>
+                    <b>{r.supplier_name}</b>
+                    {r.vendor_number && <span className="small"> · {r.vendor_number}</span>}
+                  </td>
+                  <td className="num">{r.bills}</td>
+                  <td className="num">{money(r.amount)}</td>
+                  {mode !== "cash" && (
+                    <td>
+                      {r.bank_account ? (
+                        `${r.bank_account.label}${r.bank_account.verified ? " ✓" : ""}`
+                      ) : (
+                        <>
+                          <span className="pill bad">Missing</span> <span className="small">no bank account on the supplier</span>
+                        </>
+                      )}
+                    </td>
+                  )}
+                  <td>{r.saved_draft ? <span className="small">Saved draft of {r.saved_draft_date}: the bills go into it</span> : <span className="pill on">New draft</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>
+                  {rows.length} {rows.length === 1 ? "payment" : "payments"}
+                </td>
+                <td className="num">{bills.length}</td>
+                <td className="num">{money(total)}</td>
+                <td colSpan={mode !== "cash" ? 2 : 1} />
+              </tr>
+            </tfoot>
+          </table>
+        )}
+        {made && (
+          <table className="grid po-lines">
+            <thead>
+              <tr>
+                <th>Supplier</th>
+                <th className="num">Amount ₹</th>
+                <th>Draft</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {made.map((r) => (
+                <tr key={r.supplier}>
+                  <td>{r.supplier_name}</td>
+                  <td className="num">{money(r.amount)}</td>
+                  <td>{r.saved_draft ? "Bills added to the saved draft" : "Draft made"}</td>
+                  <td>
+                    {r.id && (
+                      <button type="button" className="link" onClick={() => open(r.id as number)}>
+                        {r.saved_draft ? "Open Saved Draft" : "Open"}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="small">
+          {made
+            ? "Each draft is checked, its UTR added when the bank has paid, and submitted by the Owner on its own. Until then its bills show \"in draft\" on Accounts Payable."
+            : "Each bill is paid in full (its balance); a part payment is set on the draft itself. A supplier without a bank account still gets its draft; pick the account before Submit."}
+          {props.skipped ? ` ${props.skipped} ticked lines are not supplier bills (TDS, orders not yet billed) and are left out.` : ""}
+        </p>
+        <div className="popup-actions">
+          <button type="button" className="link" onClick={() => props.onClose(!!made)}>
+            {made ? "Done" : "Cancel"}
+          </button>
+          {!made && (
+            <button type="button" disabled={busy || !rows?.length} onClick={make}>
+              Make {rows?.length ?? ""} {rows?.length === 1 ? "Draft" : "Drafts"}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -71,6 +71,16 @@ register_entries(
     lambda c: _bills_of_entry(c).count(),
     lambda c: _bills_of_entry(c).delete(),
 )
+
+
+def _payments(company):
+    from buying.models import Payment
+
+    rows = Payment.objects.all()
+    return rows.filter(company=company) if company else rows
+
+
+register_entries("Payments", lambda c: _payments(c).count(), lambda c: _payments(c).delete())
 register_entries(
     "TDS adjustments",
     lambda c: _tds_adjustments(c).count(),

@@ -2104,3 +2104,102 @@ class EpcgInstallation(models.Model):
 
     def __str__(self) -> str:
         return f"Installation {self.boe_line_id or self.bill_line_id}"
+
+
+class Payment(models.Model):
+    """Money paid to one supplier from a bank or cash ledger, set against its
+    open bills (Sidharth, 2026-12-10, previews mockups/payment-voucher/1-3,
+    approved). Dr the supplier, Cr the bank. What is paid over the ticked
+    bills is "On Account", an advance. Many suppliers ticked on Accounts
+    Payable make one payment each, never one combined voucher.
+
+    The UTR (or cheque number) is filled in later, once the bank has paid; it
+    can be set after Submit. Submit and Cancel are the Owner's."""
+
+    DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
+    STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
+    MODES = [
+        ("neft", "NEFT"),
+        ("rtgs", "RTGS"),
+        ("imps", "IMPS"),
+        ("upi", "UPI"),
+        ("cheque", "Cheque"),
+        ("cash", "Cash"),
+    ]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="payments")
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="payments")
+    supplier = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="payments")
+    paid_from = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="payments_out")
+    bank_account = models.ForeignKey(
+        "core.PartyBankAccount",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="payments",
+    )
+    number = models.CharField(max_length=30, blank=True)
+    pay_date = models.DateField()
+    mode = models.CharField(max_length=8, choices=MODES, default="neft")
+    reference = models.CharField(max_length=40, blank=True)  # UTR or cheque number
+    cheque_date = models.DateField(null=True, blank=True)
+    narration = models.TextField(blank=True)
+    on_account = models.DecimalField(**MONEY, default=Decimal("0"))
+    total = models.DecimalField(**MONEY, default=Decimal("0"))
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-pay_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                "company", "number", condition=~models.Q(number=""), name="payment_number_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number or f"Draft payment {self.pk}"
+
+
+class PaymentLine(models.Model):
+    """One bill paid, in full or in part: a purchase invoice, or an opening
+    bill from the old books."""
+
+    payment = models.ForeignKey(Payment, on_delete=models.CASCADE, related_name="lines")
+    position = models.PositiveSmallIntegerField()
+    invoice = models.ForeignKey(
+        PurchaseInvoice,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="payment_lines",
+    )
+    opening_bill = models.ForeignKey(
+        "core.LedgerOpeningBill",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="payment_lines",
+    )
+    amount = models.DecimalField(**MONEY)
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(invoice__isnull=False, opening_bill__isnull=True)
+                | models.Q(invoice__isnull=True, opening_bill__isnull=False),
+                name="payment_line_one_bill",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.invoice_id or self.opening_bill_id}: {self.amount}"

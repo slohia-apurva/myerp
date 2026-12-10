@@ -11,6 +11,7 @@ import { useKept } from "./Keep";
 import { Pager, type Paged } from "./Pager";
 import { excelItem, useServerSearch, type ReportColumn } from "./PurchaseReports";
 import { dmy, rupees } from "./Reports";
+import { MakePaymentPopup } from "./Payments";
 
 /** Reports › Purchase › Payment Due and Cash Outflow (Sidharth, 2026-12-06, preview
  * mockups/payment-due-cash-outflow/1-2). */
@@ -221,7 +222,7 @@ function OutflowChart({ s, shown }: { s: Summary; shown: Set<Kind> }) {
 
 /** Reports › Purchase › Payment Due and Cash Outflow: what must be paid to suppliers and the
  * government, week by week, against the cash and bank balance. */
-export function PaymentDueCashOutflowPage({ companyId }: { companyId: number }) {
+export function PaymentDueCashOutflowPage({ companyId, canPay }: { companyId: number; canPay: boolean }) {
   const [from, setFrom] = useKept("CashOutflow.from", iso(new Date()));
   const [weeks, setWeeks] = useKept("CashOutflow.weeks", "13");
   const [tab, setTab] = useKept("CashOutflow.tab", "payments");
@@ -361,10 +362,11 @@ export function PaymentDueCashOutflowPage({ companyId }: { companyId: number }) 
     return q.toString();
   }, [from, tab, weeks, branch, group, supplier, kinds, columns.sort, searches]);
   const base = `v1/companies/${companyId}/payment-due-cash-outflow/`;
+  const [again, setAgain] = useState(0); // read afresh once drafts are made
   useEffect(() => {
     setError("");
     api<Report>(`${base}?${filters}&page=${page}`).then(setData, setError);
-  }, [base, filters, page]);
+  }, [base, filters, page, again]);
 
   const title = payments ? "Payment Due and Cash Outflow" : "Payment Due by Supplier";
   const scope = [data?.company_name, `from ${dmy(from)}`, `${weeks} weeks ahead`].filter(Boolean).join(" · ");
@@ -409,6 +411,10 @@ export function PaymentDueCashOutflowPage({ companyId }: { companyId: number }) 
   }
 
   const tickedCount = Object.keys(ticked).length;
+  // A line's id is its bill's key and the part ("pi-12-1"): Make Payment pays the whole bill.
+  // TDS and orders not yet billed are not supplier bills and are left out.
+  const payKeys = [...new Set(Object.keys(ticked).map((k) => /^(pi|ob)-\d+/.exec(k)?.[0]).filter((k): k is string => !!k))];
+  const [paying, setPaying] = useState(false);
   const tickedValue = Object.values(ticked).reduce((t, v) => t + Number(v), 0);
   const pageTicks = rows.filter((r) => (r as Line).tick) as Line[];
   const cols = shown.length + (payments ? 1 : 0);
@@ -516,7 +522,7 @@ export function PaymentDueCashOutflowPage({ companyId }: { companyId: number }) 
           <button type="button" className="secondary" disabled={!s?.overdue_ticks.length} onClick={() => setTicked(Object.fromEntries((s?.overdue_ticks ?? []).map((x) => [x.id, x.amount])))}>
             Tick All Overdue
           </button>
-          <button type="button" disabled title="Comes with the Payment entry">
+          <button type="button" disabled={!canPay || !payKeys.length} title={canPay ? "One draft payment per supplier" : "Your role does not make payments"} onClick={() => setPaying(true)}>
             Make Payment
           </button>
         </div>
@@ -710,9 +716,23 @@ export function PaymentDueCashOutflowPage({ companyId }: { companyId: number }) 
       <p className="small no-print">
         "Bills" are submitted purchase bills and bills from the old books, still owed after TDS, debit notes and payments, due on the dates of the bill's credit term (as in Accounts Payable). "Received, not billed" is goods received with no bill yet, valued at the order rate with GST, due by the order's credit term counted from the receipt. "On
         order" is goods still to come, due by the order's credit term from the order date (an advance) or the expected delivery date. Both are estimates; order charges such as freight are not counted. "TDS" is TDS deducted and not deposited, due by the 7th of the next month (30 April for March). An MSME supplier (an "MSME / Udyam
-        registration" in its documents) must be paid within 45 days of the goods, so its dates never fall later. "Cash and Bank" is the balance of the cash and bank ledgers on the From date; money coming in is not counted. Click a supplier on "By Supplier" to see its lines. Tick bills to see what they come to; "Make Payment" will make the
-        payment once the Payment entry is built.
+        registration" in its documents) must be paid within 45 days of the goods, so its dates never fall later. "Cash and Bank" is the balance of the cash and bank ledgers on the From date; money coming in is not counted. Click a supplier on "By Supplier" to see its lines. Tick bills to see what they come to; "Make Payment" makes one draft payment
+        per supplier for the ticked bills (each bill in full; TDS and estimates are left out).
       </p>
+      {paying && (
+        <MakePaymentPopup
+          companyId={companyId}
+          bills={payKeys}
+          skipped={tickedCount - Object.keys(ticked).filter((k) => /^(pi|ob)-\d+/.test(k)).length}
+          onClose={(made) => {
+            setPaying(false);
+            if (made) {
+              setTicked({});
+              setAgain((n) => n + 1);
+            }
+          }}
+        />
+      )}
     </section>
   );
 }
