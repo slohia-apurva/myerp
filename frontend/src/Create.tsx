@@ -21,6 +21,26 @@ const CHANNEL = "myerp-created";
 
 export type Created = { kind: string; id: number; name: string };
 
+/* A form saved in THIS tab goes back to its list in the same tab (Sidharth, 2026-11-25), so the
+ * list was not on screen to hear the message and showed the old rows until a refresh
+ * (Sidharth, 2026-12-10). The last record saved here is kept for a short while, and a list
+ * that opens in that time takes it as if it had just been told. */
+const REPLAY_MS = 30_000;
+let lastHere: { record: Created; at: number } | null = null;
+
+function tell(record: Created, keep: boolean) {
+  // Only list messages ("…_saved") are kept: a dropdown opened later must not pick a record
+  // by itself.
+  if (keep) lastHere = { record, at: Date.now() };
+  try {
+    const channel = new BroadcastChannel(CHANNEL);
+    channel.postMessage(record);
+    channel.close();
+  } catch {
+    // Very old browsers: the person picks the new record by hand.
+  }
+}
+
 /** The name to start an Add form with when this tab was opened by "Create …"
  * (#/units?new=Kilogram), or null. */
 export function newName(): string | null {
@@ -39,22 +59,22 @@ export function useNewName(): string | null {
  * and closes this tab if it was opened for that. */
 export function announceCreated(kind: string, record: { id: number; name: string }) {
   const opened = newName() !== null;
-  try {
-    const channel = new BroadcastChannel(CHANNEL);
-    channel.postMessage({ kind, id: record.id, name: record.name } satisfies Created);
-    channel.close();
-  } catch {
-    // Very old browsers: the person picks the new record by hand.
-  }
+  tell({ kind, id: record.id, name: record.name }, false);
   if (opened) window.close(); // allowed: the tab was opened by script
 }
 
-/** Listen for records of `kind` saved in another tab. */
+/** Listen for records of `kind` saved in another tab, or saved in this tab just before this
+ * screen opened (a form's Save, then "Close" back to the list). */
 export function useCreated(kind: string | undefined, onCreated: (c: Created) => void) {
   const handler = useRef(onCreated);
   handler.current = onCreated;
   useEffect(() => {
-    if (!kind || typeof BroadcastChannel === "undefined") return;
+    if (!kind) return;
+    const kept = lastHere;
+    if (kept && kept.record.kind === kind && Date.now() - kept.at < REPLAY_MS) {
+      handler.current(kept.record);
+    }
+    if (typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel(CHANNEL);
     channel.onmessage = (e: MessageEvent<Created>) => {
       if (e.data?.kind === kind) handler.current(e.data);
@@ -80,13 +100,7 @@ export function creatable(kind: string, page: string, reload: () => unknown, ext
 
 /** Tell the other tabs a record of `kind` was saved (for a list to refresh and select it). */
 export function announceSaved(kind: string, record: { id: number; name: string }) {
-  try {
-    const channel = new BroadcastChannel(CHANNEL);
-    channel.postMessage({ kind, id: record.id, name: record.name } satisfies Created);
-    channel.close();
-  } catch {
-    // Very old browsers: the list is refreshed by hand.
-  }
+  tell({ kind, id: record.id, name: record.name }, true);
 }
 
 /** "Close" / "Cancel" on a page: back to the screen it was opened from in this tab
