@@ -12,7 +12,7 @@ import { PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { longDate, money } from "./Companies";
-import { announceSaved, closeThisTab, useCreated } from "./Create";
+import { announceSaved, canAddMasters, closeThisTab, creatable, itemCreatable, ledgerPartyCreatable, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
 import { Cells, ListHeads, type Column } from "./Columns";
@@ -703,7 +703,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
               <BillTypePicker companyId={companyId} direct={false} locked={!!draftId || !!from} />
               <label>
                 <span className="req">Supplier</span>
-                <Combobox
+                <Combobox create={canAddMasters() ? ledgerPartyCreatable("supplier", companyId, () => undefined) : undefined}
                   required
                   value={supplier}
                   onChange={pickSupplier}
@@ -736,11 +736,11 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
               </label>
               <label>
                 <span className="req">Branch</span>
-                <Combobox required value={branch} onChange={setBranch} options={(setup?.branches ?? []).map((b) => ({ value: String(b.id), label: b.name }))} />
+                <Combobox create={canAddMasters() ? creatable("branch", `companies/${companyId}/branches`, () => undefined) : undefined} required value={branch} onChange={setBranch} options={(setup?.branches ?? []).map((b) => ({ value: String(b.id), label: b.name }))} />
               </label>
               <label>
                 Credit Term
-                <Combobox value={term} onChange={setTerm} empty="Due on the bill date" options={terms.map((t) => ({ value: String(t.id), label: t.name }))} />
+                <Combobox create={canAddMasters() ? creatable("credit_term", "credit-terms", () => undefined) : undefined} value={term} onChange={setTerm} empty="Due on the bill date" options={terms.map((t) => ({ value: String(t.id), label: t.name }))} />
                 <span className="small">Due dates count from the supplier's invoice date</span>
               </label>
               <label>
@@ -878,7 +878,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
                   {charges.map((c) => (
                     <tr key={c.key}>
                       <td>
-                        <Combobox
+                        <Combobox create={canAddMasters() ? itemCreatable(() => undefined) : undefined}
                           value={c.item}
                           onChange={(v) => {
                             const it = chargeItems.find((x) => String(x.id) === v);

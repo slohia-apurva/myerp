@@ -4,7 +4,7 @@ import { ChangeLog } from "./Audit";
 import { Chevron, LevelPicker, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import type { Company } from "./Companies";
-import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, canAddMasters, closeThisTab, creatable, useCreated, useNewName } from "./Create";
 import { useOpenParam } from "./ErrorNote";
 import { useExchange } from "./Exchange";
 import { InUseNote, type LockInfo } from "./Lock";
@@ -645,7 +645,7 @@ function AccountGrid(props: {
                 .filter((l) => l.is_active || String(l.id) === picks[key])
                 .map((l) => ({ value: String(l.id), label: l.name }));
               return (
-                <Combobox
+                <Combobox create={canAddMasters() ? creatable("ledger", `companies/${c.id}/ledgers`, () => undefined) : undefined}
                   value={picks[key]}
                   empty="—"
                   placeholder="Type to search ledgers…"

@@ -1,3 +1,4 @@
+import { canAddMasters, itemCreatable, sharedPartyCreatable } from "./Create";
 import { useEffect, useMemo, useState } from "react";
 import { Combobox } from "./Combobox";
 import { type Item } from "./Items";
@@ -181,7 +182,7 @@ function PriceGrid(props: Parameters<typeof PriceTable>[0]) {
               <tr key={i}>
                 <td>
                   {by === "item" ? (
-                    <Combobox
+                    <Combobox create={canAddMasters() ? itemCreatable(() => undefined) : undefined}
                       value={r.item ? String(r.item) : ""}
                       onType={onType}
                       placeholder="Type to search items…"
@@ -195,7 +196,7 @@ function PriceGrid(props: Parameters<typeof PriceTable>[0]) {
                       }}
                     />
                   ) : (
-                    <Combobox
+                    <Combobox create={sharedPartyCreatable(by, () => undefined)}
                       value={r.party ? String(r.party) : ""}
                       placeholder={`Type to search ${by === "supplier" ? "suppliers" : "customers"}…`}
                       ariaLabel={by === "supplier" ? "Supplier" : "Customer"}
@@ -377,7 +378,7 @@ function PriceLines(props: Parameters<typeof PriceTable>[0]) {
                         {byParty ? (
                           <label className="wide">
                             {by === "supplier" ? "Supplier" : "Customer"}
-                            <Combobox
+                            <Combobox create={sharedPartyCreatable(by, () => undefined)}
                               value={r.party ? String(r.party) : ""}
                               onType={findParties}
                               placeholder={`Type to search ${by === "supplier" ? "suppliers" : "customers"}…`}
@@ -389,7 +390,7 @@ function PriceLines(props: Parameters<typeof PriceTable>[0]) {
                         ) : (
                           <label className="wide">
                             Item
-                            <Combobox
+                            <Combobox create={canAddMasters() ? itemCreatable(() => undefined) : undefined}
                               value={r.item ? String(r.item) : ""}
                               onType={onType}
                               placeholder="Type to search items…"

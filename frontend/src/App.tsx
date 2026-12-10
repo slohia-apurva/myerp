@@ -1,5 +1,6 @@
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { api, ApiError, Session, SignedIn } from "./api";
+import { setCanAddMasters, setWorkingCompany } from "./Create";
 import "./app.css";
 import { Logo } from "./Brand";
 import { AdminMenu, CompanyPicker, EntryMenu, MastersMenu, ReportsMenu, useCurrentCompany } from "./MastersMenu";
@@ -206,6 +207,7 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
   useEffect(() => {
     if (page === "companies" && id && sub === "shipments") window.location.replace(`#/companies/${id}/sales-invoices?show=in_transit`);
   }, [page, id, sub]);
+  setCanAddMasters(session.permissions.includes("masters.edit")); // "Create …" in dropdowns (Create.tsx)
   const canManageUsers = session.permissions.includes("users.manage");
   const canMigrate = Boolean(session.migration_tools) && session.permissions.includes("masters.edit") && session.permissions.includes("masters.import");
   const canSeeMasters = session.permissions.includes("masters.view");
@@ -217,6 +219,7 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
   // Goods are received by purchase or by the stores (stock rights).
   const canReceive = canSeePurchase || session.permissions.includes("stock.view");
   const current = useCurrentCompany(page === "companies" ? id : undefined, canSeeMasters);
+  setWorkingCompany(current.company?.id); // "Create …" of a shared customer or supplier (Create.tsx)
   const signOut = () => {
     // Stop Google from signing the person straight back in on this browser.
     if ("google" in window) google.accounts.id.disableAutoSelect();

@@ -11,7 +11,7 @@ import { useItemSearch } from "./ItemSearch";
 import { usePeopleSearch } from "./SalesPeople";
 import { Combobox } from "./Combobox";
 import { longDate, money } from "./Companies";
-import { announceSaved, closeThisTab, creatable, useCreated, type Creatable } from "./Create";
+import { announceSaved, closeThisTab, creatable, itemCreatable, useCreated, type Creatable } from "./Create";
 import { useCreditTerms } from "./CreditTerms";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
@@ -561,7 +561,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   const newTransporter = mayAddMasters ? creatable("courier_account", `companies/${companyId}/couriers`, refreshSetup) : undefined;
   const newTerms = mayAddMasters ? creatable("terms", "terms", refreshSetup) : undefined;
   const newSalesman = mayAddMasters ? creatable("sales_person", "sales-people", refreshSetup, "as=salesman") : undefined;
-  const newCharge = mayAddMasters ? creatable("item", "items", refreshSetup) : undefined;
+  const newCharge = mayAddMasters ? itemCreatable(refreshSetup) : undefined;
 
   const [customer, setCustomerId] = useState(from ? String(from.customer) : "");
   const partyHold = useHold(companyId, customer);
@@ -1099,7 +1099,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                       <tr key={l.key}>
                         <td>{i + 1}</td>
                         <td className="po-item">
-                          <Combobox value={l.item} onChange={(v) => change(l.key, { item: v })} placeholder="Type to search items…" ariaLabel={`Item ${i + 1}`} options={itemOptions} onType={findItems} />
+                          <Combobox value={l.item} onChange={(v) => change(l.key, { item: v })} placeholder="Type to search items…" ariaLabel={`Item ${i + 1}`} options={itemOptions} onType={findItems} create={mayAddMasters ? itemCreatable(() => undefined) : undefined} />
                           {theirs && <span className="small">{theirs}</span>}
                           {l.item && (
                             <textarea

@@ -9,7 +9,7 @@ import { Combobox } from "./Combobox";
 import { HsnDescription, HsnPicker } from "./Hsn";
 import { RequestAdditionLink } from "./RequestAddition";
 import { useBrands } from "./Brands";
-import { announceSaved, closeThisTab, creatable, useCreated } from "./Create";
+import { announceCreated, announceSaved, closeThisTab, creatable, partyCreatable, useCreated, useNewName } from "./Create";
 import { groupPaths, useItemGroups } from "./ItemGroups";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
 import { Fold, hashParam, openNewTab, openTab, SidePanel, SideRows } from "./Master";
@@ -233,7 +233,7 @@ function openItemForm(form: string) {
 }
 
 /** The form alone, in its own tab: Save and Cancel close the tab and the list refreshes. */
-function ItemFormTab({ form, owner, companyId }: { form: string; owner: boolean; companyId?: number }) {
+function ItemFormTab({ form, owner, companyId, partyCompanyId }: { form: string; owner: boolean; companyId?: number; partyCompanyId?: number }) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -251,8 +251,11 @@ function ItemFormTab({ form, owner, companyId }: { form: string; owner: boolean;
   const toList = () => {
     window.location.hash = "#/items";
   };
+  // `&new=<name>`: opened by "Create …" in an item picker; the picker takes the item once saved.
+  const startName = useNewName();
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("item_saved", saved);
+    if (saved && form === "new" && startName) announceCreated("item", saved);
     closeThisTab(toList);
   };
   const missing = form !== "new" && items !== null && target === null;
@@ -268,6 +271,8 @@ function ItemFormTab({ form, owner, companyId }: { form: string; owner: boolean;
           copyOf={copy ? target : null}
           owner={owner}
           companyId={companyId}
+          partyCompanyId={partyCompanyId}
+          startName={form === "new" ? (startName ?? undefined) : undefined}
           onDone={(id, name) => finish(id ? { id, name: name ?? "" } : undefined)}
           onCancel={() => finish()}
         />
@@ -280,13 +285,13 @@ function ItemFormTab({ form, owner, companyId }: { form: string; owner: boolean;
 export function ItemsPage({ session, company }: { session: SignedIn; company?: Company }) {
   const form = formParam();
   const view = viewParam();
-  if (form && session.permissions.includes("masters.edit")) return <ItemFormTab form={form} owner={session.user.is_owner} companyId={session.permissions.includes("stock.view") ? company?.id : undefined} />;
+  if (form && session.permissions.includes("masters.edit")) return <ItemFormTab form={form} owner={session.user.is_owner} companyId={session.permissions.includes("stock.view") ? company?.id : undefined} partyCompanyId={company?.id} />;
   if (view) return <ItemViewPage id={view} session={session} company={company} />;
-  return <ItemList session={session} company={session.permissions.includes("stock.view") ? company : undefined} />;
+  return <ItemList session={session} company={session.permissions.includes("stock.view") ? company : undefined} partyCompanyId={company?.id} />;
 }
 
 
-function ItemList({ session, company }: { session: SignedIn; company?: Company }) {
+function ItemList({ session, company, partyCompanyId }: { session: SignedIn; company?: Company; partyCompanyId?: number }) {
   const canEdit = session.permissions.includes("masters.edit");
   // Stock of the company picked at the top right, for those who may see stock.
   const stock = useItemStock(company?.id);
@@ -524,6 +529,7 @@ function ItemList({ session, company }: { session: SignedIn; company?: Company }
       {setting && (
         <SetReportCustomer
           ids={tickedIds}
+          companyId={session.permissions.includes("masters.edit") ? partyCompanyId : undefined}
           onClose={() => setSetting(false)}
           onDone={() => {
             setSetting(false);
@@ -663,7 +669,7 @@ function ItemList({ session, company }: { session: SignedIn; company?: Company }
 }
 
 /** Items list > Actions > "Set Stock Report Customer…": one customer for every ticked item. */
-function SetReportCustomer({ ids, onClose, onDone }: { ids: number[]; onClose: () => void; onDone: () => void }) {
+function SetReportCustomer({ ids, onClose, onDone, companyId }: { ids: number[]; onClose: () => void; onDone: () => void; companyId?: number }) {
   const [customer, setCustomer] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -693,6 +699,7 @@ function SetReportCustomer({ ids, onClose, onDone }: { ids: number[]; onClose: (
                 value={customer}
                 onChange={setCustomer}
                 placeholder="Type to search customers…"
+                create={companyId ? partyCreatable("customer", companyId, () => undefined) : undefined}
                 onType={onType}
                 options={customers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
               />
@@ -1285,6 +1292,9 @@ function ItemForm(props: {
   copyOf: Item | null;
   owner: boolean;
   companyId?: number;
+  /** The company a customer or supplier made with "Create …" is added to (as its ledger). */
+  partyCompanyId?: number;
+  startName?: string;
   onDone: (savedId?: number, savedName?: string) => void;
   onCancel: () => void;
 }) {
@@ -1307,7 +1317,7 @@ function ItemForm(props: {
       (!!entriesUntil && r.valid_from !== "" && r.valid_from <= entriesUntil && (it?.gst_rates ?? []).some((o) => o.valid_from === r.valid_from && Number(o.rate) === Number(r.rate))));
   const { units, refresh: refreshUnits } = useUnits();
   const newUnit = creatable("unit", "units", refreshUnits);
-  const [name, setName] = useState(props.copyOf ? `${props.copyOf.name} (copy)` : (it?.name ?? ""));
+  const [name, setName] = useState(props.copyOf ? `${props.copyOf.name} (copy)` : (it?.name ?? props.startName ?? ""));
   const [type, setType] = useState(from?.item_type ?? "goods");
   const [stocked, setStocked] = useState(from?.maintain_stock ?? true); // "Maintain stock", whatever the type
   const [disabled, setDisabled] = useState(it ? !it.is_active : false);
@@ -1384,6 +1394,10 @@ function ItemForm(props: {
     visits,
   );
   const { items: parties, onType: typeParty } = useItemSearch<PartyRow>("v1/parties/", names.map((n) => n.party), visits);
+  // "Create …" in the customer and supplier pickers (Sidharth 2026-12-10): added as a ledger of the
+  // company being worked in; the picker takes the new party (the lists fetch it by its id).
+  const newCustomer = props.partyCompanyId ? partyCreatable("customer", props.partyCompanyId, () => undefined) : undefined;
+  const newSupplier = props.partyCompanyId ? partyCreatable("supplier", props.partyCompanyId, () => undefined) : undefined;
   useEffect(() => {
     api<PlanBranch[]>("v1/items/plan-branches/").then(setPlanBranches);
   }, [visits]);
@@ -1823,6 +1837,7 @@ function ItemForm(props: {
                     onChange={setSupplier}
                     empty="None"
                     placeholder="Type to search suppliers…"
+                    create={newSupplier}
                     onType={typeSupplier}
                     options={suppliers.map((x) => ({ value: String(x.id), label: x.vendor_number ? `${x.name} (${x.vendor_number})` : x.name }))}
                   />
@@ -1932,7 +1947,8 @@ function ItemForm(props: {
                 value=""
                 placeholder="Type to search suppliers…"
                 ariaLabel="Add supplier"
-                onType={typeParty}
+                create={newSupplier}
+                    onType={typeParty}
                 options={parties
                   .filter((x) => x.vendor_number && !names.some((n) => n.party === x.id))
                   .map((x) => ({ value: String(x.id), label: x.name }))}
@@ -2006,6 +2022,7 @@ function ItemForm(props: {
                     onChange={setReportTo}
                     empty="None: our own item"
                     placeholder="Type to search customers…"
+                    create={newCustomer}
                     onType={typeReportCustomer}
                     options={reportCustomers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
                   />
@@ -2086,7 +2103,8 @@ function ItemForm(props: {
                 value=""
                 placeholder="Type to search customers…"
                 ariaLabel="Add customer"
-                onType={typeParty}
+                create={newCustomer}
+                    onType={typeParty}
                 options={parties
                   .filter((x) => x.customer_number && !names.some((n) => n.party === x.id))
                   .map((x) => ({ value: String(x.id), label: x.name }))}
@@ -2147,7 +2165,7 @@ function ItemForm(props: {
               </label>
               <label>
                 USP Per
-                <Combobox value={uspPer} onChange={setUspPer} empty="None" options={units.filter((u) => u.is_active || String(u.id) === uspPer).map((u) => ({ value: String(u.id), label: unitLabel(u) }))} />
+                <Combobox create={newUnit} value={uspPer} onChange={setUspPer} empty="None" options={units.filter((u) => u.is_active || String(u.id) === uspPer).map((u) => ({ value: String(u.id), label: unitLabel(u) }))} />
               </label>
               <label>
                 Retention Sample Qty
@@ -2168,7 +2186,8 @@ function ItemForm(props: {
                       value={owner}
                       onChange={setOwner}
                       placeholder="Type to search customers…"
-                      onType={typeCustomer}
+                      create={newCustomer}
+                    onType={typeCustomer}
                       options={customers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
                     />
                     <span className="small">Whose goods these are: counted, never valued. Every BOM, Manufacturing Order and Stock Receipt or Delivery takes the customer from here.</span>

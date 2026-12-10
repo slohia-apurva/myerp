@@ -5,7 +5,7 @@ import { Chevron, LevelPicker, PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
-import { announceCreated, announceSaved, closeThisTab, creatable, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, closeThisTab, itemCreatable, useCreated, useNewName } from "./Create";
 import { ErrorNote, useOpenParam } from "./ErrorNote";
 import { ActionsMenu, useExchange } from "./Exchange";
 import { Cells, useColumns, type Column } from "./Columns";
@@ -604,7 +604,7 @@ function BomForm(props: { title: string; bom: BomDetail | null; copyOf: BomDetai
   useEffect(() => {
     if (item && !makesUnit && items.length) setMakesUnit(stockUnit(item));
   }, [item, items]); // eslint-disable-line react-hooks/exhaustive-deps
-  const newItem = mayAddMasters ? creatable("item", "items", () => setAgain((n) => n + 1)) : undefined;
+  const newItem = mayAddMasters ? itemCreatable(() => setAgain((n) => n + 1)) : undefined;
   const itemOptions = (keep: string) =>
     items.filter((x) => (x.is_active && x.maintain_stock) || String(x.id) === keep).map((x) => ({ value: String(x.id), label: `${x.name} (${x.item_number})` }));
 

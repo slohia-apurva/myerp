@@ -7,7 +7,7 @@ import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { Locked } from "./Lock";
 import { money } from "./Companies";
-import { announceSaved, closeThisTab } from "./Create";
+import { announceSaved, canAddMasters, closeThisTab, creatable, ledgerPartyCreatable } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu } from "./Exchange";
 import { Fold, openTab } from "./Master";
@@ -392,7 +392,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
               <BillTypePicker companyId={companyId} direct locked={!!draftId} />
               <label>
                 <span className="req">Supplier</span>
-                <Combobox
+                <Combobox create={canAddMasters() ? ledgerPartyCreatable("supplier", companyId, () => undefined) : undefined}
                   required
                   value={supplier}
                   onChange={pickSupplier}
@@ -433,7 +433,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
               </label>
               <label>
                 Credit Term
-                <Combobox value={term} onChange={setTerm} empty="Due on the bill date" options={terms.map((t) => ({ value: String(t.id), label: t.name }))} />
+                <Combobox create={canAddMasters() ? creatable("credit_term", "credit-terms", () => undefined) : undefined} value={term} onChange={setTerm} empty="Due on the bill date" options={terms.map((t) => ({ value: String(t.id), label: t.name }))} />
                 <span className="small">From the supplier; due dates count from the bill date</span>
               </label>
               <label>
@@ -574,7 +574,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                           <input className="num-in" inputMode="decimal" value={r.qty} onChange={(e) => change(r.key, { qty: e.target.value })} aria-label="Quantity" />
                         </td>
                         <td style={{ minWidth: 100 }}>
-                          <Combobox
+                          <Combobox create={canAddMasters() ? creatable("unit", "units", () => undefined) : undefined}
                             value={r.unit}
                             empty="—"
                             onChange={(v) => change(r.key, { unit: v })}

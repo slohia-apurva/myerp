@@ -12,7 +12,7 @@ import { useItemSearch } from "./ItemSearch";
 import { usePeopleSearch } from "./SalesPeople";
 import { Combobox } from "./Combobox";
 import { longDate, money } from "./Companies";
-import { announceSaved, closeThisTab, creatable, useCreated, type Creatable } from "./Create";
+import { announceSaved, closeThisTab, creatable, itemCreatable, useCreated, type Creatable } from "./Create";
 import { useCreditTerms, type CreditTerm } from "./CreditTerms";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
@@ -952,7 +952,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
         return next;
       }),
     );
-  const newCharge = mayAddMasters ? creatable("item", "items", refreshSetup) : undefined;
+  const newCharge = mayAddMasters ? itemCreatable(refreshSetup) : undefined;
   const chosenTerm = terms.find((t) => String(t.id) === term);
 
   const close = () =>
@@ -1303,6 +1303,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                             ariaLabel={`Item ${i + 1}`}
                             options={itemOptions}
                             onType={findItems}
+                            create={mayAddMasters ? itemCreatable(() => undefined) : undefined}
                           />
                           {theirs && <span className="small">{theirs}</span>}
                           {l.item && (
