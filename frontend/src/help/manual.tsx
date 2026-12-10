@@ -1148,7 +1148,9 @@ export const MANUAL: Chapter[] = [
             Under "Prices" click "Add price". Pick the "Item" and one of its
             units, then fill in "From Qty" (it starts at 1), the "Rate" and the
             "From Date". For a lower rate on bigger orders, add another line for
-            the same item with a bigger "From Qty".
+            the same item with a bigger "From Qty". Each new line starts with
+            the "From Qty", "From Date" and "Valid Upto" of the line above, so
+            you only type them once; change them on any line where they differ.
           </li>
           <li>Click "Save".</li>
         </ol>
@@ -1542,10 +1544,15 @@ export const MANUAL: Chapter[] = [
             still needs for this item in the company picked at the top right,
             the same marks as Reports › Stock › Item Setup Check, for example
             "No Preferred Supplier" or "No Default BOM". "Fix ›" opens the
-            section of the form to fill in, or the item group, the ledgers or a
-            new BOM in a new browser tab. "✓ All set" means nothing is missing.
-            The item's own page shows the same panel and the same sections in
-            the same order.
+            section of the form to fill in. For a missing ledger of the item
+            group it opens the item's main group (ledgers are set on the main
+            group) at its "Accounts" box; for "Supplier Has No Ledger Here" it
+            opens the supplier's ledger in this company, or "Add ledger" with
+            the supplier already picked; otherwise a new BOM. From the form
+            these open in a new browser tab, so nothing typed is lost; from the
+            item's own page they open in the same tab and "Close" comes back.
+            "✓ All set" means nothing is missing. The item's own page shows the
+            same panel and the same sections in the same order.
           </li>
           <li>Click "Save".</li>
         </ol>
@@ -4245,8 +4252,10 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Enter the customer's order as a Sales Order. An order holding such
-            an item is "Bill and Hold" by itself on "Save" (the tick is set for
-            you); every item on it must be one bought for this customer, and an
+            an item is "Bill and Hold" by itself: there is no tick for it. As soon
+            as such an item is on a line, a green "Bill and Hold" note appears
+            under the order's details and the line shows a "Bill and Hold" tag;
+            every item on it must be one bought for this customer, and an
             order that also has goods to be sent is refused: put those on an
             order of their own. On
             "Submit" no pick list is made. Our free stock of the item is used
@@ -8430,8 +8439,10 @@ export const MANUAL: Chapter[] = [
           <li>
             Click a mark, or "Fix ›" for the first one, to open where it is
             set: the item at its section ("Stock Planning", "Purchase", "GST"
-            and so on), the item group for a ledger, the company's ledgers for a
-            supplier ledger, or a new BOM for the item. Click the item code to
+            and so on), the item's main group at its "Accounts" box for a
+            ledger, the supplier's ledger in this company (or "Add ledger" with
+            the supplier already picked) for a supplier ledger, or a new BOM
+            for the item. "Close" comes back to this list. Click the item code to
             open the item.
           </li>
           <li>

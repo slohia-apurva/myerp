@@ -228,6 +228,8 @@ type SellItem = {
   in_stock: string | null;
   customer_name: string;
   customer_code: string;
+  /** Bought for this customer and kept as their own item (this code): the order is Bill and Hold (Sidharth, 2026-12-10). */
+  held_as: string;
 };
 
 /** What Submit found below the customer's minimum, and whether it was mailed. */
@@ -586,7 +588,6 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   const [shipAddr, setShipAddr] = useState(from?.ship_address?.label ?? "");
   const [mailTo, setMailTo] = useState<number[]>(from?.mail_to ?? []);
   const [poNo, setPoNo] = useState(order?.customer_po_no ?? "");
-  const [billHold, setBillHold] = useState(from?.bill_and_hold ?? false);
   const [inPlace, setInPlace] = useState(from?.in_place ?? false);
   const [poDate, setPoDate] = useState(order?.customer_po_date ?? "");
   const [termsSet, setTermsSet] = useState(from?.terms_set ? String(from.terms_set) : "");
@@ -751,6 +752,8 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   // An overseas customer: the lines go under advance and EPCG licences (Sidharth, 2026-12-09).
   const exporting = !!cust && !cust.charges_gst;
   const licences = useExportLicences({ companyId, active: exporting, orderDate, orderId: order?.id ?? null, lines, setLines });
+  // Items bought for the customer and kept as their own: the order is Bill and Hold by them, with no tick.
+  const heldLines = [...new Map(lines.map((l) => items.find((x) => String(x.id) === l.item)).filter((x): x is SellItem => !!x?.held_as).map((x) => [x.id, x])).values()];
   const gstOf = (line: Draft) => (withGst ? Number(items.find((i) => String(i.id) === line.item)?.gst_rate ?? 0) : 0);
   const filled = lines.filter((l) => l.item);
   const worked = filled.map((l) => {
@@ -821,7 +824,6 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
       mail_to: mailTo,
       customer_po_no: poNo,
       customer_po_date: poDate || null,
-      bill_and_hold: billHold,
       in_place: inPlace,
       terms_set: termsSet ? Number(termsSet) : null,
       terms: termsText,
@@ -1007,13 +1009,15 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                 Customer's PO Date
                 <input type="date" value={poDate} onChange={(e) => setPoDate(e.target.value)} />
               </label>
-              <label className="check wide">
-                <input type="checkbox" checked={billHold} onChange={(e) => setBillHold(e.target.checked)} />
-                <span>
-                  <b>Bill and Hold</b>: the goods are bought for this customer, billed to them and kept at our factory as their own item. No pick list; each
-                  Purchase Receipt makes the Delivery Note and the customer's Stock Receipt, and a draft Sales Invoice.
-                </span>
-              </label>
+              {heldLines.length > 0 && (
+                <div className="hold-note wide">
+                  <span className="tag">Bill and Hold</span> <b>Set by the items</b>:{" "}
+                  {heldLines.map((it) => `${it.name} (${it.item_number})`).join(", ")} {heldLines.length > 1 ? "are" : "is"} "Purchase for Customer (Bill
+                  and Hold)", so this order is billed to the customer and kept at our factory as their own item (CA{" "}
+                  {heldLines.map((it) => it.held_as).join(", ")}). No pick list; each Purchase Receipt makes the Delivery Note, the customer's Stock Receipt
+                  and a draft Sales Invoice.
+                </div>
+              )}
               {(props.session.user.is_owner || inPlace) && (
                 <label className="check wide">
                   <input type="checkbox" checked={inPlace} onChange={(e) => setInPlace(e.target.checked)} />
@@ -1115,6 +1119,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                               <span className="small">Billed with the order's first invoice; kept by the supplier, so no pick list, delivery or e-way bill for it.</span>
                             </>
                           )}
+                          {it?.held_as && <span className="tag">Bill and Hold</span>}
                           {l.item && (
                             <textarea
                               className="po-desc"

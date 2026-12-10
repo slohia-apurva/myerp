@@ -14,6 +14,7 @@ from core.models import (
     ItemGroupAccount,
     ItemPlan,
     Ledger,
+    LedgerGroup,
     PartyItemPrice,
     PriceList,
 )
@@ -192,4 +193,28 @@ def test_one_item_for_its_form(owner, setup):  # noqa: F811
         "kind": "item",
         "section": "manufacturing",
     }
+    # A missing group ledger opens the item's main group (where ledgers are kept).
+    with use_tenant(w["tenant"]):
+        main = Item.objects.get(pk=w["tea"]).item_group
+        while main.parent_id:
+            main = main.parent
+    assert fixes["A1"] == {"kind": "group", "id": main.pk}
     assert call(owner, "get", url(w, item="x")).status_code == 400
+
+
+def test_fix_for_a_supplier_without_ledger(owner, setup):  # noqa: F811
+    """ "Fix ›" on "Supplier Has No Ledger Here" opens its disabled ledger here, else
+    Add ledger under Sundry Creditors with the supplier picked (Sidharth, 2026-12-10)."""
+    w = setup
+    with use_tenant(w["tenant"]):
+        Ledger.objects.filter(pk=w["maker"]).update(is_active=False)
+        creditors = LedgerGroup.objects.get(company_id=w["company"], code="sundry_creditors").pk
+    fix = lambda: next(  # noqa: E731
+        m["fix"]
+        for m in call(owner, "get", url(w, item=w["tea"])).json()["results"][0]["marks"]
+        if m["code"] == "P5"
+    )
+    assert fix() == {"kind": "party", "id": w["supplier"], "ledger": w["maker"], "group": creditors}
+    with use_tenant(w["tenant"]):
+        Ledger.objects.filter(pk=w["maker"]).delete()
+    assert fix() == {"kind": "party", "id": w["supplier"], "ledger": None, "group": creditors}

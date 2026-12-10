@@ -745,6 +745,22 @@ function LedgerForm(props: {
   useEffect(() => {
     if (!l && side) api<Party[]>(`v1/parties/?not_in=${props.companyId}&side=${side}`).then(setExisting);
   }, [l, props.companyId, side]);
+  const pickExisting = (picked: Party | undefined) => {
+    setPartyId(picked?.id ?? null);
+    if (picked) {
+      // Its ledger on the other side here already has the plain name.
+      const here = picked.companies?.some((c) => c.id === props.companyId);
+      setName(here ? `${picked.name} (${side === "supplier" ? "Supplier" : "Customer"})` : (picked.name ?? ""));
+      setParty({ ...picked, credit_limit: "", min_order_value: "", salesman: null, preferred_transporter: null });
+    } else setParty(blankParty(props.companyState));
+  };
+  // `&party=<id>` ("Fix ›" on an item's "Supplier Has No Ledger Here"): that supplier comes picked.
+  const askedParty = Number(hashParam("party")) || null;
+  useEffect(() => {
+    if (!askedParty || l) return;
+    const picked = existing.find((x) => x.id === askedParty);
+    if (picked) pickExisting(picked);
+  }, [existing, askedParty]);
   const usualSide: Side = chosen?.nature === "asset" || chosen?.nature === "expense" ? "dr" : "cr";
 
   const pickGroup = (id: string) => {
@@ -1101,16 +1117,7 @@ function LedgerForm(props: {
                   label: `${[x.customer_number, x.vendor_number].filter(Boolean).join(" ")} ${x.name}`.trim(),
                   hint: `${x.gstin ? `· ${x.gstin}` : ""}${x.companies?.length ? ` (in ${x.companies.map((c) => c.name).join(", ")})` : ""}`,
                 }))}
-                onChange={(v) => {
-                  const picked = existing.find((x) => x.id === Number(v));
-                  setPartyId(picked?.id ?? null);
-                  if (picked) {
-                    // Its ledger on the other side here already has the plain name.
-                    const here = picked.companies?.some((c) => c.id === props.companyId);
-                    setName(here ? `${picked.name} (${side === "supplier" ? "Supplier" : "Customer"})` : (picked.name ?? ""));
-                    setParty({ ...picked, credit_limit: "", min_order_value: "", salesman: null, preferred_transporter: null });
-                  } else setParty(blankParty(props.companyState));
-                }}
+                onChange={(v) => pickExisting(existing.find((x) => x.id === Number(v)))}
               />
             </label>
           )}

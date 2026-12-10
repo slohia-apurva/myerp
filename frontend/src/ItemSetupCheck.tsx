@@ -12,14 +12,14 @@ import { Fold, openTab } from "./Master";
 import { Pager, type Paged } from "./Pager";
 import { excelItem, useServerSearch, type ReportColumn } from "./PurchaseReports";
 import { useScheduleEmail } from "./ReportSchedules";
+import { setupFixHref, type SetupFix } from "./SetupFix";
 
 /** Reports › Stock › Item Setup Check (Sidharth, 2026-12-08, previews
  * mockups/item-setup-check/1-2): items whose setup is not complete, so that planning, draft
  * orders, posting or GST cannot run on their own. Red marks stop or skip the automatic step;
  * amber ones let it run with a guess. An Owner can mark a check "Not Needed" for an item. */
 
-type Fix = { kind: "item"; section: string } | { kind: "group"; id: number } | { kind: "party"; id: number } | { kind: "bom" };
-type Mark = { code: string; label: string; area: string; amber: boolean; skipped: boolean; reason: string; fix: Fix };
+type Mark = { code: string; label: string; area: string; amber: boolean; skipped: boolean; reason: string; fix: SetupFix };
 type Row = {
   id: number;
   item_number: string;
@@ -61,14 +61,9 @@ const AREA_NOTES: Record<string, string> = {
   gst: "no GST rate, no delivery HSN",
 };
 
-/** Where a mark is put right: the item form at its section, the item's main group, the
- * company's ledgers (a supplier ledger), or a new BOM for the item. */
+/** Where a mark is put right (SetupFix.ts). */
 function fixHref(row: Row, mark: Mark, companyId: number, canEdit: boolean): string {
-  const f = mark.fix;
-  if (f.kind === "group") return `#/item-groups?open=${f.id}`;
-  if (f.kind === "party") return `#/companies/${companyId}/ledgers`;
-  if (f.kind === "bom") return `#/boms?form=new&item=${row.id}`;
-  return canEdit ? `#/items?form=${row.id}&section=${f.section}` : `#/items?view=${row.id}`;
+  return setupFixHref(row.id, mark.fix, companyId, canEdit);
 }
 
 function go(e: React.MouseEvent, href: string) {
