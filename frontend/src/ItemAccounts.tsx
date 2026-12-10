@@ -1,3 +1,4 @@
+import { canAddMasters, creatable } from "./Create";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { Combobox } from "./Combobox";
@@ -65,7 +66,7 @@ export function ItemAccountsEditor(props: { rows: ItemAccount[]; onChange: (rows
             <tr key={r.company}>
               <td>{r.company_name}</td>
               <td>
-                <Combobox
+                <Combobox create={canAddMasters() ? creatable("ledger", `companies/${r.company}/ledgers`, () => undefined) : undefined}
                   value={r.expense_ledger ? String(r.expense_ledger) : ""}
                   empty={r.group_ledger_name ? `From item group: ${r.group_ledger_name}` : "From item group (not set)"}
                   options={(ledgers[r.company] ?? [])

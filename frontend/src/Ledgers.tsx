@@ -469,6 +469,9 @@ function LedgerList(props: { companyId: number; groupId?: number; session: Signe
 function LedgerFormTab(props: { companyId: number; form: string; session: SignedIn }) {
   const copy = props.form.startsWith("copy-");
   const inGroup = props.form.startsWith("new-in-");
+  // `new-customer` / `new-supplier`: "Create …" in a customer or supplier picker that is not tied
+  // to one company's ledgers (an item's customer, say): the Add form under Sundry Debtors or Creditors.
+  const sideCode = ({ "new-customer": "sundry_debtors", "new-supplier": "sundry_creditors" } as Record<string, string | undefined>)[props.form];
   const key = Number(props.form.replace(/^(copy-|new-in-)/, ""));
   const [detail, setDetail] = useState<Detail | null>(null);
   // The ledger to edit or copy, read on its own (with its "in use" lock), not the whole list.
@@ -481,7 +484,7 @@ function LedgerFormTab(props: { companyId: number; form: string; session: Signed
   const canEdit = props.session.permissions.includes("masters.edit");
   // `&new=<name>`: opened by "Create …" in a picker (a purchase order's supplier, say).
   const startName = useNewName();
-  const adding = props.form === "new" || inGroup;
+  const adding = props.form === "new" || inGroup || !!sideCode;
   const editing = !adding && !copy;
   useEffect(() => {
     if (adding) return setFound(null);
@@ -521,7 +524,7 @@ function LedgerFormTab(props: { companyId: number; form: string; session: Signed
       copyOf={copy ? target : null}
       groups={ordered}
       createGroup={creatable("ledger_group", `companies/${props.companyId}/groups`, loadDetail)}
-      defaultGroup={inGroup ? String(key) : ""}
+      defaultGroup={inGroup ? String(key) : sideCode ? String(detail.ledger_groups.find((g) => g.code === sideCode)?.id ?? "") : ""}
       startName={adding ? (startName ?? undefined) : undefined}
       booksStart={detail.company.books_start}
       multiCurrency={detail.company.multi_currency}
@@ -529,7 +532,11 @@ function LedgerFormTab(props: { companyId: number; form: string; session: Signed
       readOnly={!canEdit}
       onDone={(saved) => {
         if (saved) announceSaved("ledger_saved", saved);
-        if (saved && adding && startName) announceCreated("ledger", saved);
+        if (saved && adding && startName) {
+          // Pickers of customers or suppliers shared by all companies hold the party, not the ledger.
+          if (saved.party) announceSaved("party", { id: saved.party, name: saved.name });
+          announceCreated("ledger", saved);
+        }
         closeThisTab(toList);
       }}
       onCancel={() => closeThisTab(toList)}
@@ -631,7 +638,7 @@ function LedgerForm(props: {
   booksStart: string;
   multiCurrency: boolean;
   companyState: string;
-  onDone: (saved?: { id: number; name: string }) => void;
+  onDone: (saved?: { id: number; name: string; party?: number | null }) => void;
   onCancel: () => void;
   startName?: string;
 }) {
@@ -778,7 +785,7 @@ function LedgerForm(props: {
         const side = chosen?.nature === "liability" ? "buying" : "selling";
         await api(`v1/parties/${partyIdNow}/item-prices/?side=${side}`, priceBody(party.item_prices), "PUT");
       }
-      props.onDone(saved ? { id: saved.id, name: saved.name } : undefined);
+      props.onDone(saved ? { id: saved.id, name: saved.name, party: saved.party?.id ?? null } : undefined);
     } catch (err) {
       setError(err);
     }

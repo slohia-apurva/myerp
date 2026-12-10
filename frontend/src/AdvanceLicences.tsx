@@ -7,7 +7,7 @@ import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
-import { closeThisTab } from "./Create";
+import { canAddMasters, closeThisTab, creatable, itemCreatable } from "./Create";
 import { ErrorNote, useOpenParam } from "./ErrorNote";
 import { usePrintMenu } from "./Exchange";
 import { useItemSearch } from "./ItemSearch";
@@ -402,7 +402,7 @@ const blankLine = (serial: number): Line => ({
 
 function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: boolean; onSaved: (l: Licence) => void; onDone: () => void }) {
   const l = props.lic;
-  const { units } = useUnits();
+  const { units, refresh: refreshUnits } = useUnits();
   const [number, setNumber] = useState(l?.number ?? "");
   const [licenceDate, setLicenceDate] = useState(l?.licence_date ?? "");
   const [issuedBy, setIssuedBy] = useState(l?.issued_by ?? "");
@@ -564,7 +564,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
                   <input required inputMode="decimal" value={ln.qty} onChange={(e) => change(i, { qty: e.target.value })} aria-label="Qty" />
                 </td>
                 <td>
-                  <Combobox ariaLabel="Unit" required value={String(ln.unit)} onChange={(v) => change(i, { unit: v })} options={unitOptions} />
+                  <Combobox create={canAddMasters() ? creatable("unit", "units", refreshUnits) : undefined} ariaLabel="Unit" required value={String(ln.unit)} onChange={(v) => change(i, { unit: v })} options={unitOptions} />
                 </td>
                 <td className="num">
                   <input required inputMode="decimal" value={ln.value_fc} onChange={(e) => change(i, { value_fc: e.target.value })} aria-label={`${word} ${currency}`} />
@@ -661,7 +661,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
                         verticalAlign: "middle",
                       }}
                     >
-                      <Combobox
+                      <Combobox create={canAddMasters() ? itemCreatable(() => undefined) : undefined}
                         ariaLabel="Add our item"
                         placeholder="Add an item…"
                         value=""

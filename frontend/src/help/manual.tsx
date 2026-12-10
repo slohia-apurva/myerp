@@ -71,9 +71,14 @@ export const MANUAL: Chapter[] = [
 
         <h3>Adding a missing record from a list</h3>
         <p>
-          If what you type in a list of customers' credit terms, units, item
-          groups, brands, ledger groups, branches or transporters is not there,
-          the list offers 'Create "<em>what you typed</em>"' at the bottom.
+          If what you type in a list of records you keep yourself (customers,
+          suppliers, items, units, item groups, brands, credit terms, terms,
+          price lists, ledgers, ledger groups, branches, transporters and people)
+          is not there, the list offers 'Create "<em>what you typed</em>"' at
+          the bottom. A new customer or supplier opens the "Add ledger" form
+          under Sundry Debtors or Sundry Creditors; where the list is shared by
+          all your companies (an item's "Customer", say), it is added in the
+          company you are working in.
           Click it (or press Enter on it): that master's screen opens in a new
           browser tab with the "Add" form open and the name filled in, so
           nothing on the screen you were filling is lost. Fill in the rest and
@@ -84,6 +89,11 @@ export const MANUAL: Chapter[] = [
         <Note>
           You see "Create" only if your role may add masters. The new record
           goes through all the usual checks, including "No duplicates" below.
+          Lists that the MyERP office keeps for everyone (GST rates, GST units,
+          HSN codes, states, countries, PIN codes, carriers) have no "Create";
+          ask for a missing one with "Request Addition". Lists that only pick
+          from what already exists (bills, batches, bags, bins holding stock,
+          report filters) have none either.
         </Note>
 
         <h3>Where screens open</h3>

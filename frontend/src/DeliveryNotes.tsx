@@ -9,7 +9,7 @@ import { ChangeLog } from "./Audit";
 import { PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
-import { announceSaved, closeThisTab, useCreated } from "./Create";
+import { announceSaved, canAddMasters, closeThisTab, creatable, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
 import { Cells, ListHeads, type Column } from "./Columns";
@@ -615,7 +615,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
               <div className="item-fields">
                 <label>
                   Transporter
-                  <Combobox
+                  <Combobox create={canAddMasters() ? creatable("courier_account", `companies/${companyId}/couriers`, () => undefined) : undefined}
                     value={fields.transporter}
                     onChange={(v) => set({ transporter: v })}
                     empty="By Customer"

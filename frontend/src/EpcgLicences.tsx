@@ -7,7 +7,7 @@ import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
-import { closeThisTab } from "./Create";
+import { canAddMasters, closeThisTab, creatable } from "./Create";
 import { ErrorNote, useOpenParam } from "./ErrorNote";
 import { usePrintMenu } from "./Exchange";
 import { useKept } from "./Keep";
@@ -349,7 +349,7 @@ const blankProduct = (serial: number): Product => ({ serial, description: "", hs
 
 function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: boolean; onSaved: (l: Licence) => void; onDone: () => void }) {
   const l = props.lic;
-  const { units } = useUnits();
+  const { units, refresh: refreshUnits } = useUnits();
   const [number, setNumber] = useState(l?.number ?? "");
   const [licenceDate, setLicenceDate] = useState(l?.licence_date ?? "");
   const [issuedBy, setIssuedBy] = useState(l?.issued_by ?? "");
@@ -595,7 +595,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
                   <input required inputMode="decimal" value={ln.qty} onChange={(e) => changeCap(i, { qty: e.target.value })} aria-label="Qty allowed" />
                 </td>
                 <td style={{ minWidth: 120 }}>
-                  <Combobox ariaLabel="Unit" required value={String(ln.unit)} onChange={(v) => changeCap(i, { unit: v })} options={unitOptions} />
+                  <Combobox create={canAddMasters() ? creatable("unit", "units", refreshUnits) : undefined} ariaLabel="Unit" required value={String(ln.unit)} onChange={(v) => changeCap(i, { unit: v })} options={unitOptions} />
                 </td>
                 <td className="num">
                   <input inputMode="decimal" value={ln.duty_saved_inr ?? ""} onChange={(e) => changeCap(i, { duty_saved_inr: e.target.value })} aria-label="Duty saved on licence" />
