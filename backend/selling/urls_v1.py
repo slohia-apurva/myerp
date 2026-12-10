@@ -203,6 +203,11 @@ urlpatterns = [
         name="sales-invoice-transport",
     ),
     path(
+        "sales-invoices/<int:pk>/export/",
+        invoices.InvoiceExportView.as_view(),
+        name="sales-invoice-export",
+    ),
+    path(
         "sales-invoices/<int:pk>/e-invoice/",
         invoices.InvoiceEInvoiceView.as_view(),
         name="sales-invoice-einvoice",

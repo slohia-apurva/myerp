@@ -605,3 +605,163 @@ export function ExportOrdersBox({
     </Section>
   );
 }
+
+/** An invoice's "Exports Counted On Licences" row (selling/export_licences.invoice_rows). */
+export type ExportCountedRow = {
+  kind: "advance" | "epcg";
+  licence: number;
+  number: string;
+  what: string;
+  qty: string | null;
+  unit_name: string;
+  fob_fc: string | null;
+  fob_inr: string | null;
+  counted: boolean;
+};
+
+/** "Exports Counted On Licences" on an overseas customer's Sales Invoice
+ * (preview mockups/so-export-licence/6): what the invoice exports under each
+ * licence; it counts there once the shipping bill is typed. */
+export function ExportCountedBox({
+  rows,
+  currency,
+  shippingBill,
+}: {
+  rows: ExportCountedRow[];
+  currency: string;
+  shippingBill: string;
+}) {
+  if (!rows.length) return null;
+  const counted = rows.some((r) => r.counted);
+  return (
+    <Fold
+      title="Exports Counted On Licences"
+      open
+      summary={counted ? `Counted · shipping bill ${shippingBill}` : "Shipping bill awaited"}
+    >
+      <div className="table-scroll">
+        <table className="grid">
+          <thead>
+            <tr>
+              <th>Licence</th>
+              <th>Export S.No / Product</th>
+              <th className="num">Qty</th>
+              <th className="num">FOB {currency || "FC"}</th>
+              <th className="num">FOB ₹</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={`${r.kind}-${r.licence}-${r.what}`}>
+                <td>
+                  <a href={licenceHref(r.kind === "epcg" ? "epcg-licences" : "advance-licences", r.licence)}>{r.number}</a>{" "}
+                  <span className="tag">{r.kind === "epcg" ? "EPCG" : "Advance"}</span>
+                </td>
+                <td>{r.what}</td>
+                <td className="num">{r.qty == null ? "–" : `${qtyText(r.qty)} ${r.unit_name}`}</td>
+                <td className="num">{r.fob_fc == null ? "–" : money(r.fob_fc)}</td>
+                <td className="num">{r.fob_inr == null ? "–" : money(r.fob_inr)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="small">
+        {counted
+          ? "Counted on these licences as exported. Cancelling the invoice takes them off again."
+          : 'Not counted yet: on Submit and once the "Shipping Bill No" is typed in "Export Details", these count on the licences as exported. Until then the licence pages show them as still on order.'}
+      </p>
+    </Fold>
+  );
+}
+
+/** An exported invoice line on a licence page (selling/export_licences.exports_under_*). */
+export type ExportInvoiceRow = {
+  invoice: number;
+  number: string;
+  invoice_date: string;
+  shipping_bill: string;
+  customer_name: string;
+  serial?: number;
+  item_name: string;
+  hsn?: string;
+  qty: string;
+  unit_name: string;
+  currency?: string;
+  fob_fc: string;
+  fob_inr: string;
+};
+
+/** "Exports Under This Licence" (advance) / "Exports Against This Licence" (EPCG):
+ * each submitted export invoice line with its shipping bill. */
+export function ExportInvoicesBox({
+  companyId,
+  rows,
+  epcg,
+  currency,
+}: {
+  companyId: number;
+  rows: ExportInvoiceRow[];
+  epcg?: boolean;
+  currency?: string;
+}) {
+  const fcTotal = rows.reduce((s, r) => s + Number(r.fob_fc), 0);
+  const inrTotal = rows.reduce((s, r) => s + Number(r.fob_inr), 0);
+  return (
+    <Section title={epcg ? "Exports Against This Licence" : "Exports Under This Licence"}>
+      {rows.length === 0 ? (
+        <p className="small">
+          None yet. A submitted export sales invoice shows here once its "Shipping Bill No" is typed, for lines whose sales order put
+          them under this licence.
+        </p>
+      ) : (
+        <div className="table-scroll">
+          <table className="grid">
+            <thead>
+              <tr>
+                <th>Sales Invoice</th>
+                <th>Shipping Bill</th>
+                <th>Customer</th>
+                {!epcg && <th>Export S.No</th>}
+                <th>Item</th>
+                <th className="num">Qty</th>
+                <th className="num">FOB {epcg ? "" : currency ?? ""}</th>
+                <th className="num">FOB ₹</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={i}>
+                  <td>
+                    <a href={`#/companies/${companyId}/sales-invoices?view=${r.invoice}`}>{r.number}</a>
+                    <div className="small">{day(r.invoice_date)}</div>
+                  </td>
+                  <td>{r.shipping_bill}</td>
+                  <td>{r.customer_name}</td>
+                  {!epcg && <td>{r.serial}</td>}
+                  <td>
+                    {r.item_name}
+                    {r.hsn && <div className="small">HSN {r.hsn}</div>}
+                  </td>
+                  <td className="num">
+                    {qtyText(r.qty)} {r.unit_name}
+                  </td>
+                  <td className="num">
+                    {epcg && r.currency ? `${r.currency} ` : ""}
+                    {money(r.fob_fc)}
+                  </td>
+                  <td className="num">{money(r.fob_inr)}</td>
+                </tr>
+              ))}
+              <tr className="total">
+                <td colSpan={epcg ? 5 : 6}>Total</td>
+                <td className="num">{epcg ? "" : money(fcTotal)}</td>
+                <td className="num">{money(inrTotal)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Section>
+  );
+}

@@ -21,6 +21,7 @@ import { TotalsPanel } from "./PurchaseOrders";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { HeldMail } from "./SupplierMail";
+import { ExportCountedBox, LineLicenceNote, type ExportCountedRow, type LineLicences } from "./ExportLicences";
 
 /** Entry > Sales > Sales Invoice: the tax invoice for one or more submitted delivery notes of a
  * customer (Sidharth, 2026-11-20, previews 14a/14b in mockups/sales). Quantities are what the notes
@@ -46,6 +47,24 @@ type Line = {
   gst_rate: string;
   amount: string;
   cost: string;
+} & LineLicences;
+/** Export Details of an overseas customer's invoice (Sidharth, 2026-12-09, preview
+ * mockups/so-export-licence/6): they post nothing; the shipping bill, typed after
+ * Submit, makes the export count on the licences. */
+type ExportDetails = {
+  currency: string;
+  rate: string;
+  terms: string;
+  port_of_loading: string;
+  port_of_discharge: string;
+  freight: string;
+  insurance: string;
+  shipping_bill_no: string;
+  shipping_bill_date: string | null;
+  value_fc: string | null;
+  fob_fc: string | null;
+  fob_inr: string | null;
+  country: string;
 };
 type Charge = {
   id: number;
@@ -91,6 +110,8 @@ type Invoice = {
   customer_po_no: string;
   // Bill and Hold: the goods stay with us as the customer's; "Email Customer" tells them.
   bill_and_hold?: boolean;
+  export?: ExportDetails;
+  export_rows?: ExportCountedRow[];
   /** Goods Stay in Place (Sidharth, 2026-12-04): what the invoice made in the buying group company. */
   in_place?: boolean;
   in_place_made?: {
@@ -695,6 +716,8 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
   const itemsValue = lines.reduce((s, l) => s + Number(l.taxable), 0);
   const chargesValue = charges.reduce((s, c) => s + Number(c.amount), 0);
   const several = inv.delivery_notes.length > 1;
+  const fob = inv.export?.fob_fc ? Number(inv.export.fob_fc) : null;
+  const lineFob = fob !== null && itemsValue > 0 ? (l: Line) => (fob * Number(l.taxable)) / itemsValue : null;
   const noteIds = inv.delivery_notes.map((n) => n.id);
   const findMore = () => api<MoreNote[]>(`v1/sales-invoices/${inv.id}/more-notes/`).then(setMore, (err) => setError(err));
   const setT = (patch: Partial<Transport>) => setTransport({ ...transport, ...patch });
@@ -1233,6 +1256,14 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
             </table>
             <p className="small">The credit term is the sales order's and cannot be changed here. Due dates are counted from the invoice date.</p>
           </Fold>
+          {inv.export && (
+            <ExportDetailsBox
+              inv={inv}
+              details={inv.export}
+              mayChange={can(session, "create") && inv.status !== "cancelled"}
+              onSaved={done}
+            />
+          )}
           <Fold title="Items" open summary={`${lines.length} ${lines.length === 1 ? "item" : "items"} · ₹${money(itemsValue)}`}>
             <div className="table-scroll">
               <table className="grid po-lines">
@@ -1247,6 +1278,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                     <th className="num">GST %</th>
                     <th className="num">GST ₹</th>
                     <th className="num">Amount ₹</th>
+                    {lineFob && <th className="num">FOB {inv.export?.currency}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -1256,6 +1288,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                       <td>
                         <b>{l.item_name}</b>
                         <div className="small">{[l.item_number, `HSN ${l.hsn}`, several && l.note_number, l.rate_source].filter(Boolean).join(" · ")}</div>
+                        {inv.export && <LineLicenceNote line={l} unitName={l.unit_name} />}
                       </td>
                       <td className="num">{l.qty}</td>
                       <td>{l.unit_name}</td>
@@ -1264,12 +1297,16 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                       <td className="num">{l.gst_rate}</td>
                       <td className="num">{money(lineTax(l))}</td>
                       <td className="num">{money(l.amount)}</td>
+                      {lineFob && <td className="num">{money(lineFob(l))}</td>}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="small">Quantities are what the delivery {several ? "notes" : "note"} sent, at the sales order's rates; neither can be changed here.</p>
+            <p className="small">
+              Quantities are what the delivery {several ? "notes" : "note"} sent, at the sales order's rates; neither can be changed here.
+              {lineFob && " Each line's FOB is its share of the invoice FOB by value."}
+            </p>
           </Fold>
           <Fold title="Charges" open={charges.length > 0} summary={charges.length ? `${charges.length} · ₹${money(chargesValue)}` : "None"}>
             {charges.length > 0 && (
@@ -1307,6 +1344,13 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
             )}
             <p className="small">{charges.length ? "The sales order's charges, on its first invoice." : "No charges."}</p>
           </Fold>
+          {inv.export && (
+            <ExportCountedBox
+              rows={inv.export_rows ?? []}
+              currency={inv.export.currency}
+              shippingBill={[inv.export.shipping_bill_no, inv.export.shipping_bill_date && dmy(inv.export.shipping_bill_date)].filter(Boolean).join(" · ")}
+            />
+          )}
           <div ref={shipBox}>
             <Fold
               title="Transport and Shipment"
@@ -1800,5 +1844,176 @@ function InPlaceNote({ inv }: { inv: Invoice }) {
       <a href={at("purchase-invoices", m.purchase_invoice)}>{m.purchase_invoice_number}</a>
       {m.cancelled ? ", all cancelled with this invoice." : ". Cancelling this invoice cancels them too."}
     </p>
+  );
+}
+
+const TERMS = ["FOB", "CIF", "CFR", "EXW"].map((t) => ({ value: t, label: t }));
+const dmy = (d: string) => d.split("-").reverse().join("-");
+
+/** "Export Details" on an overseas customer's Sales Invoice. Open to change on a
+ * draft and after Submit (they post nothing); the shipping bill only after Submit. */
+function ExportDetailsBox({
+  inv,
+  details,
+  mayChange,
+  onSaved,
+}: {
+  inv: Invoice;
+  details: ExportDetails;
+  mayChange: boolean;
+  onSaved: (i: Invoice) => void;
+}) {
+  const submitted = inv.status === "submitted";
+  const fresh = (d: ExportDetails) => ({ ...d, shipping_bill_date: d.shipping_bill_date ?? "" });
+  const [f, setF] = useState(fresh(details));
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>("");
+  useEffect(() => setF(fresh(details)), [details]);
+  const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch });
+  // A draft is filled in place; after Submit "Change" opens the fields (like the shipment box).
+  const open = mayChange && (!submitted || editing);
+  const missing = !details.currency || !details.rate || !details.port_of_loading;
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const got = await api<Invoice>(
+        `v1/sales-invoices/${inv.id}/export/`,
+        {
+          currency: f.currency,
+          rate: f.rate || null,
+          terms: f.terms,
+          port_of_loading: f.port_of_loading,
+          port_of_discharge: f.port_of_discharge,
+          freight: f.freight || null,
+          insurance: f.insurance || null,
+          shipping_bill_no: submitted ? f.shipping_bill_no : "",
+          shipping_bill_date: submitted && f.shipping_bill_date ? f.shipping_bill_date : null,
+        },
+        "POST",
+      );
+      setEditing(false);
+      onSaved(got);
+    } catch (err) {
+      setError(err);
+    }
+    setBusy(false);
+  };
+  const cur = details.currency || "FC";
+  const summary = [
+    details.currency && details.rate ? `${details.currency} at ₹${details.rate}` : "Currency and rate needed",
+    details.fob_fc && `FOB ${details.currency} ${money(details.fob_fc)}`,
+    details.shipping_bill_no ? `Shipping Bill ${details.shipping_bill_no}` : submitted ? "Shipping bill awaited" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const shown = (v: string | null | undefined) => v || "–";
+  return (
+    <Fold title="Export Details" open={!submitted || missing || !details.shipping_bill_no || editing} summary={summary}>
+      {open ? (
+        <div className="item-fields">
+          <label>
+            Export Type
+            <input value="Under LUT (no IGST)" readOnly />
+            <span className="small">An overseas customer's invoice carries no GST</span>
+          </label>
+          <label>
+            <span className="req">Currency</span>
+            <input value={f.currency} maxLength={3} placeholder="USD" onChange={(e) => set({ currency: e.target.value.toUpperCase() })} />
+          </label>
+          <label>
+            <span className="req">Exchange Rate ₹</span>
+            <input value={f.rate} inputMode="decimal" onChange={(e) => set({ rate: e.target.value })} />
+            <span className="small">Customs notified rate on the invoice date</span>
+          </label>
+          <label>
+            Terms
+            <Combobox value={f.terms} onChange={(v) => set({ terms: v })} empty="Not given" options={TERMS} />
+          </label>
+          <label>
+            <span className="req">Port Of Loading</span>
+            <input value={f.port_of_loading} maxLength={6} placeholder="INCCU1" onChange={(e) => set({ port_of_loading: e.target.value.toUpperCase() })} />
+          </label>
+          <label>
+            Port Of Discharge
+            <input value={f.port_of_discharge} maxLength={60} placeholder="DEHAM Hamburg" onChange={(e) => set({ port_of_discharge: e.target.value })} />
+          </label>
+          <label>
+            Freight {cur}
+            <input value={f.freight} inputMode="decimal" onChange={(e) => set({ freight: e.target.value })} />
+          </label>
+          <label>
+            Insurance {cur}
+            <input value={f.insurance} inputMode="decimal" onChange={(e) => set({ insurance: e.target.value })} />
+          </label>
+          {submitted && (
+            <>
+              <label>
+                Shipping Bill No
+                <input value={f.shipping_bill_no} maxLength={20} inputMode="numeric" onChange={(e) => set({ shipping_bill_no: e.target.value })} />
+                <span className="small">With it the export counts on its licences</span>
+              </label>
+              <label>
+                Shipping Bill Date
+                <input type="date" value={f.shipping_bill_date} onChange={(e) => set({ shipping_bill_date: e.target.value })} />
+              </label>
+            </>
+          )}
+        </div>
+      ) : (
+        <SideRows
+          rows={[
+            ["Export Type", "Under LUT (no IGST)"],
+            ["Currency · Exchange Rate", details.currency ? `${details.currency} · ₹${shown(details.rate)}` : "–"],
+            ["Terms", shown(details.terms)],
+            ["Port Of Loading", shown(details.port_of_loading)],
+            ["Port Of Discharge", shown(details.port_of_discharge)],
+            [`Freight ${cur}`, details.freight ? money(details.freight) : "–"],
+            [`Insurance ${cur}`, details.insurance ? money(details.insurance) : "–"],
+            ["Shipping Bill", details.shipping_bill_no ? `${details.shipping_bill_no} · ${dmy(details.shipping_bill_date ?? "")}` : "Not typed yet"],
+          ]}
+        />
+      )}
+      <SideRows
+        rows={[
+          [`Invoice Value ${cur}`, details.value_fc ? money(details.value_fc) : "–"],
+          [`FOB ${cur}`, details.fob_fc ? `${money(details.fob_fc)} (₹${money(details.fob_inr ?? 0)})` : "–"],
+          ["Country Of Destination", shown(details.country)],
+        ]}
+      />
+      <p className="small">
+        FOB is the invoice value at the exchange rate, less freight and insurance. "Currency", "Exchange Rate" and "Port Of Loading" are
+        needed before Submit. {submitted ? "" : 'The "Shipping Bill No" is typed after Submit.'}
+      </p>
+      <ErrorNote error={error} />
+      {mayChange && (
+        <p>
+          {open ? (
+            <>
+              <button type="button" disabled={busy} onClick={() => void save()}>
+                {busy ? "Saving…" : "Save Export Details"}
+              </button>
+              {submitted && (
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    setEditing(false);
+                    setF(fresh(details));
+                  }}
+                >
+                  Cancel
+                </button>
+              )}
+            </>
+          ) : (
+            <button type="button" className="link" onClick={() => setEditing(true)}>
+              {details.shipping_bill_no ? "Change" : "Type Shipping Bill"}
+            </button>
+          )}
+        </p>
+      )}
+    </Fold>
   );
 }

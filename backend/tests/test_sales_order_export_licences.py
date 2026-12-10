@@ -18,6 +18,7 @@ from buying.models import (
 )
 from core.models import Company
 from tenancy.context import use_tenant
+from tests.test_delivery_notes import books  # noqa: F401
 from tests.test_purchase_orders import TODAY
 from tests.test_sales_orders import call, order, owner, seller, url, world  # noqa: F401
 
@@ -187,3 +188,82 @@ def test_licence_pages_list_the_export_orders(seller, owner, world, licences):
     epcg = call(owner, "get", f"epcg-licences/{licences['epcg']}/").json()
     assert [o["value"] for o in epcg["export_orders"]] == ["22800.00"]
     assert epcg["export_on_order"] == "22800.00"
+
+
+def test_an_export_counts_on_its_licences_once_the_shipping_bill_is_typed(
+    seller, owner, books, licences
+):
+    """Step 2 (preview 6): the order's split goes on to the invoice; with the
+    shipping bill typed, quantity and FOB count on the advance licences (the one
+    ending first first) and FOB ₹ on the EPCG licence."""
+    from tests.test_delivery_notes import LATER, new_note
+    from tests.test_delivery_notes import body as note_body
+    from tests.test_pick_lists import picked, receive
+    from tests.test_sales_invoices import sales_ledger
+
+    w = books
+    receive(w, w["bin"], "300", "A-LATE", LATER)
+    # 10 Cartons = 240 Packets: 4 Cartons (96) on the licence ending first, 6 on the next.
+    parts = [
+        {"export_line": licences["soon_line"], "qty": "4"},
+        {"export_line": licences["later_line"], "qty": "6"},
+    ]
+    body = order(
+        w, "abroad", area=w["fg"],
+        lines=[_line(w, qty="10", parts=parts, epcg=licences["epcg"])],
+    )  # fmt: skip
+    so = call(seller, "post", url(w), body).json()
+    so = call(seller, "post", f"sales-orders/{so['id']}/submit/", {}).json()
+    if not so["pick_lists"]:
+        call(seller, "post", f"sales-orders/{so['id']}/pick-list/", {})
+        so = call(seller, "get", f"sales-orders/{so['id']}/").json()
+    pl = picked(seller, so)
+    assert call(seller, "post", f"pick-lists/{pl['id']}/submit/", {}).status_code == 200
+    note = new_note(seller, pl)
+    assert note["lines"][0]["licence_parts"][0]["number"] == "0211009870"
+    sent = call(seller, "patch", f"delivery-notes/{note['id']}/", note_body(note, submit=True))
+    assert sent.status_code == 200, sent.json()
+    inv = call(seller, "post", f"delivery-notes/{note['id']}/invoice/", {}).json()
+    assert inv["export"]["currency"] == "" and inv["total"] == "22800.00"
+    sales_ledger(w)
+    submit = f"sales-invoices/{inv['id']}/submit/"
+    refused = call(seller, "post", submit, {})
+    assert "Export Details" in str(refused.json())
+    export = f"sales-invoices/{inv['id']}/export/"
+    details = {"currency": "usd", "rate": "84.50", "terms": "CIF", "port_of_loading": "inccu1",
+               "freight": "9.82", "insurance": "0"}  # fmt: skip
+    early = call(seller, "post", export, {**details, "shipping_bill_no": "4567321"})
+    assert "after Submit" in str(early.json())
+    got = call(seller, "post", export, details).json()
+    # ₹22,800 ÷ 84.50 = USD 269.82; less freight 9.82 = FOB USD 260.00.
+    assert (got["export"]["currency"], got["export"]["port_of_loading"]) == ("USD", "INCCU1")
+    assert (got["export"]["fob_fc"], got["export"]["fob_inr"]) == ("260.00", "21970.00")
+    done = call(seller, "post", submit, {})
+    assert done.status_code == 200, done.json()
+    # Not counted yet: no shipping bill.
+    page = call(owner, "get", f"advance-licences/{licences['soon']}/").json()
+    assert page["exports"][0]["done_qty"] == "0"
+    assert page["exports"][0]["on_order_qty"] == "96.000"
+    shipped = call(
+        seller, "post", export,
+        {**details, "shipping_bill_no": "45 67321", "shipping_bill_date": TODAY.isoformat()},
+    )  # fmt: skip
+    assert shipped.status_code == 200, shipped.json()
+    rows = {r["number"]: r for r in shipped.json()["export_rows"]}
+    assert rows["0211009870"]["qty"] == "96.000" and rows["0211010066"]["qty"] == "144.000"
+    assert rows["0211009870"]["fob_fc"] == "104.00"  # 4 of 10 cartons of USD 260
+    assert rows["0231010599"]["fob_inr"] == "21970.00" and rows["0231010599"]["counted"]
+    soon = call(owner, "get", f"advance-licences/{licences['soon']}/").json()
+    assert soon["exports"][0]["done_qty"] == "96.000"
+    assert soon["exports"][0]["on_order_qty"] == "0.000"  # exported, no longer on order
+    assert [e["shipping_bill"] for e in soon["export_invoices"]] == [f"4567321 · {TODAY:%d-%m-%Y}"]
+    later = call(owner, "get", f"advance-licences/{licences['later']}/").json()
+    assert later["exports"][0]["done_qty"] == "144.000"
+    epcg = call(owner, "get", f"epcg-licences/{licences['epcg']}/").json()
+    assert epcg["counted"] != "0" and [e["fob_inr"] for e in epcg["export_invoices"]] == [
+        "21970.00"
+    ]
+    json_ = call(seller, "get", f"sales-invoices/{inv['id']}/json/")
+    assert json_.status_code == 200
+    exp = json_.json()[0]["ExpDtls"]
+    assert (exp["ForCur"], exp["Port"], exp["ShipBNo"]) == ("USD", "INCCU1", "4567321")

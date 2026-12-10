@@ -60,40 +60,362 @@ def _held_parts(export_line_ids=None, exclude_order: int | None = None):
     return rows.select_related("line__order__customer", "line__item", "line__unit", "export_line")
 
 
-def part_held(part) -> Decimal:
-    """What a part of a submitted order still holds, in its line's unit: all of
-    it, or for a closed line only the share that went out."""
+def part_held(part, shipped: Decimal = ZERO) -> Decimal:
+    """What a part of a submitted order still holds, in its line's unit: what is
+    not yet exported under it (`shipped`), and for a closed line only up to the
+    share that went out."""
     ln = part.line
-    if ln.closed_at is None or ln.qty <= 0:
-        return part.qty
-    return part.qty * min(ln.delivered_qty / ln.qty, Decimal("1"))
+    held = part.qty
+    if ln.closed_at is not None and ln.qty > 0:
+        held = part.qty * min(ln.delivered_qty / ln.qty, Decimal("1"))
+    return max(held - shipped, ZERO)
 
 
 def on_order(export_line_ids, exclude_order: int | None = None) -> dict[int, Decimal]:
-    """By export line id: what submitted export orders hold, in the licence's unit."""
+    """By export line id: what submitted export orders hold and have not yet
+    exported (shipping bill typed), in the licence's unit."""
+    parts = list(_held_parts(export_line_ids, exclude_order))
+    shipped = shipped_by_part({p.line_id for p in parts})
     out: dict[int, Decimal] = {}
-    for p in _held_parts(export_line_ids, exclude_order):
-        q = in_unit(p.line.item_id, part_held(p), p.line.unit_id, p.export_line.unit_id)
+    for p in parts:
+        held = part_held(p, shipped.get(p.pk, ZERO))
+        q = in_unit(p.line.item_id, held, p.line.unit_id, p.export_line.unit_id)
         out[p.export_line_id] = out.get(p.export_line_id, ZERO) + q
     return out
 
 
 def _epcg_on_order(licence_ids, exclude_order: int | None = None) -> dict[int, Decimal]:
-    """By EPCG licence id: the order value (₹) of submitted export lines picked for it."""
+    """By EPCG licence id: the order value (₹) of submitted export lines picked for
+    it, less what has been exported (shipping bill typed)."""
     from selling.models import SalesOrder, SalesOrderLine
 
     out: dict[int, Decimal] = {}
-    rows = SalesOrderLine.objects.filter(epcg_licence_id__in=list(licence_ids)).exclude(
-        order__status__in=(SalesOrder.DRAFT, SalesOrder.CANCELLED, SalesOrder.ON_HOLD)
+    rows = list(
+        SalesOrderLine.objects.filter(epcg_licence_id__in=list(licence_ids)).exclude(
+            order__status__in=(SalesOrder.DRAFT, SalesOrder.CANCELLED, SalesOrder.ON_HOLD)
+        )
     )
     if exclude_order:
-        rows = rows.exclude(order_id=exclude_order)
+        rows = [ln for ln in rows if ln.order_id != exclude_order]
+    sent = shipped_qty({ln.pk for ln in rows})
     for ln in rows:
-        value = ln.taxable
-        if ln.closed_at is not None and ln.qty > 0:
-            value = value * min(ln.delivered_qty / ln.qty, Decimal("1"))
+        if ln.qty <= 0:
+            continue
+        upto = ln.qty
+        if ln.closed_at is not None:
+            upto = min(ln.delivered_qty, ln.qty)
+        left = max(upto - sent.get(ln.pk, ZERO), ZERO)
+        value = ln.taxable * left / ln.qty
         out[ln.epcg_licence_id] = out.get(ln.epcg_licence_id, ZERO) + value
     return out
+
+
+# What export invoices exported ------------------------------------------------------
+#
+# An export counts once its invoice is submitted and its shipping bill typed
+# (Sidharth, 2026-12-09). An invoice line goes under its order line's licence
+# parts in their order (the licence ending first first), as far as each part
+# reaches; the rest of the line is a plain export.
+
+
+def invoice_fob(inv) -> tuple[Decimal | None, Decimal | None]:
+    """The invoice's FOB in its currency and in rupees: the invoice value at the
+    customs rate, less freight and insurance. None without a rate."""
+    if not inv.export_rate:
+        return None, None
+    value = inv.total / inv.export_rate
+    fc = value - (inv.export_freight or ZERO) - (inv.export_insurance or ZERO)
+    fc = max(fc, ZERO).quantize(Decimal("0.01"))
+    return fc, (fc * inv.export_rate).quantize(Decimal("0.01"))
+
+
+def line_fob(sl) -> tuple[Decimal, Decimal]:
+    """An invoice line's share of the invoice FOB, by its value."""
+    inv = sl.invoice
+    fc, inr = invoice_fob(inv)
+    if fc is None:
+        return ZERO, ZERO
+    total = sum((x.taxable for x in inv.lines.all()), ZERO)
+    if total <= 0:
+        return ZERO, ZERO
+    return fc * sl.taxable / total, inr * sl.taxable / total
+
+
+def _shipped_lines(order_line_ids):
+    from selling.models import SalesInvoice, SalesInvoiceLine
+
+    return (
+        SalesInvoiceLine.objects.filter(
+            note_line__order_line_id__in=list(order_line_ids),
+            invoice__status=SalesInvoice.SUBMITTED,
+        )
+        .exclude(invoice__shipping_bill_no="")
+        .select_related("invoice", "note_line__order_line", "item", "unit")
+        .prefetch_related("invoice__lines")
+        .order_by("invoice__shipping_bill_date", "invoice_id", "position")
+    )
+
+
+def shipped_qty(order_line_ids) -> dict[int, Decimal]:
+    """By order line id: what was exported, in the order line's unit."""
+    out: dict[int, Decimal] = {}
+    if not order_line_ids:
+        return out
+    for sl in _shipped_lines(order_line_ids):
+        ol = sl.note_line.order_line
+        q = in_unit(sl.item_id, sl.qty, sl.unit_id, ol.unit_id)
+        out[ol.pk] = out.get(ol.pk, ZERO) + q
+    return out
+
+
+def allocations(order_line_ids) -> list[dict]:
+    """Each exported invoice line split over its order line's licence parts:
+    {"part", "line" (invoice line), "qty" (order line's unit), "fob_fc", "fob_inr"}."""
+    from selling.models import SalesOrderLineLicence
+
+    if not order_line_ids:
+        return []
+    parts: dict[int, list] = {}
+    for p in SalesOrderLineLicence.objects.filter(line_id__in=list(order_line_ids)).select_related(
+        "line", "export_line__licence", "export_line__unit"
+    ):
+        parts.setdefault(p.line_id, []).append(p)
+    room = {p.pk: p.qty for rows in parts.values() for p in rows}
+    out = []
+    for sl in _shipped_lines(order_line_ids):
+        ol = sl.note_line.order_line
+        whole = in_unit(sl.item_id, sl.qty, sl.unit_id, ol.unit_id)
+        if whole <= 0:
+            continue
+        fc, inr = line_fob(sl)
+        rest = whole
+        for p in sorted(parts.get(ol.pk, []), key=lambda p: p.position):
+            take = min(rest, room[p.pk])
+            if take <= 0:
+                continue
+            room[p.pk] -= take
+            rest -= take
+            out.append(
+                {
+                    "part": p,
+                    "line": sl,
+                    "qty": take,
+                    "fob_fc": fc * take / whole,
+                    "fob_inr": inr * take / whole,
+                }
+            )
+            if rest <= 0:
+                break
+    return out
+
+
+def shipped_by_part(order_line_ids) -> dict[int, Decimal]:
+    out: dict[int, Decimal] = {}
+    for a in allocations(order_line_ids):
+        out[a["part"].pk] = out.get(a["part"].pk, ZERO) + a["qty"]
+    return out
+
+
+def _licence_fc(a: dict, lic) -> Decimal:
+    """An allocation's FOB in the licence's currency: as invoiced when the
+    currencies agree, else through the licence's export rate."""
+    inv = a["line"].invoice
+    if inv.export_currency == lic.currency:
+        return a["fob_fc"]
+    if lic.export_rate:
+        return a["fob_inr"] / lic.export_rate
+    return ZERO
+
+
+def advance_exported(lic: AdvanceLicence) -> dict[int, dict]:
+    """By export line id: {"qty" (licence unit), "value_fc", "value_inr"}."""
+    from selling.models import SalesOrderLineLicence
+
+    lines = set(
+        SalesOrderLineLicence.objects.filter(export_line__licence=lic).values_list(
+            "line_id", flat=True
+        )
+    )
+    out: dict[int, dict] = {}
+    for a in allocations(lines):
+        x = a["part"].export_line
+        if x.licence_id != lic.pk:
+            continue
+        ol = a["part"].line
+        row = out.setdefault(x.pk, {"qty": ZERO, "value_fc": ZERO, "value_inr": ZERO})
+        row["qty"] += in_unit(ol.item_id, a["qty"], ol.unit_id, x.unit_id)
+        row["value_fc"] += _licence_fc(a, lic)
+        row["value_inr"] += a["fob_inr"]
+    for row in out.values():
+        row["qty"] = _q(row["qty"])
+        row["value_fc"] = row["value_fc"].quantize(Decimal("0.01"))
+        row["value_inr"] = row["value_inr"].quantize(Decimal("0.01"))
+    return out
+
+
+def _epcg_shipped(lic: EpcgLicence):
+    from selling.models import SalesOrderLine
+
+    ids = set(SalesOrderLine.objects.filter(epcg_licence=lic).values_list("pk", flat=True))
+    return _shipped_lines(ids) if ids else []
+
+
+def epcg_exported(lic: EpcgLicence) -> dict[int, Decimal]:
+    """By financial year of the shipping bill: FOB ₹ of the exports picked for it."""
+    from buying.epcg_licences import _fy
+
+    out: dict[int, Decimal] = {}
+    for sl in _epcg_shipped(lic):
+        fy = _fy(sl.invoice.shipping_bill_date or sl.invoice.invoice_date)
+        out[fy] = out.get(fy, ZERO) + line_fob(sl)[1]
+    return {k: v.quantize(Decimal("0.01")) for k, v in out.items()}
+
+
+def _sb(inv) -> str:
+    day = f" · {inv.shipping_bill_date:%d-%m-%Y}" if inv.shipping_bill_date else ""
+    return f"{inv.shipping_bill_no}{day}"
+
+
+def exports_under_advance(lic: AdvanceLicence) -> list[dict]:
+    """The licence page's "Exports Under This Licence": each exported invoice line."""
+    from selling.models import SalesOrderLineLicence
+
+    lines = set(
+        SalesOrderLineLicence.objects.filter(export_line__licence=lic).values_list(
+            "line_id", flat=True
+        )
+    )
+    out = []
+    for a in allocations(lines):
+        x, ol, inv = a["part"].export_line, a["part"].line, a["line"].invoice
+        if x.licence_id != lic.pk:
+            continue
+        out.append(
+            {
+                "invoice": inv.pk,
+                "number": inv.number,
+                "invoice_date": inv.invoice_date,
+                "shipping_bill": _sb(inv),
+                "customer_name": inv.customer.name,
+                "serial": x.serial,
+                "item_name": a["line"].item.name,
+                "qty": str(_q(in_unit(ol.item_id, a["qty"], ol.unit_id, x.unit_id))),
+                "unit_name": x.unit.short_name or x.unit.name,
+                "fob_fc": str(_licence_fc(a, lic).quantize(Decimal("0.01"))),
+                "fob_inr": str(a["fob_inr"].quantize(Decimal("0.01"))),
+            }
+        )
+    return out
+
+
+def exports_under_epcg(lic: EpcgLicence) -> list[dict]:
+    out = []
+    for sl in _epcg_shipped(lic):
+        inv = sl.invoice
+        fc, inr = line_fob(sl)
+        out.append(
+            {
+                "invoice": inv.pk,
+                "number": inv.number,
+                "invoice_date": inv.invoice_date,
+                "shipping_bill": _sb(inv),
+                "customer_name": inv.customer.name,
+                "item_name": sl.item.name,
+                "hsn": sl.item.hsn,
+                "qty": _plain(sl.qty),
+                "unit_name": sl.unit.short_name or sl.unit.name,
+                "currency": inv.export_currency,
+                "fob_fc": str(fc.quantize(Decimal("0.01"))),
+                "fob_inr": str(inr.quantize(Decimal("0.01"))),
+            }
+        )
+    return out
+
+
+def invoice_rows(inv) -> list[dict]:
+    """The invoice's "Exports Counted On Licences": per advance licence export
+    line and per EPCG licence, what this invoice exports under it (counted once
+    the shipping bill is typed)."""
+    from selling.models import SalesOrderLineLicence
+
+    order_lines = {sl.note_line.order_line_id for sl in inv.lines.all()}
+    mine = {sl.pk for sl in inv.lines.all()}
+    rows: dict = {}
+    if inv.shipping_bill_no and inv.status == inv.SUBMITTED:
+        for a in allocations(order_lines):
+            if a["line"].pk not in mine:
+                continue
+            x, ol = a["part"].export_line, a["part"].line
+            r = rows.setdefault(
+                ("a", x.pk),
+                {
+                    "kind": "advance",
+                    "licence": x.licence_id,
+                    "number": x.licence.number,
+                    "what": f"{x.serial} · {x.description}",
+                    "qty": ZERO,
+                    "unit_name": x.unit.short_name or x.unit.name,
+                    "fob_fc": ZERO,
+                    "fob_inr": ZERO,
+                },
+            )
+            r["qty"] += in_unit(ol.item_id, a["qty"], ol.unit_id, x.unit_id)
+            r["fob_fc"] += a["fob_fc"]
+            r["fob_inr"] += a["fob_inr"]
+    else:
+        # Not counted yet: what the lines will take, by the order's parts.
+        for p in SalesOrderLineLicence.objects.filter(line_id__in=order_lines).select_related(
+            "export_line__licence", "export_line__unit", "line"
+        ):
+            x = p.export_line
+            rows.setdefault(
+                ("a", x.pk),
+                {
+                    "kind": "advance",
+                    "licence": x.licence_id,
+                    "number": x.licence.number,
+                    "what": f"{x.serial} · {x.description}",
+                    "qty": None,
+                    "unit_name": x.unit.short_name or x.unit.name,
+                    "fob_fc": None,
+                    "fob_inr": None,
+                },
+            )
+    for sl in inv.lines.all():
+        e = sl.note_line.order_line.epcg_licence
+        if e is None:
+            continue
+        r = rows.setdefault(
+            ("e", e.pk),
+            {
+                "kind": "epcg",
+                "licence": e.pk,
+                "number": e.number,
+                "what": ", ".join(i.description for i in e.imports.all()),
+                "qty": None,
+                "unit_name": "",
+                "fob_fc": ZERO,
+                "fob_inr": ZERO,
+            },
+        )
+        fc, inr = line_fob(sl)
+        r["fob_fc"] += fc
+        r["fob_inr"] += inr
+    counted = bool(inv.shipping_bill_no) and inv.status == inv.SUBMITTED
+
+    def cents(v):
+        return None if v is None else str(v.quantize(Decimal("0.01")))
+
+    return [
+        {
+            **r,
+            "qty": None if r["qty"] is None else str(_q(r["qty"])),
+            "fob_fc": cents(r["fob_fc"]),
+            "fob_inr": cents(r["fob_inr"]),
+            "counted": counted,
+        }
+        for r in rows.values()
+    ]
 
 
 # The pickers ----------------------------------------------------------------------
@@ -503,7 +825,8 @@ def work_out(lines: list[dict], exclude_order: int | None) -> dict:
 def orders_under_advance(lic: AdvanceLicence) -> list[dict]:
     """Submitted export orders with lines under this licence, with what each still holds."""
     out = []
-    rows = _held_parts().filter(export_line__licence=lic).select_related("export_line__unit")
+    rows = list(_held_parts().filter(export_line__licence=lic).select_related("export_line__unit"))
+    shipped = shipped_by_part({p.line_id for p in rows})
     for p in sorted(rows, key=lambda p: (p.line.order.order_date, p.line.order_id), reverse=True):
         o, ln, x = p.line.order, p.line, p.export_line
         out.append(
@@ -516,7 +839,13 @@ def orders_under_advance(lic: AdvanceLicence) -> list[dict]:
                 "item_name": ln.item.name,
                 "qty": _plain(p.qty),
                 "unit_name": ln.unit.short_name or ln.unit.name,
-                "pending_qty": str(_q(in_unit(ln.item_id, part_held(p), ln.unit_id, x.unit_id))),
+                "pending_qty": str(
+                    _q(
+                        in_unit(
+                            ln.item_id, part_held(p, shipped.get(p.pk, ZERO)), ln.unit_id, x.unit_id
+                        )
+                    )
+                ),
                 "pending_unit": x.unit.short_name or x.unit.name,
             }
         )

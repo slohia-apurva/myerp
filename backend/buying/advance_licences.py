@@ -116,8 +116,11 @@ def usage(lic: AdvanceLicence, exclude_entry: int | None = None) -> dict[int, di
 
 def exported(lic: AdvanceLicence) -> dict[int, dict]:
     """What export invoices met of each export line, by line id: {"qty",
-    "value_fc", "value_inr"}. Comes with export invoices in Sales."""
-    return {}
+    "value_fc", "value_inr"}: submitted export invoices with their shipping bill,
+    under the sales order lines' licence parts (selling/export_licences.py)."""
+    from selling.export_licences import advance_exported
+
+    return advance_exported(lic)
 
 
 def in_unit(item_id: int, qty: Decimal, unit_id: int, to_unit_id: int) -> Decimal:
@@ -698,6 +701,8 @@ def licence_out(lic: AdvanceLicence, today: datetime.date | None = None) -> dict
         "orders": _orders_under(lic),
         # Submitted export sales orders with lines under this licence (2026-12-09).
         "export_orders": export_licences.orders_under_advance(lic),
+        # Export invoices with their shipping bill, under this licence (2026-12-09).
+        "export_invoices": export_licences.exports_under_advance(lic),
         "bills": _bills_under(lic),
         "extensions": [
             {
