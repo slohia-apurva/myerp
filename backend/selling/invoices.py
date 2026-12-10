@@ -122,6 +122,8 @@ def _line_out(ln: SalesInvoiceLine) -> dict:
         "item_name": ln.item.name,
         "item_number": ln.item.item_number,
         "held_as": held_as(ln.item),
+        # Billed but never sent: kept out of stock, e.g. a printing cylinder (2026-12-10).
+        "not_sent": not ln.item.maintain_stock,
         "description": ol.description,
         # The invoice and e-invoice carry the item's own code (a job-work service
         # its SAC); the challan carries the goods code.

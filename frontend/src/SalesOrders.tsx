@@ -136,6 +136,9 @@ type SalesOrder = {
   in_place?: boolean;
   /** Submit found a line short, so no pick list yet; it is made when goods come in (Sidharth, 2026-12-08). */
   waiting_for_stock?: boolean;
+  /** Only "Not Sent" lines left (kept out of stock, e.g. printing cylinders): Create ▾ › Sales Invoice bills them (2026-12-10). */
+  bill_not_sent?: boolean;
+  not_sent_draft?: number | null;
   /** While waiting: items that could be picked in full now, of all stock items. */
   stock_cover?: { in_stock: number; items: number };
   min_order_value?: string;
@@ -304,7 +307,7 @@ const printMenu = (id: number | null) => [
 
 /** "Create ▾" on a submitted order: the documents that follow from it, built one by one.
  * "Pick List" makes a new one only when the order has no open or picked list. */
-const nextDocs = (makePick: (() => void) | null, makeNote: (() => void) | null, planShort: (() => void) | null) => [
+const nextDocs = (makePick: (() => void) | null, makeNote: (() => void) | null, planShort: (() => void) | null, billNotSent: (() => void) | null) => [
   {
     label: "Pick List",
     onClick: () => makePick?.(),
@@ -323,7 +326,12 @@ const nextDocs = (makePick: (() => void) | null, makeNote: (() => void) | null, 
     disabled: !planShort,
     title: "Runs the check again, e.g. after a line is added; goods already on order are not ordered twice",
   },
-  { label: "Sales Invoice (coming later)", disabled: true },
+  {
+    label: "Sales Invoice",
+    onClick: () => billNotSent?.(),
+    disabled: !billNotSent,
+    title: billNotSent ? "Bills the lines that are not sent (no pick list or delivery for them)" : "Made from the Delivery Note",
+  },
 ];
 
 // The list ----------------------------------------------------------------------
@@ -1101,6 +1109,12 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                         <td className="po-item">
                           <Combobox value={l.item} onChange={(v) => change(l.key, { item: v })} placeholder="Type to search items…" ariaLabel={`Item ${i + 1}`} options={itemOptions} onType={findItems} create={mayAddMasters ? itemCreatable(() => undefined) : undefined} />
                           {theirs && <span className="small">{theirs}</span>}
+                          {it && !it.maintain_stock && (
+                            <>
+                              <span className="tag">Not Sent</span>
+                              <span className="small">Billed with the order's first invoice; kept by the supplier, so no pick list, delivery or e-way bill for it.</span>
+                            </>
+                          )}
                           {l.item && (
                             <textarea
                               className="po-desc"
@@ -1416,6 +1430,16 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const sts = (order.stock_transfers ?? []).filter((t) => t.status !== "cancelled");
   const shortages = (order.shortages ?? []).filter((n) => n.action !== "ok" || Number(n.from_stock ?? 0) > 0);
   const planned = (order.shortages ?? []).length > 0;
+  // Only "Not Sent" lines left: the note (nothing moves) and the draft invoice at once (2026-12-10).
+  const billNotSent = async () => {
+    setError("");
+    try {
+      const made = await api<{ invoice: number }>(`v1/sales-orders/${order.id}/bill-not-sent/`, {});
+      openTab(`#/companies/${companyId}/sales-invoices?view=${made.invoice}`);
+    } catch (err) {
+      setError(err);
+    }
+  };
   const planShort = async () => {
     setError("");
     try {
@@ -1530,12 +1554,14 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               <ActionsMenu
                 label="Create"
                 main
-                items={nextDocs(livePick || !can("create") ? null : makePick, makeNote, can("submit") ? planShort : null).map((item) => {
+                items={nextDocs(livePick || !can("create") ? null : makePick, makeNote, can("submit") ? planShort : null, can("submit") && (order.bill_not_sent || order.not_sent_draft) ? billNotSent : null).map((item) => {
                   // A pick list still being picked, or a delivery note saved as a draft, is opened
                   // rather than a second one started (Sidharth, 2026-11-28).
                   const draftNote = notes.find((n) => n.status === "draft");
                   if (item.label === "Pick List" && livePick?.status === "open")
                     return { label: "Open Saved Draft: Pick List", onClick: () => openTab(pickHref(livePick.id)) };
+                  if (item.label === "Sales Invoice" && order.not_sent_draft)
+                    return { label: "Open Saved Draft: Sales Invoice", onClick: () => openTab(`#/companies/${companyId}/sales-invoices?view=${order.not_sent_draft}`) };
                   if (item.label === "Delivery Note" && draftNote)
                     return { label: "Open Saved Draft: Delivery Note", onClick: () => openTab(`#/companies/${companyId}/delivery-notes?view=${draftNote.id}`) };
                   return item;
@@ -1828,6 +1854,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                         <td>
                           <b>{l.item_name}</b>
                           {l.closed_at && <span className="pill closed-mark">Closed</span>}
+                          {!l.stock && <span className="tag" title="Billed with the order's first invoice; never picked or sent">Not Sent</span>}
                           <div className="small">{[l.item_number, l.customer_code && `code ${l.customer_code}`].filter(Boolean).join(" · ")}</div>
                           {l.description && <div className="line-desc">{l.description}</div>}
                           <LineLicenceNote line={l} unitName={l.unit_name} />

@@ -296,6 +296,12 @@ def _order_out(o: SalesOrder, lines: bool = True) -> dict:
         from selling.pick_lists import brief
 
         data["pick_lists"] = [brief(p) for p in o.pick_lists.order_by("id")]
+        # Only "Not Sent" lines left: "Create ▾ › Sales Invoice" bills them (2026-12-10).
+        from selling import not_sent
+
+        draft = not_sent.draft_invoice(o)
+        data["bill_not_sent"] = not_sent.billable(o)
+        data["not_sent_draft"] = draft.pk if draft else None
         from selling.delivery import brief as note_brief
 
         data["delivery_notes"] = [note_brief(n) for n in o.delivery_notes.order_by("id")]
@@ -898,7 +904,8 @@ def order_status(o: SalesOrder) -> None:
     counts as done. Delivery notes call this when they are built."""
     if o.status not in (*SalesOrder.OPEN, SalesOrder.DELIVERED, SalesOrder.CLOSED):
         return
-    lines = [ln for ln in o.lines.select_related("item") if ln.item.maintain_stock]
+    # Every line: "Not Sent" lines (kept out of stock) go on a note too (2026-12-10).
+    lines = list(o.lines.select_related("item"))
     done = all(ln.closed_at or ln.delivered_qty >= ln.qty for ln in lines)
     some = any(ln.delivered_qty > 0 for ln in lines)
     if done and lines and any(ln.closed_at for ln in lines) and not some:

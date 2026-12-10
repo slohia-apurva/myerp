@@ -37,6 +37,8 @@ type Line = {
   item: number;
   item_name: string;
   item_number?: string;
+  /** Billed but never sent: an item kept out of stock, e.g. a printing cylinder (Sidharth, 2026-12-10). */
+  not_sent?: boolean;
   hsn: string;
   unit_name: string;
   qty: string;
@@ -1288,6 +1290,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                       <td>
                         <b>{l.item_name}</b>
                         <div className="small">{[l.item_number, `HSN ${l.hsn}`, several && l.note_number, l.rate_source].filter(Boolean).join(" · ")}</div>
+                        {l.not_sent && <span className="tag">Not Sent</span>}
                         {inv.export && <LineLicenceNote line={l} unitName={l.unit_name} />}
                       </td>
                       <td className="num">{l.qty}</td>
