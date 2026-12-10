@@ -1148,7 +1148,9 @@ export const MANUAL: Chapter[] = [
             Under "Prices" click "Add price". Pick the "Item" and one of its
             units, then fill in "From Qty" (it starts at 1), the "Rate" and the
             "From Date". For a lower rate on bigger orders, add another line for
-            the same item with a bigger "From Qty".
+            the same item with a bigger "From Qty". Each new line starts with
+            the "From Qty", "From Date" and "Valid Upto" of the line above, so
+            you only type them once; change them on any line where they differ.
           </li>
           <li>Click "Save".</li>
         </ol>
