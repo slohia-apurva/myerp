@@ -189,6 +189,9 @@ const multiCompany = (plans: { company_name?: string }[]) => new Set(plans.map((
 const showDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 /** The rate in force today: the latest row whose "from" date has come. */
+// A GST row on the form: saved = it came with the item; open = an Owner clicked "Change" on it.
+type RateRow = GstRate & { saved?: boolean; open?: boolean };
+
 const rateToday = (rates: GstRate[]) => {
   const today = new Date().toISOString().slice(0, 10);
   return [...rates].filter((r) => r.valid_from <= today).pop();
@@ -1296,10 +1299,13 @@ function ItemForm(props: {
   const nextFree = entriesUntil
     ? new Date(new Date(`${entriesUntil}T00:00:00`).getTime() + 86400000).toLocaleDateString("en-CA")
     : undefined;
-  const rateFixed = (r: GstRate) =>
-    rateInUse &&
+  // Saved rows show locked on every item (Sidharth, 2026-12-10); while no entry uses the item, an Owner
+  // may open one with "Change" to fix a slip. New rates come in through "Add rate".
+  const rateFixed = (r: RateRow) =>
+    (!!it && !rateInUse && !!r.saved && !r.open) ||
+    (rateInUse &&
     (!props.owner ||
-      (!!entriesUntil && r.valid_from !== "" && r.valid_from <= entriesUntil && (it?.gst_rates ?? []).some((o) => o.valid_from === r.valid_from && Number(o.rate) === Number(r.rate))));
+      (!!entriesUntil && r.valid_from !== "" && r.valid_from <= entriesUntil && (it?.gst_rates ?? []).some((o) => o.valid_from === r.valid_from && Number(o.rate) === Number(r.rate)))));
   const { units, refresh: refreshUnits } = useUnits();
   const newUnit = creatable("unit", "units", refreshUnits);
   const [name, setName] = useState(props.copyOf ? `${props.copyOf.name} (copy)` : (it?.name ?? ""));
@@ -1358,7 +1364,7 @@ function ItemForm(props: {
   const [salesUnit, setSalesUnit] = useState(from?.sales_unit == null ? "" : String(from.sales_unit));
   const [buyText, setBuyText] = useState(from?.purchase_description ?? "");
   const [buyUnit, setBuyUnit] = useState(from?.purchase_unit == null ? "" : String(from.purchase_unit));
-  const [rates, setRates] = useState<GstRate[]>((from?.gst_rates ?? []).map((r) => ({ ...r, rate: plain(r.rate) })));
+  const [rates, setRates] = useState<RateRow[]>((from?.gst_rates ?? []).map((r) => ({ ...r, rate: plain(r.rate), saved: !!it })));
   // A duplicate starts with no customer or supplier names: a party's code belongs to one item only.
   const [names, setNames] = useState<PartyName[]>(props.copyOf ? [] : (from?.party_names ?? []).map((r) => ({ ...r })));
   // Customer and supplier names, split into Sales and Purchase (Sidharth, 2026-12-08). A party
@@ -1437,7 +1443,7 @@ function ItemForm(props: {
     if (current && !list.some((o) => o.value === current)) list.push({ value: current, label: `GST ${current}%` });
     return list;
   };
-  const setRate = (i: number, change: Partial<GstRate>) => setRates(rates.map((r, j) => (j === i ? { ...r, ...change } : r)));
+  const setRate = (i: number, change: Partial<RateRow>) => setRates(rates.map((r, j) => (j === i ? { ...r, ...change } : r)));
   // One unit at a time is edited in the box under the list; the others show as one line each.
   const [editing, setEditing] = useState<number | null>(null);
   const [editBackup, setEditBackup] = useState<Row | null>(null); // null while adding a new unit
@@ -2179,6 +2185,11 @@ function ItemForm(props: {
               When the law changes, click "Add rate" and give the new rate and the date it starts. Keep the old rows: bills
               take the rate in force on the bill date.
             </p>
+            {!!it && !rateInUse && rates.some((r) => r.saved) && (
+              <p className="small">
+                Saved rates are locked. No entry uses this item yet, so {props.owner ? "you can" : "an Owner can"} click "Change" on a row to correct a slip.
+              </p>
+            )}
             {rateInUse && (
               <p className="small">
                 The item is in use{entriesUntil ? `, with entries up to ${showDate(entriesUntil)}` : ""}, so only an Owner can change its rates
@@ -2200,7 +2211,17 @@ function ItemForm(props: {
                       <tr key={i} className="locked-row">
                         <td>{showDate(r.valid_from)} 🔒</td>
                         <td className="num">{plain(r.rate)} 🔒</td>
-                        <td className="small">{r.valid_from > todayIso ? "Starts later" : r.valid_from === rateToday(rates)?.valid_from ? "In force today" : "Used on entries"}</td>
+                        <td className="small">
+                          {r.valid_from > todayIso ? "Starts later" : r.valid_from === rateToday(rates)?.valid_from ? "In force today" : rateInUse ? "Used on entries" : "Earlier rate"}
+                          {!rateInUse && props.owner && (
+                            <>
+                              {" "}
+                              <button type="button" className="link" onClick={() => setRate(i, { open: true })}>
+                                Change
+                              </button>
+                            </>
+                          )}
+                        </td>
                       </tr>
                     ) : (
                     <tr key={i}>
