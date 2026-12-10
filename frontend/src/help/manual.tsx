@@ -1460,10 +1460,10 @@ export const MANUAL: Chapter[] = [
             that is not in the list cannot be saved. When the law changes, do
             not change the old row: click "Add rate" again and give the new rate
             with its start date. A bill takes the rate in force on the bill
-            date, and the item's details mark today's rate "In force". Once
-            saved, a rate shows locked (grey, with a padlock) on every item.
-            While no entry uses the item yet, an Owner can click "Change" on a
-            row to correct a slip. Once the item is used in any entry, only an Owner can change its rates,
+            date, and the item's details mark today's rate "In force". A rate
+            you have filled in shows as a plain line, like the units in "Units
+            Of Measure": click "Done" after filling a new row, and "Edit" on a
+            line to correct it. Once the item is used in any entry, only an Owner can change its rates,
             and only from the day after its last entry: a rate that entries
             have taken is locked (grey, with a padlock) and can be neither
             changed nor removed. A new rate may be backdated, as long as no

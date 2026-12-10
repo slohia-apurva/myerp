@@ -1299,13 +1299,12 @@ function ItemForm(props: {
   const nextFree = entriesUntil
     ? new Date(new Date(`${entriesUntil}T00:00:00`).getTime() + 86400000).toLocaleDateString("en-CA")
     : undefined;
-  // Saved rows show locked on every item (Sidharth, 2026-12-10); while no entry uses the item, an Owner
-  // may open one with "Change" to fix a slip. New rates come in through "Add rate".
+  // Saved rows read as plain lines with "Edit", like Units Of Measure (Sidharth, 2026-12-10); rows that
+  // entries have taken stay locked with a padlock.
   const rateFixed = (r: RateRow) =>
-    (!!it && !rateInUse && !!r.saved && !r.open) ||
-    (rateInUse &&
+    rateInUse &&
     (!props.owner ||
-      (!!entriesUntil && r.valid_from !== "" && r.valid_from <= entriesUntil && (it?.gst_rates ?? []).some((o) => o.valid_from === r.valid_from && Number(o.rate) === Number(r.rate)))));
+      (!!entriesUntil && r.valid_from !== "" && r.valid_from <= entriesUntil && (it?.gst_rates ?? []).some((o) => o.valid_from === r.valid_from && Number(o.rate) === Number(r.rate))));
   const { units, refresh: refreshUnits } = useUnits();
   const newUnit = creatable("unit", "units", refreshUnits);
   const [name, setName] = useState(props.copyOf ? `${props.copyOf.name} (copy)` : (it?.name ?? ""));
@@ -2185,11 +2184,6 @@ function ItemForm(props: {
               When the law changes, click "Add rate" and give the new rate and the date it starts. Keep the old rows: bills
               take the rate in force on the bill date.
             </p>
-            {!!it && !rateInUse && rates.some((r) => r.saved) && (
-              <p className="small">
-                Saved rates are locked. No entry uses this item yet, so {props.owner ? "you can" : "an Owner can"} click "Change" on a row to correct a slip.
-              </p>
-            )}
             {rateInUse && (
               <p className="small">
                 The item is in use{entriesUntil ? `, with entries up to ${showDate(entriesUntil)}` : ""}, so only an Owner can change its rates
@@ -2201,51 +2195,65 @@ function ItemForm(props: {
                 <thead>
                   <tr>
                     <th><span className="req">From</span></th>
-                    <th className="num"><span className="req">GST rate (%)</span></th>
+                    <th className="num"><span className="req">GST Rate (%)</span></th>
+                    <th>Status</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
-                  {rates.map((r, i) =>
-                    rateFixed(r) ? (
-                      <tr key={i} className="locked-row">
-                        <td>{showDate(r.valid_from)} 🔒</td>
-                        <td className="num">{plain(r.rate)} 🔒</td>
-                        <td className="small">
-                          {r.valid_from > todayIso ? "Starts later" : r.valid_from === rateToday(rates)?.valid_from ? "In force today" : rateInUse ? "Used on entries" : "Earlier rate"}
-                          {!rateInUse && props.owner && (
-                            <>
-                              {" "}
-                              <button type="button" className="link" onClick={() => setRate(i, { open: true })}>
-                                Change
-                              </button>
-                            </>
+                  {rates.map((r, i) => {
+                    const status = r.valid_from > todayIso ? "Starts later" : r.valid_from === rateToday(rates)?.valid_from ? "In force today" : rateInUse ? "Used on entries" : "Earlier rate";
+                    if (rateFixed(r))
+                      return (
+                        <tr key={i} className="locked-row">
+                          <td>{showDate(r.valid_from)} 🔒</td>
+                          <td className="num">{plain(r.rate)} 🔒</td>
+                          <td className="small">{status}</td>
+                          <td />
+                        </tr>
+                      );
+                    if (r.saved && !r.open)
+                      return (
+                        <tr key={i}>
+                          <td>{showDate(r.valid_from)}</td>
+                          <td className="num">{plain(r.rate)}</td>
+                          <td className="small">{status}</td>
+                          <td className="row-actions">
+                            <button type="button" className="link" onClick={() => setRate(i, { open: true })}>
+                              Edit
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    return (
+                      <tr key={i} className="sel">
+                        <td>
+                          <input required type="date" aria-label="From" min={rateInUse ? nextFree : undefined} value={r.valid_from} onChange={(e) => setRate(i, { valid_from: e.target.value })} />
+                        </td>
+                        <td>
+                          <Combobox
+                            required
+                            ariaLabel="GST rate (%)"
+                            placeholder="Type to search rates…"
+                            value={r.rate}
+                            options={rateOptions(r.rate)}
+                            onChange={(v) => setRate(i, { rate: v })}
+                          />
+                        </td>
+                        <td />
+                        <td className="row-actions">
+                          {r.valid_from && r.rate && (
+                            <button type="button" className="link" onClick={() => setRate(i, { saved: true, open: false })}>
+                              Done
+                            </button>
                           )}
+                          <button type="button" className="link danger" onClick={() => setRates(rates.filter((_, j) => j !== i))}>
+                            Remove
+                          </button>
                         </td>
                       </tr>
-                    ) : (
-                    <tr key={i}>
-                      <td>
-                        <input required type="date" aria-label="From" min={rateInUse ? nextFree : undefined} value={r.valid_from} onChange={(e) => setRate(i, { valid_from: e.target.value })} />
-                      </td>
-                      <td>
-                        <Combobox
-                          required
-                          ariaLabel="GST rate (%)"
-                          placeholder="Type to search rates…"
-                          value={r.rate}
-                          options={rateOptions(r.rate)}
-                          onChange={(v) => setRate(i, { rate: v })}
-                        />
-                      </td>
-                      <td>
-                        <button type="button" className="link danger" onClick={() => setRates(rates.filter((_, j) => j !== i))}>
-                          Remove
-                        </button>
-                      </td>
-                    </tr>
-                    ),
-                  )}
+                    );
+                  })}
                 </tbody>
               </table>
             )}
