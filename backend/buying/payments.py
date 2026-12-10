@@ -284,6 +284,11 @@ def _line_bill_no(ln: PaymentLine) -> str:
 
 def _submit(p: Payment, user) -> None:
     attachments.require_file(p, KIND)
+    # The bank pays from the bank upload file, which needs the supplier's account.
+    if p.mode in ("neft", "rtgs", "imps") and p.bank_account_id is None:
+        raise ValidationError(
+            {"bank_account": ["Pick the supplier's bank account to pay to before Submit."]}
+        )
     # The balances again, as they stand now: another payment may have paid a bill.
     wanted = [{"key": bill_key(ln), "amount": ln.amount} for ln in p.lines.all()]
     lines = _lines(p, wanted)
@@ -318,6 +323,7 @@ def _payments(company: Company):
         "bank_account",
         "created_by",
         "submitted_by",
+        "bank_file_by",
         "company",
     )
 
@@ -367,6 +373,8 @@ def _out(p: Payment, lines: bool = True) -> dict:
         "created_at": p.created_at,
         "submitted_at": p.submitted_at,
         "submitted_by_name": p.submitted_by.display_name if p.submitted_by else "",
+        "bank_file_at": timezone.localtime(p.bank_file_at) if p.bank_file_at else None,
+        "bank_file_by_name": p.bank_file_by.display_name if p.bank_file_by else "",
     }
     if lines:
         data["lines"] = lines_out(p)
@@ -468,6 +476,7 @@ SEARCHES = {
     "paid_from": ["paid_from__name"],
     "mode": [paging.choice_search("mode", Payment.MODES)],
     "reference": ["reference"],
+    "bank": [paging.date_search("bank_file_at__date")],
     "total": [paging.amount_search("total")],
     "status": [paging.choice_search("status", Payment.STATUSES)],
 }
@@ -478,6 +487,7 @@ SORTS = {
     "paid_from": "paid_from__name",
     "mode": "mode",
     "reference": "reference",
+    "bank": "bank_file_at",
     "total": "total",
     "status": "status",
 }
@@ -826,3 +836,156 @@ class PaymentPdfView(APIView):
         office = request.query_params.get("layout") == "voucher"
         stem = "draft-payment-voucher" if office else "draft-payment-advice"
         return _respond(payment_pdf(p, office), p.number, stem, request)
+
+
+# Email Supplier --------------------------------------------------------------
+
+
+def _contacts(p: Payment):
+    """The supplier's contacts with an email, accounts people first."""
+    if not p.supplier.party_id:
+        return []
+    people = list(p.supplier.party.contacts.exclude(email="").order_by("-is_primary", "name"))
+    return sorted(people, key=lambda c: "accounts" not in (c.kinds or []))
+
+
+def _advice_file(p: Payment) -> tuple[str, bytes, str]:
+    from buying.payment_pdf import payment_pdf
+
+    name = f"payment-advice-{(p.number or 'draft').replace('/', '-')}.pdf"
+    return name, payment_pdf(p), "application/pdf"
+
+
+def _rupees(v) -> str:
+    from core.printout import indian
+
+    return "₹" + indian(f"{Decimal(v or 0):.2f}")
+
+
+def mail_subject(p: Payment) -> str:
+    utr = f" - UTR {p.reference}" if p.reference else ""
+    return f"Payment {p.number} of {_rupees(p.total)}{utr}"
+
+
+def mail_message(p: Payment) -> str:
+    a = p.bank_account
+    how = MODE_LABELS.get(p.mode, "")
+    ref = "Cheque No" if p.mode == "cheque" else "UTR"
+    text = f"We have paid {_rupees(p.total)} on {_dmy(p.pay_date)} by {how}"
+    if p.reference:
+        text += f", {ref} {p.reference}"
+    if a is not None:
+        text += f", to your account {a.bank_name or a.ifsc} ending {a.account_number[-4:]}"
+    bills = [_line_bill_no(ln) for ln in p.lines.select_related("invoice", "opening_bill")]
+    if bills:
+        text += f", against your bill{'s' if len(bills) > 1 else ''} {', '.join(bills)}"
+    if p.on_account:
+        text += f" ({_rupees(p.on_account)} on account)"
+    return (
+        text + ".\n\nThe payment advice attached shows each bill with the TDS deducted, "
+        "debit notes and what is still due. Kindly confirm receipt."
+    )
+
+
+class PaymentMailView(APIView):
+    """ "Email Supplier": GET the draft (to, cc, subject, message); POST {to, cc,
+    subject, message} sends it from the company's mailbox with the Payment
+    Advice attached, and writes a copy to the payment's activity."""
+
+    permission_classes = [Signed]
+
+    def _submitted(self, request, pk: int) -> Payment:
+        p = _payment(request, pk)
+        if p.status != Payment.SUBMITTED:
+            raise ValidationError({"detail": "Only a submitted payment is mailed to the supplier."})
+        return p
+
+    def get(self, request, pk: int):
+        from core import mail
+
+        _check(request, CREATE)
+        p = self._submitted(request, pk)
+        contacts = _contacts(p)
+        acct = mail.account_of(p.company)
+        return Response(
+            {
+                "supplier_name": p.supplier.name,
+                "mail_ready": bool(acct and acct.password),
+                "from": acct.address if acct else "",
+                "to": [{"name": c.name, "email": c.email} for c in contacts[:1]],
+                "to_options": [
+                    {"name": c.name, "email": c.email, "of": "Supplier"} for c in contacts
+                ],
+                "cc": [{"name": request.user.display_name, "email": request.user.email}]
+                if request.user.email
+                else [],
+                "cc_options": [
+                    {"name": c.name, "email": c.email, "of": "Supplier"} for c in contacts
+                ],
+                "subject": mail_subject(p),
+                "message": mail_message(p),
+                "signature": f"{request.user.display_name}\n{p.company.name}",
+                "attachment": _advice_file(p)[0],
+            }
+        )
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        import html
+
+        from audit.models import AuditEntry
+        from buying.supplier_mail import _emails
+        from core import mail
+
+        _check(request, CREATE)
+        p = self._submitted(request, pk)
+        data = request.data
+        to = _emails(data.get("to"), "to")
+        if not to:
+            raise ValidationError({"to": ["Give at least one address to send to."]})
+        cc = [e for e in _emails(data.get("cc"), "cc") if e not in to]
+        subject = str(data.get("subject") or "").strip()[:200]
+        if not subject:
+            raise ValidationError({"subject": ["Give the subject."]})
+        message = str(data.get("message") or "").strip()
+        names = {c.email.lower(): c.name for c in _contacts(p)}
+        greeting = names.get(to[0].lower(), "Sir/Madam")
+        signature = f"{request.user.display_name}\n{p.company.name}"
+        text = f"Dear {greeting},\n\n{message}\n\nRegards,\n{signature}\n"
+        para = '<p style="margin:0 0 10px">{}</p>'
+        body = (
+            '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1f2933">'
+            + "".join(
+                para.format(html.escape(x).replace("\n", "<br>"))
+                for x in [f"Dear {greeting},", *message.split("\n\n"), f"Regards,\n{signature}"]
+                if x.strip()
+            )
+            + "</div>"
+        )
+        try:
+            mail.send(
+                p.company,
+                to=to,
+                cc=cc,
+                subject=subject,
+                text=text,
+                html=body,
+                reply_to=[request.user.email] if request.user.email else [],
+                files=[_advice_file(p)],
+            )
+        except mail.NotSetUp as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        record = f'Payment advice mailed: "{subject}" to {", ".join(to)}' + (
+            f", copy to {', '.join(cc)}" if cc else ""
+        )
+        AuditEntry.objects.create(
+            user=request.user,
+            user_name=request.user.display_name[:150],
+            company=p.company,
+            record_type=KIND,
+            record_id=p.pk,
+            record_name=str(p)[:200],
+            action=AuditEntry.UPDATE,
+            changes=[{"field": "payment_mail", "label": "Mail", "old": None, "new": record}],
+        )
+        return Response({"sent_to": to, "cc": cc})

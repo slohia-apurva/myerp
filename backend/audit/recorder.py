@@ -776,6 +776,8 @@ def _register() -> None:
                     "reference": "UTR / cheque no",
                     "bank_account": "Pay to account",
                     "total": "Amount paid",
+                    "bank_file_at": "Sent to bank",
+                    "bank_file_by": "Sent to bank by",
                 },
                 extras={
                     "payment_status": ("Status", lambda p: p.get_status_display()),

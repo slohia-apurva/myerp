@@ -6862,9 +6862,10 @@ export const MANUAL: Chapter[] = [
             "Date", "Paid From" (bank and cash ledgers only, with the balance
             today), "Mode" (NEFT, RTGS, IMPS, UPI, Cheque or Cash) and
             "Supplier" are needed. "Pay To Account" picks one of the supplier's
-            bank accounts (its Main one to start). "UTR" (or "Cheque No" and
-            "Cheque Date") is not needed to Submit: fill it in once the bank
-            has paid.
+            bank accounts (its Main one to start); it is needed to Submit a
+            NEFT, RTGS or IMPS payment, as the bank file pays to it. "UTR" (or
+            "Cheque No" and "Cheque Date") is not needed to Submit: fill it in
+            once the bank has paid.
           </li>
           <li>
             "Bills Paid" lists the supplier's open bills, purchase bills and
@@ -6895,8 +6896,14 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             On a submitted payment, "Set UTR" (or "Change UTR") records the
-            bank's reference. The list's "Submitted, UTR Not Yet In" shows the
-            payments still waiting for it.
+            bank's reference. Each payment has its own UTR. The list's
+            "Submitted, UTR Not Yet In" shows the payments still waiting for it.
+            After "Save", the "Email Supplier: Payment Advice" box opens: "To"
+            (the supplier's accounts contact first), "CC", "Subject" ("Payment …
+            of ₹… - UTR …") and the message naming the bills, with the Payment
+            Advice PDF attached. Check it and click "Send": it goes from the
+            company's mailbox and a copy is written to the payment's
+            "Activity". "Email Supplier" stays on the payment to send it again.
           </li>
           <li>
             "Print ▾" holds "Payment Advice" (for the supplier: each bill with
@@ -6923,11 +6930,25 @@ export const MANUAL: Chapter[] = [
           Owner submits it.
         </p>
         <p>
+          <b>Bank Upload File.</b> Once the Owner has submitted the payments,
+          click "Bank Upload File" on the Payment list. Pick "Paid From" (the
+          bank) and "Payment Date On File" (the "Chq / Trn Date" column). It
+          lists that bank's submitted NEFT, RTGS and IMPS payments that have no
+          UTR yet and have not been put in a file, all ticked. "Type On File"
+          shows N (NEFT and IMPS), R (RTGS of ₹2,00,000 or more) or I (the
+          supplier also banks with HDFC). "Download CSV" saves the file in the
+          bank's own bulk-upload layout (the same 28 columns and headings) to
+          upload on the bank's site, and marks each payment "Sent to bank on
+          …", so it is not put in a second file by mistake. Tick "Show already
+          sent" to put a payment in a file again, if the bank refused the
+          file. Once the bank has paid, set each payment's UTR.
+        </p>
+        <p>
           The list shows 25 payments a page, newest first, with a "Search" box
           under each heading and a click on a heading to sort. "Show" picks
           "Submitted", "Drafts", "Submitted, UTR Not Yet In", "Cancelled" or
-          "All". Click a payment to see it at the right, with "Open" and
-          "Print".
+          "All"; "Sent To Bank" gives the day a payment went into a bank file.
+          Click a payment to see it at the right, with "Open" and "Print".
         </p>
         <Note>
           Anyone whose role may make accounts entries saves drafts; only the

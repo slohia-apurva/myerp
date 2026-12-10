@@ -2156,6 +2156,12 @@ class Payment(models.Model):
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # When the payment went into a bank upload file (buying/bank_file.py), so it
+    # is not put in a second file by mistake.
+    bank_file_at = models.DateTimeField(null=True, blank=True)
+    bank_file_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
 
     class Meta:
         ordering = ["-pay_date", "-id"]

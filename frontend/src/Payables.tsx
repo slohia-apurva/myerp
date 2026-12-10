@@ -672,11 +672,25 @@ type MailDraft = {
   attachment: string;
 };
 
-/** "Email Outstanding Statement": the Outstanding Bills PDF to the supplier (or, with `customer`, the customer), from the company's mailbox. */
-export function StatementMail(props: { companyId: number; ledger: number; query: string; pdf: string; onClose: () => void; onSent: (to: string[]) => void; customer?: boolean }) {
-  const link = props.customer
-    ? `v1/companies/${props.companyId}/accounts-receivable/customers/${props.ledger}/mail/`
-    : `v1/companies/${props.companyId}/accounts-payable/suppliers/${props.ledger}/mail/`;
+/** "Email Outstanding Statement": the Outstanding Bills PDF to the supplier (or, with `customer`, the customer), from the company's mailbox.
+ * With `link` and `title`, the same box for another mail with its PDF attached (the Payment Advice, Payments.tsx). */
+export function StatementMail(props: {
+  companyId: number;
+  ledger: number;
+  query: string;
+  pdf: string;
+  onClose: () => void;
+  onSent: (to: string[]) => void;
+  customer?: boolean;
+  link?: string;
+  title?: string;
+}) {
+  const link =
+    props.link ??
+    (props.customer
+      ? `v1/companies/${props.companyId}/accounts-receivable/customers/${props.ledger}/mail/`
+      : `v1/companies/${props.companyId}/accounts-payable/suppliers/${props.ledger}/mail/`);
+  const title = props.title ?? "Email Outstanding Statement";
   const [draft, setDraft] = useState<MailDraft | null>(null);
   const [to, setTo] = useState<Person[]>([]);
   const [cc, setCc] = useState<Person[]>([]);
@@ -695,7 +709,7 @@ export function StatementMail(props: { companyId: number; ledger: number; query:
   }, [link, props.query]);
   if (!draft)
     return (
-      <Fold title="Email Outstanding Statement" open>
+      <Fold title={title} open>
         <ErrorNote error={error} />
       </Fold>
     );
@@ -721,7 +735,7 @@ export function StatementMail(props: { companyId: number; ledger: number; query:
   };
   const greeting = draft.to_options.find((o) => o.email === to[0]?.email)?.name || "Sir/Madam";
   return (
-    <Fold title="Email Outstanding Statement" open summary={draft.mail_ready ? `From ${draft.from}` : "Mail account not set up"}>
+    <Fold title={title} open summary={draft.mail_ready ? `From ${draft.from}` : "Mail account not set up"}>
       {!draft.mail_ready && <p className="use-note">The company's mail account is not set up yet. An Owner sets it under Admin › Company › Edit › "Mail Account".</p>}
       {draft.to_options.length === 0 && <p className="use-note">{draft.supplier_name} has no contact with an email address. Add one on the party's "Contacts", or type an address below.</p>}
       <People label="To" value={to} options={draft.to_options} onChange={setTo} />
