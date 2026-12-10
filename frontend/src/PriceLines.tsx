@@ -38,6 +38,16 @@ export const blankRow = (item: number | null, unit: number | null, party: number
   valid_upto: "",
 });
 
+/** "Add price": a new line that starts with the From Qty, From Date and Valid Upto of the line
+ * above, so a run of rates with the same slab and dates is typed once (Sidharth, 2026-12-10).
+ * They stay editable. */
+export const nextRow = (rows: PriceRow[], item: number | null, unit: number | null): PriceRow => {
+  const row = blankRow(item, unit);
+  const above = rows[rows.length - 1];
+  if (!above) return row;
+  return { ...row, min_qty: above.min_qty || row.min_qty, from_date: above.from_date || row.from_date, valid_upto: above.valid_upto };
+};
+
 /** A saved line as the form holds it (quantities without trailing zeros). */
 export const rowFromServer = (r: Omit<PriceRow, "valid_upto"> & { valid_upto?: string | null }): PriceRow => ({
   item: r.item,
@@ -276,7 +286,7 @@ function PriceGrid(props: Parameters<typeof PriceTable>[0]) {
           <button
             type="button"
             className="link"
-            onClick={() => onChange([...rows, blankRow(props.item?.id ?? null, props.item?.stock_unit ?? null)])}
+            onClick={() => onChange([...rows, nextRow(rows, props.item?.id ?? null, props.item?.stock_unit ?? null)])}
           >
             Add price
           </button>
@@ -462,7 +472,7 @@ function PriceLines(props: Parameters<typeof PriceTable>[0]) {
             className="link"
             onClick={() => {
               setOpen((o) => new Set(o).add(rows.length));
-              onChange([...rows, blankRow(props.item?.id ?? null, props.item?.stock_unit ?? null)]);
+              onChange([...rows, nextRow(rows, props.item?.id ?? null, props.item?.stock_unit ?? null)]);
             }}
           >
             Add price
