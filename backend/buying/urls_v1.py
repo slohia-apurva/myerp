@@ -23,6 +23,7 @@ from buying import (
     item_analysis,
     licence_list_pdf,
     mail_text,
+    not_received,
     note_register,
     payables,
     payables_pdf,
@@ -303,6 +304,11 @@ urlpatterns = [
         "purchase-orders/<int:pk>/supplier-mail/",
         supplier_mail.SupplierMailView.as_view(),
         name="purchase-order-supplier-mail",
+    ),
+    path(
+        "purchase-orders/<int:pk>/bill-not-received/",
+        not_received.BillNotReceivedView.as_view(),
+        name="purchase-order-bill-not-received",
     ),
     path(
         "purchase-orders/<int:pk>/lines/<int:line>/close/",

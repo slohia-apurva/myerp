@@ -146,3 +146,60 @@ def test_items_to_make_get_draft_orders_and_their_materials_are_planned(seller, 
     assert again.status_code == 200, again.json()
     with use_tenant(w["tenant"]):
         assert ManufacturingOrder.objects.filter(sales_order_id=so["id"]).count() == 2
+
+
+def _cylinder(w, supplier=True):
+    """A printing cylinder: goods kept out of stock, left with the printer."""
+    from core.models import ItemGstRate, ItemUnit, Ledger, Unit
+    from tests.test_sales_orders import TODAY
+
+    with use_tenant(w["tenant"]):
+        tea = Item.objects.get(pk=w["tea"])
+        nos = Unit.objects.get(name="Packet")
+        cyl = Item.objects.create(
+            item_number="ITEM-90",
+            name="Printing Cylinder",
+            hsn="8442",
+            item_group=tea.item_group,
+            brand=tea.brand,
+            stock_unit=nos,
+            maintain_stock=False,
+            preferred_supplier=Ledger.objects.get(pk=w["maker"]).party if supplier else None,
+        )
+        ItemUnit.objects.create(item=cyl, unit=nos, factor=1, whole_numbers=True)
+        ItemGstRate.objects.create(item=cyl, valid_from=TODAY.replace(day=1), rate="18")
+    return {"item": cyl.pk, "unit": nos.pk, "qty": "2", "rate": "6500"}
+
+
+def test_goods_never_received_go_on_the_draft_po_in_full_once(seller, planned):  # noqa: F811
+    """Sidharth, 2026-12-10 (preview mockups/not-despatched/2): a cylinder sold but
+    kept by the printer is ordered in full from its Preferred Supplier, on the same
+    draft as the order's other shortages, and never twice."""
+    w = planned
+    cyl = _cylinder(w)
+    tea = {"item": w["tea"], "unit": w["case"], "qty": "25", "rate": "2280"}
+    made = call(seller, "post", url(w), order(w, lines=[tea, cyl], submit=True))
+    assert made.status_code == 201, made.json()
+    so = made.json()
+    [po] = so["purchase_orders"]  # one supplier, one draft
+    with use_tenant(w["tenant"]):
+        lines = {ln.item.name: ln.qty for ln in PurchaseOrder.objects.get(pk=po["id"]).lines.all()}
+    assert lines["Printing Cylinder"] == Decimal("2")
+    note = next(n for n in so["shortages"] if n.get("not_received"))
+    assert (note["action"], note["qty"], note["order"]) == ("po", "2", po["id"])
+    again = call(seller, "post", f"sales-orders/{so['id']}/plan/", {}).json()
+    assert len(again["purchase_orders"]) == 1
+    note = next(n for n in again["shortages"] if n.get("not_received"))
+    assert note["action"] == "ok" and "Already on a purchase order" in note["message"]
+
+
+def test_goods_never_received_without_supplier_are_noted(seller, planned):  # noqa: F811
+    w = planned
+    cyl = _cylinder(w, supplier=False)
+    made = call(seller, "post", url(w), order(w, lines=[cyl], submit=True))
+    assert made.status_code == 201, made.json()
+    so = made.json()
+    assert so["purchase_orders"] == []
+    [note] = so["shortages"]
+    assert note["action"] == "no_supplier"
+    assert note["message"] == "The item has no Preferred Supplier."

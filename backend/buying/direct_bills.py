@@ -53,6 +53,8 @@ from buying.models import (
     PurchaseInvoice,
     PurchaseInvoiceDue,
     PurchaseInvoiceExpenseLine,
+    PurchaseOrder,
+    PurchaseOrderLine,
 )
 from core import attachments, numbering
 from core.api import Signed
@@ -129,6 +131,8 @@ def line_out(ln: PurchaseInvoiceExpenseLine) -> dict:
         "amount": ln.amount,
         "booked_to": ln.booked_to_id,
         "booked_to_name": ln.booked_to.name if ln.booked_to_id else "",
+        "order_line": ln.order_line_id,
+        "order_number": ln.order_line.order.number if ln.order_line_id else "",
         "epcg_line": ln.epcg_line_id,
         "epcg_label": epcg_licences.label(ln.epcg_line),
         "epcg_duty_saved": ln.epcg_duty_saved,
@@ -144,7 +148,13 @@ def lines_of(inv: PurchaseInvoice) -> list[dict]:
     return [
         line_out(ln)
         for ln in inv.expense_lines.select_related(
-            "item", "ledger", "asset", "unit", "booked_to", "epcg_line__licence"
+            "item",
+            "ledger",
+            "asset",
+            "unit",
+            "booked_to",
+            "epcg_line__licence",
+            "order_line__order",
         )
     ]
 
@@ -169,6 +179,8 @@ class LineSerializer(serializers.Serializer):
     epcg_duty_saved = serializers.DecimalField(
         max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
     )
+    # The purchase order line of goods never received that this line bills.
+    order_line = serializers.IntegerField(required=False, allow_null=True)
 
 
 class BillSerializer(serializers.Serializer):
@@ -286,6 +298,15 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
                 continue
             # Checked against the licence once the bill date is known (below).
             epcg_checks.append((n, epcg, line["qty"]))
+        order_line = None
+        if line.get("order_line"):
+            order_line = _order_line(company, supplier, item, line["order_line"])
+            if order_line is None:
+                errors.append(
+                    f"Line {n}: the purchase order line is not one of this supplier's open "
+                    "orders for this item."
+                )
+                continue
         taxable = money(line["qty"] * line["rate"])
         cgst, sgst, igst = _gst(taxable, line["gst_rate"], interstate)
         if foreign:  # no GST: IGST is paid at customs
@@ -310,6 +331,7 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
                 booked_to=_booked_to(company, item, ledger, asset),
                 epcg_line=epcg,
                 epcg_duty_saved=line.get("epcg_duty_saved") if epcg else None,
+                order_line=order_line,
             )
         )
     for n, epcg, qty in epcg_checks:
@@ -370,6 +392,48 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
         r.invoice = inv
     PurchaseInvoiceExpenseLine.objects.bulk_create(rows)
     tds.refresh(inv)
+
+
+def _order_line(company, supplier, item, pk) -> PurchaseOrderLine | None:
+    """An open purchase order line of this supplier for this item, kept out of stock."""
+    if item is None or item.maintain_stock:
+        return None
+    return (
+        PurchaseOrderLine.objects.filter(
+            pk=pk,
+            item=item,
+            order__company=company,
+            order__supplier=supplier,
+            order__status__in=[PurchaseOrder.ORDERED, PurchaseOrder.PART_RECEIVED],
+        )
+        .select_related("order")
+        .first()
+    )
+
+
+def billed_from_orders(inv: PurchaseInvoice, sign: int) -> None:
+    """Submit (+1) or Cancel (-1): the purchase order lines of goods never received
+    count what this bill billed, and their orders' status follows."""
+    from buying.receipts import order_status
+
+    orders = {}
+    for ln in inv.expense_lines.filter(order_line__isnull=False).select_related("order_line"):
+        ol = PurchaseOrderLine.objects.select_for_update().get(pk=ln.order_line_id)
+        if sign > 0 and not ol.closed_at and ln.qty > ol.qty - ol.received_qty:
+            raise ValidationError(
+                {
+                    "lines": [
+                        f"Line {ln.position}: bills {_plain(ln.qty)}, but only "
+                        f"{_plain(max(ol.qty - ol.received_qty, ZERO))} of it is still to be "
+                        f"billed on {ol.order.number}."
+                    ]
+                }
+            )
+        ol.received_qty += sign * ln.qty
+        ol.save(update_fields=["received_qty"])
+        orders[ol.order_id] = ol.order
+    for o in orders.values():
+        order_status(o)
 
 
 def _in_rupees(inv: PurchaseInvoice, rows: list[PurchaseInvoiceExpenseLine]) -> None:
@@ -531,6 +595,7 @@ def submit(inv: PurchaseInvoice, user) -> None:
     tds.refresh(inv)
     voucher = Voucher(inv.company, inv.branch, inv.posting_date, KIND, inv.pk, inv.number, user)
     service.post(voucher, gl=plan(inv))
+    billed_from_orders(inv, +1)
     inv.dues.all().delete()
     PurchaseInvoiceDue.objects.bulk_create(
         [
