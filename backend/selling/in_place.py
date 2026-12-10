@@ -94,7 +94,12 @@ def order_problems(o: SalesOrder, has_charges: bool) -> None:
     """Checked when a Goods Stay in Place order is saved."""
     if o.bill_and_hold:
         raise ValidationError(
-            {"in_place": ['Tick either "Bill and Hold" or "Goods Stay in Place", not both.']}
+            {
+                "in_place": [
+                    "Bill and Hold items are kept for the customer, so their order cannot be "
+                    '"Goods Stay in Place".'
+                ]
+            }
         )
     if has_charges:
         raise ValidationError({"charges": ["Goods that stay in place carry no charges."]})

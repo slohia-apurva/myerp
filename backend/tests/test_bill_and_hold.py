@@ -46,6 +46,7 @@ def held(planned, books):  # noqa: F811
             customer=party,
         )
         ItemUnit.objects.create(item=twin, unit=tea.stock_unit, factor=1, whole_numbers=True)
+        tea.default_request_type = Item.PURCHASE_FOR_CUSTOMER
         tea.customer_item = twin
         tea.min_order_qty = None
         tea.save()
@@ -87,7 +88,7 @@ def receive_po(client, w, po_id):
 def test_a_receipt_bills_and_holds_the_goods_for_the_customer(owner, held):  # noqa: F811
     w = held
     lines = [{"item": w["tea"], "unit": w["case"], "qty": "10", "rate": "2280"}]
-    so = call(owner, "post", url(w), order(w, lines=lines, bill_and_hold=True, submit=True))
+    so = call(owner, "post", url(w), order(w, lines=lines, submit=True))
     assert so.status_code == 201, so.json()
     so = so.json()
     assert so["bill_and_hold"] is True and so["status"] == "ordered"
@@ -153,15 +154,18 @@ def test_a_receipt_bills_and_holds_the_goods_for_the_customer(owner, held):  # n
 
 
 def test_bill_and_hold_needs_items_bought_for_that_customer(owner, held):  # noqa: F811
+    """Sidharth, 2026-12-10 (preview mockups/bill-and-hold/4): the items alone make an
+    order Bill and Hold; a "bill_and_hold" sent by the form is ignored."""
     w = held
     lines = [{"item": w["loose"], "unit": w["kg"], "qty": "5", "rate": "400"}]
-    refused = call(owner, "post", url(w), order(w, lines=lines, bill_and_hold=True))
-    assert "has no Customer Provided Item" in str(refused.json()["lines"])
+    plain = call(owner, "post", url(w), {**order(w, lines=lines), "bill_and_hold": True})
+    assert plain.status_code == 201, plain.json()
+    assert plain.json()["bill_and_hold"] is False
     with use_tenant(w["tenant"]):
         other = Party.objects.create(name="Someone Else", customer_number="CUST-0777")
         Item.objects.filter(pk=w["twin"]).update(customer=other)
     tea = [{"item": w["tea"], "unit": w["case"], "qty": "1", "rate": "2280"}]
-    refused = call(owner, "post", url(w), order(w, lines=tea, bill_and_hold=True))
+    refused = call(owner, "post", url(w), order(w, lines=tea))
     assert "belongs to Someone Else" in str(refused.json()["lines"])
 
 
@@ -172,7 +176,7 @@ def test_bill_and_hold_now_takes_what_we_hold(owner, held):  # noqa: F811
 
     w = held
     lines = [{"item": w["tea"], "unit": w["case"], "qty": "5", "rate": "2280"}]
-    so = call(owner, "post", url(w), order(w, lines=lines, bill_and_hold=True, submit=True))
+    so = call(owner, "post", url(w), order(w, lines=lines, submit=True))
     so = so.json()
     stock_in(w, "bin", "120")
     done = call(owner, "post", f"sales-orders/{so['id']}/bill-and-hold/", {})
@@ -194,7 +198,7 @@ def test_bill_and_hold_buys_only_what_stock_cannot_give(owner, held):  # noqa: F
     w = held
     stock_in(w, "bin", "120")  # 5 cartons of 24 packets
     lines = [{"item": w["tea"], "unit": w["case"], "qty": "10", "rate": "2280"}]
-    so = call(owner, "post", url(w), order(w, lines=lines, bill_and_hold=True, submit=True))
+    so = call(owner, "post", url(w), order(w, lines=lines, submit=True))
     assert so.status_code == 201, so.json()
     so = so.json()
     [po] = so["purchase_orders"]
@@ -206,7 +210,7 @@ def test_bill_and_hold_buys_only_what_stock_cannot_give(owner, held):  # noqa: F
 
     # A second order of 1 carton: the stock is spoken for, so it is bought too.
     one = [{"item": w["tea"], "unit": w["case"], "qty": "1", "rate": "2280"}]
-    again = call(owner, "post", url(w), order(w, lines=one, bill_and_hold=True, submit=True))
+    again = call(owner, "post", url(w), order(w, lines=one, submit=True))
     [po2] = again.json()["purchase_orders"]
     with use_tenant(w["tenant"]):
         assert [ln.qty for ln in PurchaseOrder.objects.get(pk=po2["id"]).lines.all()] == [
@@ -220,7 +224,7 @@ def test_bill_and_hold_covered_by_stock_buys_nothing(owner, held):  # noqa: F811
     w = held
     stock_in(w, "bin", "240")
     lines = [{"item": w["tea"], "unit": w["case"], "qty": "5", "rate": "2280"}]
-    so = call(owner, "post", url(w), order(w, lines=lines, bill_and_hold=True, submit=True))
+    so = call(owner, "post", url(w), order(w, lines=lines, submit=True))
     so = so.json()
     assert so["purchase_orders"] == []
     [note] = so["shortages"]
@@ -239,7 +243,7 @@ def test_a_receipt_still_goes_in_when_the_goods_cannot_be_held(owner, held):  # 
     with use_tenant(w["tenant"]):
         Company.objects.filter(pk=w["company"]).update(attachments_required=["delivery_note"])
     lines = [{"item": w["tea"], "unit": w["case"], "qty": "10", "rate": "2280"}]
-    so = call(owner, "post", url(w), order(w, lines=lines, bill_and_hold=True, submit=True))
+    so = call(owner, "post", url(w), order(w, lines=lines, submit=True))
     [po] = so.json()["purchase_orders"]
     call(owner, "post", f"purchase-orders/{po['id']}/submit/")
     grn = receive_po(owner, w, po["id"])
@@ -270,7 +274,7 @@ def test_the_submitted_invoice_offers_the_held_goods_mail(owner, held, _secrets_
     w = held
     sales_ledger(w)
     lines = [{"item": w["tea"], "unit": w["case"], "qty": "10", "rate": "2280"}]
-    so = call(owner, "post", url(w), order(w, lines=lines, bill_and_hold=True, submit=True))
+    so = call(owner, "post", url(w), order(w, lines=lines, submit=True))
     [po] = so.json()["purchase_orders"]
     call(owner, "post", f"purchase-orders/{po['id']}/submit/")
     [done] = receive_po(owner, w, po["id"])["bill_and_hold"]
@@ -321,8 +325,6 @@ def test_sale_and_ca_stock_items_make_the_order_bill_and_hold(owner, held):  # n
     Main Fulfilment "Purchase for Customer (Bill and Hold)" is never sent, so its order
     is Bill and Hold by itself; goods to be sent go on an order of their own."""
     w = held
-    with use_tenant(w["tenant"]):
-        Item.objects.filter(pk=w["tea"]).update(default_request_type=Item.PURCHASE_FOR_CUSTOMER)
     tea = {"item": w["tea"], "unit": w["case"], "qty": "1", "rate": "2280"}
     made = call(owner, "post", url(w), order(w, lines=[tea]))
     assert made.status_code == 201, made.json()

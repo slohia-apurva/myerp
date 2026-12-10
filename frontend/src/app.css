@@ -3374,6 +3374,14 @@ td.nowrap {
   color: var(--green);
   font-weight: 700;
 }
+/* A Sales Order made Bill and Hold by its items (Sidharth, 2026-12-10, mockups/bill-and-hold/4). */
+.hold-note {
+  background: var(--mint);
+  border: 1px solid var(--mint-line);
+  border-radius: 6px;
+  padding: 9px 12px;
+  font-size: 14px;
+}
 
 /* The bell in the top menu */
 .bell {
