@@ -21,6 +21,7 @@ import { invoiceBase, makeSalesInvoice } from "./SalesInvoices";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { LineLicenceNote, type LineLicences } from "./ExportLicences";
+import { PalletLoadBox, palletBody, palletRowsOf, palletTotals, type PalletLoadData, type PalletRow } from "./PalletLoad";
 
 /** Entry > Sales > Delivery Note: the goods going out to the customer (Sidharth, 2026-11-20,
  * previews 7-9 in mockups/sales). Made from a picked pick list with its bins and batches; Submit
@@ -117,6 +118,8 @@ type Note = {
   submitted_by_name: string;
   salesman_name?: string;
   lines?: Line[];
+  /** Pallet Load (Sidharth, 2026-12-09). */
+  pallet_load?: PalletLoadData;
 };
 type Spot = {
   location: number;
@@ -152,9 +155,15 @@ const plain = (n: number) => String(Number(n.toFixed(3)));
 const can = (session: SignedIn, action: string) => session.permissions.includes(`sales.${action}`) || session.permissions.includes(`stock.${action}`);
 const pdf = (id: number, layout: string, download = false) =>
   openTab(`/api/v1/delivery-notes/${id}/pdf/?layout=${layout}${download ? "&download=1" : ""}`);
-const printItems = (id: number) => [
+const printItems = (id: number, pallets = 0) => [
   { label: "Delivery Challan", onClick: () => pdf(id, "challan") },
   { label: "Packing List", onClick: () => pdf(id, "packing") },
+  {
+    label: "Pallet Labels (A5, one per pallet)",
+    onClick: () => openTab(`/api/v1/delivery-notes/${id}/pallet-labels/`),
+    disabled: pallets === 0,
+    title: pallets === 0 ? 'Fill "Pallet Load" and save first' : undefined,
+  },
   { label: "Office Copy (with postings)", onClick: () => pdf(id, "office") },
   { label: "Download PDF", onClick: () => pdf(id, "challan", true) },
 ];
@@ -353,10 +362,16 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
   const [files, setFiles] = useState(0);
   const [saved, setSaved] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [palletRows, setPalletRows] = useState<PalletRow[]>([]);
+  const [palletKg, setPalletKg] = useState("");
+  const [palletDirty, setPalletDirty] = useState(false);
   const take = useCallback((n: Note) => {
     setNote(n);
     setFields(fieldsOf(n));
     setBins(binsOf(n));
+    setPalletRows(palletRowsOf(n.pallet_load));
+    setPalletKg(n.pallet_load?.pallet_kg ?? "");
+    setPalletDirty(false);
   }, []);
   useEffect(() => {
     api<Note>(`v1/delivery-notes/${id}/`).then(take, (err) => setError(err));
@@ -405,6 +420,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
             const [location, batch, pkg] = b.spot.split("-");
             return { line: b.line, location: Number(location), batch: batch ? Number(batch) : null, package: pkg ? Number(pkg) : null, qty: b.qty || "0" };
           }),
+        pallet_load: palletBody(palletRows, palletKg),
         submit,
       };
       done(await api<Note>(`v1/delivery-notes/${id}/`, body, "PATCH"));
@@ -443,6 +459,21 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
   const sentOf = (l: Line) => (draft ? bins.filter((b) => b.line === l.id).reduce((s, b) => s + (Number(b.qty) || 0), 0) / Number(l.factor) : Number(l.qty));
   const taxableOf = (l: Line) => (draft ? sentOf(l) * Number(l.rate) : Number(l.taxable));
   const taxable = lines.reduce((s, l) => s + taxableOf(l), 0);
+  const palletLines = lines.map((l) => ({ id: l.id, position: l.position, item_name: l.item_name, unit_name: l.unit_name, sent: sentOf(l) }));
+  const palletsOn = palletRows.some((r) => r.line && Number(r.qty) > 0);
+  const loaded = palletsOn ? palletTotals(note.pallet_load, palletRows, palletKg) : null;
+  const nothingMoves = !!note.bill_and_hold || !!note.in_place;
+  const mayLoad = note.status !== "cancelled" && can(session, "create") && !nothingMoves;
+  const savePallets = async () => {
+    setError("");
+    setBusy(true);
+    try {
+      done(await api<Note>(`v1/delivery-notes/${id}/pallets/`, palletBody(palletRows, palletKg), "POST"));
+    } catch (err) {
+      setError(err);
+    }
+    setBusy(false);
+  };
   const gst = draft ? lines.reduce((s, l) => s + (taxableOf(l) * Number(l.gst_rate)) / 100, 0) : Number(note.total) - Number(note.taxable_total);
   const ship = note.ship_address ?? {};
   const shipText = [ship.label, ship.line1, ship.city, ship.pin].filter(Boolean).join(", ");
@@ -469,7 +500,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                 Cancel Note
               </button>
             )}
-            <ActionsMenu label="Print" items={printItems(note.id)} />
+            <ActionsMenu label="Print" items={printItems(note.id, note.pallet_load?.rows.length ?? 0)} />
             {mayEdit && (
               <button type="button" className="link" disabled={busy} onClick={() => save(false)}>
                 Save
@@ -613,14 +644,31 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                   LR Date
                   <input type="date" value={fields.lr_date} onChange={(e) => set({ lr_date: e.target.value })} />
                 </label>
-                <label>
-                  Packages
-                  <input className="num" inputMode="numeric" value={fields.packages} onChange={(e) => set({ packages: e.target.value.replace(/\D/g, "") })} />
-                </label>
-                <label>
-                  Gross Weight (kg)
-                  <input className="num" inputMode="decimal" value={fields.gross_weight} onChange={(e) => set({ gross_weight: e.target.value })} />
-                </label>
+                {loaded ? (
+                  <>
+                    <label>
+                      Packages
+                      <input className="num" readOnly value={`${loaded.pallets.length}`} />
+                      <span className="small">Pallets, from "Pallet Load"</span>
+                    </label>
+                    <label>
+                      Gross Weight (kg)
+                      <input className="num" readOnly value={loaded.gross.toFixed(3)} />
+                      <span className="small">From "Pallet Load"</span>
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <label>
+                      Packages
+                      <input className="num" inputMode="numeric" value={fields.packages} onChange={(e) => set({ packages: e.target.value.replace(/\D/g, "") })} />
+                    </label>
+                    <label>
+                      Gross Weight (kg)
+                      <input className="num" inputMode="decimal" value={fields.gross_weight} onChange={(e) => set({ gross_weight: e.target.value })} />
+                    </label>
+                  </>
+                )}
               </div>
             ) : (
               <Facts
@@ -725,6 +773,26 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                 : "Rates come from the order; they print on the challan and go on to the sales invoice."}
             </p>
           </Fold>
+          {!nothingMoves && (
+            <PalletLoadBox
+              load={note.pallet_load}
+              lines={palletLines}
+              rows={palletRows}
+              palletKg={palletKg}
+              dirty={palletDirty}
+              onChange={
+                mayLoad
+                  ? (r, kg) => {
+                      setPalletRows(r);
+                      setPalletKg(kg);
+                      setPalletDirty(true);
+                    }
+                  : undefined
+              }
+              onSave={mayLoad && !draft ? () => void savePallets() : undefined}
+              saving={busy}
+            />
+          )}
           <LedgerPosting url={`v1/delivery-notes/${note.id}/ledger-posting/`} stamp={`${saved}-${note.status}`} />
           <StockEntries companyId={companyId} kind="delivery_note" id={note.id} stamp={`${saved}-${note.status}`} />
           <Connections companyId={companyId} kind="delivery_note" id={note.id} stamp={`${saved}-${note.status}`} create={note.status === "submitted" && !note.billed && !note.invoice ? { sales_invoice: () => void makeSalesInvoice(companyId, note.id).catch(setError) } : undefined} />

@@ -397,6 +397,8 @@ class DeliveryNote(models.Model):
     lr_date = models.DateField(null=True, blank=True)
     packages = models.PositiveIntegerField(null=True, blank=True)
     gross_weight = models.DecimalField(**QTY, null=True, blank=True)  # kg
+    # Pallet Load (Sidharth, 2026-12-09): the empty pallet's own weight, kg.
+    pallet_kg = models.DecimalField(**QTY, null=True, blank=True)
     notes = models.TextField(blank=True)
     # Bill and Hold: nothing leaves; the goods become the customer's own stock
     # here on the stock receipt made with this note (no transport, no e-way bill).
@@ -485,6 +487,23 @@ class DeliveryNoteBin(models.Model):
 
     def __str__(self) -> str:
         return f"{self.line.item} {self.qty} from {self.location}"
+
+
+class DeliveryNotePallet(models.Model):
+    """Pallet Load (Sidharth, 2026-12-09, preview mockups/pallet-load/2): how much
+    of a line goes on pallet P-nn. One line may spread over several pallets and a
+    pallet may carry several lines. Qty in the line's unit; posts nothing."""
+
+    note = models.ForeignKey(DeliveryNote, on_delete=models.CASCADE, related_name="pallets")
+    pallet_no = models.PositiveSmallIntegerField()
+    line = models.ForeignKey(DeliveryNoteLine, on_delete=models.CASCADE, related_name="pallets")
+    qty = models.DecimalField(**QTY)
+
+    class Meta:
+        ordering = ["pallet_no", "id"]
+
+    def __str__(self) -> str:
+        return f"P-{self.pallet_no:02d} {self.line.item} × {self.qty}"
 
 
 class SalesInvoice(models.Model):
