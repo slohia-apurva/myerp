@@ -40,6 +40,7 @@ from core.models import (
     ItemGstRate,
     ItemPlan,
     Ledger,
+    LedgerGroup,
     PartyItemPrice,
     PriceList,
     PriceListLine,
@@ -114,7 +115,7 @@ CHECKS = [
 ]  # fmt: skip
 BY_CODE = {c.code: c for c in CHECKS}
 # Where "Fix ›" takes the person for each mark: a section of the item form,
-# its main item group, its preferred supplier, or a new BOM for it.
+# its main item group (at its ledgers), its preferred supplier's ledger here, or a new BOM.
 SECTIONS = {
     "P1": "general", "P2": "stock", "P3": "stock", "P4": "purchase", "P6": "purchase",
     "P7": "purchase", "M2": "manufacturing", "C1": "customer-provided", "C2": "sales",
@@ -274,6 +275,17 @@ def rows_for(company, params, today: datetime.date) -> dict:
             company=company, party_side="supplier", party__isnull=False, is_active=True
         )
     }
+    # Where "Fix ›" on "Supplier Has No Ledger Here" goes: its disabled supplier ledger, if any.
+    idle = dict(
+        Ledger.objects.filter(
+            company=company, party_side="supplier", party__isnull=False, is_active=False
+        ).values_list("party_id", "pk")
+    )
+    creditors = (
+        LedgerGroup.objects.filter(company=company, code="sundry_creditors")
+        .values_list("pk", flat=True)
+        .first()
+    )
     rated = _rated(items, ledgers, today)
     boms = set(
         Bom.objects.filter(
@@ -355,7 +367,14 @@ def rows_for(company, params, today: datetime.date) -> dict:
             if code.startswith("A"):
                 fix = {"kind": "group", "id": main} if main else NO_GROUP
             elif code == "P5":
-                fix = {"kind": "party", "id": item.preferred_supplier_id}
+                # Its disabled supplier ledger here, or a new one under Sundry Creditors
+                # with the supplier already picked.
+                fix = {
+                    "kind": "party",
+                    "id": item.preferred_supplier_id,
+                    "ledger": idle.get(item.preferred_supplier_id),
+                    "group": creditors,
+                }
             elif code == "M1":
                 fix = {"kind": "bom"}
             else:
