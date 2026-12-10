@@ -28,6 +28,7 @@ import { useItemSearch } from "./ItemSearch";
 import { Connections } from "./Connections";
 import { ShareWith } from "./ShareWith";
 import { STOCK_COST } from "./StockCost";
+import { setupFixHref, type SetupFix } from "./SetupFix";
 
 /** Items: one catalogue for every company in the group, each item with its chain of units. */
 export type ItemUnit = {
@@ -1137,7 +1138,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
           </div>
           <div className="side-col">
             {company && session.permissions.includes("stock.view") && (
-              <SetupCheckPanel itemId={i.id} companyId={company.id} stamp={JSON.stringify(i)} onSection={(k) => canEdit && openItemForm(`${i.id}&section=${k}`)} />
+              <SetupCheckPanel itemId={i.id} companyId={company.id} stamp={JSON.stringify(i)} canEdit={canEdit} onSection={(k) => canEdit && openItemForm(`${i.id}&section=${k}`)} />
             )}
             <SidePanel title="Switches">
               <SideRows rows={[["Disabled", i.is_active ? "No" : "Yes"]]} />
@@ -1260,12 +1261,15 @@ function ItemFold(props: {
   );
 }
 
-type SetupMark = { code: string; label: string; amber: boolean; skipped: boolean; fix: { kind: string; section?: string; id?: number } };
+type SetupMark = { code: string; label: string; amber: boolean; skipped: boolean; fix: SetupFix };
 
 /** "Setup Check" on the item form (Sidharth, 2026-12-08): what the automation still needs for this
  * item in the company picked at the top right, from Reports › Stock › Item Setup Check. "Fix ›" opens
- * the section here, or the item group, ledgers or a new BOM in a new tab (the form is not saved yet). */
-function SetupCheckPanel({ itemId, companyId, stamp, onSection }: { itemId: number; companyId: number; stamp: string; onSection: (s: string) => void }) {
+ * the section here, or the item's main group at its Accounts, the supplier's ledger or a new BOM
+ * (SetupFix.ts): in this tab from the item's view ("Close" comes back), in a new tab from the form
+ * (it may not be saved yet). */
+function SetupCheckPanel(props: { itemId: number; companyId: number; stamp: string; canEdit: boolean; inForm?: boolean; onSection: (s: string) => void }) {
+  const { itemId, companyId, stamp, onSection } = props;
   const [marks, setMarks] = useState<SetupMark[] | null>(null);
   useEffect(() => {
     api<{ results: { marks: SetupMark[] }[] }>(`v1/companies/${companyId}/item-setup-check/?items=all&item=${itemId}`)
@@ -1275,10 +1279,9 @@ function SetupCheckPanel({ itemId, companyId, stamp, onSection }: { itemId: numb
   if (marks === null) return null;
   const fix = (m: SetupMark) => {
     const f = m.fix;
-    if (f.kind === "item" && f.section) return onSection(f.section);
-    if (f.kind === "group") return openNewTab(`#/item-groups?open=${f.id}`);
-    if (f.kind === "party") return openNewTab(`#/companies/${companyId}/ledgers`);
-    if (f.kind === "bom") return openNewTab(`#/boms?form=new&item=${itemId}`);
+    if (f.kind === "item") return onSection(f.section);
+    const href = setupFixHref(itemId, f, companyId, props.canEdit);
+    return props.inForm ? openNewTab(href) : openTab(href);
   };
   return (
     <SidePanel title="Setup Check">
@@ -2629,7 +2632,7 @@ function ItemForm(props: {
       <SaveErrorPopup error={error} fields={ITEM_FIELDS} onSection={(k) => setTab(k as ItemSection)} />
         </div>
         <div className="side-col">
-          {it && props.companyId ? <SetupCheckPanel itemId={it.id} companyId={props.companyId} stamp={JSON.stringify(it)} onSection={(k) => setTab(k as ItemSection)} /> : null}
+          {it && props.companyId ? <SetupCheckPanel itemId={it.id} companyId={props.companyId} stamp={JSON.stringify(it)} canEdit inForm onSection={(k) => setTab(k as ItemSection)} /> : null}
           <SidePanel title="Switches">
             <div className="item-switches">
               <label className="check">
