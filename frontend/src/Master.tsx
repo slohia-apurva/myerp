@@ -1,4 +1,5 @@
 import type { FormEvent, ReactNode } from "react";
+import { useEffect, useRef } from "react";
 import { PageHeader } from "./Brand";
 import { ErrorNote } from "./ErrorNote";
 import { ShareWith } from "./ShareWith";
@@ -34,6 +35,25 @@ export function SideRows({ rows }: { rows: [string, string][] }) {
         ))}
     </>
   );
+}
+
+/** For a folding section that closes the others when it opens (item and party forms): once it
+ * opens, scroll the page so its title strip sits at the top, just under the menu and the green
+ * band, so the section reads from its start. Without this the section above folding away pulls the
+ * page up and leaves the view near the end of the newly opened section (Sidharth, 2026-12-10).
+ * Not on first show, so a page opening with a section open stays at its top. */
+export function useFoldTop<T extends HTMLElement>(open: boolean) {
+  const ref = useRef<T>(null);
+  const was = useRef(open);
+  useEffect(() => {
+    const opened = open && !was.current;
+    was.current = open;
+    const el = ref.current;
+    if (!opened || !el) return;
+    const stick = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--stick-top")) || 0;
+    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - stick - 8) });
+  }, [open]);
+  return ref;
 }
 
 /** A folding section: the title strip always shows a one-line summary of what is inside. */

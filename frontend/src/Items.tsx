@@ -12,7 +12,7 @@ import { useBrands } from "./Brands";
 import { announceSaved, closeThisTab, creatable, useCreated } from "./Create";
 import { groupPaths, useItemGroups } from "./ItemGroups";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
-import { Fold, hashParam, openNewTab, openTab, SidePanel, SideRows } from "./Master";
+import { Fold, hashParam, openNewTab, useFoldTop, openTab, SidePanel, SideRows } from "./Master";
 import { ItemBoms } from "./Boms";
 import { labelFor, unitLabel, useUnits, type Unit } from "./Units";
 import { longDate, type Company } from "./Companies";
@@ -1208,6 +1208,8 @@ function ItemFold(props: {
   children: React.ReactNode;
 }) {
   const [title, summary] = props.folds[props.k];
+  const open = props.tab === props.k && !props.off;
+  const top = useFoldTop<HTMLDivElement>(open);
   if (props.off)
     return (
       <div className="fold off">
@@ -1217,9 +1219,8 @@ function ItemFold(props: {
         </div>
       </div>
     );
-  const open = props.tab === props.k;
   return (
-    <div className={"fold" + (open ? " open" : "")}>
+    <div ref={top} className={"fold" + (open ? " open" : "")}>
       <button type="button" className="fold-head" aria-expanded={open} onClick={() => props.setTab(open ? "none" : props.k)}>
         <span className="fold-title">{title}</span>
         {!open && <span className="fold-summary">{summary}</span>}

@@ -9,7 +9,7 @@ import { ChangeLog } from "./Audit";
 import { priceBody } from "./PriceLines";
 import { blankParty, GstinField, PartyFields, PartyNumber, PartySummary, type Party, type PartyTab } from "./Parties";
 import { longDate, money, useStates, type Company, type Group } from "./Companies";
-import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
+import { FormPage, hashParam, openTab, SidePanel, SideRows, useFoldTop } from "./Master";
 import { Chevron, LevelPicker, PageHeader } from "./Brand";
 import { exportSearch, useExchange } from "./Exchange";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
@@ -618,6 +618,22 @@ function LedgerPanels(props: { ledger: Ledger; companyId: number }) {
   );
 }
 
+/** One folding section of the ledger and party form; opening it brings its title strip to the top. */
+function LedgerFold(props: { code: string; open: boolean; order: number; title: string; summary: string; onToggle: () => void; children: ReactNode }) {
+  const top = useFoldTop<HTMLDivElement>(props.open);
+  return (
+    <div ref={top} className={"fold" + (props.open ? " open" : "")} style={{ order: props.order }}>
+      <button type="button" className="fold-head" aria-expanded={props.open} onClick={props.onToggle}>
+        <span className="fold-title">{props.title}</span>
+        {!props.open && <span className="fold-summary">{props.summary}</span>}
+      </button>
+      <div className="fold-body" data-fold={props.code} hidden={!props.open}>
+        {props.children}
+      </div>
+    </div>
+  );
+}
+
 function LedgerForm(props: {
   companyId: number;
   ledger: Ledger | null;
@@ -975,15 +991,17 @@ function LedgerForm(props: {
     labels: "",
   };
   const fold = (code: string, body: ReactNode) => (
-    <div key={code} className={"fold" + (tab === code ? " open" : "")} style={{ order: ORDER[code] }}>
-      <button type="button" className="fold-head" aria-expanded={tab === code} onClick={() => setTab(tab === code ? "none" : (code as PartyTab))}>
-        <span className="fold-title">{TITLE[code]}</span>
-        {tab !== code && <span className="fold-summary">{SUMMARY[code]}</span>}
-      </button>
-      <div className="fold-body" data-fold={code} hidden={tab !== code}>
-        {body}
-      </div>
-    </div>
+    <LedgerFold
+      key={code}
+      code={code}
+      open={tab === code}
+      order={ORDER[code]}
+      title={TITLE[code]}
+      summary={SUMMARY[code]}
+      onToggle={() => setTab(tab === code ? "none" : (code as PartyTab))}
+    >
+      {body}
+    </LedgerFold>
   );
   const openingBody = (
     <>
