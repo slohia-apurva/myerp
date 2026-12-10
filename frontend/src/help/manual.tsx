@@ -1365,8 +1365,8 @@ export const MANUAL: Chapter[] = [
             Measure", "Accounts" and "Connections" (the entries that use the
             item show when you open it from the list; see the chapter
             "Connections"). Click a section's title bar to open it; one section
-            is open at a time and a closed one still shows a line of its main
-            values.
+            is open at a time, the page moves so the opened section starts at
+            the top, and a closed one still shows a line of its main values.
           </li>
           <li>
             Only the sections the item needs open. A section it does not need is
@@ -3527,8 +3527,8 @@ export const MANUAL: Chapter[] = [
           "Ledger", "Opening Balance", "GST And Credit", "Addresses",
           "Contacts", "Bank Details" (suppliers only), "Documents", "Products"
           and "Labels" (customers only).
-          Click a section's title to open it; the closed ones show a short
-          summary. "Save" and "Cancel" are in the green band at the top, "Disabled" and
+          Click a section's title to open it (the page moves so it starts at
+          the top); the closed ones show a short summary. "Save" and "Cancel" are in the green band at the top, "Disabled" and
           "Bill-Wise" under "Switches" at the right. In the "Ledger" section,
           "Under Group" is followed by the "Customer Number" (or "Vendor
           Number") and then the "GSTIN". The number is given automatically when you Save
