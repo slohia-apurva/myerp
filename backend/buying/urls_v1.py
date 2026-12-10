@@ -25,6 +25,7 @@ from buying import (
     note_register,
     payables,
     payables_pdf,
+    payments,
     planning,
     po_reminder,
     price_history,
@@ -521,6 +522,36 @@ urlpatterns = [
         name="tds-returns",
     ),
     path("tds-returns/<int:pk>/", tds_check.ReturnDetailView.as_view(), name="tds-return"),
+    # Payment voucher (buying/payments.py)
+    path("companies/<int:pk>/payments/", payments.PaymentListView.as_view(), name="payments"),
+    path(
+        "companies/<int:pk>/payments/setup/",
+        payments.PaymentSetupView.as_view(),
+        name="payment-setup",
+    ),
+    path(
+        "companies/<int:pk>/payments/bills/",
+        payments.PaymentBillsView.as_view(),
+        name="payment-bills",
+    ),
+    path(
+        "companies/<int:pk>/payments/make/",
+        payments.MakePaymentsView.as_view(),
+        name="payments-make",
+    ),
+    path("payments/<int:pk>/", payments.PaymentDetailView.as_view(), name="payment"),
+    path("payments/<int:pk>/cancel/", payments.PaymentCancelView.as_view(), name="payment-cancel"),
+    path(
+        "payments/<int:pk>/reference/",
+        payments.PaymentReferenceView.as_view(),
+        name="payment-reference",
+    ),
+    path(
+        "payments/<int:pk>/ledger-posting/",
+        payments.PaymentPostingView.as_view(),
+        name="payment-posting",
+    ),
+    path("payments/<int:pk>/pdf/", payments.PaymentPdfView.as_view(), name="payment-pdf"),
     path(
         "companies/<int:pk>/tds-adjustments/",
         tds_check.AdjustmentListView.as_view(),

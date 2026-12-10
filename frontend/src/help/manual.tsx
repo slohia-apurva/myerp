@@ -71,9 +71,14 @@ export const MANUAL: Chapter[] = [
 
         <h3>Adding a missing record from a list</h3>
         <p>
-          If what you type in a list of customers' credit terms, units, item
-          groups, brands, ledger groups, branches or transporters is not there,
-          the list offers 'Create "<em>what you typed</em>"' at the bottom.
+          If what you type in a list of records you keep yourself (customers,
+          suppliers, items, units, item groups, brands, credit terms, terms,
+          price lists, ledgers, ledger groups, branches, transporters and people)
+          is not there, the list offers 'Create "<em>what you typed</em>"' at
+          the bottom. A new customer or supplier opens the "Add ledger" form
+          under Sundry Debtors or Sundry Creditors; where the list is shared by
+          all your companies (an item's "Customer", say), it is added in the
+          company you are working in.
           Click it (or press Enter on it): that master's screen opens in a new
           browser tab with the "Add" form open and the name filled in, so
           nothing on the screen you were filling is lost. Fill in the rest and
@@ -84,6 +89,11 @@ export const MANUAL: Chapter[] = [
         <Note>
           You see "Create" only if your role may add masters. The new record
           goes through all the usual checks, including "No duplicates" below.
+          Lists that the MyERP office keeps for everyone (GST rates, GST units,
+          HSN codes, states, countries, PIN codes, carriers) have no "Create";
+          ask for a missing one with "Request Addition". Lists that only pick
+          from what already exists (bills, batches, bags, bins holding stock,
+          report filters) have none either.
         </Note>
 
         <h3>Where screens open</h3>
@@ -1482,8 +1492,10 @@ export const MANUAL: Chapter[] = [
             that is not in the list cannot be saved. When the law changes, do
             not change the old row: click "Add rate" again and give the new rate
             with its start date. A bill takes the rate in force on the bill
-            date, and the item's details mark today's rate "In force". Once
-            the item is used in any entry, only an Owner can change its rates,
+            date, and the item's details mark today's rate "In force". A rate
+            you have filled in shows as a plain line, like the units in "Units
+            Of Measure": click "Done" after filling a new row, and "Edit" on a
+            line to correct it. Once the item is used in any entry, only an Owner can change its rates,
             and only from the day after its last entry: a rate that entries
             have taken is locked (grey, with a padlock) and can be neither
             changed nor removed. A new rate may be backdated, as long as no
@@ -6834,6 +6846,98 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "payments",
+    title: "Payments to suppliers",
+    summary:
+      "Pay a supplier from a bank or cash ledger against its open bills, part or full, with a Payment Advice for the supplier.",
+    body: (
+      <>
+        <p>
+          A Payment is money paid to one supplier. Open it from "Entry" in the
+          top menu, then "Accounts", then "Payment" (the list), and click "New
+          Payment"; or tick bills on Accounts Payable and click "Make Payment".
+        </p>
+        <ul>
+          <li>
+            "Date", "Paid From" (bank and cash ledgers only, with the balance
+            today), "Mode" (NEFT, RTGS, IMPS, UPI, Cheque or Cash) and
+            "Supplier" are needed. "Pay To Account" picks one of the supplier's
+            bank accounts (its Main one to start). "UTR" (or "Cheque No" and
+            "Cheque Date") is not needed to Submit: fill it in once the bank
+            has paid.
+          </li>
+          <li>
+            "Bills Paid" lists the supplier's open bills, purchase bills and
+            bills from the old books, the oldest due first, with "Bill Amount
+            ₹", "TDS ₹", "Debit Notes ₹", "Paid Earlier ₹" and "Balance ₹", as
+            on Accounts Payable; the grey line under a figure names what made
+            it (the TDS section and any TDS Adjustment, the debit notes, the
+            earlier payments). Tick a bill to pay it: "Pay Now ₹" fills with
+            its balance and can be lowered for a part payment ("part · … left").
+            It can never be more than the balance.
+          </li>
+          <li>
+            "On Account" is money paid over the ticked bills, an advance to the
+            supplier. It shows on Accounts Payable as a minus line "On Account"
+            until it is set against bills.
+          </li>
+          <li>
+            A bill already in another draft payment says "in draft payment of
+            …". "Submit" checks every balance again, so a bill is never paid
+            twice.
+          </li>
+          <li>
+            "Save" keeps a draft and shows "Ledger Posting". Only the Owner can
+            "Submit": it gives the payment its number and posts it, the
+            supplier debited and the bank or cash ledger credited. The bills
+            then show the payment under "Paid ₹" on Accounts Payable, and the
+            purchase bill's "Connections" lists it.
+          </li>
+          <li>
+            On a submitted payment, "Set UTR" (or "Change UTR") records the
+            bank's reference. The list's "Submitted, UTR Not Yet In" shows the
+            payments still waiting for it.
+          </li>
+          <li>
+            "Print ▾" holds "Payment Advice" (for the supplier: each bill with
+            its TDS, debit notes, what was paid earlier, paid now and still due),
+            "Payment Voucher (office)" (the same with the Ledger Posting and
+            Prepared, Checked and Approved By) and "Download PDF".
+          </li>
+          <li>
+            "Cancel payment" on a submitted payment is the Owner's: the entries
+            are reversed and the bills are open again. A purchase bill that a
+            payment pays cannot be cancelled until the payment is.
+          </li>
+        </ul>
+        <p>
+          <b>Make Payment.</b> On Accounts Payable ("Bills" view) or Payment Due
+          and Cash Outflow, tick bills of one or many suppliers and click "Make
+          Payment". Give "Date", "Paid From" and "Mode" once; the popup shows
+          one line per supplier with its bills, amount and "Pay To Account"
+          ("Missing" when the supplier has no bank account). "Make n Drafts"
+          makes ONE draft payment PER SUPPLIER, never one voucher for all, each
+          bill paid in full. A supplier that already has a saved draft payment
+          gets the ticked bills added to it ("Open Saved Draft") instead of a
+          second draft. Open each draft to change a part payment, then the
+          Owner submits it.
+        </p>
+        <p>
+          The list shows 25 payments a page, newest first, with a "Search" box
+          under each heading and a click on a heading to sort. "Show" picks
+          "Submitted", "Drafts", "Submitted, UTR Not Yet In", "Cancelled" or
+          "All". Click a payment to see it at the right, with "Open" and
+          "Print".
+        </p>
+        <Note>
+          Anyone whose role may make accounts entries saves drafts; only the
+          Owner submits or cancels a payment. The date must fall in an open
+          month of a fiscal year.
+        </Note>
+      </>
+    ),
+  },
+  {
     id: "tds-check",
     title: "TDS check and TDS adjustments",
     summary:
@@ -9164,8 +9268,8 @@ export const MANUAL: Chapter[] = [
             receipt or order it is for, and "How the Date Is Worked Out". Bills
             and TDS past their date are overdue; an estimate whose date has passed
             falls in the first week. Tick bills (or "Tick All Overdue") to see
-            what they come to; "Make Payment" will make the payment once the
-            Payment entry is built.
+            what they come to; "Make Payment" makes one draft payment per
+            supplier for the ticked bills (see "Payments to suppliers").
           </li>
           <li>
             The "By Supplier" tab shows each supplier (and TDS) against the
@@ -9295,8 +9399,9 @@ export const MANUAL: Chapter[] = [
             Tick the box at the left of a bill to add it to the green line above
             the list, which counts the bills ticked and what they come to ("To
             Pay"). Ticks stay as you move between pages; "Clear Ticks" removes
-            them. "Make Payment" there will make a payment of the ticked bills
-            once the Payment entry is built.
+            them. "Make Payment" there makes one draft payment per supplier for
+            the ticked bills (see "Payments to suppliers"). A bill already in a
+            draft payment says "in draft payment" under "Paid ₹".
           </li>
           <li>
             Both views show 25 lines a page, with a "Search" box under each

@@ -59,7 +59,7 @@ def test_the_purchase_chain_is_seen_from_each_entry(store, buyer, owner, receive
     assert found["purchase_return"] == [ret["number"]]
     assert found["debit_note"] == [note["number"]]
     assert found["supplementary_bill"] == [] and found["tds_adjustment"] == []
-    assert "later:Payment" in found
+    assert found["payment"] == []  # payments against the bill show here
     assert [s["type"] for s in pi["chain"] if s["me"]] == ["purchase_invoice"]
     assert pi["summary"] == "PO 1 · GRN 1 · Return 1 · Debit Note 1"
     [doc] = pi["groups"][0]["kinds"][0]["docs"]

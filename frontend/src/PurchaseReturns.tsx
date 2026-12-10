@@ -8,7 +8,7 @@ import { ChangeLog } from "./Audit";
 import { PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { longDate, money } from "./Companies";
-import { announceSaved, closeThisTab, useCreated } from "./Create";
+import { announceSaved, canAddMasters, closeThisTab, creatable, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
 import { Cells, ListHeads, type Column } from "./Columns";
@@ -561,7 +561,7 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
               </label>
               <label>
                 Transporter
-                <Combobox value={transporter} onChange={setTransporter} empty="By Supplier" onType={findTransporters} options={transporters.filter((t) => t.is_active || String(t.id) === transporter).map((t) => ({ value: String(t.id), label: t.name }))} />
+                <Combobox create={canAddMasters() ? creatable("courier_account", `companies/${companyId}/couriers`, () => undefined) : undefined} value={transporter} onChange={setTransporter} empty="By Supplier" onType={findTransporters} options={transporters.filter((t) => t.is_active || String(t.id) === transporter).map((t) => ({ value: String(t.id), label: t.name }))} />
               </label>
               <label>
                 Vehicle No

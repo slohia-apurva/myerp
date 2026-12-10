@@ -115,3 +115,15 @@ def _tds_adjustments(**where) -> str:
 
 locks.register("ledger", lambda ledger: _tds_adjustments(supplier=ledger))
 locks.register("branch", lambda branch: _tds_adjustments(branch=branch))
+
+
+def _payments(**where) -> str:
+    from buying.models import Payment
+
+    rows = Payment.objects.filter(**where).exclude(status=Payment.DRAFT)
+    return locks._count(rows.distinct(), "payment")
+
+
+locks.register("ledger", lambda ledger: _payments(supplier=ledger))
+locks.register("ledger", lambda ledger: _payments(paid_from=ledger))
+locks.register("branch", lambda branch: _payments(branch=branch))

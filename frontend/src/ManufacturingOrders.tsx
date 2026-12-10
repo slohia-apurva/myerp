@@ -7,7 +7,7 @@ import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { usePeopleSearch } from "./SalesPeople";
 import { money } from "./Companies";
-import { announceSaved, closeThisTab, creatable, useCreated } from "./Create";
+import { announceSaved, closeThisTab, creatable, itemCreatable, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
 import { Cells, ListHeads, type Column } from "./Columns";
@@ -483,7 +483,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   }, [previewUrl]);
   const mayAddMasters = session.permissions.includes("masters.edit");
   const newPerson = mayAddMasters ? creatable("sales_person", "sales-people", refreshSetup) : undefined;
-  const newMaterial = mayAddMasters ? creatable("item", "items", refreshSetup) : undefined;
+  const newMaterial = mayAddMasters ? itemCreatable(refreshSetup) : undefined;
   const close = () =>
     closeThisTab(() => {
       window.location.hash = base;

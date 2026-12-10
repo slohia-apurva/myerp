@@ -8,7 +8,7 @@ import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { usePeopleSearch } from "./SalesPeople";
 import { money } from "./Companies";
-import { announceSaved, closeThisTab, creatable, useCreated } from "./Create";
+import { announceSaved, closeThisTab, creatable, itemCreatable, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
 import { Cells, ListHeads, type Column } from "./Columns";
@@ -309,7 +309,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
   }, [mayEdit, refreshSetup]);
   const mayAddMasters = session.permissions.includes("masters.edit");
   const newPerson = mayAddMasters ? creatable("sales_person", "sales-people", refreshSetup, "as=stores") : undefined;
-  const newItem = mayAddMasters ? creatable("item", "items", refreshSetup) : undefined;
+  const newItem = mayAddMasters ? itemCreatable(refreshSetup) : undefined;
   const close = () =>
     closeThisTab(() => {
       window.location.hash = base;
@@ -527,7 +527,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                               {was?.short_picked && was.bins.length > 0 && <span className="error"> · only {was.picked} free</span>}
                             </td>
                             <td className="po-item">
-                              <Combobox
+                              <Combobox create={mayAddMasters ? creatable("ledger", `companies/${companyId}/ledgers`, refreshSetup) : undefined}
                                 value={l.expense_ledger}
                                 ariaLabel={`Expense ledger on line ${k + 1}`}
                                 onChange={(v) => setLine({ expense_ledger: v })}

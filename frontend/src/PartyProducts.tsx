@@ -1,3 +1,4 @@
+import { canAddMasters, itemCreatable } from "./Create";
 import { useMemo } from "react";
 import { Combobox } from "./Combobox";
 import { Section } from "./Brand";
@@ -96,7 +97,7 @@ export function PartyProducts({
         {canEdit && (
           <label>
             Add Product
-            <Combobox
+            <Combobox create={canAddMasters() ? itemCreatable(() => undefined) : undefined}
               options={options}
               value=""
               onType={onType}

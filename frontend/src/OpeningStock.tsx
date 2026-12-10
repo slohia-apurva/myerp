@@ -7,7 +7,7 @@ import { PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { money } from "./Companies";
-import { announceSaved, closeThisTab, useCreated } from "./Create";
+import { announceSaved, closeThisTab, itemCreatable, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
 import { Cells, ListHeads, type Column } from "./Columns";
@@ -656,6 +656,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                                   onChange={(v) => setLine({ item: v, puts: l.puts.map((r) => ({ ...r, batch: "", mfg: "", expiry: "" })), open: true })}
                                   options={items.map((i) => ({ value: String(i.id), label: i.name, hint: i.item_number }))}
                                   onType={findItems}
+                                  create={session.permissions.includes("masters.edit") ? itemCreatable(() => undefined) : undefined}
                                 />
                                 {item && (
                                   <span className="small">

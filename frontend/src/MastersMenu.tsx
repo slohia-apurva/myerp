@@ -578,6 +578,9 @@ export function EntryMenu(props: { active: boolean; company: Company; orders: bo
                 Accounts <span aria-hidden="true">▸</span>
               </button>
               <div className="menu-flyout" role="menu" aria-label="Accounts">
+                <a role="menuitem" href={`#/companies/${id}/payments`} onClick={() => setOpen(false)}>
+                  Payment
+                </a>
                 <a role="menuitem" href={`#/companies/${id}/tds-check`} onClick={() => setOpen(false)}>
                   TDS Check
                 </a>

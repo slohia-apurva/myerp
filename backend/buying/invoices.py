@@ -1002,6 +1002,10 @@ def _cancel(inv: PurchaseInvoice, user, reason: str) -> None:
         raise ValidationError(
             {"detail": f"TDS Adjustment {adjusted} names this bill; cancel it first."}
         )
+    from buying.payments import covering as paid_by
+
+    if paid := paid_by(inv):
+        raise ValidationError({"detail": f"Payment {paid} pays this bill; cancel it first."})
     if inv.status == PurchaseInvoice.SUBMITTED:
         tds_in_quarter(inv)
 

@@ -9,7 +9,7 @@ import { PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { money } from "./Companies";
-import { announceSaved, closeThisTab, useCreated } from "./Create";
+import { announceSaved, canAddMasters, closeThisTab, creatable, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
 import { Cells, ListHeads, type Column } from "./Columns";
@@ -603,7 +603,7 @@ function TransferView({ companyId, id, session }: { companyId: number; id: numbe
                   </label>
                   <label>
                     Transporter
-                    <Combobox value={fields.transporter} onChange={(v) => set({ transporter: v })} empty="Own vehicle" onType={findTransporters} options={transporters.filter((c) => c.is_active || String(c.id) === fields.transporter).map((c) => ({ value: String(c.id), label: c.name }))} />
+                    <Combobox create={canAddMasters() ? creatable("courier_account", `companies/${companyId}/couriers`, () => undefined) : undefined} value={fields.transporter} onChange={(v) => set({ transporter: v })} empty="Own vehicle" onType={findTransporters} options={transporters.filter((c) => c.is_active || String(c.id) === fields.transporter).map((c) => ({ value: String(c.id), label: c.name }))} />
                   </label>
                   <label>
                     Vehicle No

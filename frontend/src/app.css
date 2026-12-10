@@ -6654,3 +6654,11 @@ table.report.owner-depts .dept-late .pill {
 .save-error-field {
   text-transform: capitalize;
 }
+/* "Make Payment" from Accounts Payable (Payments.tsx MakePaymentPopup): one draft per supplier. */
+.popup.make-payment {
+  width: min(980px, 100%);
+}
+.popup.make-payment table.grid {
+  width: 100%;
+  margin: 10px 0;
+}

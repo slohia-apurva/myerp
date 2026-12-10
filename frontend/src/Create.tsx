@@ -103,3 +103,44 @@ export function closeThisTab(stay: () => void) {
     if (!window.closed) stay();
   }, 300);
 }
+
+/** "Create …" in an item picker: the Add item form, name filled in (Items.tsx reads `?new=`). */
+export function itemCreatable(reload: () => unknown): Creatable {
+  return creatable("item", "items", reload, "form=new");
+}
+
+/** "Create …" in a picker of one company's customers or suppliers (their ledgers): the
+ * company's Add ledger form under Sundry Debtors or Creditors. */
+export function ledgerPartyCreatable(side: "customer" | "supplier", companyId: number, reload: () => unknown): Creatable {
+  return creatable("ledger", `companies/${companyId}/ledgers`, reload, `form=new-${side}`);
+}
+
+/** "Create …" in a picker of customers or suppliers shared by all companies (their parties,
+ * such as an item's customer): added as a ledger of `companyId`, the company being worked in;
+ * the picker takes the party the ledger was made for. */
+export function partyCreatable(side: "customer" | "supplier", companyId: number, reload: () => unknown): Creatable {
+  return creatable("party", `companies/${companyId}/ledgers`, reload, `form=new-${side}`);
+}
+
+// Whether the signed-in person may add masters ("masters.edit"), set by the Shell (App.tsx) as it
+// draws, for forms deep in a screen that have no session at hand: "Create …" shows only then.
+let addsMasters = false;
+export function setCanAddMasters(may: boolean) {
+  addsMasters = may;
+}
+export function canAddMasters(): boolean {
+  return addsMasters;
+}
+
+// The company being worked in (the Shell's company picker), for "Create …" in a picker of customers or
+// suppliers shared by all companies: the new one is added as that company's ledger.
+let workingCompany: number | undefined;
+export function setWorkingCompany(id: number | undefined) {
+  workingCompany = id;
+}
+
+/** "Create …" for a shared customer or supplier picker, when the person may add masters and a company
+ * is chosen; otherwise undefined (no "Create …"). */
+export function sharedPartyCreatable(side: "customer" | "supplier", reload: () => unknown): Creatable | undefined {
+  return addsMasters && workingCompany ? partyCreatable(side, workingCompany, reload) : undefined;
+}

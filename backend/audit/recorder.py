@@ -198,6 +198,7 @@ def _register() -> None:
         DebitNote,
         EpcgLicence,
         GoodsReceipt,
+        Payment,
         PurchaseInvoice,
         PurchaseOrder,
         PurchaseReturn,
@@ -760,6 +761,30 @@ def _register() -> None:
                         lambda c: "; ".join(
                             f"{ln.item} {_number(ln.qty)}: {ln.problem}"
                             for ln in c.lines.select_related("item")
+                        )
+                        or None,
+                    ),
+                },
+            ),
+            Payment: Tracked(
+                "payment",
+                "Payment",
+                by_company,
+                labels={
+                    "pay_date": "Date",
+                    "paid_from": "Paid from",
+                    "reference": "UTR / cheque no",
+                    "bank_account": "Pay to account",
+                    "total": "Amount paid",
+                },
+                extras={
+                    "payment_status": ("Status", lambda p: p.get_status_display()),
+                    "bills": (
+                        "Bills",
+                        lambda p: "; ".join(
+                            f"{ln.invoice.number if ln.invoice_id else ln.opening_bill.ref} "
+                            f"{_number(ln.amount)}"
+                            for ln in p.lines.select_related("invoice", "opening_bill")
                         )
                         or None,
                     ),
