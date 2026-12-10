@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { api, type SignedIn } from "./api";
+import { api, download, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { PageHeader } from "./Brand";
@@ -17,6 +17,7 @@ import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { useItemSearch } from "./ItemSearch";
 import { useReturns } from "./Refresh";
+import { StatementMail } from "./Payables";
 
 /** Entry › Accounts › Payment (Sidharth, 2026-12-10, previews mockups/payment-voucher/1-3): money paid to
  * ONE supplier from a bank or cash ledger, set against its open bills (Dr supplier, Cr bank). Pay Now can
@@ -87,6 +88,8 @@ type Payment = {
   cancel_reason: string;
   created_by_name: string;
   submitted_at: string | null;
+  bank_file_at: string | null;
+  bank_file_by_name: string;
   lines?: Line[];
 };
 
@@ -134,6 +137,7 @@ const COLUMNS: Column<Payment>[] = [
   { key: "paid_from", label: "Paid From", standard: true, text: (r) => r.paid_from_name, cell: (r) => r.paid_from_name },
   { key: "mode", label: "Mode", standard: true, nowrap: true, text: (r) => r.mode_label, cell: (r) => r.mode_label },
   { key: "reference", label: "UTR / Cheque No", standard: true, text: (r) => r.reference, cell: (r) => r.reference || (r.mode !== "cash" && r.status === "submitted" ? <span className="small">Not yet in</span> : "") },
+  { key: "bank", label: "Sent To Bank", standard: true, nowrap: true, text: (r) => dmy(r.bank_file_at), cell: (r) => dmy(r.bank_file_at) },
   { key: "total", label: "Amount ₹", standard: true, num: true, text: (r) => `${r.total} ${money(r.total)}`, cell: (r) => money(r.total) },
   { key: "status", label: "Status", standard: true, text: (r) => r.status_label, cell: (r) => <span className={pillClass(r.status)}>{r.status_label}</span> },
 ];
@@ -156,6 +160,7 @@ function PaymentList({ companyId, canCreate }: { companyId: number; canCreate: b
   const selected = shown.find((r) => r.id === selectedId) ?? null;
   const count = list.data?.count ?? 0;
   const printing = usePrintMenu({ title: `Payments: ${VIEWS.find((v) => v.value === view)?.label ?? ""}`, scope: "", load: list.load });
+  const [bankFile, setBankFile] = useState(false);
   return (
     <section className="page">
       <PageHeader
@@ -169,6 +174,11 @@ function PaymentList({ companyId, canCreate }: { companyId: number; canCreate: b
             </button>
             {printing.menu([...printing.items, columns.item])}
             {canCreate && (
+              <button type="button" className="secondary" onClick={() => setBankFile(true)}>
+                Bank Upload File
+              </button>
+            )}
+            {canCreate && (
               <button type="button" onClick={() => openTab(`${base(companyId)}?form=new`)}>
                 New Payment
               </button>
@@ -176,6 +186,15 @@ function PaymentList({ companyId, canCreate }: { companyId: number; canCreate: b
           </>
         }
       />
+      {bankFile && (
+        <BankFilePopup
+          companyId={companyId}
+          onClose={(made) => {
+            setBankFile(false);
+            if (made) reload();
+          }}
+        />
+      )}
       <ErrorNote error={list.error} />
       {printing.panel}
       {columns.panel}
@@ -711,6 +730,8 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
   const [utr, setUtr] = useState<string | null>(null);
+  const [mailing, setMailing] = useState(false);
+  const [sentTo, setSentTo] = useState("");
   const [files, setFiles] = useState(0);
   const reload = useCallback(() => {
     api<Payment>(`v1/payments/${id}/`).then(setP, setError);
@@ -741,6 +762,11 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
       setP(done);
       setUtr(null);
       announceSaved("payment_saved", { id, name: done.number || "Draft" });
+      // Once the bank has paid, the supplier is told: the mail opens with the Payment Advice attached.
+      if (done.status === "submitted") {
+        setSentTo("");
+        setMailing(true);
+      }
     } catch (err) {
       setError(err);
     }
@@ -780,6 +806,11 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
                 {p.reference ? "Change UTR" : "Set UTR"}
               </button>
             )}
+            {p.status === "submitted" && can("create") && !mailing && (
+              <button type="button" className="link" onClick={() => setMailing(true)}>
+                Email Supplier
+              </button>
+            )}
             {mayCancel && p.status !== "cancelled" && !cancelling && (
               <button type="button" className="link danger" onClick={() => setCancelling(true)}>
                 Cancel payment
@@ -803,6 +834,7 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
               <span className={pillClass(p.status)}>{p.status_label}</span>
               <span className="tag">{p.mode_label}</span>
               {p.status === "submitted" && p.mode !== "cash" && !p.reference && <span className="tag">UTR not yet in</span>}
+              {p.bank_file_at && <span className="tag">Sent to bank on {dmy(p.bank_file_at)}</span>}
             </p>
           </div>
           {p.status === "cancelled" && <p className="use-note">Cancelled: {p.cancel_reason}</p>}
@@ -812,7 +844,9 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
                 <b>{p.mode === "cheque" ? "Cheque No" : "UTR"} from the bank</b>
                 <input autoFocus value={utr} maxLength={40} onChange={(e) => setUtr(e.target.value)} placeholder="e.g. HDFCN52026121045871" />
               </label>
-              <p className="small">It goes on the Payment Advice. Nothing is posted again.</p>
+              <p className="small">
+                It goes on the Payment Advice. Nothing is posted again.{p.status === "submitted" ? " After Save, the mail to the supplier opens with the Payment Advice attached." : ""}
+              </p>
               <div className="buttons">
                 <button type="button" className="link" onClick={() => setUtr(null)}>
                   Cancel
@@ -841,6 +875,23 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
             </div>
           )}
           <ErrorNote error={error} />
+          {sentTo && <p className="use-note">Payment Advice mailed to {sentTo}.</p>}
+          {mailing && (
+            <StatementMail
+              companyId={companyId}
+              ledger={p.supplier}
+              query=""
+              link={`v1/payments/${p.id}/mail/`}
+              title="Email Supplier: Payment Advice"
+              pdf={`/api/v1/payments/${p.id}/pdf/`}
+              onClose={() => setMailing(false)}
+              onSent={(to) => {
+                setMailing(false);
+                setSentTo(to.join(", "));
+                reload();
+              }}
+            />
+          )}
           <Fold title="Payment" open>
             <dl className="kv">
               {(
@@ -853,6 +904,7 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
                   ["Cheque Date", showDate(p.cheque_date)],
                   ["Pay To Account", acct ? `${acct.bank_name} · ${acct.account_number} · ${acct.ifsc}` : ""],
                   ["Amount", `₹${money(p.total)}`],
+                  ["Sent To Bank", p.bank_file_at ? `${showDate(p.bank_file_at)}${p.bank_file_by_name ? ` by ${p.bank_file_by_name}` : ""}` : ""],
                   ["Narration", p.narration],
                 ] as [string, string][]
               )
@@ -1054,6 +1106,162 @@ export function MakePaymentPopup(props: { companyId: number; bills: string[]; sk
               Make {rows?.length ?? ""} {rows?.length === 1 ? "Draft" : "Drafts"}
             </button>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// "Bank Upload File" ----------------------------------------------------------------------------
+
+type BankRow = {
+  id: number;
+  number: string;
+  pay_date: string;
+  supplier_name: string;
+  account: string;
+  ifsc: string;
+  mode_label: string;
+  type: string;
+  type_label: string;
+  amount: string;
+  sent_at: string | null;
+  sent_by_name: string;
+  problem: string;
+};
+
+/** The submitted NEFT / RTGS / IMPS payments of one bank that have no UTR yet, as a CSV in the bank's own
+ * bulk-upload layout (Sidharth, 2026-12-10, preview mockups/payment-voucher/4; buying/bank_file.py). Each
+ * payment put in a file is marked "Sent to bank" and is not offered again unless "Show already sent" is
+ * ticked (when the bank refused the file). Each payment then gets its own UTR on the payment itself. */
+function BankFilePopup({ companyId, onClose }: { companyId: number; onClose: (made: boolean) => void }) {
+  const link = `v1/companies/${companyId}/payments/bank-file/`;
+  const [banks, setBanks] = useState<{ id: number; name: string }[]>([]);
+  const [bank, setBank] = useState("");
+  const [date, setDate] = useState(today());
+  const [sent, setSent] = useState(false);
+  const [rows, setRows] = useState<BankRow[] | null>(null);
+  const [ticked, setTicked] = useState<number[]>([]);
+  const [made, setMade] = useState(0);
+  const [error, setError] = useState<unknown>("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api<{ banks: { id: number; name: string }[] }>(link).then((r) => {
+      setBanks(r.banks);
+      if (r.banks.length) setBank((v) => v || String(r.banks[0].id));
+    }, setError);
+  }, [link]);
+  const load = useCallback(() => {
+    if (!bank) return;
+    api<{ payments: BankRow[] }>(`${link}?paid_from=${bank}${sent ? "&sent=1" : ""}`).then((r) => {
+      setRows(r.payments);
+      // Ticked to start with: those that can go and are not in a file yet.
+      setTicked(r.payments.filter((x) => !x.problem && !x.sent_at).map((x) => x.id));
+      setError("");
+    }, setError);
+  }, [link, bank, sent]);
+  useEffect(load, [load]);
+  const chosen = (rows ?? []).filter((r) => ticked.includes(r.id));
+  const total = chosen.reduce((n, r) => n + Number(r.amount), 0);
+  const flip = (id: number) => setTicked((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
+  const make = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await download(link, { paid_from: Number(bank), date, payments: chosen.map((r) => r.id) }, `bank-upload-${date}.csv`);
+      setMade((n) => n + chosen.length);
+      load();
+    } catch (err) {
+      setError(err);
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="popup-back" role="presentation">
+      <div className="popup make-payment" role="dialog" aria-modal="true" aria-label="Bank Upload File">
+        <h3>Bank Upload File</h3>
+        <ErrorNote error={error} />
+        <div className="item-fields">
+          <label>
+            <span className="req">Paid From</span>
+            <Combobox required value={bank} onChange={setBank} options={banks.map((b) => ({ value: String(b.id), label: b.name }))} />
+          </label>
+          <label>
+            <span className="req">Payment Date On File</span>
+            <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+            <span className="small">"Chq / Trn Date" column</span>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={sent} onChange={(e) => setSent(e.target.checked)} /> Show already sent
+          </label>
+        </div>
+        {rows && (
+          <table className="grid po-lines">
+            <thead>
+              <tr>
+                <th />
+                <th>Payment No</th>
+                <th>Date</th>
+                <th>Supplier</th>
+                <th>Account</th>
+                <th>IFSC</th>
+                <th>Mode</th>
+                <th>Type On File</th>
+                <th className="num">Amount ₹</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="small">
+                    No submitted payments from this bank are waiting to go to it{sent ? "" : ' (tick "Show already sent" to see those put in an earlier file)'}.
+                  </td>
+                </tr>
+              )}
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <input type="checkbox" aria-label={`Put ${r.number} on the file`} disabled={!!r.problem} checked={ticked.includes(r.id)} onChange={() => flip(r.id)} />
+                  </td>
+                  <td>
+                    <a href={`${base(companyId)}?view=${r.id}`} target="_blank" rel="noreferrer">
+                      <b>{r.number}</b>
+                    </a>
+                    {r.sent_at && <div className="small">Sent to bank on {dmy(r.sent_at)}</div>}
+                  </td>
+                  <td>{dmy(r.pay_date)}</td>
+                  <td>{r.supplier_name}</td>
+                  <td>{r.problem ? <span className="pill bad">{r.problem}</span> : r.account}</td>
+                  <td>{r.ifsc}</td>
+                  <td>{r.mode_label}</td>
+                  <td>{r.type_label}</td>
+                  <td className="num">{money(r.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td />
+                <td colSpan={7}>
+                  {chosen.length} {chosen.length === 1 ? "payment" : "payments"} ticked
+                </td>
+                <td className="num">{money(total)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        )}
+        <p className="small">
+          Type On File: N = NEFT (and IMPS), R = RTGS (₹2,00,000 or more), I = the supplier also banks with HDFC (transfer within the bank). After the bank pays, set each
+          payment's own UTR on the payment; the mail to the supplier then opens with the Payment Advice.
+          {made ? ` ${made} ${made === 1 ? "payment" : "payments"} put in a file and marked "Sent to bank".` : ""}
+        </p>
+        <div className="popup-actions">
+          <button type="button" className="link" onClick={() => onClose(made > 0)}>
+            {made ? "Done" : "Cancel"}
+          </button>
+          <button type="button" disabled={busy || !chosen.length || !date} onClick={make}>
+            Download CSV ({chosen.length})
+          </button>
         </div>
       </div>
     </div>

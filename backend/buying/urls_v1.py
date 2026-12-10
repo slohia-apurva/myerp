@@ -3,6 +3,7 @@ from django.urls import path
 from buying import (
     advance_licences,
     api,
+    bank_file,
     batch_cost,
     bill_check,
     bills_of_entry,
@@ -552,6 +553,12 @@ urlpatterns = [
         name="payment-posting",
     ),
     path("payments/<int:pk>/pdf/", payments.PaymentPdfView.as_view(), name="payment-pdf"),
+    path("payments/<int:pk>/mail/", payments.PaymentMailView.as_view(), name="payment-mail"),
+    path(
+        "companies/<int:pk>/payments/bank-file/",
+        bank_file.BankFileView.as_view(),
+        name="payments-bank-file",
+    ),
     path(
         "companies/<int:pk>/tds-adjustments/",
         tds_check.AdjustmentListView.as_view(),

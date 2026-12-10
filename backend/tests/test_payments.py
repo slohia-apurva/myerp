@@ -239,15 +239,12 @@ def test_make_payment_makes_one_draft_per_supplier_and_uses_a_saved_draft(
 
     # A paid opening bill drops off Accounts Payable once submitted.
     p = call(owner, "get", f"payments/{sandi['id']}/").json()
-    assert (
-        call(
-            owner,
-            "patch",
-            f"payments/{sandi['id']}/",
-            {**_body_of(g, p), "supplier": other.pk, "bank_account": None, "submit": True},
-        ).status_code
-        == 200
-    )
+    body = {**_body_of(g, p), "supplier": other.pk, "bank_account": None, "submit": True}
+    # A bank payment needs the supplier's account to pay to (the bank file uses it).
+    no_account = call(owner, "patch", f"payments/{sandi['id']}/", body)
+    assert no_account.status_code == 400 and "bank_account" in no_account.json()
+    done = call(owner, "patch", f"payments/{sandi['id']}/", {**body, "mode": "cheque"})
+    assert done.status_code == 200, done.json()
     assert _ap_bill(owner, g, ob_key) is None
     advice = call(owner, "get", f"payments/{sandi['id']}/").json()["lines"][0]
     assert advice["still_due"] == "0.00" and advice["pay_now"] == "21600.00"
