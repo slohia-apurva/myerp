@@ -5,8 +5,9 @@ they stay at our factory as that customer's own goods, under the customer's
 own "Customer Provided" item, and their BOMs use that item. The purchased item
 names it once ("Customer Provided Item", Item.customer_item).
 
-    Sales Order    "Bill and Hold" ticked: every stock line is an item bought
-                   for this customer. No pick list. Submit makes draft purchase
+    Sales Order    Bill and Hold by its items (no tick since 2026-12-10): every
+                   stock line is an item bought for this customer. No pick
+                   list. Submit makes draft purchase
                    orders tied to the order for what our free stock cannot
                    give (buying/planning.py, Sidharth 2026-12-08); a person
                    submits them. What we already have is held with "Bill and
@@ -72,8 +73,8 @@ def order_problems(party, lines: list[SalesOrderLine]) -> list[str]:
         twin = item.customer_item
         if twin is None:
             out.append(
-                f"Line {ln.position}: {item.name} has no Customer Provided Item. Set it on the "
-                'item ("Stock Planning", "Bill and Hold") or untick "Bill and Hold".'
+                f"Line {ln.position}: {item.name} has no Customer's Own Item (CA Item). Set it "
+                'on the item ("Sales", "Sale And CA Stock").'
             )
         elif twin.customer_id != party.pk:
             whose = twin.customer.name if twin.customer_id else "no customer"

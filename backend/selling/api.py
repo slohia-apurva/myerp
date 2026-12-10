@@ -515,7 +515,6 @@ class OrderSerializer(serializers.Serializer):
     notes = serializers.CharField(required=False, allow_blank=True)
     lines = LineSerializer(many=True)
     charges = ChargeSerializer(many=True, required=False)
-    bill_and_hold = serializers.BooleanField(required=False, default=False)
     in_place = serializers.BooleanField(required=False, default=False)
     submit = serializers.BooleanField(required=False, default=False)
 
@@ -686,7 +685,10 @@ def _save_order(o: SalesOrder, data: dict) -> None:
         )
     # Items bought to be sold and held as the customer's stock ("Purchase for
     # Customer (Bill and Hold)") are never sent: such an order is Bill and Hold by itself, and
-    # goods to be sent go on an order of their own (Sidharth, 2026-12-08).
+    # goods to be sent go on an order of their own (Sidharth, 2026-12-08). The items alone
+    # decide; the form has no tick for it (Sidharth, 2026-12-10, preview
+    # mockups/bill-and-hold/4).
+    data["bill_and_hold"] = False
     held_items = [r.item for r in rows if r.item.default_request_type == Item.PURCHASE_FOR_CUSTOMER]
     if held_items and not line_errors:
         sent = [r.item for r in rows if r.item.maintain_stock and r.item not in held_items]
@@ -1402,7 +1404,7 @@ class OrderItemsView(APIView):
                 ),
                 request.query_params,
             )
-            .select_related("sales_unit", "stock_unit")
+            .select_related("sales_unit", "stock_unit", "customer_item")
             .prefetch_related("units__unit", "gst_rates")
         )
         held = stock.on_hand(items, branch, area) if branch else {}
@@ -1441,6 +1443,13 @@ class OrderItemsView(APIView):
                     "in_stock": _plain(held.get(i.pk, ZERO)) if i.maintain_stock else None,
                     "customer_name": name.name if name else "",
                     "customer_code": name.code if name else "",
+                    # Bought for the customer and kept as their own item: such a line
+                    # makes the order Bill and Hold (Sidharth, 2026-12-10).
+                    "held_as": (
+                        i.customer_item.item_number
+                        if i.default_request_type == Item.PURCHASE_FOR_CUSTOMER and i.customer_item
+                        else ""
+                    ),
                 }
             )
         return Response(out)
