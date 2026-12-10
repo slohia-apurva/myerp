@@ -6612,3 +6612,12 @@ table.report.owner-depts .dept-late .pill {
 .pallet-load .pallet-cell { background: #f6f8f7; vertical-align: top; min-width: 120px; }
 .pallet-load .pallet-cell button { margin-top: 6px; }
 .pallet-load td input.num { width: 110px; }
+
+/* "Make Payment" from Accounts Payable (Payments.tsx MakePaymentPopup): one draft per supplier. */
+.popup.make-payment {
+  width: min(980px, 100%);
+}
+.popup.make-payment table.grid {
+  width: 100%;
+  margin: 10px 0;
+}

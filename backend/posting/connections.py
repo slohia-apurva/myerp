@@ -7,7 +7,8 @@ One request per view: GET v1/companies/<company>/connections/<kind>/<id>/. The
 answer names the chain the entry sits in, then the groups. A kind the person's
 role may not see is left out. Entries two steps away are shown too (the invoice
 made from an order's delivery note), so the whole chain is visible from any
-entry in it. Payments and receipts are not built yet: they show as "later".
+entry in it. Payments show against the bills they pay; receipts are not built
+yet: they show as "later".
 
 Everything is read inside the one company the view is for."""
 
@@ -31,6 +32,7 @@ SEE = {
     "bill_of_entry": ("purchase.view",),
     "supplier_complaint": ("purchase.view",),
     "tds_adjustment": ("accounts.view",),
+    "payment": ("accounts.view",),
     "sales_order": ("sales.view",),
     "pick_list": ("sales.view", "stock.view"),
     "delivery_note": ("sales.view", "stock.view"),
@@ -66,6 +68,7 @@ SHORT = {
     "bill_of_entry": "Bill of Entry",
     "supplier_complaint": "Complaint",
     "tds_adjustment": "TDS Adjustment",
+    "payment": "Payment",
     "sales_order": "SO",
     "pick_list": "Pick List",
     "delivery_note": "DN",
@@ -85,7 +88,6 @@ PURCHASE_CHAIN = [
     "debit_note",
 ]
 SALES_CHAIN = ["sales_order", "pick_list", "delivery_note", "sales_invoice", "credit_note"]
-PAYMENT_LATER = "not built yet: payments against this bill will show here"
 RECEIPT_LATER = "not built yet: money received against this invoice will show here"
 
 
@@ -99,6 +101,7 @@ def _date(obj):
         "note_date",
         "invoice_date",
         "adj_date",
+        "pay_date",
         "boe_date",
         "complaint_date",
         "request_date",
@@ -258,7 +261,7 @@ def _sc(c):
 
 
 def _pi(inv):
-    from buying.models import BillOfEntry, GoodsReceipt, PurchaseReturn, TdsAdjustment
+    from buying.models import BillOfEntry, GoodsReceipt, Payment, PurchaseReturn, TdsAdjustment
 
     base = inv.original if inv.original_id else inv
     receipts = GoodsReceipt.objects.filter(invoices=base)
@@ -282,7 +285,7 @@ def _pi(inv):
         (
             "Paid and Adjusted",
             [
-                ("later", "Payment", PAYMENT_LATER),
+                ("payment", Payment.objects.filter(lines__invoice=inv).distinct()),
                 ("tds_adjustment", TdsAdjustment.objects.filter(lines__invoice=inv)),
             ],
         ),
@@ -401,6 +404,22 @@ def _tdsa(a):
                 (
                     "purchase_invoice",
                     PurchaseInvoice.objects.filter(tds_adjustment_lines__adjustment=a),
+                )
+            ],
+        )
+    ]
+
+
+def _pv(p):
+    from buying.models import PurchaseInvoice
+
+    return [], [
+        (
+            "For Bills",
+            [
+                (
+                    "purchase_invoice",
+                    PurchaseInvoice.objects.filter(payment_lines__payment=p).distinct(),
                 )
             ],
         )
@@ -560,6 +579,7 @@ def _models():
         BillOfEntry,
         DebitNote,
         GoodsReceipt,
+        Payment,
         PurchaseInvoice,
         PurchaseOrder,
         PurchaseReturn,
@@ -587,6 +607,7 @@ def _models():
         "purchase_return": (PurchaseReturn, _pr),
         "debit_note": (DebitNote, _dn_buy),
         "tds_adjustment": (TdsAdjustment, _tdsa),
+        "payment": (Payment, _pv),
         "sales_order": (SalesOrder, _so),
         "pick_list": (PickList, _pick),
         "delivery_note": (DeliveryNote, _dn_sell),
@@ -690,6 +711,7 @@ def _party_groups(company, party):
         BillOfEntry,
         DebitNote,
         GoodsReceipt,
+        Payment,
         PurchaseInvoice,
         PurchaseOrder,
         PurchaseReturn,
@@ -740,7 +762,8 @@ def _party_groups(company, party):
                     None,
                 ),
                 ("tds_adjustment", by(TdsAdjustment, "supplier"), "supplier"),
-                ("later", "Payment / Receipt", "not built yet"),
+                ("payment", by(Payment, "supplier"), "supplier"),
+                ("later", "Receipt", "not built yet"),
             ],
         ),
     ]

@@ -393,11 +393,32 @@ def _set_foreign_opening(ledger: Ledger) -> None:
     ledger.save()
 
 
+def _refuse_paid_bills(bills) -> None:
+    """An opening bill named on a payment stays (its payment points at it)."""
+    from buying.models import PaymentLine
+
+    named = (
+        PaymentLine.objects.filter(opening_bill__in=list(bills))
+        .select_related("opening_bill", "payment")
+        .first()
+    )
+    if named is not None:
+        raise ValidationError(
+            {
+                "opening_bills": [
+                    f"Opening bill {named.opening_bill.ref} is named on payment "
+                    f"{named.payment}; it cannot be removed."
+                ]
+            }
+        )
+
+
 def _save_opening_bills(ledger: Ledger, bills: list[dict] | None) -> None:
     """Replace the ledger's opening bills (when given) and check that they
     add up to its opening balance. Runs inside tenant_atomic, so raising
     undoes the whole save."""
     if not ledger.bill_wise:
+        _refuse_paid_bills(ledger.opening_bills.all())
         ledger.opening_bills.all().delete()
         recorder.touch(ledger)
         return
@@ -438,10 +459,20 @@ def _save_opening_bills(ledger: Ledger, bills: list[dict] | None) -> None:
                 b["fc_amount"] = b["rate"] = None
                 if not b.get("amount") or b["amount"] <= 0:
                     raise ValidationError({"opening_bills": [f"Bill {b['ref']} needs an amount."]})
-        ledger.opening_bills.all().delete()
-        LedgerOpeningBill.objects.bulk_create(
-            LedgerOpeningBill(ledger=ledger, **{**b, "ref": b["ref"].strip()}) for b in bills
-        )
+        # Kept in place by reference: payments name opening bills (buying/payments.py).
+        have = {b.ref.lower(): b for b in ledger.opening_bills.all()}
+        gone = [b for r, b in have.items() if r not in set(refs)]
+        _refuse_paid_bills(gone)
+        LedgerOpeningBill.objects.filter(pk__in=[b.pk for b in gone]).delete()
+        for b in bills:
+            row = have.get(b["ref"].strip().lower())
+            values = {**b, "ref": b["ref"].strip()}
+            if row is None:
+                LedgerOpeningBill.objects.create(ledger=ledger, **values)
+                continue
+            for k, v in values.items():
+                setattr(row, k, v)
+            row.save()
         recorder.touch(ledger)
     total = sum((b.signed for b in ledger.opening_bills.all()), Decimal("0"))
     if ledger.currency is not None:

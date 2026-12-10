@@ -23,6 +23,7 @@ def _models():
         BillOfEntry,
         DebitNote,
         GoodsReceipt,
+        Payment,
         PurchaseInvoice,
         PurchaseOrder,
         PurchaseReturn,
@@ -44,6 +45,7 @@ def _models():
         ("Purchase Orders", [(PurchaseOrder, "submitted_at", submitted)]),
         ("Goods Receipts", [(GoodsReceipt, "submitted_at", submitted)]),
         ("Purchase Invoices", [(PurchaseInvoice, "submitted_at", submitted)]),
+        ("Payments", [(Payment, "submitted_at", submitted)]),
         (
             "Sales Orders, Pick Lists, Delivery Notes, Sales Invoices",
             [

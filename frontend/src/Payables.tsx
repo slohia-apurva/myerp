@@ -12,6 +12,7 @@ import { Fold, openTab, SidePanel, SideRows } from "./Master";
 import { Pager, type Paged } from "./Pager";
 import { excelItem, useServerSearch, type ReportColumn } from "./PurchaseReports";
 import { dmy, rupees } from "./Reports";
+import { MakePaymentPopup } from "./Payments";
 import { People } from "./SupplierMail";
 
 /** Reports › Purchase › Accounts Payable (Sidharth, 2026-11-28, previews mockups/accounts-payable/1
@@ -48,6 +49,7 @@ type BillRow = {
   dn_note: string;
   paid: string;
   paid_note: string;
+  in_draft?: number[];
   balance: string;
   late: number;
   age: string;
@@ -81,7 +83,7 @@ const amount = (v: string) => (Number(v) ? rupees(v) : "");
 const days = (n: number) => (n > 60 ? <span className="late">{n}</span> : n || "");
 const bucketName = (labels: string[], i: number, byBill: boolean) => (i === 0 && !byBill ? labels[0] : `${labels[i]} days`);
 
-export function PayablesPage({ companyId, canMail }: { companyId: number; canMail: boolean }) {
+export function PayablesPage({ companyId, canMail, canPay }: { companyId: number; canMail: boolean; canPay: boolean }) {
   const [asOn, setAsOn] = useKept("Payables.asOn", today());
   const [view, setView] = useKept("Payables.view", "suppliers");
   const [ageBy, setAgeBy] = useKept("Payables.ageBy", "due");
@@ -100,6 +102,8 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
   // still on hand have the other view's shape, and drawing them as this view's crashed the screen.
   const [got, setGot] = useState<{ view: string; report: Report<SupplierRow | BillRow> } | null>(null);
   const [error, setError] = useState<unknown>("");
+  const [paying, setPaying] = useState(false);
+  const [again, setAgain] = useState(0); // read afresh once drafts are made
   const bills = view === "bills";
   const data = got?.view === view ? got.report : null;
   const byBill = ageBy === "bill";
@@ -162,6 +166,16 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
         <>
           {amount(r[key])}
           {r[`${key}_note`] && <div className="small-inline">{r[`${key}_note`]}</div>}
+          {key === "paid" && (r.in_draft?.length ?? 0) > 0 && (
+            <div className="small-inline">
+              in draft{" "}
+              {r.in_draft?.map((id) => (
+                <a key={id} href={`#/companies/${companyId}/payments?view=${id}`}>
+                  payment
+                </a>
+              ))}
+            </div>
+          )}
         </>
       ),
       text: (r) => amount(r[key]),
@@ -242,7 +256,7 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
     setError("");
     setGot(null);
     api<Report<SupplierRow | BillRow>>(query({ page: String(page) })).then((report) => setGot({ view, report }), setError);
-  }, [query, page, view]);
+  }, [query, page, view, again]);
 
   const title = "Accounts Payable";
   const branchName = data?.branches.find((b) => String(b.id) === branch)?.name;
@@ -433,7 +447,7 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
           <button type="button" className="link" onClick={() => setTicked({})}>
             Clear Ticks
           </button>
-          <button type="button" disabled title="Comes with the Payment entry">
+          <button type="button" disabled={!canPay} title={canPay ? "One draft payment per supplier" : "Your role does not make payments"} onClick={() => setPaying(true)}>
             Make Payment
           </button>
         </div>
@@ -508,7 +522,7 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
           <Pager data={data} noun={bills ? "bills" : "suppliers"} onPage={setPage} />
           <p className="small no-print">
             {bills
-              ? 'Tick bills to see what they come to; "Make Payment" will use the ticks once the Payment entry is built. The grey line under an amount names what made it: the TDS section (and any TDS Adjustment), the debit note numbers, the payments. Click a bill number to open the purchase invoice.'
+              ? 'Tick bills to see what they come to; "Make Payment" makes one draft payment per supplier for the ticked bills. The grey line under an amount names what made it: the TDS section (and any TDS Adjustment), the debit note numbers, the payments. Click a bill number to open the purchase invoice.'
               : 'Click a supplier to see its ageing at the right. Due dates come from each bill\'s credit term. Balance is the bill amount less TDS, debit notes and payments set against it; bills brought from the old books are included. The totals cover every page.'}
           </p>
         </div>
@@ -529,6 +543,19 @@ export function PayablesPage({ companyId, canMail }: { companyId: number; canMai
           />
         )}
       </div>
+      {paying && (
+        <MakePaymentPopup
+          companyId={companyId}
+          bills={tickedIds}
+          onClose={(made) => {
+            setPaying(false);
+            if (made) {
+              setTicked({});
+              setAgain((n) => n + 1);
+            }
+          }}
+        />
+      )}
     </section>
   );
 }
