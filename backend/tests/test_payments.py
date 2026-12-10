@@ -127,7 +127,9 @@ def test_part_payment_and_on_account_post_and_show_on_accounts_payable(
     for layout in ("", "&layout=voucher"):
         pdf = call(accountant, "get", f"payments/{p['id']}/pdf/?download=1{layout}")
         assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
-    conn = call(accountant, "get", f"companies/{g['company']}/connections/purchase_invoice/{inv['id']}/")
+    conn = call(
+        accountant, "get", f"companies/{g['company']}/connections/purchase_invoice/{inv['id']}/"
+    )
     kinds = [k for grp in conn.json()["groups"] for k in grp["kinds"]]
     assert any(k["type"] == "payment" and k["count"] == 1 for k in kinds)
 
@@ -136,7 +138,9 @@ def test_part_payment_and_on_account_post_and_show_on_accounts_payable(
     assert gone.status_code == 400 and "Payment" in str(gone.json())
 
     # Cancel (Owner) reverses the books and opens the bill again.
-    assert call(accountant, "post", f"payments/{p['id']}/cancel/", {"reason": "x"}).status_code == 403
+    assert (
+        call(accountant, "post", f"payments/{p['id']}/cancel/", {"reason": "x"}).status_code == 403
+    )
     back = call(owner, "post", f"payments/{p['id']}/cancel/", {"reason": "Wrong bank"})
     assert back.status_code == 200 and back.json()["status"] == "cancelled"
     assert _owed(alpha, g) == owed
@@ -165,8 +169,15 @@ def test_a_bill_is_never_paid_twice(billed, owner, alpha):
     # Two drafts each paying the whole bill: the second Submit finds it paid.
     first = _pay(owner, g, [{"key": key, "amount": str(owed)}]).json()
     second = _pay(owner, g, [{"key": key, "amount": str(owed)}]).json()
-    assert call(owner, "patch", f"payments/{first['id']}/", {**_body_of(g, first), "submit": True}).status_code == 200
-    again = call(owner, "patch", f"payments/{second['id']}/", {**_body_of(g, second), "submit": True})
+    assert (
+        call(
+            owner, "patch", f"payments/{first['id']}/", {**_body_of(g, first), "submit": True}
+        ).status_code
+        == 200
+    )
+    again = call(
+        owner, "patch", f"payments/{second['id']}/", {**_body_of(g, second), "submit": True}
+    )
     assert again.status_code == 400 and "not an open bill" in str(again.json())
     assert _owed(alpha, g) == 0
 
@@ -219,15 +230,24 @@ def test_make_payment_makes_one_draft_per_supplier_and_uses_a_saved_draft(
 
     # An opening bill named on a payment cannot be removed from the ledger.
     with use_tenant(alpha):
-        from core.api import _refuse_paid_bills
         from rest_framework.exceptions import ValidationError
+
+        from core.api import _refuse_paid_bills
 
         with pytest.raises(ValidationError):
             _refuse_paid_bills([old])
 
     # A paid opening bill drops off Accounts Payable once submitted.
     p = call(owner, "get", f"payments/{sandi['id']}/").json()
-    assert call(owner, "patch", f"payments/{sandi['id']}/", {**_body_of(g, p), "supplier": other.pk, "bank_account": None, "submit": True}).status_code == 200
+    assert (
+        call(
+            owner,
+            "patch",
+            f"payments/{sandi['id']}/",
+            {**_body_of(g, p), "supplier": other.pk, "bank_account": None, "submit": True},
+        ).status_code
+        == 200
+    )
     assert _ap_bill(owner, g, ob_key) is None
     advice = call(owner, "get", f"payments/{sandi['id']}/").json()["lines"][0]
     assert advice["still_due"] == "0.00" and advice["pay_now"] == "21600.00"
