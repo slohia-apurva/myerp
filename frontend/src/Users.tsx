@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ErrorNote, useOpenParam } from "./ErrorNote";
+import { ErrorNote, SaveErrorPopup, useOpenParam } from "./ErrorNote";
 import { api, upload, SignedIn } from "./api";
 import { Activity, WithActivity } from "./Audit";
 import { ActionCells, ActionHeads, ActiveButton, FormBody } from "./RowActions";
@@ -267,6 +267,7 @@ function UserForm(props: {
       )}
       </FormBody>
       <ErrorNote error={error} />
+      <SaveErrorPopup error={error} />
       <div className="buttons">
         <button disabled={busy || (!user && !email)}>Save</button>
         <button type="button" className="link" onClick={props.onCancel}>
@@ -483,6 +484,7 @@ function RoleForm(props: {
       ))}
       </FormBody>
       <ErrorNote error={error} />
+      <SaveErrorPopup error={error} />
       <div className="buttons">
         {!props.readOnly && <button>Save</button>}
         <button type="button" className="link" onClick={props.onCancel}>

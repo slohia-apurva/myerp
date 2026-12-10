@@ -1,7 +1,7 @@
 import { TdsSectionPicker, useTdsSections } from "./Tds";
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { ErrorNote, useOpenParam } from "./ErrorNote";
-import { api, type SignedIn } from "./api";
+import { ErrorNote, type FieldPlace, SaveErrorPopup, useOpenParam } from "./ErrorNote";
+import { ApiError, api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
 import { exportSearch, useExchange } from "./Exchange";
@@ -1204,6 +1204,26 @@ function factors(stock: string, rows: Row[]): Map<string, number> {
   return f;
 }
 
+/** Where the item fields the server names on a refused Save live, for "Go to field" (SaveErrorPopup). */
+const ITEM_FIELDS: Record<string, FieldPlace> = {
+  name: { label: "Item Name" },
+  item_group: { label: "Item group", section: "general" },
+  brand: { label: "Brand", section: "general" },
+  hsn: { label: "HSN code", section: "general" },
+  delivery_hsn: { label: "Delivery HSN code", section: "general" },
+  stock_unit: { label: "Default unit of measure", section: "general" },
+  purchase_unit: { label: "Default Purchase Unit", section: "purchase" },
+  purchase_charge: { label: "Use as Purchase Charge", section: "purchase" },
+  reverse_charge: { label: "Reverse Charge", section: "purchase" },
+  sales_unit: { label: "Default Sales Unit", section: "sales" },
+  sales_charge: { label: "Use as Sales Charge", section: "sales" },
+  party_names: { label: "Supplier Names", section: "purchase" },
+  customer: { label: "Customer", section: "customer-provided" },
+  gst_rates: { label: "GST Rates", section: "gst" },
+  plans: { label: "By Branch", section: "stock" },
+  units: { label: "Units Of Measure", section: "units" },
+};
+
 const ITEM_SECTIONS = ["general", "purchase", "sales", "manufacturing", "customer-provided", "gst", "stock", "units", "accounts", "connections"] as const;
 type ItemSection = "none" | (typeof ITEM_SECTIONS)[number];
 
@@ -1507,17 +1527,17 @@ function ItemForm(props: {
     // the browser cannot check them: check here and take the person there.
     if (!name.trim() || !stock || !hsn || !group || (jobWork && !deliveryHsn)) {
       setTab("general");
-      setError(
-        !name.trim()
-          ? "Give the item name at the top."
-          : !stock
-            ? "Pick the default unit of measure on the General tab."
-            : !hsn
-              ? "Pick the HSN code on the General tab."
-              : !group
-                ? "Pick the item group on the General tab."
-                : "Pick the delivery HSN code on the General tab.",
-      );
+      // Named by field, so the save error popup offers "Go to field".
+      const [field, message] = !name.trim()
+        ? ["name", "Give the item name at the top."]
+        : !stock
+          ? ["stock_unit", "Pick the default unit of measure on the General tab."]
+          : !hsn
+            ? ["hsn", "Pick the HSN code on the General tab."]
+            : !group
+              ? ["item_group", "Pick the item group on the General tab."]
+              : ["delivery_hsn", "Pick the delivery HSN code on the General tab."];
+      setError(new ApiError(message, 400, undefined, undefined, { [field]: [message] }));
       return;
     }
     setBusy(true);
@@ -2605,6 +2625,7 @@ function ItemForm(props: {
         )}
         </ItemFold>
       <ErrorNote error={error} />
+      <SaveErrorPopup error={error} fields={ITEM_FIELDS} onSection={(k) => setTab(k as ItemSection)} />
         </div>
         <div className="side-col">
           {it && props.companyId ? <SetupCheckPanel itemId={it.id} companyId={props.companyId} stamp={JSON.stringify(it)} onSection={(k) => setTab(k as ItemSection)} /> : null}

@@ -1,6 +1,6 @@
 import type { FormEvent, ReactNode } from "react";
 import { PageHeader } from "./Brand";
-import { ErrorNote } from "./ErrorNote";
+import { ErrorNote, type FieldPlace, SaveErrorPopup } from "./ErrorNote";
 import { ShareWith } from "./ShareWith";
 
 /** Pieces every master screen shares in the new layout (Sidharth, 2026-11-13):
@@ -152,6 +152,10 @@ export function FormPage(props: {
   activity?: ReactNode;
   /** A saved record: the "Share With" box (ShareWith.tsx). `master` for one shared by every company. */
   share?: { type: string; id: number; master?: boolean };
+  /** For "Go to field" in the save error popup: fields whose label is not their name in words. */
+  fields?: Record<string, FieldPlace>;
+  /** Opens a folding section or tab (its "data-fold" / "data-tab" code) for "Go to field". */
+  onSection?: (section: string) => void;
   children: ReactNode;
 }) {
   return (
@@ -178,6 +182,7 @@ export function FormPage(props: {
             {props.children}
           </fieldset>
           <ErrorNote error={props.error} />
+          <SaveErrorPopup error={props.error} fields={props.fields} onSection={props.onSection} />
         </div>
         <div className="side-col">
           {(props.disabled || props.switches) && (

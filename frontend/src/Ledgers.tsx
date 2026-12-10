@@ -2,7 +2,7 @@ import { TdsSectionPicker } from "./Tds";
 import { HoldBanner, useHold } from "./HoldBanner";
 import { Combobox } from "./Combobox";
 import { announceCreated, announceSaved, closeThisTab, creatable, useCreated, useNewName, type Creatable } from "./Create";
-import { useOpenParam } from "./ErrorNote";
+import { type FieldPlace, useOpenParam } from "./ErrorNote";
 import { FormEvent, KeyboardEvent, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { api, SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
@@ -464,6 +464,13 @@ function LedgerList(props: { companyId: number; groupId?: number; session: Signe
     </section>
   );
 }
+
+/** Party lists that have no label of their own, for "Go to field" in the save error popup. */
+const PARTY_FIELDS: Record<string, FieldPlace> = {
+  addresses: { label: "Addresses", section: "addresses" },
+  contacts: { label: "Contacts", section: "contacts" },
+  bank_accounts: { label: "Bank Details", section: "banks" },
+};
 
 /** The form of one ledger, alone in its own tab: Save and Cancel close the tab. */
 function LedgerFormTab(props: { companyId: number; form: string; session: SignedIn }) {
@@ -1004,6 +1011,8 @@ function LedgerForm(props: {
       sub={l ? l.name : undefined}
       formId="ledger-form"
       onSubmit={save}
+      fields={PARTY_FIELDS}
+      onSection={(code) => setTab(code as PartyTab)}
       onCancel={props.onCancel}
       error={error}
       readOnly={dis}
