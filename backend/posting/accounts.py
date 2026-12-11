@@ -227,9 +227,17 @@ def missing_accounts(company: Company, lines, needs=(STOCK, COGS)) -> list[dict]
         if group is None:
             continue
         accounts = _accounts(company, item)
+        wants = needs
+        if item.consumable:
+            # A consumable is never in a stock ledger; it is booked to its own
+            # Expense Account, else its group's COGS/Expense Ledger.
+            own = ItemAccount.objects.filter(item=item, company=company).exists()
+            wants = [k for k in needs if k != STOCK and not (k == COGS and own)]
+            if STOCK in needs and not own and COGS not in wants:
+                wants.append(COGS)
         missing = [
             ACCOUNT_LABELS[k]
-            for k in needs
+            for k in wants
             if accounts is None or getattr(accounts, f"{k}_ledger_id") is None
         ]
         if not missing:

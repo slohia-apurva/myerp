@@ -200,6 +200,8 @@ class StockSummaryView(APIView):
                     "item": it,
                     "item_number": item_obj.item_number,
                     "item_name": item_obj.name,
+                    # Kept at nil value: shown with a "Consumable" tag.
+                    "consumable": item_obj.consumable,
                     # Item Group and Brand columns (Sidharth, 2026-12-04, preview
                     # mockups/stock-summary/1-group-brand-and-filtered-preview.png).
                     "item_group": item_obj.item_group.name if item_obj.item_group else "",

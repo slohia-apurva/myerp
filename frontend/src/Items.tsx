@@ -97,6 +97,8 @@ export type Item = {
   qc_required: boolean;
   default_request_type: string;
   maintain_stock: boolean;
+  /** "Stock Value: Consumable": stock kept at nil value, booked as used on receipt. */
+  consumable: boolean;
   allow_purchase: boolean;
   purchase_charge: boolean;
   sales_charge: boolean;
@@ -399,6 +401,7 @@ function ItemList({ session, company, partyCompanyId }: { session: SignedIn; com
     { key: "sales_unit", label: "Sales Unit", search: "sales_unit", cell: (i) => (i.sales_unit ? labelFor(units, i.sales_unit, i.sales_unit_name) : "") },
     { key: "purchase_unit", label: "Purchase Unit", search: "purchase_unit", cell: (i) => (i.purchase_unit ? labelFor(units, i.purchase_unit, i.purchase_unit_name) : "") },
     { key: "maintain_stock", label: "Maintain Stock", cell: (i) => yes(i.maintain_stock) },
+    { key: "consumable", label: "Consumable", cell: (i) => yes(i.consumable) },
     { key: "batches", label: "Track Batches", cell: (i) => yes(i.batch_tracked) },
     { key: "qc", label: "QC Required", cell: (i) => yes(i.qc_required) },
     { key: "allow_purchase", label: "Allow Purchase", cell: (i) => yes(i.allow_purchase) },
@@ -878,7 +881,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
     <section className="page">
       <PageHeader
         title={i?.name ?? "Item"}
-        sub={i ? `${i.item_number} · ${typeLabel(i.item_type)}${i.maintain_stock ? " · Stock kept" : ""}${i.is_active ? "" : " · inactive"}` : undefined}
+        sub={i ? `${i.item_number} · ${typeLabel(i.item_type)}${i.maintain_stock ? " · Stock kept" : ""}${i.consumable ? " · Consumable" : ""}${i.is_active ? "" : " · inactive"}` : undefined}
         actions={
           <>
             {i && canEdit && (
@@ -915,6 +918,9 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                   ["Brand", i.brand_name ?? ""],
                   ["Main Fulfilment", requestLabel(i.default_request_type) || "Not set"],
                   ["Used For", [i.allow_sales && "Sales", i.allow_purchase && "Purchase", i.maintain_stock && "Stock kept"].filter(Boolean).join(", ") || "Nothing ticked"],
+                  ...(i.maintain_stock && i.item_type === "goods" && i.default_request_type !== "customer_provided"
+                    ? ([["Stock Value", i.consumable ? "Consumable (booked as consumed on receipt, stock at zero value)" : "Valued"]] as [string, string][])
+                    : []),
                   ["Notes", i.notes],
                 ]}
               />
@@ -1344,6 +1350,7 @@ function ItemForm(props: {
   const [name, setName] = useState(props.copyOf ? `${props.copyOf.name} (copy)` : (it?.name ?? props.startName ?? ""));
   const [type, setType] = useState(from?.item_type ?? "goods");
   const [stocked, setStocked] = useState(from?.maintain_stock ?? true); // "Maintain stock", whatever the type
+  const [consumable, setConsumable] = useState(from?.consumable ?? false);
   const [disabled, setDisabled] = useState(it ? !it.is_active : false);
   const [allowPurchase, setAllowPurchase] = useState(from?.allow_purchase ?? true);
   const [purchaseCharge, setPurchaseCharge] = useState(from?.purchase_charge ?? false);
@@ -1549,6 +1556,7 @@ function ItemForm(props: {
       name,
       item_type: type,
       maintain_stock: stocked,
+      consumable: consumable && type === "goods" && stocked && requestType !== "customer_provided",
       allow_purchase: allowPurchase,
       purchase_charge: type === "service" && purchaseCharge,
       sales_charge: type === "service" && salesCharge,
@@ -1839,6 +1847,22 @@ function ItemForm(props: {
               </label>
               <p className="small">"Maintain Stock" says whether stock of this item is kept, goods or service.</p>
             </fieldset>
+            {type === "goods" && stocked && requestType !== "customer_provided" && (
+              <fieldset className="item-checks">
+                <legend>Stock Value</legend>
+                <Locked on={locked("consumable")}>
+                  <label className="check">
+                    <input type="radio" name="stock-value" checked={!consumable} onChange={() => setConsumable(false)} />
+                    Valued
+                  </label>
+                  <label className="check">
+                    <input type="radio" name="stock-value" checked={consumable} onChange={() => setConsumable(true)} />
+                    Consumable: booked as consumed on receipt, stock at zero value
+                  </label>
+                </Locked>
+                <p className="small">"Valued": stock carries its purchase cost and is charged when used, sold or made into goods (tea, pouches, cartons). "Consumable": the Goods Receipt books the cost straight to the item's Expense Account (Accounts below); quantity is still kept in bins and bags and drops when issued (spares, oil, packing tape, stationery). Locked once the item has stock entries.</p>
+              </fieldset>
+            )}
           </div>
         </Section>
         {true && (

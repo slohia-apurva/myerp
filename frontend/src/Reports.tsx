@@ -18,7 +18,7 @@ import { useScheduleEmail } from "./ReportSchedules";
 type Branch = { id: number; name: string };
 type ItemRow = { id: number; name: string; item_number: string; maintain_stock?: boolean };
 
-type SummaryLine = { item: number; item_number: string; item_name: string; item_group: string; brand: string; batch: string; batch_id: number | null; warehouse: string; bin: string; branch_id: number; location_id: number; unit: string; qty: string; rate: string; value: string };
+type SummaryLine = { item: number; item_number: string; item_name: string; consumable?: boolean; item_group: string; brand: string; batch: string; batch_id: number | null; warehouse: string; bin: string; branch_id: number; location_id: number; unit: string; qty: string; rate: string; value: string };
 type Summary = { company_name: string; as_on: string; lines: SummaryLine[]; total_value: string };
 
 type Entry = { type: string; type_label: string; id: number; number: string; page: string };
@@ -281,7 +281,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                     {r.item_number}
                   </a>
                 </td>
-                <td>{r.item_name}</td>
+                <td>{r.item_name}{r.consumable && <> <span className="tag">Consumable</span></>}</td>
                 <td>{r.item_group}</td>
                 <td>{r.brand}</td>
                 <td>

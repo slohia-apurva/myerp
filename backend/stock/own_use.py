@@ -367,6 +367,8 @@ def _submit(e: OwnUse, user) -> None:
         cr: dict[int, Decimal] = defaultdict(lambda: ZERO)
         ledgers = {}
         for (ln, _), value in zip(owners, values, strict=True):
+            if ln.item.consumable:  # booked as used on receipt: quantity only
+                continue
             charge = _ledger_of(e, ln)
             stock = accounts.stock_ledger(e.company, ln.item)
             ledgers[charge.pk], ledgers[stock.pk] = charge, stock
@@ -437,6 +439,8 @@ def ledger_posting(e: OwnUse) -> dict:
     cr: dict = defaultdict(lambda: ZERO)
     names: dict = {}
     for ln in _lines(e):
+        if ln.item.consumable:  # booked as used on receipt: quantity only
+            continue
         cost = _estimate(e, ln)
         charge = _ledger_of(e, ln)
         key = charge.pk if charge else f"x{ln.position}"
