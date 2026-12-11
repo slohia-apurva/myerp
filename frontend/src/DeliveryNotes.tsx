@@ -49,6 +49,8 @@ type Line = {
   item: number;
   item_name: string;
   item_number?: string;
+  /** Billed but never sent: an item kept out of stock, e.g. a printing cylinder (Sidharth, 2026-12-10). */
+  not_sent?: boolean;
   hsn: string;
   unit_name: string;
   stock_unit_name: string;
@@ -456,7 +458,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
     );
   const set = (patch: Partial<Fields>) => setFields({ ...fields, ...patch });
   const lines = note.lines ?? [];
-  const sentOf = (l: Line) => (draft ? bins.filter((b) => b.line === l.id).reduce((s, b) => s + (Number(b.qty) || 0), 0) / Number(l.factor) : Number(l.qty));
+  const sentOf = (l: Line) => (draft && !l.not_sent ? bins.filter((b) => b.line === l.id).reduce((s, b) => s + (Number(b.qty) || 0), 0) / Number(l.factor) : Number(l.qty));
   const taxableOf = (l: Line) => (draft ? sentOf(l) * Number(l.rate) : Number(l.taxable));
   const taxable = lines.reduce((s, l) => s + taxableOf(l), 0);
   const palletLines = lines.map((l) => ({ id: l.id, position: l.position, item_name: l.item_name, unit_name: l.unit_name, sent: sentOf(l) }));
@@ -717,6 +719,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                         <td>
                           <b>{l.item_name}</b>
                           <div className="small">{l.item_number && `${l.item_number} · `}HSN {l.hsn}</div>
+                          {l.not_sent && <span className="tag" title="Billed with this note's invoice; kept by the supplier, so it is not picked and does not travel">Not Sent</span>}
                           <LineLicenceNote line={l} unitName={l.unit_name} />
                         </td>
                         <td className="num">{l.ordered}</td>
@@ -728,10 +731,16 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                         <td className="num">{money(taxableOf(l))}</td>
                         {submitted && <td className="num">{money(l.cost)}</td>}
                         <td className="nowrap">
+                          {l.not_sent ? (
+                            <span className="small">No bins</span>
+                          ) : (
+                          <>
                           <button type="button" className="link" aria-expanded={isOpen} onClick={() => setOpenLine(isOpen ? null : l.id)}>
                             {isOpen ? "▾" : "▸"} {count} {count === 1 ? "bin" : "bins"}
                           </button>{" "}
                           {draft && (over ? <span className="bad-note">✕</span> : <span className="ok-note">✓</span>)}
+                          </>
+                          )}
                         </td>
                       </tr>,
                     ];

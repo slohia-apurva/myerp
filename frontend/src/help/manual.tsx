@@ -7177,6 +7177,20 @@ export const MANUAL: Chapter[] = [
             is more than that.
           </li>
           <li>
+            Goods we bill but never send, such as printing cylinders, plates
+            and punching dies that stay with the printer, are items with
+            "Maintain stock" off. Put them on an ordinary line: the line shows
+            "Not Sent". They get no pick list, no bins and no e-way bill of
+            their own; the order's first Delivery Note carries them in full
+            without moving any stock, so they are billed on the order's first
+            Sales Invoice. When an order has only such lines, there is nothing
+            to pick: after "Submit" use "Create ▾" › "Sales Invoice", which
+            makes the draft invoice at once (and "Open Saved Draft: Sales
+            Invoice" opens it again). Note that an e-way bill made with the
+            e-invoice covers the whole invoice, so a cylinder billed on the
+            same invoice as goods that travel is in its value.
+          </li>
+          <li>
             Under "Charges" add freight, packing or other charges billed to the
             customer. Each is a service item ticked "Use as Sales Charge" in
             the Items master (in the "Switches" panel).
