@@ -116,3 +116,59 @@ def test_a_locked_month_stops_the_recost(books):  # noqa: F811
         )
         with pytest.raises(ValidationError, match="month is locked"):
             receive(b, 3, "100", "8", date(2026, 4, 10))
+
+
+# A receipt's value changed: the cost follows the goods (preview cost-follows-goods/1)
+
+
+def _moved(b, n, qty, day, to):
+    """Goods moved on as ex-bond clearance moves them: out of one place, into
+    another with the value they left at (a carrying pair of vouchers)."""
+    from posting.service import StockLine, Voucher, post
+
+    out = post(
+        Voucher(b["company"], b["branch"], day, "bill_of_entry_out", n, f"BOE-{n}"),
+        stock=[StockLine(b["tea"], b["store"], -D(qty))],
+    )
+    post(
+        Voucher(b["company"], b["branch"], day, "bill_of_entry", n, f"BOE-{n}"),
+        stock=[StockLine(b["tea"], b[to], D(qty), value=-out.stock_values[0])],
+    )
+
+
+def test_a_bills_difference_follows_moved_and_used_goods(books):  # noqa: F811
+    from posting import recost
+    from posting.models import CostFollow
+    from posting.service import GLLine, Voucher, post
+
+    b = books
+    with use_tenant(b["tenant"]), tenant_atomic():
+        receive(b, 1, "100", "100", D1)  # 10,000
+        _moved(b, 7, "30", D2, "bin")  # 30 kg moved to bin A-02
+        issue(b, 2, "20", D3)  # 20 kg used
+        effect = recost.Effect()
+        lots = recost.receipt_lots("test_receipt", 1, b["tea"].pk)
+        held = recost.spread(lots, D("700"), effect)
+        assert held == D("560.00")  # 50 here + 30 moved, at 7 a kg
+        supplier = accounts.system_ledger(b["company"], accounts.GRNI)
+        post(
+            Voucher(b["company"], b["branch"], D4, "test_bill", 1, "B-1"),
+            gl=[*effect.lines(), GLLine(supplier, credit=D("700"))],
+            revalue=effect.revalue,
+        )
+        recost.finish("test_bill", 1, effect)
+        ppd = accounts.system_ledger(b["company"], accounts.PRICE_DIFFERENCE)
+        assert gl_balance(ppd) == D("140.00")  # the 20 kg used (a test issue's ledger)
+        left = {
+            lot.move.voucher_type: (lot.qty_left, lot.value_left)
+            for lot in StockLot.objects.filter(item=b["tea"]).select_related("move")
+        }
+        assert left == {
+            "test_receipt": (D("50"), D("5350.00")),  # 50 at 107
+            "bill_of_entry": (D("30"), D("3210.00")),  # moved, and revalued too
+        }
+        books_agree(b)
+        assert CostFollow.objects.filter(voucher_type="test_bill").count() == 3
+        cancel("test_bill", 1)
+        assert gl_balance(ppd) == D("0.00")
+        books_agree(b)

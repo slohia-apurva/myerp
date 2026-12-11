@@ -54,7 +54,7 @@ from core import attachments, numbering, paging
 from core.api import Signed
 from core.companies import visible_companies
 from core.models import Item
-from posting import accounts, service
+from posting import accounts, recost, service
 from posting.models import GLEntry
 from posting.service import GLLine, Voucher, money
 from tenancy.context import tenant_atomic
@@ -802,6 +802,7 @@ def _submit_charges(note: DebitNote, user) -> None:
     gl, revalue = _charge_plan(note)
     voucher = Voucher(note.company, note.branch, note.note_date, KIND, note.pk, note.number, user)
     service.post(voucher, gl=gl, revalue=revalue)
+    recost.finish(KIND, note.pk, getattr(note, "cost_follow", None))
 
 
 def _submit_rate(note: DebitNote, user) -> None:
@@ -819,6 +820,7 @@ def _submit_rate(note: DebitNote, user) -> None:
     gl, revalue, per_line = _rate_plan(note)
     voucher = Voucher(note.company, note.branch, note.note_date, KIND, note.pk, note.number, user)
     service.post(voucher, gl=gl, revalue=revalue)
+    recost.finish(KIND, note.pk, getattr(note, "cost_follow", None))
     for ln in lines:
         ln.stock_difference, ln.price_difference = per_line[ln.pk]
         ln.save(update_fields=["stock_difference", "price_difference"])

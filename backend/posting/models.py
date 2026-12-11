@@ -220,3 +220,30 @@ class StockRecostSwap(models.Model):
 
     def __str__(self) -> str:
         return f"{self.qty} from lot {self.from_lot_id} to lot {self.to_lot_id}"
+
+
+class CostFollow(models.Model):
+    """Where part of a change in a receipt's value went (Sidharth, 2026-12-11,
+    preview mockups/cost-follows-goods/1): stock still held (`lot`, in any bin
+    or branch) or an issue that used the goods (`move`), and the ledger it was
+    booked to. Written by the document that changed the value (a bill at
+    another rate, customs duty, a supplementary bill, a debit note), for its
+    "Where The Extra Cost Went" box and to take it back on a cancel."""
+
+    voucher_type = models.CharField(max_length=30)
+    voucher_id = models.PositiveBigIntegerField()
+    lot = models.ForeignKey(
+        StockLot, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    move = models.ForeignKey(
+        StockMove, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    ledger = models.ForeignKey("core.Ledger", on_delete=models.PROTECT, related_name="+")
+    qty = models.DecimalField(max_digits=18, decimal_places=6)
+    value = models.DecimalField(max_digits=18, decimal_places=2)
+
+    class Meta:
+        indexes = [models.Index(fields=["voucher_type", "voucher_id"])]
+
+    def __str__(self) -> str:
+        return f"{self.voucher_type} {self.voucher_id}: {self.value} to {self.ledger_id}"

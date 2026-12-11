@@ -16,7 +16,7 @@ import { LedgerPosting } from "./LedgerPosting";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
-import { StockEntries } from "./StockEntries";
+import { CostFollowed, StockEntries } from "./StockEntries";
 
 /** Entry › Purchase › Bill of Entry (Sidharth, 2026-12-04, previews mockups/bill-of-entry/1-2): the customs
  * bill of entry of an import goods receipt. Its duties (BCD, SWS, other) go onto the cost of the batches still
@@ -1445,6 +1445,7 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
               <p className="pre">{entry.notes}</p>
             </Fold>
           )}
+          <CostFollowed companyId={companyId} kind="bill_of_entry" id={entry.id} stamp={entry.status} />
           <Connections companyId={companyId} kind="bill_of_entry" id={entry.id} stamp={entry.status} />
         </div>
         <DocSide type="bill_of_entry" id={entry.id} onChange={() => setFiles((n) => n + 1)}>
