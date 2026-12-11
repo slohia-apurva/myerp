@@ -5932,9 +5932,15 @@ export const MANUAL: Chapter[] = [
             not Received", GST goes to "Input CGST", "Input SGST" or "Input
             IGST" (made automatically under Duties &amp; Taxes), and the supplier
             is credited with the due dates. If the bill's rate differs from the
-            receipt's, the difference goes into the cost of the stock still on
-            hand, and the part already used goes to "Purchase Price Difference".
-            No stock moves: the receipt brought the goods in.
+            receipt's (or charges are added to stock cost), the difference
+            follows the goods to where they are now: stock still held, in any
+            bin or branch, is revalued; goods already used take their share into
+            the ledger that booked their use ("Cost of Goods Sold" once
+            invoiced, "Goods Delivered but Bills not Made" before that, the Own
+            Use ledger, "Stock Adjustment"). Goods sent back to the supplier take
+            none: the Debit Note settles them. The "Where The Extra Cost Went"
+            box lists each place, its entry, quantity, share and ledger. No
+            stock moves: the receipt brought the goods in.
           </li>
           <li>
             An import bill: a goods receipt in a foreign currency (the order
@@ -6075,8 +6081,8 @@ export const MANUAL: Chapter[] = [
             Invoice Date", and the "Supplier's Bill Total". "Submit" credits the
             supplier with due dates from the original's credit term, counted
             from this bill's date, books the extra input GST, and adds the extra
-            to the cost of the stock still on hand; the part for goods already
-            used goes to "Purchase Price Difference". No quantity moves. It shows
+            to the goods wherever they are now, as for an invoice ("Where The
+            Extra Cost Went"). No quantity moves. It shows
             in the list with a "Supplementary" tag and is cancelled like any
             invoice.
           </li>
@@ -6426,8 +6432,9 @@ export const MANUAL: Chapter[] = [
           <li>
             "Submit" gives the entry its number and posts it on the bill of
             entry date: the customs duty (BCD + SWS + Other) goes onto the cost
-            of the receipt's batches still in stock, and the part for goods
-            already used goes to "Purchase Price Difference"; the IGST goes to
+            of the receipt's goods wherever they are now, and goods already used
+            take their share into the ledger that booked their use ("Where The
+            Extra Cost Went"); the IGST goes to
             "Input IGST"; "Customs Duty Payable" or the CHA is credited with the
             total. No stock moves. "Ledger Posting" shows the entries before and
             after.
@@ -6824,9 +6831,10 @@ export const MANUAL: Chapter[] = [
           Every line of the bill is listed at the quantity billed and kept;
           type the "Agreed Rate" on the lines whose price came down (lower "Qty"
           if only part gets the new rate). "Submit" debits the supplier,
-          reverses that much input GST and takes the difference off the cost of
-          the stock still on hand; the part for goods already used goes to
-          "Purchase Price Difference". No quantity moves. A higher price needs a
+          reverses that much input GST and takes the difference off the goods
+          wherever they are now: stock still held costs less, goods already
+          used take their share off the ledger that booked their use ("Where
+          The Extra Cost Went"). No quantity moves. A higher price needs a
           Supplementary Bill instead (see Purchase invoices).
         </p>
         <p>
@@ -6842,8 +6850,8 @@ export const MANUAL: Chapter[] = [
           debits the supplier and reverses that much input GST. "How It Comes
           Off" says where the charge goes: freight the goods receipt added to
           the goods' cost ("From the goods' stock cost") is taken off the cost
-          of those goods still in store, and the share for goods already used
-          or sold goes to "Purchase Price Difference"; any other charge ("From
+          of those goods wherever they are now, and the share for goods already
+          used or sold comes off the ledger that booked their use; any other charge ("From
           the charge's expense") is credited back to its own expense ledger. No
           quantity moves. "Cancel debit note" puts the stock cost back and the
           charge can be claimed again.
@@ -8446,8 +8454,8 @@ export const MANUAL: Chapter[] = [
           <li>
             A bill, debit note or bill of entry that comes after part of the
             batch was used still counts whole in the batch's cost; the share
-            for the goods already used went to "Purchase Price Difference" in
-            the books, and the cost steps say how much. The box "Where the
+            for the goods already used went to the ledgers that booked their use
+            in the books, and the cost steps say how much. The box "Where the
             Extra Cost Came From" adds this up for every step, and "Watch"
             lists batches still waiting for a bill or duty, items dearer than
             in the same length of time before, items whose batches cost 3% or

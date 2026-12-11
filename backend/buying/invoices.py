@@ -51,7 +51,7 @@ from buying.models import (
     PurchaseInvoiceLine,
     PurchaseOrder,
 )
-from buying.receipts import _draft_bills, _factor
+from buying.receipts import _draft_bills
 from core import attachments, duplicates, mail, numbering, paging
 from core.api import Signed
 from core.companies import visible_companies
@@ -61,7 +61,7 @@ from core.models import Branch, CreditTerm, FiscalYear, Item, Ledger
 from core.notifications import notify, people_with_roles
 from core.price_lists import is_locked
 from core.printout import indian
-from posting import accounts, service
+from posting import accounts, recost, service
 from posting.models import GLEntry, StockLot, StockMove
 from posting.service import GLLine, Revalue, Voucher, money
 from tenancy.context import tenant_atomic
@@ -625,7 +625,8 @@ def _in_rupees(inv: PurchaseInvoice, rows, charges) -> None:
 class _Plan:
     gl: list[GLLine]
     revalue: list[Revalue]
-    per_line: dict[int, tuple[Decimal, Decimal, Decimal]]  # receipt value, stock, price diff
+    per_line: dict[int, tuple[Decimal, Decimal, Decimal]]  # receipt value, stock, goods used
+    effect: object = None  # posting.recost.Effect
 
 
 def _side(ledger: Ledger, value: Decimal, remarks: str) -> GLLine:
@@ -651,23 +652,18 @@ def _lots(rl: GoodsReceiptLine) -> list[StockLot]:
     return list(StockLot.objects.filter(move__in=moves, qty_left__gt=0).order_by("id"))
 
 
-def rate_split(il: PurchaseInvoiceLine, qty: Decimal, diff: Decimal):
-    """A change in what `qty` of a billed line cost (signed rupees: more is
-    positive), split between the receipt's stock still on hand (its lots are
-    revalued) and what is already used. Returns (on hand, used, revaluations)."""
-    lots = _lots(il.receipt_line)
-    billed = qty * _factor(il.item, il.unit_id)
-    spread = sum((lot.qty_left for lot in lots), ZERO)
-    on_hand = min(spread, billed)
-    on_hand_value = money(diff * on_hand / billed) if billed else ZERO
-    revalue, left = [], on_hand_value
-    for i, lot in enumerate(lots):
-        if not left:
-            break
-        part = left if i == len(lots) - 1 else money(on_hand_value * lot.qty_left / spread)
-        revalue.append(Revalue(lot, part))
-        left -= part
-    return on_hand_value, diff - on_hand_value, revalue
+def rate_split(il, qty: Decimal, diff: Decimal, effect):
+    """A change in what `qty` of a billed (or cleared) line cost (signed rupees:
+    more is positive), followed to where the receipt's goods are now
+    (posting/recost.py): stock still held is revalued, goods used take it into
+    the ledger that booked their use. Adds to `effect`; returns (to stock
+    still held, to goods used)."""
+    company = il.receipt_line.receipt.company
+    if recost.consumed(company, il.item, diff, effect):
+        return ZERO, diff
+    lots = recost.receipt_lots("goods_receipt", il.receipt_line.receipt_id, il.item_id)
+    in_stock = recost.spread(lots, diff, effect, company)
+    return in_stock, diff - in_stock
 
 
 def system_ledger(company, code, preview: bool):
@@ -754,11 +750,10 @@ def _plan(inv: PurchaseInvoice, preview: bool = False) -> _Plan:
     stock_charges = sum((c.amount for c in charges if c.in_stock_cost), ZERO)
 
     gl: list[GLLine] = []
-    revalue: list[Revalue] = []
     per_line = {}
-    stock_by_ledger: dict[int, list] = {}
-    used_by_ledger: dict[int, list] = {}
-    price_diff = ZERO
+    # Where the bill's difference from the receipt goes: it follows the goods
+    # to where they are now (Sidharth, 2026-12-11, preview cost-follows-goods/1).
+    effect = recost.Effect()
     left_charges = stock_charges
     for n, ln in enumerate(lines):
         # The bill's goods plus its share of the stock-cost charges, against
@@ -769,32 +764,8 @@ def _plan(inv: PurchaseInvoice, preview: bool = False) -> _Plan:
             share = money(stock_charges * values[ln.pk] / total_value) if total_value else ZERO
         left_charges -= share
         diff = ln.taxable + share - values[ln.pk]
-        on_hand_value = ZERO
-        if diff:
-            lots = _lots(ln.receipt_line)
-            billed = ln.qty * _factor(ln.item, ln.unit_id)
-            on_hand = min(sum((lot.qty_left for lot in lots), ZERO), billed)
-            on_hand_value = money(diff * on_hand / billed) if billed else ZERO
-            left = on_hand_value
-            spread = sum((lot.qty_left for lot in lots), ZERO)
-            for i, lot in enumerate(lots):
-                if not left:
-                    break
-                part = left if i == len(lots) - 1 else money(on_hand_value * lot.qty_left / spread)
-                revalue.append(Revalue(lot, part))
-                left -= part
-        line_price = shown = diff - on_hand_value
-        if ln.item.consumable and line_price:
-            # A consumable was booked as used on receipt: the bill's difference
-            # goes to that same Expense Account (Sidharth, 2026-12-11).
-            led = accounts.expense_ledger(company, ln.item)
-            used_by_ledger.setdefault(led.pk, [led, ZERO])[1] += line_price
-            line_price = ZERO
-        price_diff += line_price
-        per_line[ln.pk] = (values[ln.pk], on_hand_value, shown)
-        if on_hand_value:
-            led = accounts.stock_ledger(company, ln.item)
-            stock_by_ledger.setdefault(led.pk, [led, ZERO])[1] += on_hand_value
+        in_stock = rate_split(ln, ln.qty, diff, effect)[0] if diff else ZERO
+        per_line[ln.pk] = (values[ln.pk], in_stock, diff - in_stock)
 
     def ledger(code):
         if preview:
@@ -806,14 +777,7 @@ def _plan(inv: PurchaseInvoice, preview: bool = False) -> _Plan:
 
     receipts = ", ".join(sorted({ln.receipt_line.receipt.number for ln in lines}))
     gl.append(GLLine(ledger(accounts.GRNI), debit=total_value, remarks=f"Clears {receipts}"))
-    for led, value in stock_by_ledger.values():
-        gl.append(_side(led, value, "Bill rate differs: stock still on hand"))
-    for led, value in used_by_ledger.values():
-        gl.append(_side(led, value, "Bill rate differs: consumable"))
-    if price_diff:
-        gl.append(
-            _side(ledger(accounts.PRICE_DIFFERENCE), price_diff, "Bill rate differs: stock used")
-        )
+    gl += effect.lines()
     for c in charges:
         if not c.in_stock_cost:
             gl.append(GLLine(accounts.cogs_ledger(company, c.item), debit=c.amount,
@@ -829,7 +793,7 @@ def _plan(inv: PurchaseInvoice, preview: bool = False) -> _Plan:
         gl.append(_side(ledger(accounts.ROUND_OFF), inv.round_off, ""))
     gl += tds.bill_lines(inv, preview)
     gl.append(tds.supplier_line(inv, f"Bill {inv.bill_no}".strip()))
-    return _Plan(gl, revalue, per_line)
+    return _Plan(gl, effect.revalue, per_line, effect)
 
 
 def _fiscal_year(company, day):
@@ -891,6 +855,7 @@ def _submit(inv: PurchaseInvoice, user) -> None:
     plan = _plan(inv)
     voucher = Voucher(inv.company, inv.branch, inv.posting_date, KIND, inv.pk, inv.number, user)
     service.post(voucher, gl=plan.gl, revalue=plan.revalue)
+    recost.finish(KIND, inv.pk, plan.effect)
     for ln in lines:
         value, stock, price = plan.per_line[ln.pk]
         ln.receipt_value, ln.stock_difference, ln.price_difference = value, stock, price

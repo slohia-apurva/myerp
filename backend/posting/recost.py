@@ -221,7 +221,22 @@ def _transfer_receipt(move: StockMove) -> Route:
 
 
 def route(move: StockMove) -> Route:
-    """Where a change in this issue's cost is booked."""
+    """Where a change in this issue's cost is booked. A ledger not set up yet
+    (an item group's Cost of Goods Sold, say) leaves it with Purchase Price
+    Difference."""
+    try:
+        found = _route(move)
+    except ValidationError:
+        found = None
+    if found is None:
+        found = Route(
+            accounts.system_ledger(move.company, accounts.PRICE_DIFFERENCE),
+            f"Used on {move.voucher_no}",
+        )
+    return found
+
+
+def _route(move: StockMove) -> Route | None:
     found = None
     kind = move.voucher_type
     if kind == "delivery_note":
@@ -243,11 +258,6 @@ def route(move: StockMove) -> Route:
         lot = _lot_of(_paired(move, "bill_of_entry"))
         if lot is not None:
             found = Route(carry=[(lot, Decimal("1"))], note=f"Cleared on {move.voucher_no}")
-    if found is None:
-        found = Route(
-            accounts.system_ledger(move.company, accounts.PRICE_DIFFERENCE),
-            f"Used on {move.voucher_no}",
-        )
     return found
 
 
@@ -334,7 +344,9 @@ def book(move: StockMove, value: Decimal, effect: Effect, depth: int = 0) -> Non
         if r.apply is not None:
             apply = r.apply
             effect.after.append(lambda v=left: apply(v))
-        effect.rows.append({"move": move, "qty": -move.qty, "value": left, "ledger": ledger})
+        effect.rows.append(
+            {"lot": None, "move": move, "qty": -move.qty, "value": left, "ledger": ledger}
+        )
 
 
 def push(
@@ -371,8 +383,9 @@ def push(
             stock = accounts.stock_ledger(lot.company, lot.item)
             effect.revalue.append(Revalue(lot, share))
             effect.add(stock, share, "Still in stock")
-            effect.rows.append({"move": lot.move, "qty": lot.qty_left, "value": share,
-                                "ledger": stock, "in_stock": True})  # fmt: skip
+            effect.rows.append(
+                {"lot": lot, "move": None, "qty": lot.qty_left, "value": share, "ledger": stock}
+            )
         else:
             book(move, share, effect, depth)
 
@@ -613,3 +626,113 @@ def undo_for_issue(move: StockMove, user=None) -> None:
     for rc in StockRecost.objects.filter(issue=move, cancelled_at__isnull=True).order_by("-id"):
         _swap_rows(rc, list(rc.swaps.select_related("from_lot", "to_lot")), sign=-1, user=user)
         _undo_value(rc, user)
+
+
+# A receipt's value changed (bills, duty, debit notes) -------------------------
+
+RETURNS = frozenset({"purchase_return"})
+
+
+def receipt_lots(voucher_type: str, voucher_id: int, item_id: int) -> list[StockLot]:
+    """Every lot a receipt made for the item, used up or not."""
+    moves = StockMove.objects.filter(
+        voucher_type=voucher_type,
+        voucher_id=voucher_id,
+        item_id=item_id,
+        is_reversal=False,
+        qty__gt=0,
+        valued=True,
+    )
+    return list(StockLot.objects.filter(move__in=moves).select_related("move").order_by("id"))
+
+
+def consumed(company, item, value: Decimal, effect: Effect) -> bool:
+    """A consumable is booked as used on receipt and keeps no lots: a change
+    in its cost goes to that same Expense Account (Sidharth, 2026-12-11).
+    True when `item` is one and the change was taken."""
+    if not item.consumable:
+        return False
+    led = accounts.expense_ledger(company, item)
+    effect.add(led, value, "Consumable: booked as used on receipt")
+    return True
+
+
+def spread(lots: list[StockLot], value: Decimal, effect: Effect, company=None) -> Decimal:
+    """A change in what a receipt's goods are worth (signed rupees), shared by
+    quantity over its lots and followed to where the goods are now. Goods sent
+    back to the supplier take none (the debit note settles them). Returns the
+    part that went to stock still held."""
+    if not value:
+        return ZERO
+    weights = []
+    for lot in lots:
+        fresh = StockLot.objects.get(pk=lot.pk)
+        weights.append(fresh.qty_left + sum((q for _m, q in live_uses(fresh, RETURNS)), ZERO))
+    if not any(weights):
+        company = lots[0].company if lots else company
+        ppd = accounts.system_ledger(company, accounts.PRICE_DIFFERENCE)
+        effect.add(ppd, value, "No goods of the receipt left to carry it")
+        return ZERO
+    before = len(effect.rows)
+    for lot, part in zip(lots, split(value, weights), strict=True):
+        push(lot, part, effect, skip=RETURNS)
+    return sum((r["value"] for r in effect.rows[before:] if r["lot"] is not None), ZERO)
+
+
+def finish(voucher_type: str, voucher_id: int, effect: Effect | None) -> None:
+    """After the document posted: keep the documents' own costs in step and
+    note where each part went."""
+    if effect is None:
+        return
+    for fn in effect.after:
+        fn()
+    from posting.models import CostFollow
+
+    CostFollow.objects.bulk_create(
+        [
+            CostFollow(
+                voucher_type=voucher_type,
+                voucher_id=voucher_id,
+                lot=r["lot"],
+                move=r["move"],
+                ledger=r["ledger"],
+                qty=r["qty"],
+                value=r["value"],
+            )
+            for r in effect.rows
+            if r["value"]
+        ]
+    )
+
+
+def undo_follow(voucher, user=None) -> None:
+    """`voucher` (posting.service.Voucher) is being cancelled; the cancel
+    reverses its GL and lot values as posted. Documents' own costs go back,
+    and a cost booked to "Goods Delivered but Bills not Made" whose goods were
+    invoiced since is first moved on to Cost of Goods Sold, as the invoice
+    moved the rest, so the cancel leaves both right."""
+    from posting.models import CostFollow
+    from posting.service import GLLine, post_reversal
+
+    rows = CostFollow.objects.filter(
+        voucher_type=voucher.type, voucher_id=voucher.id, move__isnull=False
+    ).select_related("move", "ledger")
+    for row in rows:
+        r = route(row.move)
+        if r.carry or r.ledger is None:
+            continue
+        if r.ledger.pk == row.ledger_id:
+            if r.apply is not None:
+                r.apply(-row.value)
+            continue
+        note = f"{row.move.voucher_no} invoiced since"
+        v = row.value
+        post_reversal(
+            voucher,
+            gl=[
+                GLLine(row.ledger, debit=v, remarks=note) if v > 0
+                else GLLine(row.ledger, credit=-v, remarks=note),
+                GLLine(r.ledger, credit=v, remarks=note) if v > 0
+                else GLLine(r.ledger, debit=-v, remarks=note),
+            ],
+        )  # fmt: skip

@@ -21,7 +21,7 @@ from buying.api import _plain
 from buying.invoices import _gst, _lots, _side, rate_split, system_ledger
 from buying.models import DebitNote, DebitNoteLine, PurchaseInvoice, PurchaseInvoiceLine
 from buying.receipts import _factor
-from posting import accounts
+from posting import accounts, recost
 from posting.service import GLLine, money
 
 ZERO = Decimal("0")
@@ -142,37 +142,17 @@ def checked_lines(inv: PurchaseInvoice, lines: list[dict], way: int) -> list[dic
 
 
 def plan(doc, lines, way: int, preview: bool = False):
-    """The stock and price-difference GL lines (signed by `way`), the
-    revaluations and each line's split. `lines` have invoice_line, qty and
-    taxable."""
-    company = doc.company
-    gl, revalue, per_line, by_ledger, used_total = [], [], {}, {}, ZERO
+    """The stock and goods-used GL lines (signed by `way`), the revaluations and
+    each line's split (to stock still held, to goods used). `lines` have
+    invoice_line, qty and taxable. The change follows the goods to where they
+    are now (posting/recost.py); `doc.cost_follow` keeps it for Submit."""
+    effect = recost.Effect()
+    per_line = {}
     for ln in lines:
         il = ln.invoice_line if hasattr(ln, "invoice_line") else ln.original_line
-        on_hand, used, parts = rate_split(il, ln.qty, way * ln.taxable)
-        revalue += parts
-        per_line[ln.pk] = (on_hand, used)
-        if il.item.consumable and used:
-            # Booked as used on receipt: the change goes to its Expense Account.
-            led = accounts.expense_ledger(company, il.item)
-            gl.append(_side(led, used, "Consumable: booked as used on receipt"))
-            used = ZERO
-        used_total += used
-        if on_hand:
-            led = accounts.stock_ledger(company, il.item)
-            by_ledger.setdefault(led.pk, [led, ZERO])[1] += on_hand
-    word = "less" if way == DOWN else "more"
-    for led, value in by_ledger.values():
-        gl.append(_side(led, value, f"Stock still on hand now costs {word}"))
-    if used_total:
-        gl.append(
-            _side(
-                system_ledger(company, accounts.PRICE_DIFFERENCE, preview),
-                used_total,
-                "Goods already used or sold",
-            )
-        )
-    return gl, revalue, per_line
+        per_line[ln.pk] = rate_split(il, ln.qty, way * ln.taxable, effect)
+    doc.cost_follow = effect
+    return effect.lines(), effect.revalue, per_line
 
 
 def gst_lines(doc, way: int, preview: bool) -> list[GLLine]:

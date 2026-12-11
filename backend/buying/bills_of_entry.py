@@ -73,7 +73,7 @@ from core import attachments, numbering, paging
 from core.api import Signed
 from core.companies import visible_companies
 from core.models import Ledger, WarehouseLocation
-from posting import accounts, service
+from posting import accounts, recost, service
 from posting import api as posting_api
 from posting.models import StockMove
 from posting.service import GLLine, StockLine, Voucher, money
@@ -1089,11 +1089,10 @@ def _plan(e: BillOfEntry, preview: bool = False):
     lines = list(e.lines.select_related("item", "receipt_line__receipt", "bill_line__asset__group"))
     gl: list[GLLine] = []
     to_assets: dict[int, list] = {}
-    revalue = []
     per_line = {}
     stock_by_ledger: dict[int, list] = {}
-    consumed: dict[int, list] = {}
     used = ZERO
+    effect = recost.Effect()
     duty = duty_of(e, lines)
     for ln in lines:
         if ln.bill_line_id:
@@ -1108,18 +1107,16 @@ def _plan(e: BillOfEntry, preview: bool = False):
             continue
         if e.boe_type == EX:
             # The cleared goods carry the duty into their bin (_move_out_of_bond).
-            on_hand, rest, rv = duty[ln.pk], ZERO, []
+            on_hand, rest = duty[ln.pk], ZERO
         else:
+            # Duty follows the goods to where they are now (posting/recost.py).
             d = duty[ln.pk]
-            on_hand, rest, rv = rate_split(ln, ln.qty, d) if d else (ZERO, ZERO, [])
-        revalue += rv
-        per_line[ln.pk] = (on_hand, rest)
-        if ln.item.consumable and rest:
-            # Booked as used on receipt: its duty is used up with it.
-            led = accounts.expense_ledger(company, ln.item)
-            consumed.setdefault(led.pk, [led, ZERO])[1] += rest
-            rest = ZERO
+            on_hand, rest = rate_split(ln, ln.qty, d, effect) if d else (ZERO, ZERO)
+            used += rest
+            per_line[ln.pk] = (on_hand, rest)
+            continue
         used += rest
+        per_line[ln.pk] = (on_hand, rest)
         if on_hand:
             led = accounts.stock_ledger(company, ln.item)
             stock_by_ledger.setdefault(led.pk, [led, ZERO])[1] += on_hand
@@ -1138,18 +1135,9 @@ def _plan(e: BillOfEntry, preview: bool = False):
     )
     for led, value in stock_by_ledger.values():
         gl.append(GLLine(led, debit=value, remarks=f"{what}: {on_hand_text}"))
-    for led, value in consumed.values():
-        gl.append(GLLine(led, debit=value, remarks=f"{what}: customs duty on a consumable"))
     for led, value, numbers in to_assets.values():
         gl.append(GLLine(led, debit=value, remarks=f"{what}: customs duty on {', '.join(numbers)}"))
-    if used:
-        gl.append(
-            GLLine(
-                ledger(accounts.PRICE_DIFFERENCE),
-                debit=used,
-                remarks=f"{what}: customs duty on goods already used",
-            )
-        )
+    gl += effect.lines()
     if e.igst_total:
         gl.append(
             GLLine(
@@ -1169,7 +1157,8 @@ def _plan(e: BillOfEntry, preview: bool = False):
     )
     # Lines under a licence pay nothing; a bill all under licences posts no duty.
     gl = [g for g in gl if g.debit or g.credit]
-    return gl, revalue, per_line
+    e.cost_follow = effect
+    return gl, effect.revalue, per_line
 
 
 def refused(e: BillOfEntry, user) -> Response | None:
@@ -1260,6 +1249,7 @@ def _submit(e: BillOfEntry, user) -> None:
             gl=gl,
             revalue=revalue,
         )
+        recost.finish(KIND, e.pk, getattr(e, "cost_follow", None))
     for ln in lines:
         if ln.bill_line_id:
             ln.asset_cost = per_line[ln.pk][0]

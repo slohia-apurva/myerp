@@ -23,6 +23,11 @@ urlpatterns = [
     ),
     path("bins/<int:pk>/", api.BinContentsView.as_view(), name="bin-contents"),
     path(
+        "companies/<int:pk>/cost-follow/",
+        api.CostFollowView.as_view(),
+        name="cost-follow",
+    ),
+    path(
         "companies/<int:pk>/stock-summary/",
         reports.StockSummaryView.as_view(),
         name="stock-summary",

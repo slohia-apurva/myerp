@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { CostFollowed } from "./StockEntries";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
@@ -1030,6 +1031,7 @@ function NoteView({ companyId, id, can }: { companyId: number; id: number; can: 
               <p className="pre">{note.notes}</p>
             </Fold>
           )}
+          <CostFollowed companyId={companyId} kind="debit_note" id={note.id} stamp={note.status} />
           <Connections companyId={companyId} kind="debit_note" id={note.id} stamp={note.status} />
         </div>
         <DocSide type="debit_note" id={note.id} onChange={() => setFiles((n) => n + 1)}>

@@ -33,7 +33,7 @@ from buying.invoices import (
 from buying.models import PurchaseInvoice, PurchaseInvoiceDue, PurchaseInvoiceRateLine
 from core import attachments, numbering
 from core.api import Signed
-from posting import accounts, service
+from posting import accounts, recost, service
 from posting.service import Voucher
 from tenancy.context import tenant_atomic
 
@@ -216,6 +216,7 @@ def submit(inv: PurchaseInvoice, user) -> None:
     gl, revalue, per_line = plan(inv)
     voucher = Voucher(inv.company, inv.branch, inv.posting_date, KIND, inv.pk, inv.number, user)
     service.post(voucher, gl=gl, revalue=revalue)
+    recost.finish(KIND, inv.pk, getattr(inv, "cost_follow", None))
     for ln in lines:
         ln.stock_difference, ln.price_difference = per_line[ln.pk]
         ln.save(update_fields=["stock_difference", "price_difference"])

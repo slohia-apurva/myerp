@@ -223,3 +223,71 @@ function Moves({ data }: { data: Data }) {
     </Fold>
   );
 }
+
+type Followed = { where: string; entry: Link; date: string; qty: string; unit: string; value: string; ledger_name: string };
+
+/** "Where The Extra Cost Went" (Sidharth, 2026-12-11, preview mockups/cost-follows-goods/1): a bill,
+ * customs duty or debit note that changes what received goods are worth follows each part to where
+ * the goods are now: stock still held is revalued, goods used take it into the ledger that booked
+ * their use. Shows nothing when the entry changed no value. */
+export function CostFollowed({ companyId, kind, id, stamp }: { companyId: number; kind: string; id: number; stamp?: unknown }) {
+  const [rows, setRows] = useState<Followed[] | null>(null);
+  useEffect(() => {
+    api<{ rows: Followed[] }>(`v1/companies/${companyId}/cost-follow/?kind=${kind}&id=${id}`).then(
+      (d) => setRows(d.rows),
+      () => setRows(null),
+    );
+  }, [companyId, kind, id, stamp]);
+  if (!rows || !rows.length) return null;
+  const total = rows.reduce((s, r) => s + Number(r.value), 0);
+  return (
+    <Fold title="Where The Extra Cost Went" open summary={`₹${money(String(Math.abs(total)))} ${total < 0 ? "under" : "over"} the receipt value`}>
+      <div className="table-scroll">
+        <table className="grid">
+          <thead>
+            <tr>
+              <th>Where The Goods Are</th>
+              <th>Entry</th>
+              <th className="num">Qty</th>
+              <th className="num">Extra Cost ₹</th>
+              <th>Booked To</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                <td>{r.where}</td>
+                <td>
+                  {r.entry.page ? (
+                    <a href={`#/companies/${companyId}/${r.entry.page}?view=${r.entry.id}`}>{r.entry.number}</a>
+                  ) : (
+                    r.entry.number
+                  )}
+                  <div className="small">
+                    {r.entry.type_label} · {day(r.date)}
+                  </div>
+                </td>
+                <td className="num">
+                  {qty(r.qty)} {r.unit}
+                </td>
+                <td className="num">{money(r.value)}</td>
+                <td>{r.ledger_name}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={3}>Total</td>
+              <td className="num">{money(String(total))}</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p className="small">
+        Goods still held are revalued wherever they are; goods already used take their share into the ledger that
+        booked their use. Goods sent back to the supplier take none: the debit note settles them.
+      </p>
+    </Fold>
+  );
+}

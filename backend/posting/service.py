@@ -538,6 +538,13 @@ def _cancel(voucher_type: str, voucher_id: int, user=None) -> None:
 
     # A receipt entered late put later issues onto its lots: they go back first.
     recost.undo_for_cause(voucher_type, voucher_id, user)
+    # A change in a receipt's value that followed the goods (a bill, duty…).
+    recost.undo_follow(
+        Voucher(
+            company, first.branch, first.date, voucher_type, voucher_id, first.voucher_no, user
+        ),
+        user,
+    )
     for move in originals_stock:
         if move.qty < 0:
             recost.undo_for_issue(move, user)

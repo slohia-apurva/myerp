@@ -446,3 +446,65 @@ class StockEntriesView(APIView):
         if kind == "bill_of_entry":  # an ex-bond bill: out of bond, into the bins
             kinds = ["bill_of_entry_out", "bill_of_entry"]
         return Response(stock_entries(company, kinds, entry))
+
+
+class CostFollowView(APIView):
+    """GET companies/<id>/cost-follow/?kind=purchase_invoice&id=5: the "Where The
+    Extra Cost Went" box (Sidharth, 2026-12-11, preview cost-follows-goods/1):
+    where a bill's (or duty's, or a note's) difference from the receipt value
+    went, place by place."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        from posting.models import CostFollow
+        from posting.reports import entry, short_bin
+
+        _check(request, VIEW)
+        company = visible_companies(request.user).filter(pk=pk).first()
+        if company is None:
+            raise NotFound("No such company.")
+        kind = request.query_params.get("kind", "")
+        try:
+            doc = int(request.query_params.get("id", ""))
+        except ValueError:
+            raise ValidationError({"detail": "Give the entry's id."}) from None
+        rows = (
+            CostFollow.objects.filter(voucher_type=kind, voucher_id=doc, ledger__company=company)
+            .select_related(
+                "ledger", "lot__move__location", "lot__move__branch", "lot__item__stock_unit",
+                "move__location", "move__item__stock_unit",
+            )
+            .order_by("move__date", "id")
+        )  # fmt: skip
+        out = []
+        for r in rows:
+            if r.lot_id:
+                m = r.lot.move
+                where = f"Still in stock · {m.branch.name} · {short_bin(m.location)}"
+                unit = r.lot.item.stock_unit.short_name
+            else:
+                m = r.move
+                sent = (
+                    "Sent, not yet billed"
+                    if r.ledger.system_code == accounts.GOODS_DELIVERED_NOT_BILLED
+                    else "Sold and billed"
+                )
+                where = {
+                    "delivery_note": sent,
+                    "own_use": "Used up (Own Use)",
+                    "stock_adjustment": "Shortage (Stock Adjustment)",
+                }.get(m.voucher_type, "Used")
+                unit = m.item.stock_unit.short_name
+            out.append(
+                {
+                    "where": where,
+                    "entry": entry(m.voucher_type, m.voucher_id, m.voucher_no),
+                    "date": m.date,
+                    "qty": str(r.qty),
+                    "unit": unit,
+                    "value": str(r.value),
+                    "ledger_name": r.ledger.name,
+                }
+            )
+        return Response({"rows": out})
