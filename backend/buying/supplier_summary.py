@@ -570,7 +570,7 @@ def summary_pdf(company, params) -> bytes:
             [period, f"Printed {ia._dmy(datetime.date.today())}"],
             width,
         ),
-        Spacer(1, 8),
+        Spacer(1, S.GAP),
     ]
     cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
     shown_lines = [
@@ -607,7 +607,7 @@ def summary_pdf(company, params) -> bytes:
         if last_bold:
             style += [
                 ("LINEABOVE", (0, -1), (-1, -1), 1.6, colors.HexColor(LEAF)),
-                ("TOPPADDING", (0, -1), (-1, -1), 4),
+                ("TOPPADDING", (0, -1), (-1, -1), S.HEAD_PAD),
             ]
         t.setStyle(TableStyle(style))
         return t
@@ -636,15 +636,15 @@ def summary_pdf(company, params) -> bytes:
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 9),
         ("RIGHTPADDING", (0, 0), (-1, -1), 9),
-        ("TOPPADDING", (0, 0), (-1, -1), 7),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), S.BOX_PAD),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), S.BOX_PAD),
     ]
     for col in (0, 2, 4):
         style.append(("BACKGROUND", (col, 0), (col, 0), colors.HexColor(CARD)))
     for col in (1, 3):
         style += [("LEFTPADDING", (col, 0), (col, 0), 0), ("RIGHTPADDING", (col, 0), (col, 0), 0)]
     boxes.setStyle(TableStyle(style))
-    story += [boxes, Spacer(1, 9)]
+    story += [boxes, Spacer(1, S.GAP)]
 
     compare = bool(s["compare_label"])
     heads = [("Supplier · GSTIN · State", False), ("Bills", True), ("Taxable ₹", True)]

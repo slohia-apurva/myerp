@@ -71,7 +71,7 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
 
     def style(name, size=8, lead=None, font=None, colour=INK, align=None):
         s = ParagraphStyle(
-            name, fontName=font or regular, fontSize=size, leading=lead or size * 1.35
+            name, fontName=font or regular, fontSize=size, leading=min(lead or 99, S.lead(size))
         )
         s.textColor = c(colour)
         if align == "right":
@@ -125,7 +125,7 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
             [
                 ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
                 ("LINEBELOW", (0, 0), (-1, 0), 2.2, c(LEAF)),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), S.BOX_PAD),
                 ("LEFTPADDING", (0, 0), (-1, -1), 0),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 0),
             ]
@@ -144,8 +144,8 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
                     ("BACKGROUND", (0, 0), (-1, 0), c(SUB)),
                     ("BOX", (0, 0), (-1, -1), 0.6, c(CARD_LINE)),
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                    ("TOPPADDING", (0, 0), (-1, -1), 3),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                    ("TOPPADDING", (0, 0), (-1, -1), S.CELL_PAD),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), S.CELL_PAD),
                 ]
             )
         )
@@ -237,8 +237,8 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
                 ("LINEBELOW", (0, 1), (-1, -2), 0.4, c("#E5E7EB")),
                 ("LINEABOVE", (0, -1), (-1, -1), 1.2, c(DEEP)),
                 ("BACKGROUND", (0, -1), (-1, -1), c("#F3F8F5")),
-                ("TOPPADDING", (0, 0), (-1, -1), 3),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                ("TOPPADDING", (0, 0), (-1, -1), S.CELL_PAD),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), S.CELL_PAD),
                 ("LEFTPADDING", (0, 0), (-1, -1), 3),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 3),
             ]
@@ -262,8 +262,8 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
             [
                 ("BOX", (0, 0), (-1, -1), 1.4, c(LEAF)),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("TOPPADDING", (0, 0), (-1, -1), 7),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                ("TOPPADDING", (0, 0), (-1, -1), S.BOX_PAD),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), S.BOX_PAD),
                 ("LEFTPADDING", (0, 0), (-1, -1), 9),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 9),
             ]
@@ -272,9 +272,9 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
 
     story = [
         band,
-        Spacer(1, 9),
+        Spacer(1, S.GAP),
         boxes,
-        Spacer(1, 10),
+        Spacer(1, S.GAP),
         Paragraph("BILLS SETTLED", box_t),
         Spacer(1, 3),
         bills,
@@ -288,9 +288,9 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
                 small,
             ),
         ]
-    story += [Spacer(1, 10), amount]
+    story += [Spacer(1, S.GAP), amount]
     if p.narration:
-        story += [Spacer(1, 8), Paragraph("NARRATION", box_t), Paragraph(t(p.narration), body)]
+        story += [Spacer(1, S.GAP), Paragraph("NARRATION", box_t), Paragraph(t(p.narration), body)]
 
     if office:
         if p.status == Payment.DRAFT:
@@ -320,8 +320,8 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
                 [
                     ("BACKGROUND", (0, 0), (-1, 0), c(DEEP)),
                     ("LINEBELOW", (0, 1), (-1, -1), 0.4, c("#E5E7EB")),
-                    ("TOPPADDING", (0, 0), (-1, -1), 3),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                    ("TOPPADDING", (0, 0), (-1, -1), S.CELL_PAD),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), S.CELL_PAD),
                 ]
             )
         )
@@ -345,9 +345,9 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
         )
         made = data["created_by_name"]
         story += [
-            Spacer(1, 10),
+            Spacer(1, S.GAP),
             KeepTogether([Paragraph("LEDGER POSTING", box_t), Spacer(1, 3), pt]),
-            Spacer(1, 6),
+            Spacer(1, S.GAP),
             Paragraph(t(f"Entered by {made}" if made else ""), small),
             Spacer(1, 22),
             signs,
