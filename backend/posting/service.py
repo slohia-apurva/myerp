@@ -27,7 +27,7 @@ Checks made here, for every document:
 """
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -419,6 +419,11 @@ def _post(voucher, stock, gl, revalue) -> Posted:
     common = _common(voucher, voucher.user)
     out = Posted()
     for line in stock:
+        if line.valued and line.item.consumable:
+            # The item alone decides (Sidharth, 2026-12-11): a consumable's value
+            # was booked as used when it came in, so its stock moves are
+            # quantity only, whatever the document asked for.
+            line = replace(line, valued=False, value=None)
         _check_place(voucher, line)
         move, value = (_receive if line.qty > 0 else _issue)(voucher, line, common)
         out.stock.append(move)

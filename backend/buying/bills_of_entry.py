@@ -1092,6 +1092,7 @@ def _plan(e: BillOfEntry, preview: bool = False):
     revalue = []
     per_line = {}
     stock_by_ledger: dict[int, list] = {}
+    consumed: dict[int, list] = {}
     used = ZERO
     duty = duty_of(e, lines)
     for ln in lines:
@@ -1112,8 +1113,13 @@ def _plan(e: BillOfEntry, preview: bool = False):
             d = duty[ln.pk]
             on_hand, rest, rv = rate_split(ln, ln.qty, d) if d else (ZERO, ZERO, [])
         revalue += rv
-        used += rest
         per_line[ln.pk] = (on_hand, rest)
+        if ln.item.consumable and rest:
+            # Booked as used on receipt: its duty is used up with it.
+            led = accounts.expense_ledger(company, ln.item)
+            consumed.setdefault(led.pk, [led, ZERO])[1] += rest
+            rest = ZERO
+        used += rest
         if on_hand:
             led = accounts.stock_ledger(company, ln.item)
             stock_by_ledger.setdefault(led.pk, [led, ZERO])[1] += on_hand
@@ -1132,6 +1138,8 @@ def _plan(e: BillOfEntry, preview: bool = False):
     )
     for led, value in stock_by_ledger.values():
         gl.append(GLLine(led, debit=value, remarks=f"{what}: {on_hand_text}"))
+    for led, value in consumed.values():
+        gl.append(GLLine(led, debit=value, remarks=f"{what}: customs duty on a consumable"))
     for led, value, numbers in to_assets.values():
         gl.append(GLLine(led, debit=value, remarks=f"{what}: customs duty on {', '.join(numbers)}"))
     if used:

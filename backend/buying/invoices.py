@@ -757,6 +757,7 @@ def _plan(inv: PurchaseInvoice, preview: bool = False) -> _Plan:
     revalue: list[Revalue] = []
     per_line = {}
     stock_by_ledger: dict[int, list] = {}
+    used_by_ledger: dict[int, list] = {}
     price_diff = ZERO
     left_charges = stock_charges
     for n, ln in enumerate(lines):
@@ -782,9 +783,15 @@ def _plan(inv: PurchaseInvoice, preview: bool = False) -> _Plan:
                 part = left if i == len(lots) - 1 else money(on_hand_value * lot.qty_left / spread)
                 revalue.append(Revalue(lot, part))
                 left -= part
-        line_price = diff - on_hand_value
+        line_price = shown = diff - on_hand_value
+        if ln.item.consumable and line_price:
+            # A consumable was booked as used on receipt: the bill's difference
+            # goes to that same Expense Account (Sidharth, 2026-12-11).
+            led = accounts.expense_ledger(company, ln.item)
+            used_by_ledger.setdefault(led.pk, [led, ZERO])[1] += line_price
+            line_price = ZERO
         price_diff += line_price
-        per_line[ln.pk] = (values[ln.pk], on_hand_value, line_price)
+        per_line[ln.pk] = (values[ln.pk], on_hand_value, shown)
         if on_hand_value:
             led = accounts.stock_ledger(company, ln.item)
             stock_by_ledger.setdefault(led.pk, [led, ZERO])[1] += on_hand_value
@@ -801,6 +808,8 @@ def _plan(inv: PurchaseInvoice, preview: bool = False) -> _Plan:
     gl.append(GLLine(ledger(accounts.GRNI), debit=total_value, remarks=f"Clears {receipts}"))
     for led, value in stock_by_ledger.values():
         gl.append(_side(led, value, "Bill rate differs: stock still on hand"))
+    for led, value in used_by_ledger.values():
+        gl.append(_side(led, value, "Bill rate differs: consumable"))
     if price_diff:
         gl.append(
             _side(ledger(accounts.PRICE_DIFFERENCE), price_diff, "Bill rate differs: stock used")

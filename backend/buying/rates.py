@@ -152,6 +152,11 @@ def plan(doc, lines, way: int, preview: bool = False):
         on_hand, used, parts = rate_split(il, ln.qty, way * ln.taxable)
         revalue += parts
         per_line[ln.pk] = (on_hand, used)
+        if il.item.consumable and used:
+            # Booked as used on receipt: the change goes to its Expense Account.
+            led = accounts.expense_ledger(company, il.item)
+            gl.append(_side(led, used, "Consumable: booked as used on receipt"))
+            used = ZERO
         used_total += used
         if on_hand:
             led = accounts.stock_ledger(company, il.item)
