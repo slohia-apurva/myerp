@@ -310,7 +310,7 @@ def problems(e: OwnUse) -> list[dict]:
                     f"{_place_name(e.branch, e.area)}; {picking.plain(ln.qty)} is to be used.",
                 }
             )
-        if _ledger_of(e, ln) is None:
+        if not ln.item.consumable and _ledger_of(e, ln) is None:
             out.append(
                 {
                     "line": ln.position,
@@ -323,7 +323,8 @@ def problems(e: OwnUse) -> list[dict]:
 
 
 def _stock_needs(e: OwnUse, lines) -> list[tuple[int, Item]]:
-    return [(ln.position, ln.item) for ln in lines]
+    # A consumable's cost was booked when it came in: it needs no ledger here.
+    return [(ln.position, ln.item) for ln in lines if not ln.item.consumable]
 
 
 def refused(e: OwnUse, user) -> Response | None:

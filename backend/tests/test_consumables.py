@@ -172,3 +172,64 @@ def test_goods_kept_out_of_stock_may_become_consumables(owner, consumable, alpha
             assert done.json()["consumable"] is True
         finally:
             locks._USES["item"].pop()
+
+
+# Month-End Consumables (preview mockups/consumables/5) -------------------------------
+
+
+def _month_url(g):
+    return f"companies/{g['company']}/month-end-consumables/"
+
+
+def test_month_end_count_makes_a_quantity_only_own_use(store, consumable, alpha):
+    g = consumable
+    call(store, "post", url(g), receipt(g, [tea_line(g), box_line(g)], submit=True))
+    month = f"{TODAY:%Y-%m}"
+    got = call(store, "get", f"{_month_url(g)}?branch={g['branch']}&month={month}").json()
+    assert [(r["item_name"], r["opening"], r["received"], r["issued"], r["books"])
+            for r in got["rows"]] == [("Tea Box", "0", "30", "0", "30")]  # fmt: skip
+    assert got["draft"] is None
+    box = got["rows"][0]["item"]
+    body = {"branch": g["branch"], "month": month, "counts": [{"item": box, "counted": "31"}]}
+    over = call(store, "post", _month_url(g), body)
+    assert over.status_code == 400 and "Stock Adjustment" in str(over.json())
+    body["counts"][0]["counted"] = "22"
+    made = call(store, "post", _month_url(g), body)
+    assert made.status_code == 201, made.json()
+    e = made.json()
+    assert e["status"] == "draft" and e["reason"] == f"Month-end consumption, {TODAY:%B %Y}"
+    assert [(ln["item_name"], ln["qty"]) for ln in e["lines"]] == [("Tea Box", "8")]
+    # The same month again opens the saved draft, never a second one.
+    again = call(store, "post", _month_url(g), body).json()
+    assert again["id"] == e["id"] and again["existing"] is True
+    got = call(store, "get", f"{_month_url(g)}?branch={g['branch']}&month={month}").json()
+    assert got["draft"] == {"id": e["id"]}
+    done = call(store, "post", f"own-use/{e['id']}/submit/")
+    assert done.status_code == 200, done.json()
+    with use_tenant(alpha):
+        assert not GLEntry.objects.filter(voucher_type="own_use", voucher_id=e["id"]).exists()
+        area = WarehouseLocation.objects.get(pk=g["area"])
+        assert on_hand(Item.objects.get(pk=g["box"]), area, None) == 22
+    got = call(store, "get", f"{_month_url(g)}?branch={g['branch']}&month={month}").json()
+    assert got["rows"][0]["issued"] == "8" and got["rows"][0]["books"] == "22"
+    assert got["submitted"]["id"] == e["id"]
+
+
+def test_the_bell_on_the_first_asks_stores_to_count(store, consumable, alpha):
+    from datetime import datetime, timedelta
+
+    from django.utils import timezone
+
+    from core.models import Notification
+    from stock import month_end
+
+    g = consumable
+    call(store, "post", url(g), receipt(g, [tea_line(g), box_line(g)], submit=True))
+    first = (TODAY.replace(day=28) + timedelta(days=5)).replace(day=1)
+    morning = timezone.make_aware(datetime(first.year, first.month, 1, 9))
+    with use_tenant(alpha):
+        assert month_end.remind(morning - timedelta(hours=3)) == 0  # not before 8 am
+        assert month_end.remind(morning) == 1
+        assert month_end.remind(morning + timedelta(hours=1)) == 0  # once a month
+        note = Notification.objects.get(title__startswith="Count the consumables")
+        assert f"{TODAY:%B %Y}" in note.title and "month-end-consumables" in note.link

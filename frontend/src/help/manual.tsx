@@ -4611,6 +4611,51 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "month-end-consumables",
+    title: "Month-end consumables",
+    summary: "Count the consumables (spares, oil, tape, stationery) at month end and make one quantity-only Own Use for what was used.",
+    body: (
+      <>
+        <p>
+          Consumables are items whose "Stock Value" is "Consumable" (see Items). Their cost is
+          booked as used when they come in on a Goods Receipt, so nobody has to issue them day to
+          day. Once a month the stores people count them, and this screen turns the count into one
+          entry. Open "Entry", then "Stock", then "Month-End Consumables". On the 1st of each month
+          the bell reminds the Stores people who look after each branch holding consumables (else
+          everyone with the Stores role), with a link straight to last month's list.
+        </p>
+        <ol>
+          <li>
+            Under "Show", pick the "Branch", the "Month" (last month to start with) and, if you like,
+            one "Item Group".
+          </li>
+          <li>
+            Each consumable with stock or movement in that month shows its "Opening" on the 1st,
+            what was "Received" and "Issued" during the month (Own Use, transfers, returns), and what
+            is "In Books" at the month's end.
+          </li>
+          <li>
+            Type what is counted for every item in "Counted". "Consumed" shows the difference. More
+            counted than in the books is refused here: that is a gain, made on a Stock Adjustment
+            (Owner only).
+          </li>
+          <li>
+            Click "Make Consumption Entry". It makes one draft Own Use, dated the month's last day,
+            with the reason "Month-end consumption, &lt;month&gt;" and a line for each item used; the
+            bins and bags are picked as on any Own Use. It opens at once: check it and click
+            "Submit". It moves quantity only and posts no ledger entry, because the cost was booked
+            when the goods came in.
+          </li>
+        </ol>
+        <Note>
+          Once that draft exists the button reads "Open Saved Draft" and opens it, so a month never
+          gets two. After Submit its quantities show under "Issued". "Actions ▾" holds "Print" and
+          "Download PDF" of the list (a blank count sheet when nothing is typed yet).
+        </Note>
+      </>
+    ),
+  },
+  {
     id: "erpnext-entries",
     title: "ERPNext entries",
     summary: "Vouchers brought over from ERPNext, read only, posted with ERPNext's own ledger and stock lines.",
