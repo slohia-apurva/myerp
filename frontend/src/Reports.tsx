@@ -281,7 +281,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                     {r.item_number}
                   </a>
                 </td>
-                <td>{r.item_name}{r.consumable && <> <span className="tag">Consumable</span></>}</td>
+                <td>{r.item_name}{r.consumable && <> <span className="tag">Zero Value</span></>}</td>
                 <td>{r.item_group}</td>
                 <td>{r.brand}</td>
                 <td>

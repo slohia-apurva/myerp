@@ -1413,25 +1413,24 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             For goods whose stock is kept (and that are not Customer Provided), a
-            "Stock Value" box appears below "Used For". "Valued" is the usual
-            choice: the stock carries its purchase cost and is charged when it is
-            used, sold or made into goods (tea, pouches, cartons). Pick
-            "Consumable: booked as consumed on receipt, stock at zero value" for
-            spares, oil, packing tape and stationery. Such an item is still
-            received on a "Goods Receipt" into bins and bags, counted, reordered
-            by the "Stock Check" and issued like any other, but the "Goods
-            Receipt" books what it cost straight to the item's "Expense Account"
-            (under "Accounts", else the item group's "COGS/Expense Ledger") instead
-            of the stock ledger. Its stock always reads ₹0.00; issuing it (Own
-            Use, Stock Transfer, Stock Adjustment) moves the quantity only, with no
-            ledger entry. On the "Purchase Invoice", a bill rate above or below
-            the receipt's goes to that same "Expense Account", and so do a
-            "Purchase Return" and its "Debit Note" (the goods sent back are no
-            longer consumed). Stock reports show such items with a "Consumable"
-            tag. "Stock Value" is locked once the item has a stock entry. Goods
-            kept out of stock ("Maintain Stock" off) that do arrive, such as
-            stationery, can still be turned into consumables while they have no
-            stock entry: tick "Maintain Stock" and pick "Consumable" together.
+            "Zero Value" tick appears under "Used For", below "Maintain Stock".
+            Tick it for spares, oil, packing tape and stationery. Such an item is
+            still received on a "Goods Receipt" into bins and bags, counted,
+            reordered by the "Stock Check" and issued like any other, but the
+            "Goods Receipt" books what it cost straight to the item's "Expense
+            Account" (under "Accounts", else the item group's "COGS/Expense
+            Ledger") instead of the stock ledger. Its stock always reads ₹0.00;
+            issuing it (Own Use, Stock Transfer, Stock Adjustment) moves the
+            quantity only, with no ledger entry. On the "Purchase Invoice", a bill
+            rate above or below the receipt's goes to that same "Expense Account",
+            and so do a "Purchase Return" and its "Debit Note" (the goods sent back
+            are no longer consumed). Stock reports show such items with a "Zero
+            Value" tag. "Zero Value" is locked once the item has a stock entry.
+            Goods kept out of stock ("Maintain Stock" off) that do arrive, such as
+            stationery, can still be changed while they have no stock entry: tick
+            "Maintain Stock" and "Zero Value" together. Without "Zero Value", the
+            stock carries its purchase cost and is charged when it is used, sold or
+            made into goods (tea, pouches, cartons).
           </li>
           <li>
             Under "Purchase", pick the "Preferred Supplier" (the supplier the
@@ -4607,6 +4606,51 @@ export const MANUAL: Chapter[] = [
           goods were taken from, with the quantity out and its cost (see Goods
           receipts, "Stock Entries").
         </p>
+      </>
+    ),
+  },
+  {
+    id: "month-end-consumables",
+    title: "Month-end consumables",
+    summary: "Count the consumables (spares, oil, tape, stationery) at month end and make one quantity-only Own Use for what was used.",
+    body: (
+      <>
+        <p>
+          Consumables are items with "Zero Value" ticked (see Items). Their cost is
+          booked as used when they come in on a Goods Receipt, so nobody has to issue them day to
+          day. Once a month the stores people count them, and this screen turns the count into one
+          entry. Open "Entry", then "Stock", then "Month-End Consumables". On the 1st of each month
+          the bell reminds the Stores people who look after each branch holding consumables (else
+          everyone with the Stores role), with a link straight to last month's list.
+        </p>
+        <ol>
+          <li>
+            Under "Show", pick the "Branch", the "Month" (last month to start with) and, if you like,
+            one "Item Group".
+          </li>
+          <li>
+            Each consumable with stock or movement in that month shows its "Opening" on the 1st,
+            what was "Received" and "Issued" during the month (Own Use, transfers, returns), and what
+            is "In Books" at the month's end.
+          </li>
+          <li>
+            Type what is counted for every item in "Counted". "Consumed" shows the difference. More
+            counted than in the books is refused here: that is a gain, made on a Stock Adjustment
+            (Owner only).
+          </li>
+          <li>
+            Click "Make Consumption Entry". It makes one draft Own Use, dated the month's last day,
+            with the reason "Month-end consumption, &lt;month&gt;" and a line for each item used; the
+            bins and bags are picked as on any Own Use. It opens at once: check it and click
+            "Submit". It moves quantity only and posts no ledger entry, because the cost was booked
+            when the goods came in.
+          </li>
+        </ol>
+        <Note>
+          Once that draft exists the button reads "Open Saved Draft" and opens it, so a month never
+          gets two. After Submit its quantities show under "Issued". "Actions ▾" holds "Print" and
+          "Download PDF" of the list (a blank count sheet when nothing is typed yet).
+        </Note>
       </>
     ),
   },

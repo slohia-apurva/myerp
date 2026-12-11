@@ -1,6 +1,15 @@
 from django.urls import path
 
-from stock import adjustment, customer, item_setup, opening, own_use, transfers, warehouse_dashboard
+from stock import (
+    adjustment,
+    customer,
+    item_setup,
+    month_end,
+    opening,
+    own_use,
+    transfers,
+    warehouse_dashboard,
+)
 
 urlpatterns = [
     path(
@@ -81,6 +90,11 @@ urlpatterns = [
         "customer-stock/<int:pk>/pdf/", customer.EntryPdfView.as_view(), name="customer-stock-pdf"
     ),
     path("companies/<int:pk>/own-use/", own_use.OwnUseListView.as_view(), name="own-use-list"),
+    path(
+        "companies/<int:pk>/month-end-consumables/",
+        month_end.MonthEndView.as_view(),
+        name="month-end-consumables",
+    ),
     path("companies/<int:pk>/own-use/form/", own_use.OwnUseFormView.as_view(), name="own-use-form"),
     path("own-use/<int:pk>/", own_use.OwnUseDetailView.as_view(), name="own-use"),
     path("own-use/<int:pk>/submit/", own_use.OwnUseSubmitView.as_view(), name="own-use-submit"),

@@ -494,6 +494,9 @@ export function EntryMenu(props: { active: boolean; company: Company; orders: bo
                 <a role="menuitem" href={`#/companies/${id}/own-use`} onClick={() => setOpen(false)}>
                   Own Use
                 </a>
+                <a role="menuitem" href={`#/companies/${id}/month-end-consumables`} onClick={() => setOpen(false)}>
+                  Month-End Consumables
+                </a>
                 {/* Owner only (Sidharth, 2026-12-01: critical entries with admin only). */}
                 {props.owner && (
                   <a role="menuitem" href={`#/companies/${id}/opening-stock`} onClick={() => setOpen(false)}>
