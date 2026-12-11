@@ -3260,6 +3260,11 @@ td.nowrap {
   body.printing-doc .po-page:last-child {
     break-after: auto;
   }
+  /* Safari / iPhone keep their own print margins (PoPrint.tsx): shrink each A4 sheet so
+   * it fits inside them on one sheet of paper, same layout, nothing cut off. */
+  body.printing-doc.po-fit .po-page {
+    zoom: 0.82;
+  }
   body.printing-doc main {
     margin: 0;
     padding: 0;
