@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type Creatable, type Created, openCreate, useCreated } from "./Create";
 import { FloatingList } from "./FloatingList";
 
-/** mark: a red word after the name, such as "On Hold" on a party held till verified. */
-export type Option = { value: string; label: string; indent?: number; hint?: string; mark?: string };
+/** mark: a red word after the name, such as "On Hold" on a party held till verified.
+ * search: more text the typing matches but which is not shown (a phone's bare digits). */
+export type Option = { value: string; label: string; indent?: number; hint?: string; mark?: string; search?: string };
 
 const CREATE = "\u0000create";
 const LIMIT = 50;
@@ -54,7 +55,7 @@ export function Combobox(props: {
     if (!typed) return all;
     const words = typedName.toLowerCase().split(" ").filter(Boolean);
     const found = all.filter((o) => {
-      const hay = `${o.label} ${o.hint ?? ""}`.toLowerCase();
+      const hay = `${o.label} ${o.hint ?? ""} ${o.search ?? ""}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
     const exact = all.some((o) => o.label.toLowerCase() === typedName.toLowerCase());

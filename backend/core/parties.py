@@ -70,9 +70,31 @@ class PartyContactSerializer(serializers.ModelSerializer):
         child=serializers.ChoiceField(choices=CONTACT_KINDS), required=False
     )
 
+    # The shared person (core.contacts): picked rows send its id; a row without
+    # one is matched by phone or email, else a new contact is made.
+    contact = serializers.IntegerField(source="contact_id", required=False, allow_null=True)
+    # The other parties this person is contact for, named on the screen.
+    shared_with = serializers.SerializerMethodField()
+
+    def get_shared_with(self, row) -> list[str]:
+        if row.contact_id is None:
+            return []
+        return sorted(
+            link.party.name for link in row.contact.links.all() if link.party_id != row.party_id
+        )
+
     class Meta:
         model = PartyContact
-        fields = ["name", "designation", "phone", "email", "is_primary", "kinds"]
+        fields = [
+            "contact",
+            "name",
+            "designation",
+            "phone",
+            "email",
+            "is_primary",
+            "kinds",
+            "shared_with",
+        ]
 
 
 class PartyBankAccountSerializer(serializers.ModelSerializer):
@@ -638,16 +660,10 @@ def _save_addresses(party: Party, addresses: list[dict]) -> None:
 
 
 def _save_contacts(party: Party, contacts: list[dict]) -> None:
-    if sum(1 for c in contacts if c.get("is_primary")) > 1:
-        raise ValidationError({"party": {"contacts": ["Tick only one main contact."]}})
-    party.contacts.all().delete()
-    for i, c in enumerate(contacts):
-        contact = PartyContact(party=party, **{**c, "name": c["name"].strip()})
-        try:
-            contact.full_clean(exclude=["party"])
-        except DjangoValidationError as exc:
-            raise ValidationError({"party": {"contacts": {i: exc.message_dict}}}) from exc
-        contact.save()
+    from core.contacts import save_party_contacts
+
+    rows = [{**c, "contact": c.pop("contact_id", c.get("contact"))} for c in contacts]
+    save_party_contacts(party, rows)
 
 
 # Words that say what kind of firm it is, not which one.

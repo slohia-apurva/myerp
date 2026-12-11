@@ -17,7 +17,7 @@ def _ledgers(ctx):
         .prefetch_related(
             "opening_bills",
             "party__addresses",
-            "party__contacts",
+            "party__contacts__contact__links__party",
             "party__bank_accounts",
             "party__products__item",
             "party__ledgers__company",
@@ -78,7 +78,7 @@ exchange.register(
             "party.credit_term",
             "is_active",
         ),
-        exclude=("party_id", "also_in"),
+        exclude=("party_id", "also_in", "party.contacts.contact"),
         show=("party.bank_accounts.bank_name", "party.bank_accounts.branch"),
         codecs={
             "party.state_code": STATE,

@@ -3666,9 +3666,21 @@ export const MANUAL: Chapter[] = [
           own "PIN code" and "City" boxes.
         </p>
         <p>
-          In the "Contacts" section, click "+ Add contact" for each person you deal
-          with: the owner, the purchase manager, accounts. Give each a name, and
-          add their designation, phone and email. Under "Contact Type", tick
+          In the "Contacts" section, use "Add Contact" for each person you deal
+          with: the owner, the purchase manager, accounts. Type part of their
+          name, phone or email. If MyERP already knows the person (as a contact
+          of another customer or supplier), pick them from the list: the list
+          says which parties they are already contact for, and nothing is typed
+          twice. Otherwise pick 'New contact "…"' and give a name, phone and
+          email. A person is kept once and shared by every party they deal for:
+          the "Also Contact For" column names the others, and when you change a
+          shared person's name, phone or email on one party it changes on all of
+          them (a note says so when you open the line). "Designation Here" and
+          "Contact Type Here" belong to this party only. A phone number belongs
+          to one person: typing a number another contact already has is refused
+          and names that contact, so you can pick them instead. Two people may
+          share an email, such as an accounts@ mailbox. "Remove From This Party"
+          takes the person off this party only. Under "Contact Type", tick
           what each person is for: "Main" (the one to call first; only one per
           party), "Accounting", "Shipping", "Purchase" or "Sales". One person
           can have several types. When MyERP sends automated emails during
