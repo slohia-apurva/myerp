@@ -639,7 +639,7 @@ def mis_pdf(request, company, params) -> bytes:
             [day, who, f"Printed {_dmy(datetime.date.today())}"],
             width,
         ),
-        Spacer(1, 8),
+        Spacer(1, S.GAP),
     ]
     cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
 
@@ -706,15 +706,15 @@ def mis_pdf(request, company, params) -> bytes:
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 9),
         ("RIGHTPADDING", (0, 0), (-1, -1), 9),
-        ("TOPPADDING", (0, 0), (-1, -1), 7),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), S.BOX_PAD),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), S.BOX_PAD),
     ]
     for col in (0, 2, 4):
         style.append(("BACKGROUND", (col, 0), (col, 0), colors.HexColor(CARD)))
     for col in (1, 3):
         style += [("LEFTPADDING", (col, 0), (col, 0), 0), ("RIGHTPADDING", (col, 0), (col, 0), 0)]
     boxes.setStyle(TableStyle(style))
-    story += [boxes, Spacer(1, 9)]
+    story += [boxes, Spacer(1, S.GAP)]
 
     def cell(main, right=False, ink=INK, bold=False):
         text = kit.t(main)
@@ -764,7 +764,7 @@ def mis_pdf(request, company, params) -> bytes:
     )
     shares = [0.16, 0.13, 0.13, 0.09, 0.12, 0.13, 0.14]
     shares.append(1 - sum(shares))
-    story += [_grid(kit, heads, body, [width * x for x in shares]), Spacer(1, 9)]
+    story += [_grid(kit, heads, body, [width * x for x in shares]), Spacer(1, S.GAP)]
 
     def ranked(title, rows):
         h = [(title, False), ("Value ₹", True), ("Share", True)]
@@ -802,7 +802,7 @@ def mis_pdf(request, company, params) -> bytes:
     )
     story += [pair]
     if s["watch"]:
-        story += [Spacer(1, 9), kit.p("WATCH", **cap)]
+        story += [Spacer(1, S.GAP), kit.p("WATCH", **cap)]
         for w in s["watch"]:
             story.append(
                 kit.p(

@@ -131,18 +131,20 @@ def pdf(title: str, scope: str, sheets: list[dict], mark: bytes | None = None) -
         value = value if rupee else value.replace("₹", "Rs ")
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-    cell = ParagraphStyle("cell", fontName=regular, fontSize=S.BODY, leading=S.BODY + 2.5)
+    cell = ParagraphStyle("cell", fontName=regular, fontSize=S.BODY, leading=S.lead(S.BODY))
     cell_right = ParagraphStyle("cellr", parent=cell, alignment=TA_RIGHT)
     head = ParagraphStyle(
-        "head", fontName=bold, fontSize=S.HEAD, leading=S.HEAD + 2.5, textColor=SLATE
+        "head", fontName=bold, fontSize=S.HEAD, leading=S.lead(S.HEAD), textColor=SLATE
     )
     head_right = ParagraphStyle("headr", parent=head, alignment=TA_RIGHT)
-    h1 = ParagraphStyle("h1", fontName=bold, fontSize=S.TITLE, leading=S.TITLE + 4, textColor=GREEN)
+    h1 = ParagraphStyle(
+        "h1", fontName=bold, fontSize=S.TITLE, leading=S.lead(S.TITLE), textColor=GREEN
+    )
     h2 = ParagraphStyle(
-        "h2", fontName=bold, fontSize=S.SECTION, leading=S.SECTION + 3, textColor=GREEN
+        "h2", fontName=bold, fontSize=S.SECTION, leading=S.lead(S.SECTION), textColor=GREEN
     )
     sub = ParagraphStyle(
-        "sub", fontName=regular, fontSize=S.DATE, leading=S.DATE + 3, textColor=SLATE
+        "sub", fontName=regular, fontSize=S.DATE, leading=S.lead(S.DATE), textColor=SLATE
     )
 
     page = landscape(A4)

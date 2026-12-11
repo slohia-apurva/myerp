@@ -137,7 +137,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             name,
             fontName=font or regular,
             fontSize=size,
-            leading=lead or size * 1.4,
+            leading=min(lead or 99, S.lead(size)),
             textColor=c(colour),
             **more,
         )
@@ -225,8 +225,8 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("LEFTPADDING", (0, 0), (0, 0), 0),
                 ("RIGHTPADDING", (0, 0), (0, 0), 0),
-                ("TOPPADDING", (0, 0), (0, 0), 4),
-                ("BOTTOMPADDING", (0, 0), (0, 0), 4),
+                ("TOPPADDING", (0, 0), (0, 0), S.HEAD_PAD),
+                ("BOTTOMPADDING", (0, 0), (0, 0), S.HEAD_PAD),
                 ("LEFTPADDING", (1, 0), (1, 0), 8),
             ]
         )
@@ -321,14 +321,14 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         qr_cell = held
     if qr_cell is None:
         band = Table(
-            [[[brand, Spacer(1, 5), lh_par], title_cell]],
+            [[[brand, Spacer(1, S.SMALL_GAP), lh_par], title_cell]],
             colWidths=[width * 0.6, width * 0.4],
         )
     else:
         # The e-invoice QR at the far right of the title, not above it, so the
         # heading stays as short as the order's (Sidharth, 2026-12-01).
         band = Table(
-            [[[brand, Spacer(1, 5), lh_par], title_cell, qr_cell]],
+            [[[brand, Spacer(1, S.SMALL_GAP), lh_par], title_cell, qr_cell]],
             colWidths=[width * 0.5, width * 0.5 - 86, 86],
         )
     band.setStyle(
@@ -339,7 +339,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                 ("LEFTPADDING", (0, 0), (-1, -1), 0),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 0),
                 ("RIGHTPADDING", (1, 0), (1, 0), 8 if qr_cell is not None else 0),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), S.BOX_PAD),
             ]
         )
     )
@@ -400,7 +400,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                         ("RIGHTPADDING", (0, 0), (-1, -1), 2),
                         ("TOPPADDING", (0, 0), (-1, -1), 1),
                         ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
-                        ("TOPPADDING", (0, 0), (-1, 0), 4),
+                        ("TOPPADDING", (0, 0), (-1, 0), S.HEAD_PAD),
                         ("VALIGN", (0, 0), (-1, -1), "TOP"),
                     ]
                 )
@@ -466,8 +466,8 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("LEFTPADDING", (0, 0), (-1, -1), 7),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 7),
-                ("TOPPADDING", (0, 0), (-1, -1), 7),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                ("TOPPADDING", (0, 0), (-1, -1), S.BOX_PAD),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), S.BOX_PAD),
                 ("LEFTPADDING", (1, 0), (1, 0), 0),
                 ("RIGHTPADDING", (1, 0), (1, 0), 0),
                 ("LEFTPADDING", (3, 0), (3, 0), 0),
@@ -563,6 +563,11 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                     ]
                 )
             )
+    # The details spread across the full width (Sidharth, 2026-12-11): as many
+    # columns as there are details shown, up to six a row, rows kept even.
+    if meta:
+        rows_needed = -(-len(meta) // max(per_row, 6))
+        per_row = -(-len(meta) // rows_needed)
     for i in range(0, len(meta), per_row):
         chunk = meta[i : i + per_row]
         cells = [[Paragraph(k.upper(), lab), Paragraph(v, body)] for k, v in chunk]
@@ -577,7 +582,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                     ("LEFTPADDING", (0, 0), (-1, -1), 0),
                     ("RIGHTPADDING", (0, 0), (-1, -1), 6),
                     ("TOPPADDING", (0, 0), (-1, -1), 0),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), S.HEAD_PAD),
                 ]
             )
         )
@@ -724,8 +729,8 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("LEFTPADDING", (0, 0), (-1, -1), 4),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("TOPPADDING", (0, 0), (-1, -1), S.HEAD_PAD),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), S.HEAD_PAD),
                 *styles,
             ]
         )
@@ -795,7 +800,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             tstyle.append(("LINEABOVE", (0, n), (-1, n), 0.8, c(DEEP)))
         tax_table = Table(tdata, hAlign="LEFT")
         tax_table.setStyle(TableStyle(tstyle))
-        left_parts += [Paragraph("TAX SUMMARY", lab), tax_table, Spacer(1, 8)]
+        left_parts += [Paragraph("TAX SUMMARY", lab), tax_table, Spacer(1, S.GAP)]
     left_parts += [
         Paragraph("AMOUNT IN WORDS", lab),
         Paragraph(t(o.get("amount_words") or ""), body),
@@ -806,7 +811,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         # one page (Sidharth, 2026-12-01).
         left_w = width - 196 - 16
         left_parts += [
-            Spacer(1, 8),
+            Spacer(1, S.GAP),
             _payment_box(o["payment"], left_w + 100, t, style, lab, c, bold, compact=True),
         ]
     if is_import:
@@ -883,10 +888,10 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                 ),
                 ("LEFTPADDING", (0, 0), (-1, -1), 6),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-                ("TOPPADDING", (0, 0), (-1, -1), 3),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-                ("TOPPADDING", (0, 0), (-1, 0), 7),
-                ("BOTTOMPADDING", (0, -1), (-1, -1), 7),
+                ("TOPPADDING", (0, 0), (-1, -1), S.CELL_PAD),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), S.CELL_PAD),
+                ("TOPPADDING", (0, 0), (-1, 0), S.BOX_PAD),
+                ("BOTTOMPADDING", (0, -1), (-1, -1), S.BOX_PAD),
             ]
         )
     )
@@ -910,7 +915,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     story_tail = [KeepTogether(sums)]
     if (pay := o.get("payment")) and not beside:
         story_tail += [
-            Spacer(1, 10),
+            Spacer(1, S.GAP),
             KeepTogether(_payment_box(pay, width, t, style, lab, c, bold)),
         ]
     dues_parts: list = []
@@ -942,7 +947,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                 ]
             )
         )
-        dues_parts = [Paragraph("DUE DATES", lab), dt, Spacer(1, 8)]
+        dues_parts = [Paragraph("DUE DATES", lab), dt, Spacer(1, S.GAP)]
 
     def posting_box(rows: list[dict], second: str = "For"):
         """The LEDGER POSTING table: ledger, `second` (what for, or its group),
@@ -1082,7 +1087,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     for title, items_ in shown:
         terms_parts.append(Paragraph(t(title).upper(), lab))
         terms_parts += [Paragraph(f"{i}. {t(x)}", body) for i, x in enumerate(items_, 1)]
-        terms_parts.append(Spacer(1, 4))
+        terms_parts.append(Spacer(1, S.SMALL_GAP))
     if beside and len(shown) > 1:
         # Terms in two columns, the groups shared out, to save height.
         cols = [[], []]
@@ -1092,7 +1097,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             col = cols[0] if used < half else cols[1]
             col.append(Paragraph(t(title).upper(), lab))
             col += [Paragraph(f"{i}. {t(x)}", body) for i, x in enumerate(items_, 1)]
-            col.append(Spacer(1, 4))
+            col.append(Spacer(1, S.SMALL_GAP))
             used += len(items_) + 1
         two = Table([cols], colWidths=[(width - 8) / 2] * 2)
         two.setStyle(
@@ -1172,7 +1177,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             story_tail += [
                 Paragraph(t(office["intro"]), style("oi", S.PARAGRAPH, 10, colour=MUTED))
             ]
-        story_tail += [Spacer(1, 8)]
+        story_tail += [Spacer(1, S.GAP)]
         if office["posting"]:
             story_tail += [posting_box(office["posting"], office["second"])]
         else:
@@ -1262,7 +1267,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             PageTemplate(id="later", frames=[frame2], onPage=later_page),
         ]
     )
-    story = [NextPageTemplate("later"), band, Spacer(1, 12), cards, Spacer(1, 10)]
+    story = [NextPageTemplate("later"), band, Spacer(1, S.GAP), cards, Spacer(1, S.GAP)]
     if meta_table is not None:
         story.append(meta_table)
     story += [items, *story_tail]
@@ -1337,8 +1342,8 @@ def _payment_box(pay: dict, width: float, t, style, lab, c, bold: str, compact=F
                 ("BACKGROUND", (0, 0), (-1, -1), c(CARD)),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("LEFTPADDING", (0, 0), (-1, -1), 8),
-                ("TOPPADDING", (0, 0), (-1, -1), 6),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                ("TOPPADDING", (0, 0), (-1, -1), S.HEAD_PAD),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), S.HEAD_PAD),
             ]
         )
     )

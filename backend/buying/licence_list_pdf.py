@@ -100,23 +100,25 @@ def licence_list_pdf(o, to: str = "", invoice: str = "", bl: str = "") -> bytes:
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     green, slate = colors.HexColor(printout.GREEN), colors.HexColor(printout.SLATE)
-    base = ParagraphStyle("b", fontName=regular, fontSize=S.PARAGRAPH, leading=S.PARAGRAPH + 3)
+    base = ParagraphStyle("b", fontName=regular, fontSize=S.PARAGRAPH, leading=S.lead(S.PARAGRAPH))
     small = ParagraphStyle(
-        "s", parent=base, fontSize=S.PARAGRAPH, leading=S.PARAGRAPH + 2.5, textColor=slate
+        "s", parent=base, fontSize=S.PARAGRAPH, leading=S.lead(S.PARAGRAPH), textColor=slate
     )
     centre = ParagraphStyle("c", parent=base, alignment=TA_CENTER)
     centre_small = ParagraphStyle("cs", parent=small, alignment=TA_CENTER)
     name = ParagraphStyle(
-        "n", parent=centre, fontName=bold, fontSize=S.COMPANY, leading=S.COMPANY + 4
+        "n", parent=centre, fontName=bold, fontSize=S.COMPANY, leading=S.lead(S.COMPANY)
     )
-    title = ParagraphStyle("t", parent=centre, fontName=bold, fontSize=S.TITLE, leading=S.TITLE + 5)
+    title = ParagraphStyle(
+        "t", parent=centre, fontName=bold, fontSize=S.TITLE, leading=S.lead(S.TITLE)
+    )
     title.textColor = green
     label = ParagraphStyle("l", parent=base, fontName=bold, textColor=green)
     head = ParagraphStyle(
-        "h", parent=base, fontName=bold, fontSize=S.HEAD, leading=S.HEAD + 3, textColor=green
+        "h", parent=base, fontName=bold, fontSize=S.HEAD, leading=S.lead(S.HEAD), textColor=green
     )
     head_r = ParagraphStyle("hr", parent=head, alignment=TA_RIGHT)
-    cell = ParagraphStyle("cl", parent=base, fontSize=S.BODY, leading=S.BODY + 2.5)
+    cell = ParagraphStyle("cl", parent=base, fontSize=S.BODY, leading=S.lead(S.BODY))
     cell_r = ParagraphStyle("cr", parent=cell, alignment=TA_RIGHT)
 
     page = landscape(A4)
@@ -300,7 +302,11 @@ def licence_list_pdf(o, to: str = "", invoice: str = "", bl: str = "") -> bytes:
                 Paragraph(
                     t(f"For {lh['name']}") + "<br/><br/><br/><b>Authorised Signatory</b>",
                     ParagraphStyle(
-                        "sg", parent=base, fontSize=S.SIGN, leading=S.SIGN + 3, alignment=TA_CENTER
+                        "sg",
+                        parent=base,
+                        fontSize=S.SIGN,
+                        leading=S.lead(S.SIGN),
+                        alignment=TA_CENTER,
                     ),
                 ),
             ]
