@@ -342,7 +342,8 @@ def _entries(r: PurchaseReturn) -> list[dict]:
         grni = accounts.system_ledger(r.company, accounts.GRNI)
         per_ledger: dict[int, list] = {}
         for ln in lines:
-            led = accounts.stock_ledger(r.company, ln.item)
+            ledger_of = accounts.expense_ledger if ln.item.consumable else accounts.stock_ledger
+            led = ledger_of(r.company, ln.item)
             per_ledger.setdefault(led.pk, [led, ZERO])[1] += _estimate(ln.receipt_line, ln.qty)
     except ValidationError as err:
         return [{"ledger": "", "why": _first_message(err), "debit": ZERO, "credit": ZERO}]
@@ -541,7 +542,12 @@ def _submit(r: PurchaseReturn, user) -> None:
     def gl(values):
         out, per_ledger, total_stock = [], {}, ZERO
         for ln, v in zip(lines, values, strict=True):
-            led = accounts.stock_ledger(company, ln.item)
+            if ln.item.consumable:
+                # Booked as used on receipt: going back, it is no longer used
+                # (Sidharth, 2026-12-11, mockups/consumables/4).
+                led, v = accounts.expense_ledger(company, ln.item), -grni[ln.pk]
+            else:
+                led = accounts.stock_ledger(company, ln.item)
             per_ledger.setdefault(led.pk, [led, ZERO])[1] += -v
             total_stock += -v
         total_grni = sum(grni.values(), ZERO)

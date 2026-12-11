@@ -658,8 +658,11 @@ def rate_split(il, qty: Decimal, diff: Decimal, effect):
     (posting/recost.py): stock still held is revalued, goods used take it into
     the ledger that booked their use. Adds to `effect`; returns (to stock
     still held, to goods used)."""
+    company = il.receipt_line.receipt.company
+    if recost.consumed(company, il.item, diff, effect):
+        return ZERO, diff
     lots = recost.receipt_lots("goods_receipt", il.receipt_line.receipt_id, il.item_id)
-    in_stock = recost.spread(lots, diff, effect, il.receipt_line.receipt.company)
+    in_stock = recost.spread(lots, diff, effect, company)
     return in_stock, diff - in_stock
 
 
@@ -761,8 +764,7 @@ def _plan(inv: PurchaseInvoice, preview: bool = False) -> _Plan:
             share = money(stock_charges * values[ln.pk] / total_value) if total_value else ZERO
         left_charges -= share
         diff = ln.taxable + share - values[ln.pk]
-        lots = recost.receipt_lots("goods_receipt", ln.receipt_line.receipt_id, ln.item_id)
-        in_stock = recost.spread(lots, diff, effect, company) if diff else ZERO
+        in_stock = rate_split(ln, ln.qty, diff, effect)[0] if diff else ZERO
         per_line[ln.pk] = (values[ln.pk], in_stock, diff - in_stock)
 
     def ledger(code):

@@ -646,6 +646,17 @@ def receipt_lots(voucher_type: str, voucher_id: int, item_id: int) -> list[Stock
     return list(StockLot.objects.filter(move__in=moves).select_related("move").order_by("id"))
 
 
+def consumed(company, item, value: Decimal, effect: Effect) -> bool:
+    """A consumable is booked as used on receipt and keeps no lots: a change
+    in its cost goes to that same Expense Account (Sidharth, 2026-12-11).
+    True when `item` is one and the change was taken."""
+    if not item.consumable:
+        return False
+    led = accounts.expense_ledger(company, item)
+    effect.add(led, value, "Consumable: booked as used on receipt")
+    return True
+
+
 def spread(lots: list[StockLot], value: Decimal, effect: Effect, company=None) -> Decimal:
     """A change in what a receipt's goods are worth (signed rupees), shared by
     quantity over its lots and followed to where the goods are now. Goods sent
