@@ -62,6 +62,8 @@ type Line = {
   received_qty?: string;
   pending_qty?: string;
   stock?: boolean;
+  /** A service, or goods kept out of stock: billed from the order, never received (2026-12-11). */
+  bill_only?: boolean;
   closed_at?: string | null;
   closed_by_name?: string;
   close_reason?: string;
@@ -120,8 +122,10 @@ type LicencePick = {
 };
 
 export type PurchaseOrder = OrderInsurance & {
-  /** "Not Received" lines still to bill, and a draft bill already made for them (2026-12-10). */
+  /** "Bill Only" lines still to bill, and a draft bill already made for them (2026-12-10). */
   bill_not_received?: boolean;
+  /** Stock lines still to come: something for a Goods Receipt. */
+  receivable?: boolean;
   not_received_draft?: number | null;
   licences?: LicenceUse[];
   /** Goods Stay in Place: the group company's Sales Invoice that made it. */
@@ -1992,16 +1996,20 @@ function printMenu(companyId: number, id: number | null) {
 
 /** "Create ▾" on a submitted order: the documents that follow from it. */
 const createFromOrder = (companyId: number, id: number, drafts: Record<string, SavedDraft>, order?: PurchaseOrder, onError?: (err: unknown) => void) => [
-  draftOr(companyId, drafts, "goods_receipt", { label: "Goods Receipt (goods received)", onClick: () => openTab(`#/companies/${companyId}/goods-receipts?form=new&order=${id}`) }),
-  draftOr(companyId, drafts, "purchase_invoice", { label: "Purchase Invoice (supplier's bill)", onClick: () => openTab(`#/companies/${companyId}/purchase-invoices?form=new&order=${id}`) }),
-  // Goods never received (printing cylinders kept by the printer): a bill straight from the order (Sidharth, 2026-12-10).
+  order?.receivable === false
+    ? { label: "Goods Receipt", disabled: true, title: "No items for receipt: this order's lines are Bill Only" }
+    : draftOr(companyId, drafts, "goods_receipt", { label: "Goods Receipt (goods received)", onClick: () => openTab(`#/companies/${companyId}/goods-receipts?form=new&order=${id}`) }),
+  ...(order?.receivable === false
+    ? []
+    : [draftOr(companyId, drafts, "purchase_invoice", { label: "Purchase Invoice (goods received)", onClick: () => openTab(`#/companies/${companyId}/purchase-invoices?form=new&order=${id}`) })]),
+  // Services and goods kept out of stock: a bill straight from the order (Sidharth, 2026-12-10, 2026-12-11).
   ...(order?.not_received_draft
-    ? [{ label: "Open Saved Draft: Purchase Invoice (not received)", onClick: () => openTab(`#/companies/${companyId}/purchase-invoices?view=${order.not_received_draft}`) }]
+    ? [{ label: "Open Saved Draft: Purchase Invoice (Bill Only lines)", onClick: () => openTab(`#/companies/${companyId}/purchase-invoices?view=${order.not_received_draft}`) }]
     : order?.bill_not_received
       ? [
           {
-            label: "Purchase Invoice (not received)",
-            title: "A bill without goods receipt for the lines that stay with the supplier",
+            label: "Purchase Invoice (Bill Only lines)",
+            title: "A bill without goods receipt for the services and goods not kept in stock",
             onClick: () =>
               api<{ invoice: number }>(`v1/purchase-orders/${id}/bill-not-received/`, {})
                 .then((made) => openTab(`#/companies/${companyId}/purchase-invoices?view=${made.invoice}`))
@@ -2294,7 +2302,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                       <td>{i + 1}</td>
                       <td>
                         <b>{l.item_name}</b>
-                        {l.stock === false && <span className="tag" title="Stays with the supplier: no Goods Receipt for it">Not Received</span>}
+                        {l.bill_only && <span className="tag" title="A service, or goods not kept in stock: billed from this order, never on a Goods Receipt">Bill Only</span>}
                         <div className="small">{l.item_number}</div>
                         {l.batch_number && <div className="small">Batch No {l.batch_number}</div>}
                         {l.licence_label && <div className="small">Advance Licence {l.licence_label}</div>}

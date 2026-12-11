@@ -5245,26 +5245,30 @@ export const MANUAL: Chapter[] = [
             A submitted order has a "Create ▾" button for the documents that
             follow from it: "Goods Receipt (goods received)" opens a new goods
             receipt for this order with its items filled in (see "Goods
-            receipts"); "Purchase Invoice (supplier's bill)" opens a new purchase
+            receipts"); "Purchase Invoice (goods received)" opens a new purchase
             invoice with everything received against the order and not yet
             billed (see "Purchase invoices"). As goods are received the order's status
             becomes "Part received", then "Received".
           </li>
           <li>
-            Goods kept by the supplier and never received, such as printing
-            cylinders, plates and punching dies (items with "Maintain stock"
-            off), show "Not Received" on the order. They never go on a goods
-            receipt. When the supplier's bill comes, use "Create ▾" ›
-            "Purchase Invoice (not received)": it makes a bill without goods
-            receipt for what is still to be billed, each line marked "Not
-            Received from Purchase Order …", booked to the item's Expense
-            Account. Fill in the bill number, date and total and "Submit": the
-            order counts those lines as received. If a draft of that bill
-            exists the menu reads "Open Saved Draft: Purchase Invoice (not
-            received)". Cancelling the bill puts the lines back to be billed. A
-            Sales Order with such an item puts it, in full, on the draft
-            purchase order to the item's "Preferred Supplier" made on
-            "Submit", and never orders it twice.
+            Services (design work, testing, repairs) and goods never kept in
+            stock, such as printing cylinders, plates and punching dies (items
+            with "Maintain stock" off), show "Bill Only" on the order. The item
+            decides this; nothing is ticked on the order. They never go on a
+            goods receipt: a Goods Receipt from an order with only such lines
+            says "No items for receipt", and "Create ▾" shows "Goods Receipt"
+            greyed. When the supplier's bill comes, use "Create ▾" ›
+            "Purchase Invoice (Bill Only lines)": it makes a bill without goods
+            receipt for what is still to be billed, each line marked "Bill
+            Only from Purchase Order …", booked to the item's Expense Account.
+            Fill in the bill number, date and total and "Submit": the order
+            counts those lines as billed, and its status follows them like any
+            other line ("Close Line" works on them too). If a draft of that
+            bill exists the menu reads "Open Saved Draft: Purchase Invoice
+            (Bill Only lines)". Cancelling the bill puts the lines back to be
+            billed. A Sales Order with goods never kept in stock puts them, in
+            full, on the draft purchase order to the item's "Preferred
+            Supplier" made on "Submit", and never orders them twice.
           </li>
           <li>
             A submitted order shows a "Received" box: each stock line's

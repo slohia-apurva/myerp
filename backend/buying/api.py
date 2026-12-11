@@ -288,6 +288,8 @@ def _line_out(ln: PurchaseOrderLine) -> dict:
             Decimal("0") if ln.closed_at else max(ln.qty - ln.received_qty, Decimal("0"))
         ),
         "stock": ln.item.maintain_stock,
+        # A service, or goods kept out of stock: billed from the order (2026-12-11).
+        "bill_only": ln.item.item_type == Item.SERVICE or not ln.item.maintain_stock,
         "closed_at": ln.closed_at.isoformat() if ln.closed_at else None,
         "closed_by_name": ln.closed_by.display_name if ln.closed_by_id else "",
         "close_reason": ln.close_reason,
@@ -1288,7 +1290,7 @@ class OrderLineCloseView(APIView):
         else:
             if ln.closed_at:
                 raise ValidationError({"detail": "This line is already closed."})
-            if ln.item.item_type != Item.GOODS or ln.received_qty >= ln.qty:
+            if ln.received_qty >= ln.qty:
                 raise ValidationError({"detail": "Nothing is pending on this line."})
             reason = str(request.data.get("reason", "")).strip()
             if not reason:
