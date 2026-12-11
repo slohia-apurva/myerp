@@ -36,7 +36,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core import duplicates, india
+from core import contacts, duplicates, india
 from core.api import EDIT, LedgerSerializer, Signed, _check, add_ledger, change_ledger
 from core.erpnext import YES, _find, _key, _leave_out, _name_map
 from core.exchange import IMPORT, read_tables
@@ -685,7 +685,9 @@ def run(request, files: dict, options: dict, companies, commit: bool) -> dict:
                 side = plan.first
                 try:
                     with tenant_atomic():
-                        counts[save_plan(request, plan, companies, terms_map)] += 1
+                        # A phone already another person's stays as Other Phone.
+                        with contacts.lenient():
+                            counts[save_plan(request, plan, companies, terms_map)] += 1
                         if plan.customer and plan.supplier:
                             counts["joined"] += 1
                 except (ValidationError, DjangoValidationError) as exc:

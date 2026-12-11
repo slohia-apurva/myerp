@@ -6691,3 +6691,10 @@ table.report.owner-depts .dept-late .pill {
   width: 100%;
   margin: 10px 0;
 }
+
+/* "Add Contact" picker under a party's contacts (shared contacts, 2026-12-11). */
+.add-contact {
+  display: block;
+  max-width: 560px;
+  margin-top: 12px;
+}

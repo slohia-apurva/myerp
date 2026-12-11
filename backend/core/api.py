@@ -1190,7 +1190,7 @@ class LedgerListView(APIView):
         ).prefetch_related(
             "opening_bills",
             "party__addresses",
-            "party__contacts",
+            "party__contacts__contact__links__party",
             "party__bank_accounts",
             "party__ledgers__company",
             "party__products",
@@ -1311,7 +1311,12 @@ class PartyListView(APIView):
         if request.query_params.get("search") == "1":
             return Response(_picked_parties(request.query_params))
         parties = Party.objects.select_related("credit_term").prefetch_related(
-            "addresses", "contacts", "bank_accounts", "ledgers__company", "products", "documents"
+            "addresses",
+            "contacts__contact__links__party",
+            "bank_accounts",
+            "ledgers__company",
+            "products",
+            "documents",
         )
         if "not_in" in request.query_params:
             try:

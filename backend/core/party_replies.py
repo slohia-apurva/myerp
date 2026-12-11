@@ -398,6 +398,7 @@ def _address_dict(a) -> dict:
 
 def _contact_dict(c) -> dict:
     return {
+        "contact": c.contact_id,
         "name": c.name, "designation": c.designation, "phone": c.phone, "email": c.email,
         "is_primary": c.is_primary, "kinds": list(c.kinds or []),
     }  # fmt: skip
