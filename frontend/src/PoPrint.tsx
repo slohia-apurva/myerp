@@ -47,9 +47,16 @@ export function PoPrint({ id, pdf }: { id: number; pdf: boolean }) {
     api<Order>(`v1/purchase-orders/${id}/`).then(setOrder, setError);
   }, [id]);
   // Only the pages print.
+  // Safari, and every browser on an iPhone or iPad, ignores "margin: 0" below and keeps its
+  // own margins with the web address at the foot, so a full A4 sheet would not fit: its
+  // foot spilled onto a blank second page and its right edge was cut off. There each
+  // sheet prints a little smaller (po-fit in app.css) so it fits inside those margins.
   useEffect(() => {
+    const ua = navigator.userAgent;
+    const ownMargins = /AppleWebKit/.test(ua) && !/Chrome\/|Chromium|Edg\//.test(ua);
     document.body.classList.add("printing-doc");
-    return () => document.body.classList.remove("printing-doc");
+    if (ownMargins) document.body.classList.add("po-fit");
+    return () => document.body.classList.remove("printing-doc", "po-fit");
   }, []);
   useEffect(() => {
     if (!order || !ready) return;
