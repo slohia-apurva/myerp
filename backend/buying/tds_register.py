@@ -39,6 +39,7 @@ from buying.models import (
 from buying.tds_certificates import note_parts, parts
 from buying.tds_check import quarter_label, quarter_start
 from core import paging, print_mark, printout
+from core import print_sizes as S
 from core.api import Signed
 from core.models import Party
 from core.tds_sections import section_on
@@ -595,7 +596,7 @@ def register_pdf(company, params) -> bytes:
         raise ValidationError({"detail": f"{len(rows):,} lines is too many to print."})
     s = summary(every, rows, company, params)
     kit = _Kit()
-    kit.size, kit.pad = 7.8, 4
+    kit.size, kit.pad = S.BODY, 4
     width = _width(True)
     start, end = _day(params, "from"), _day(params, "to")
     period = f"{_dmy(start) or 'Start'} to {_dmy(end) or 'today'}"
@@ -609,7 +610,7 @@ def register_pdf(company, params) -> bytes:
         ),
         Spacer(1, 8),
     ]
-    cap = {"size": 7.2, "lead": 10, "bold": True, "colour": LEAF}
+    cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
     branch = params.get("branch", "")
     bname = (
         company.branches.filter(pk=branch).values_list("name", flat=True).first()
@@ -620,16 +621,17 @@ def register_pdf(company, params) -> bytes:
     shown_lines.append(SHOW_NAMES.get(params.get("show", ""), "All lines"))
     if params.get("below") == "1":
         shown_lines.append("Bills below the limit included")
-    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=8.6, lead=12) for x in shown_lines]
+    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=S.BODY) for x in shown_lines]
 
     def two(pairs):
         body = [
-            [kit.p(kit.t(k), size=8.6), kit.p(kit.t(v), size=8.6, align="right")] for k, v in pairs
+            [kit.p(kit.t(k), size=S.BODY), kit.p(kit.t(v), size=S.BODY, align="right")]
+            for k, v in pairs
         ]
         k, v = pairs[-1]
         body[-1] = [
-            kit.p(kit.t(k), size=9.6, bold=True, colour=DEEP),
-            kit.p(kit.t(v), size=9.6, bold=True, colour=DEEP, align="right"),
+            kit.p(kit.t(k), size=S.GRAND, bold=True, colour=DEEP),
+            kit.p(kit.t(v), size=S.GRAND, bold=True, colour=DEEP, align="right"),
         ]
         t = Table(body, colWidths=[None, 90])
         t.setStyle(
@@ -662,16 +664,16 @@ def register_pdf(company, params) -> bytes:
         ),
     ]
     sec_rows = [
-        [kit.p(f"<b>{h}</b>", size=7.8, colour=DEEP, align="left" if i == 0 else "right")
+        [kit.p(f"<b>{h}</b>", size=S.HEAD, colour=DEEP, align="left" if i == 0 else "right")
          for i, h in enumerate(("Section", "Credited", "TDS"))]
     ]  # fmt: skip
     for g in s["by_section"]:
         name = f"{g['new_section']} ({g['section']})" if g["new_section"] else g["section"]
         sec_rows.append(
             [
-                kit.p(kit.t(name), size=8.2),
-                kit.p(printout.indian(g["base"]), size=8.2, align="right"),
-                kit.p(printout.indian(g["tds"]), size=8.2, align="right"),
+                kit.p(kit.t(name), size=S.BODY),
+                kit.p(printout.indian(g["base"]), size=S.BODY, align="right"),
+                kit.p(printout.indian(g["tds"]), size=S.BODY, align="right"),
             ]
         )
     sec_table = Table(sec_rows, colWidths=[None, 70, 60])
@@ -710,7 +712,7 @@ def register_pdf(company, params) -> bytes:
     def cell(main, note="", right=False, ink=INK):
         text = kit.t(main)
         if note:
-            text += f'<br/><font size="{kit.size - 1.4}" color="{SUB}">{kit.t(note)}</font>'
+            text += f'<br/><font size="{S.NOTE}" color="{SUB}">{kit.t(note)}</font>'
         return kit.p(
             text,
             size=kit.size,

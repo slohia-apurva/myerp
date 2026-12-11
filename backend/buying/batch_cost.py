@@ -52,6 +52,7 @@ from buying.models import (
     PurchaseInvoiceRateLine,
 )
 from core import paging, print_mark, printout
+from core import print_sizes as S
 from core.api import Signed, _company
 from core.models import Batch, Brand, ItemGroup, ItemUnit
 from posting.models import StockMove, StockRevaluation
@@ -984,7 +985,7 @@ def cost_pdf(company, params) -> bytes:
         raise ValidationError({"detail": f"{len(rows):,} items is too many to print."})
     s = summary(company, a, params)
     kit = _Kit()
-    kit.size, kit.pad = 7.4, 3.4
+    kit.size, kit.pad = S.BODY, 3.4
     width = _width(True)
     period = f"{_dmy(a['start'])} to {_dmy(a['end'])}"
     story = [
@@ -997,17 +998,18 @@ def cost_pdf(company, params) -> bytes:
         ),
         Spacer(1, 8),
     ]
-    cap = {"size": 7.2, "lead": 10, "bold": True, "colour": LEAF}
+    cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
 
     def pairs_table(pairs, last_bold=True):
         body = [
-            [kit.p(kit.t(k), size=8.4), kit.p(kit.t(v), size=8.4, align="right")] for k, v in pairs
+            [kit.p(kit.t(k), size=S.BODY), kit.p(kit.t(v), size=S.BODY, align="right")]
+            for k, v in pairs
         ]
         if last_bold:
             k, v = pairs[-1]
             body[-1] = [
-                kit.p(kit.t(k), size=9.4, bold=True, colour=DEEP),
-                kit.p(kit.t(v), size=9.4, bold=True, colour=DEEP, align="right"),
+                kit.p(kit.t(k), size=S.GRAND, bold=True, colour=DEEP),
+                kit.p(kit.t(v), size=S.GRAND, bold=True, colour=DEEP, align="right"),
             ]
         t = Table(body, colWidths=[None, 90])
         style = [
@@ -1027,7 +1029,7 @@ def cost_pdf(company, params) -> bytes:
     shown_lines = [SHOW_NAMES[a["show"]]]
     if params.get("not_final") == "1":
         shown_lines.append("Cost not final only")
-    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=8.6, lead=12) for x in shown_lines]
+    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=S.BODY) for x in shown_lines]
     totals = [
         kit.p("TOTALS", **cap),
         pairs_table(
@@ -1067,7 +1069,7 @@ def cost_pdf(company, params) -> bytes:
         if bold:
             text = f"<b>{text}</b>"
         if note:
-            text += f'<br/><font size="{kit.size - 1.4}" color="{SUB}">{kit.t(note)}</font>'
+            text += f'<br/><font size="{S.NOTE}" color="{SUB}">{kit.t(note)}</font>'
         align = "right" if right else "left"
         return kit.p(text, size=kit.size, lead=kit.size * 1.25, colour=ink, align=align)
 

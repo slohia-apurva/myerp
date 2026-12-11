@@ -37,6 +37,7 @@ from buying.models import (
 )
 from buying.payables import open_bills
 from core import india, paging, print_mark, printout
+from core import print_sizes as S
 from core.api import Signed
 from core.models import ItemGroup, Ledger
 
@@ -558,7 +559,7 @@ def summary_pdf(company, params) -> bytes:
     s = summary(a)
     grouped = params.get("group", "").isdigit()
     kit = _Kit()
-    kit.size, kit.pad = 7.6, 3.6
+    kit.size, kit.pad = S.BODY, 3.6
     width = _width(True)
     period = f"{ia._dmy(a['start'])} to {ia._dmy(a['end'])}"
     story = [
@@ -571,7 +572,7 @@ def summary_pdf(company, params) -> bytes:
         ),
         Spacer(1, 8),
     ]
-    cap = {"size": 7.2, "lead": 10, "bold": True, "colour": LEAF}
+    cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
     shown_lines = [
         f"Compared with {s['compare_label']}" if s["compare_label"] else "No comparison",
         "Less debit notes" if params.get("notes", "1") == "1" else "Debit notes left out",
@@ -583,17 +584,18 @@ def summary_pdf(company, params) -> bytes:
         shown_lines.append("Ledgers of one PAN joined")
     if grouped:
         shown_lines.append("One item group only")
-    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=8.6, lead=12) for x in shown_lines]
+    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=S.BODY) for x in shown_lines]
 
     def pairs_table(pairs, last_bold=True):
         body = [
-            [kit.p(kit.t(k), size=8.6), kit.p(kit.t(v), size=8.6, align="right")] for k, v in pairs
+            [kit.p(kit.t(k), size=S.BODY), kit.p(kit.t(v), size=S.BODY, align="right")]
+            for k, v in pairs
         ]
         if last_bold:
             k, v = pairs[-1]
             body[-1] = [
-                kit.p(kit.t(k), size=9.6, bold=True, colour=DEEP),
-                kit.p(kit.t(v), size=9.6, bold=True, colour=DEEP, align="right"),
+                kit.p(kit.t(k), size=S.GRAND, bold=True, colour=DEEP),
+                kit.p(kit.t(v), size=S.GRAND, bold=True, colour=DEEP, align="right"),
             ]
         t = Table(body, colWidths=[None, 90])
         style = [
@@ -656,7 +658,7 @@ def summary_pdf(company, params) -> bytes:
     def cell(main, note="", right=False, ink=INK, note_ink=SUB):
         text = kit.t(main)
         if note:
-            text += f'<br/><font size="{kit.size - 1.4}" color="{note_ink}">{kit.t(note)}</font>'
+            text += f'<br/><font size="{S.NOTE}" color="{note_ink}">{kit.t(note)}</font>'
         return kit.p(
             text,
             size=kit.size,

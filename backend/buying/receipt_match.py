@@ -50,6 +50,7 @@ from buying.models import (
 )
 from buying.rate_variance import _tolerance
 from core import paging, print_mark, printout
+from core import print_sizes as S
 from core.api import Signed
 from posting.service import money
 
@@ -817,7 +818,7 @@ def match_pdf(company, params) -> bytes:
         raise ValidationError({"detail": f"{len(rows):,} lines is too many to print."})
     s = summary(a)
     kit = _Kit()
-    kit.size, kit.pad = 7.6, 3.6
+    kit.size, kit.pad = S.BODY, 3.6
     width = _width(True)
     period = f"{_dmy(a['start'])} to {_dmy(a['end'])}"
     story = [
@@ -830,24 +831,25 @@ def match_pdf(company, params) -> bytes:
         ),
         Spacer(1, 8),
     ]
-    cap = {"size": 7.2, "lead": 10, "bold": True, "colour": LEAF}
+    cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
     shown_lines = [
         "Goods receipt lines by GRN date",
         SHOW_NAMES[a["show"]],
         f"Rate differences under {_tolerance(params)}% left out",
         f"One line per {BY_NAMES[a['by']].lower()}",
     ]
-    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=8.6, lead=12) for x in shown_lines]
+    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=S.BODY) for x in shown_lines]
 
     def pairs_table(pairs, last_bold=False):
         body = [
-            [kit.p(kit.t(k), size=8.6), kit.p(kit.t(v), size=8.6, align="right")] for k, v in pairs
+            [kit.p(kit.t(k), size=S.BODY), kit.p(kit.t(v), size=S.BODY, align="right")]
+            for k, v in pairs
         ]
         if last_bold:
             k, v = pairs[-1]
             body[-1] = [
-                kit.p(kit.t(k), size=9.6, bold=True, colour=DEEP),
-                kit.p(kit.t(v), size=9.6, bold=True, colour=DEEP, align="right"),
+                kit.p(kit.t(k), size=S.GRAND, bold=True, colour=DEEP),
+                kit.p(kit.t(v), size=S.GRAND, bold=True, colour=DEEP, align="right"),
             ]
         t = Table(body, colWidths=[None, 90])
         t.setStyle(
@@ -909,7 +911,7 @@ def match_pdf(company, params) -> bytes:
     def cell(main, note="", right=False, ink=INK, note_ink=SUB):
         text = kit.t(main)
         if note:
-            text += f'<br/><font size="{kit.size - 1.4}" color="{note_ink}">{kit.t(note)}</font>'
+            text += f'<br/><font size="{S.NOTE}" color="{note_ink}">{kit.t(note)}</font>'
         return kit.p(
             text,
             size=kit.size,

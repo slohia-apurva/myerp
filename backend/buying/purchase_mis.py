@@ -45,6 +45,7 @@ from buying.models import (
     PurchaseOrderLine,
 )
 from core import print_mark, printout
+from core import print_sizes as S
 from core.api import Signed
 from core.companies import visible_companies
 from core.models import Ledger, PartyDocument
@@ -625,7 +626,7 @@ def mis_pdf(request, company, params) -> bytes:
         return years_pdf(company, a)
     s = summary(a)
     kit = _Kit()
-    kit.size, kit.pad = 7.8, 3.6
+    kit.size, kit.pad = S.BODY, 3.6
     width = _width(True)
     money = printout.indian
     day = f"{_dmy(s['start'])} to {_dmy(s['end'])}"
@@ -640,11 +641,12 @@ def mis_pdf(request, company, params) -> bytes:
         ),
         Spacer(1, 8),
     ]
-    cap = {"size": 7.2, "lead": 10, "bold": True, "colour": LEAF}
+    cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
 
     def pairs(rows):
         body = [
-            [kit.p(kit.t(k), size=8.4), kit.p(kit.t(v), size=8.4, align="right")] for k, v in rows
+            [kit.p(kit.t(k), size=S.BODY), kit.p(kit.t(v), size=S.BODY, align="right")]
+            for k, v in rows
         ]
         t = Table(body, colWidths=[None, 110])
         t.setStyle(
@@ -805,8 +807,7 @@ def mis_pdf(request, company, params) -> bytes:
             story.append(
                 kit.p(
                     f"<b>{kit.t(w['label'])}</b> <font color='{SUB}'>{kit.t(w['text'])}</font>",
-                    size=8.2,
-                    lead=11,
+                    size=S.BODY,
                 )
             )
     return _build(

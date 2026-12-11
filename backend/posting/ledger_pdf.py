@@ -33,6 +33,7 @@ from buying.payables_pdf import (
     _width,
 )
 from core import india, print_mark, printout
+from core import print_sizes as S
 from core.api import Signed, _company
 from core.models import Ledger
 from posting.books import _period, _see_books, statement
@@ -70,8 +71,8 @@ def _under(ledger: Ledger) -> str:
 
 def _ledger_box(kit: _Kit, ledger: Ledger) -> list:
     out = [
-        kit.p("LEDGER", size=7.2, lead=10, bold=True, colour=LEAF),
-        kit.p(f"<b>{kit.t(ledger.name)}</b>", size=9.4, lead=13),
+        kit.p("LEDGER", size=S.BOX_LABEL, bold=True, colour=LEAF),
+        kit.p(f"<b>{kit.t(ledger.name)}</b>", size=S.PARAGRAPH),
     ]
     party = ledger.party
     facts: list[tuple[str, str]] = [("Group", ledger.group.name)]
@@ -87,7 +88,7 @@ def _ledger_box(kit: _Kit, ledger: Ledger) -> list:
             if state:
                 lines.append(f"{state} ({place.state_code})")
         if lines:
-            out.append(kit.p("<br/>".join(kit.t(x) for x in lines), size=8.8, lead=12.5))
+            out.append(kit.p("<br/>".join(kit.t(x) for x in lines), size=S.BODY))
         code = party.vendor_number if ledger.party_side == "supplier" else party.customer_number
         facts += [
             ("GSTIN", (place.gstin if place and place.gstin else party.gstin)),
@@ -95,13 +96,13 @@ def _ledger_box(kit: _Kit, ledger: Ledger) -> list:
             ("Code", code),
         ]
     else:
-        out.append(kit.p(kit.t(ledger.company.name), size=8.8, lead=12.5))
+        out.append(kit.p(kit.t(ledger.company.name), size=S.BODY))
         facts.append(("Under", _under(ledger)))
         if ledger.bank_name or ledger.account_number:
             facts.append(("Bank", ledger.bank_name))
             facts.append(("A/c No", ledger.account_number))
     rows = [f'<font color="{GREEN}"><b>{k}</b></font>&nbsp;&nbsp;{kit.t(v)}' for k, v in facts if v]
-    out.append(kit.p("<br/>".join(rows), size=8.8, lead=13))
+    out.append(kit.p("<br/>".join(rows), size=S.BODY))
     return out
 
 
@@ -114,11 +115,15 @@ def _summary_box(kit: _Kit, data: dict) -> list:
         ("Total Debit", _money(data["total_debit"])),
         ("Total Credit", _money(data["total_credit"])),
     ]
-    body = [[kit.p(kit.t(k), size=8.8), kit.p(kit.t(v), size=8.8, align="right")] for k, v in rows]
+    body = [
+        [kit.p(kit.t(k), size=S.BODY), kit.p(kit.t(v), size=S.BODY, align="right")] for k, v in rows
+    ]
     body.append(
         [
-            kit.p(kit.t(f"Closing on {_dmy(data['to'])}"), size=10, bold=True, colour=DEEP),
-            kit.p(kit.t(_drcr(data["closing"])), size=10, bold=True, colour=DEEP, align="right"),
+            kit.p(kit.t(f"Closing on {_dmy(data['to'])}"), size=S.GRAND, bold=True, colour=DEEP),
+            kit.p(
+                kit.t(_drcr(data["closing"])), size=S.GRAND, bold=True, colour=DEEP, align="right"
+            ),
         ]
     )
     table = Table(body, colWidths=[None, 105])
@@ -134,7 +139,7 @@ def _summary_box(kit: _Kit, data: dict) -> list:
             ]
         )
     )
-    return [kit.p("SUMMARY", size=7.2, lead=10, bold=True, colour=LEAF), table]
+    return [kit.p("SUMMARY", size=S.BOX_LABEL, bold=True, colour=LEAF), table]
 
 
 HEADS = [
@@ -152,7 +157,7 @@ def statement_pdf(company, ledger: Ledger, data: dict) -> bytes:
     from reportlab.platypus import Spacer, Table, TableStyle
 
     kit = _Kit()
-    kit.size, kit.pad = 8, 4
+    kit.size, kit.pad = S.BODY, 4
     width = _width(False)
     period = f"{_dmy(data['from'])} to {_dmy(data['to'])}"
     story = [

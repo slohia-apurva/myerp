@@ -25,6 +25,7 @@ from rest_framework.views import APIView
 from buying import payables
 from buying.api import VIEW, _check, _company, _letterhead
 from core import india, print_mark, printout
+from core import print_sizes as S
 from core.api import Signed
 from core.models import Ledger
 
@@ -63,7 +64,7 @@ class _Kit:
         addMapping(self.regular, 0, 1, self.regular)
         addMapping(self.regular, 1, 1, self.bold)
         self._styles = {}
-        self.size = 8.4  # table text; the portrait print is narrower
+        self.size = S.BODY  # table text
         self.pad = 5
 
     def t(self, value) -> str:
@@ -72,7 +73,7 @@ class _Kit:
             value = value.replace("₹", "Rs ")
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-    def style(self, size=8.6, lead=None, bold=False, colour=INK, align="left"):
+    def style(self, size=S.BODY, lead=None, bold=False, colour=INK, align="left"):
         from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
         from reportlab.lib.styles import ParagraphStyle
 
@@ -100,7 +101,7 @@ class _Kit:
         if bold:
             text = f"<b>{text}</b>"
         if note:
-            text += f'<br/><font size="{self.size - 1.4}" color="{SUB}">{self.t(note)}</font>'
+            text += f'<br/><font size="{S.NOTE}" color="{SUB}">{self.t(note)}</font>'
         return self.p(text, size=self.size, lead=self.size * 1.25, align=align)
 
 
@@ -113,13 +114,13 @@ def _heading(kit: _Kit, lh: dict, title: str, lines: list[str], width: float):
             [
                 kit.p(
                     kit.t(lh["name"][:1]),
-                    size=14,
+                    size=S.LOGO,
                     lead=16,
                     bold=True,
                     colour="#FFFFFF",
                     align="center",
                 ),
-                kit.p(kit.t(lh["name"]), size=14, lead=17, bold=True),
+                kit.p(kit.t(lh["name"]), size=S.COMPANY, lead=15, bold=True),
             ]
         ],
         colWidths=[22, None],
@@ -157,14 +158,15 @@ def _heading(kit: _Kit, lh: dict, title: str, lines: list[str], width: float):
     )
     if numbers:
         html.append(numbers)
-    left = [brand, kit.p("<br/>".join(html), size=8.3, lead=11.5, colour=MUTED)]
-    right = [kit.p(kit.t(title), size=18, lead=22, bold=True, colour=DEEP, align="right")]
+    left = [brand, kit.p("<br/>".join(html), size=S.ADDRESS, colour=MUTED)]
+    right = [
+        kit.p(kit.t(title), size=S.TITLE, lead=S.TITLE + 3, bold=True, colour=DEEP, align="right")
+    ]
     for n, line in enumerate(lines):
         right.append(
             kit.p(
                 kit.t(line),
-                size=10.5 if n == 0 else 8.3,
-                lead=13 if n == 0 else 11,
+                size=S.DATE if n == 0 else S.ADDRESS,
                 colour=INK if n == 0 else MUTED,
                 align="right",
             )
@@ -193,7 +195,7 @@ def _strip(
     total: str,
     width: float,
     by_bill: bool,
-    size=10.5,
+    size=S.GRAND,
 ):
     """The ageing boxes: one per bucket and a dark Total Due."""
     from reportlab.lib import colors
@@ -205,7 +207,7 @@ def _strip(
         red = i >= 3 and float(v) > 0
         cells.append(
             [
-                kit.p(kit.t(name.upper()), size=6.8, lead=9, bold=True, colour=LEAF),
+                kit.p(kit.t(name.upper()), size=S.BOX_LABEL, bold=True, colour=LEAF),
                 kit.p(
                     kit.t(f"₹{_inr(v)}"),
                     size=size,
@@ -217,7 +219,7 @@ def _strip(
         )
     cells.append(
         [
-            kit.p("TOTAL DUE", size=6.8, lead=9, bold=True, colour="#BFE3CC"),
+            kit.p("TOTAL DUE", size=S.BOX_LABEL, bold=True, colour="#BFE3CC"),
             kit.p(
                 kit.t(f"₹{_inr(total)}"), size=size, lead=size * 1.25, bold=True, colour="#FFFFFF"
             ),
@@ -268,8 +270,8 @@ def _grid(
     head = [
         kit.p(
             kit.t(h),
-            size=kit.size - 0.2,
-            lead=kit.size * 1.2,
+            size=S.HEAD,
+            lead=S.HEAD * 1.2,
             bold=True,
             colour="#FFFFFF",
             align="right" if r else "left",
@@ -319,11 +321,11 @@ def _build(story, *, landscape: bool, footer_text: str, mark: bytes | None, titl
 
     def footer(canvas, number: int, total: int) -> None:
         canvas.saveState()
-        canvas.setFont(regular, 7.5)
+        canvas.setFont(regular, S.FOOTER)
         canvas.setFillColor(colors.HexColor("#7A8A82"))
         text = footer_text if rupee else footer_text.replace("₹", "Rs ")
         canvas.drawString(margin, 7 * mm, text)
-        canvas.setFont(bold, 7.5)
+        canvas.setFont(bold, S.PAGE)
         canvas.setFillColor(colors.HexColor(GREEN))
         canvas.drawRightString(page[0] - margin, 7 * mm, f"Page {number} of {total}")
         if picture is not None and number == 1:
@@ -452,7 +454,7 @@ def management_pdf(company, params) -> bytes:
             line.append(
                 kit.p(
                     f'<font color="{RED if red else INK}">{kit.t(_inr(v, True))}</font>',
-                    size=8.4,
+                    size=S.BODY,
                     align="right",
                 )
             )
@@ -484,8 +486,7 @@ def management_pdf(company, params) -> bytes:
             PageBreak(),
             kit.p(
                 f"Accounts Payable with Bills · As on {_dmy(a.as_on)}",
-                size=11,
-                lead=14,
+                size=S.SECTION,
                 bold=True,
                 colour=DEEP,
             ),
@@ -505,7 +506,7 @@ def management_pdf(company, params) -> bytes:
                             kit.t(
                                 " · ".join(x for x in (r["supplier"], r["code"], r["term"]) if x)
                             ),
-                            size=8.6,
+                            size=S.BODY,
                             bold=True,
                             colour=DEEP,
                         )
@@ -545,8 +546,8 @@ def _subtotal(kit: _Kit, g: dict) -> list:
 def _supplier_box(kit: _Kit, ledger: Ledger) -> list:
     party = ledger.party
     out = [
-        kit.p("ACCOUNT OF", size=7.2, lead=10, bold=True, colour=LEAF),
-        kit.p(f"<b>{kit.t(ledger.name)}</b>", size=9.4, lead=13),
+        kit.p("ACCOUNT OF", size=S.BOX_LABEL, bold=True, colour=LEAF),
+        kit.p(f"<b>{kit.t(ledger.name)}</b>", size=S.PARAGRAPH),
     ]
     place = None
     if party:
@@ -562,7 +563,7 @@ def _supplier_box(kit: _Kit, ledger: Ledger) -> list:
                 x for x in (f"{state} ({place.state_code})" if state else "", place.country) if x
             )
         )
-        out.append(kit.p("<br/>".join(kit.t(x) for x in lines), size=8.8, lead=12.5))
+        out.append(kit.p("<br/>".join(kit.t(x) for x in lines), size=S.BODY))
     facts = []
     if party:
         facts += [
@@ -576,7 +577,7 @@ def _supplier_box(kit: _Kit, ledger: Ledger) -> list:
         )
     rows = [f'<font color="{GREEN}"><b>{k}</b></font>&nbsp;&nbsp;{kit.t(v)}' for k, v in facts if v]
     if rows:
-        out.append(kit.p("<br/>".join(rows), size=8.8, lead=13))
+        out.append(kit.p("<br/>".join(rows), size=S.BODY))
     return out
 
 
@@ -586,7 +587,7 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
     from reportlab.platypus import KeepTogether, Spacer, Table, TableStyle
 
     kit = _Kit()
-    kit.size, kit.pad = 7.6, 3
+    kit.size, kit.pad = S.BODY, 3
     a = payables.asked(params)
     a.supplier = ledger.pk
     a.branch = None
@@ -617,16 +618,17 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
         ("Of which overdue", _inr(overdue)),
     ]
     sum_rows = [
-        [kit.p(kit.t(k), size=8.8), kit.p(kit.t(v), size=8.8, align="right")] for k, v in summary
+        [kit.p(kit.t(k), size=S.BODY), kit.p(kit.t(v), size=S.BODY, align="right")]
+        for k, v in summary
     ]
     balance = totals["balance"]
     side = "Cr" if float(balance) >= 0 else "Dr"
     sum_rows.append(
         [
-            kit.p("Balance Payable", size=10, bold=True, colour=DEEP),
+            kit.p("Balance Payable", size=S.GRAND, bold=True, colour=DEEP),
             kit.p(
                 kit.t(f"{_inr(balance.lstrip('-'))} {side}"),
-                size=10,
+                size=S.GRAND,
                 bold=True,
                 colour=DEEP,
                 align="right",
@@ -651,7 +653,7 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
             [
                 _supplier_box(kit, ledger),
                 "",
-                [kit.p("SUMMARY", size=7.2, lead=10, bold=True, colour=LEAF), sum_table],
+                [kit.p("SUMMARY", size=S.BOX_LABEL, bold=True, colour=LEAF), sum_table],
             ]
         ],
         colWidths=[width * 0.55, 10, None],
@@ -681,8 +683,8 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
     story += [
         boxes,
         Spacer(1, 8),
-        kit.p("IN PLAIN WORDS", size=7.2, lead=10, bold=True, colour=LEAF),
-        kit.p(owe, size=9.4, lead=13),
+        kit.p("IN PLAIN WORDS", size=S.BOX_LABEL, bold=True, colour=LEAF),
+        kit.p(owe, size=S.PARAGRAPH),
         Spacer(1, 6),
     ]
     heads = [("Your Bill No / Our Entry", False)] + BILL_HEADS[1:]
@@ -706,7 +708,7 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
     story.append(_grid(kit, heads, body, widths, span=3))
     story += [
         Spacer(1, 8),
-        _strip(kit, a.labels, b, totals["balance"], width, a.by_bill, 9),
+        _strip(kit, a.labels, b, totals["balance"], width, a.by_bill, S.GRAND),
         Spacer(1, 10),
     ]
     mail = lh.get("email") or ""
@@ -722,20 +724,19 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
         [
             [
                 [
-                    kit.p("PLEASE CONFIRM", size=7.2, lead=10, bold=True, colour=LEAF),
-                    kit.p(confirm, size=8.8, lead=12.5),
+                    kit.p("PLEASE CONFIRM", size=S.BOX_LABEL, bold=True, colour=LEAF),
+                    kit.p(confirm, size=S.BODY),
                 ],
                 "",
                 [
                     kit.p(
                         kit.t(f"FOR {company.name.upper()}"),
-                        size=7.2,
-                        lead=10,
+                        size=S.BOX_LABEL,
                         bold=True,
                         colour=LEAF,
                     ),
                     Spacer(1, 30),
-                    kit.p("Authorised Signatory", size=8.8),
+                    kit.p("Authorised Signatory", size=S.BODY),
                 ],
             ]
         ],

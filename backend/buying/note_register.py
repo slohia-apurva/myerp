@@ -38,6 +38,7 @@ from buying.models import (
 )
 from buying.returns import _line_debit, _unit_value, debit_state
 from core import paging, print_mark, printout
+from core import print_sizes as S
 from core.api import Signed
 
 ZERO = Decimal("0")
@@ -649,7 +650,7 @@ def register_pdf(company, params) -> bytes:
         raise ValidationError({"detail": f"{len(rows):,} rows is too many to print."})
     s = summary(a)
     kit = _Kit()
-    kit.size, kit.pad = 7.6, 3.6
+    kit.size, kit.pad = S.BODY, 3.6
     width = _width(True)
     period = f"{_dmy(a['start'])} to {_dmy(a['end'])}"
     title = "DEBIT NOTE REGISTER" if a["tab"] == "notes" else "PURCHASE RETURNS"
@@ -663,11 +664,12 @@ def register_pdf(company, params) -> bytes:
         ),
         Spacer(1, 8),
     ]
-    cap = {"size": 7.2, "lead": 10, "bold": True, "colour": LEAF}
+    cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
 
     def pairs_table(pairs):
         body = [
-            [kit.p(kit.t(k), size=8.6), kit.p(kit.t(v), size=8.6, align="right")] for k, v in pairs
+            [kit.p(kit.t(k), size=S.BODY), kit.p(kit.t(v), size=S.BODY, align="right")]
+            for k, v in pairs
         ]
         t = Table(body, colWidths=[None, 90])
         t.setStyle(
@@ -690,7 +692,7 @@ def register_pdf(company, params) -> bytes:
             shown_lines.append("Cancelled notes shown, not counted")
     else:
         shown_lines.append("Submitted purchase returns")
-    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=8.6, lead=12) for x in shown_lines]
+    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=S.BODY) for x in shown_lines]
     k = s["kinds"]
     totals = [
         kit.p("TOTALS", **cap),
@@ -731,7 +733,7 @@ def register_pdf(company, params) -> bytes:
     def cell(main, note="", right=False, ink=INK):
         text = kit.t(main)
         if note:
-            text += f'<br/><font size="{kit.size - 1.4}" color="{SUB}">{kit.t(note)}</font>'
+            text += f'<br/><font size="{S.NOTE}" color="{SUB}">{kit.t(note)}</font>'
         return kit.p(
             text,
             size=kit.size,

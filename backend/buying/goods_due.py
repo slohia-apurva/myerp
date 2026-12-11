@@ -42,6 +42,7 @@ from buying.models import (
 )
 from buying.returns import KIND as RETURN_KIND
 from core import paging, print_mark, printout
+from core import print_sizes as S
 from core.api import Signed
 from core.models import ItemUnit
 from posting.models import StockMove
@@ -779,7 +780,7 @@ def goods_due_pdf(company, params) -> bytes:
         raise ValidationError({"detail": f"{len(rows):,} rows is too many to print."})
     s = summary(a)
     kit = _Kit()
-    kit.size, kit.pad = 7.6, 3.6
+    kit.size, kit.pad = S.BODY, 3.6
     width = _width(True)
     day = f"As on {_dmy(a['as_on'])} · {a['branch'].name}"
     title = "GOODS DUE" if a["tab"] == "due" else "REORDER SUGGESTIONS"
@@ -789,11 +790,12 @@ def goods_due_pdf(company, params) -> bytes:
         ),
         Spacer(1, 8),
     ]
-    cap = {"size": 7.2, "lead": 10, "bold": True, "colour": LEAF}
+    cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
 
     def pairs_table(pairs):
         body = [
-            [kit.p(kit.t(k), size=8.6), kit.p(kit.t(v), size=8.6, align="right")] for k, v in pairs
+            [kit.p(kit.t(k), size=S.BODY), kit.p(kit.t(v), size=S.BODY, align="right")]
+            for k, v in pairs
         ]
         t = Table(body, colWidths=[None, 90])
         t.setStyle(
@@ -813,7 +815,7 @@ def goods_due_pdf(company, params) -> bytes:
         shown_lines.append(SHOW_LABELS[a["show"]])
     else:
         shown_lines.append("Short items, and items to order within 14 days")
-    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=8.6, lead=12) for x in shown_lines]
+    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=S.BODY) for x in shown_lines]
     totals = [
         kit.p("TOTALS", **cap),
         pairs_table(
@@ -866,7 +868,7 @@ def goods_due_pdf(company, params) -> bytes:
         if bold:
             text = f"<b>{text}</b>"
         if note:
-            text += f'<br/><font size="{kit.size - 1.4}" color="{SUB}">{kit.t(note)}</font>'
+            text += f'<br/><font size="{S.NOTE}" color="{SUB}">{kit.t(note)}</font>'
         return kit.p(
             text,
             size=kit.size,
