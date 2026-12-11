@@ -638,8 +638,6 @@ def _submit(n: DeliveryNote, user) -> None:
         per_ledger: dict[int, Decimal] = defaultdict(lambda: ZERO)
         ledgers: dict[int, Ledger] = {}
         for (ln, _b), value in zip(owners, values, strict=True):
-            if ln.item.consumable:  # booked as used on receipt: no cost to move
-                continue
             led = accounts.stock_ledger(n.company, ln.item)
             ledgers[led.pk] = led
             per_ledger[led.pk] += -value
@@ -759,7 +757,7 @@ def _posting_preview(n: DeliveryNote) -> dict:
     used: dict[int, Decimal] = {}
     short = []
     for ln in _sending(n):
-        if not ln.item.maintain_stock or ln.item.consumable:  # no stock value to move
+        if not ln.item.maintain_stock:  # "Not Sent": no stock, no cost
             continue
         qty = sum((b.qty for b in ln.bins.all()), ZERO)
         value = _fifo_cost(n, ln.item, qty, used)

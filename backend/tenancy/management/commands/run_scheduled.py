@@ -25,8 +25,7 @@ class Command(BaseCommand):
         "answered by their reply date (buying/complaints.py), and the bell and mail"
         " before an advance licence's import or export date ends (buying/advance_licences.py), "
         "and before an EPCG licence's import date, Block 1 or obligation ends "
-        "(buying/epcg_licences.py), and the bell on the 1st to count consumables "
-        "(stock/month_end.py)."
+        "(buying/epcg_licences.py)."
     )
 
     def handle(self, *args, **options):
@@ -44,7 +43,6 @@ class Command(BaseCommand):
         from core import party_verification, report_schedules
         from core.models import Company
         from shipping import tracking
-        from stock import month_end
 
         now = timezone.now()
         failed = 0
@@ -131,15 +129,6 @@ class Command(BaseCommand):
                 else:
                     if epcg:
                         self.stdout.write(f"{tenant.slug}: {epcg} EPCG licence reminder(s)")
-                try:
-                    with tenant_atomic():
-                        counts = month_end.remind(now)
-                except Exception:
-                    failed += 1
-                    log.exception("Month-end consumables reminders failed: %s", tenant.slug)
-                else:
-                    if counts:
-                        self.stdout.write(f"{tenant.slug}: {counts} month-end count reminder(s)")
                 try:
                     reminded, unsent = complaints.remind_due(now)
                 except Exception:

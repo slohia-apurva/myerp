@@ -346,12 +346,10 @@ def rows_for(company, params, today: datetime.date) -> dict:
         if twin is not None and (twin.default_request_type != cp or not twin.customer_id):
             found.append("C2")
         if own:
-            # A consumable needs no stock ledger.
-            valued = item.maintain_stock and not item.consumable
-            if valued and goods and (acc is None or not acc.stock_ledger_id):
+            if item.maintain_stock and goods and (acc is None or not acc.stock_ledger_id):
                 found.append("A1")
             no_cogs = acc is None or not acc.cogs_ledger_id
-            if no_cogs and (valued or item.pk not in own_expense):
+            if no_cogs and (item.maintain_stock or item.pk not in own_expense):
                 found.append("A2")
             if item.allow_sales and (acc is None or not acc.sales_ledger_id):
                 found.append("A3")

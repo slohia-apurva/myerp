@@ -146,9 +146,8 @@ def _factor(item_id: int, unit_id: int) -> Decimal:
 
 
 def valued(item: Item) -> bool:
-    """Customer-provided goods and consumables are never in the books: quantity
-    only."""
-    return item.valued
+    """Customer-provided goods are never in the books: quantity only."""
+    return item.default_request_type != Item.CUSTOMER_PROVIDED
 
 
 # Reading ---------------------------------------------------------------------

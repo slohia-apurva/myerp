@@ -227,7 +227,7 @@ def stock_check(company: Company, entry: OpeningStock | None = None) -> dict:
             "item__item_group"
         )
     for ln in lines:
-        if customer_goods(ln.item) or ln.item.consumable:  # quantity only
+        if customer_goods(ln.item):
             continue
         key = _ledger_key(company, ln.item, cache)
         total[key] += ln.amount
@@ -364,8 +364,6 @@ def check_line(k: int, row: dict, places: dict) -> tuple[list[str], dict | None]
         if rate:
             errors.append(f"Line {k}: {item.name} is a customer's own goods: quantity only.")
         rate = ZERO
-    elif item.consumable:
-        rate = ZERO  # quantity only: a consumable's stock carries no value
     elif rate is None or rate < 0:
         errors.append(f"Line {k}: give the rate of {item.name}.")
     if errors:

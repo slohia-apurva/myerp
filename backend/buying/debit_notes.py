@@ -676,23 +676,11 @@ def _plan(note: DebitNote, preview: bool = False, work=None):
                 )
             )
     cleared = note.taxable_total - sum((c.amount for c in charges if not c.in_stock_cost), ZERO)
-    diff = grni - cleared
-    # A consumable was booked as used on receipt: its bill difference goes back
-    # to that Expense Account, never "Purchase Price Difference" (Sidharth,
-    # 2026-12-11, mockups/consumables/4).
-    used: dict[int, list] = {}
-    for ln in lines:
-        if ln.item.consumable and values[ln.pk] != ln.taxable:
-            led = accounts.expense_ledger(company, ln.item)
-            used.setdefault(led.pk, [led, ZERO])[1] += values[ln.pk] - ln.taxable
-            diff -= values[ln.pk] - ln.taxable
-    for led, value in used.values():
-        gl.append(_side(led, value, "Bill value differs from the receipt value: consumable"))
-    if diff:
+    if grni != cleared:
         gl.append(
             _side(
                 ledger(accounts.PRICE_DIFFERENCE),
-                diff,
+                grni - cleared,
                 "Bill value differs from the receipt value",
             )
         )
