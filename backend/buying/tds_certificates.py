@@ -91,10 +91,14 @@ def note_parts(note: DebitNote) -> list[tuple[str, TdsCertificate | None, Decima
         if r.base and r.section
     }
     out = []
-    for ln in note.lines.select_related("invoice_line"):
-        if ln.invoice_line_id is None:
+    for ln in note.lines.select_related("invoice_line", "expense_line"):
+        if ln.expense_line_id:
+            # A bill without goods receipt (2026-12-11): its line's own TDS.
+            r = rows.get(("expense", ln.expense_line.position))
+        elif ln.invoice_line_id is None:
             continue
-        r = rows.get(("line", ln.invoice_line.position))
+        else:
+            r = rows.get(("line", ln.invoice_line.position))
         if r is None or not r.taxable:
             continue
         share = min(r.base, r.taxable) / r.taxable

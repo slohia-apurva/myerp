@@ -1190,6 +1190,21 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                 ]}
               />
             )}
+            {inv.status === "submitted" && direct && !imp && (
+              <ActionsMenu
+                label="Create"
+                main
+                items={[
+                  // A bill without goods receipt: goods not kept in stock take a debit note (2026-12-11).
+                  draftOr(companyId, drafts, "debit_note", {
+                    label: "Debit Note",
+                    disabled: !(inv.expense_lines ?? []).some((l) => l.debitable),
+                    title: (inv.expense_lines ?? []).some((l) => l.debitable) ? undefined : "Only goods not kept in stock take a debit note; services do not",
+                    onClick: () => openTab(`#/companies/${companyId}/debit-notes?form=new&invoice=${inv.id}`),
+                  }),
+                ]}
+              />
+            )}
             {inv.status === "submitted" && !supp && !direct && (
               <ActionsMenu
                 label="Create"

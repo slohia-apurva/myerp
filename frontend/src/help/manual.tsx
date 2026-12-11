@@ -6902,6 +6902,20 @@ export const MANUAL: Chapter[] = [
           Supplementary Bill instead (see Purchase invoices).
         </p>
         <p>
+          A bill without goods receipt takes a debit note too, for goods not
+          kept in stock such as printing cylinders, plates and dies (services
+          take none). Use the bill's "Create ▾" › "Debit Note": the "Reason"
+          reads "Bill without goods receipt" and "Items" lists each such line.
+          Per line pick the "Claim": "Rate" and type the "Agreed Rate" (the
+          difference on the "Qty" is debited), or "Sent Back" and the pieces
+          returned (at the bill's rate; no bins, as they were never in stock).
+          Lines left unchanged are not on the note, and a line can never be
+          claimed beyond what was billed less earlier debit notes. "Submit"
+          debits the supplier, credits the ledger the bill booked the line to
+          (the item's Expense Account) and reverses that much input GST. A
+          reverse charge bill can't take one yet.
+        </p>
+        <p>
           With the "Reason" "Charges claimed back" a debit note takes back only
           the bill's charges, for example freight the supplier agreed to bear;
           no goods or return are needed. Make it from the invoice's "Create ▾" ›

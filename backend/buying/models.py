@@ -982,6 +982,9 @@ class DebitNote(models.Model):
         ("returned", "Goods returned"),
         ("rate", "Rate charged higher"),
         ("charges", "Charges claimed back"),
+        # A bill without goods receipt, goods not kept in stock (Sidharth,
+        # 2026-12-11, preview service-po/2): per line a lower rate or pieces sent back.
+        ("bill_only", "Bill without goods receipt"),
     ]
 
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="debit_notes")
@@ -1035,7 +1038,20 @@ class DebitNoteLine(models.Model):
     note = models.ForeignKey(DebitNote, on_delete=models.CASCADE, related_name="lines")
     position = models.PositiveSmallIntegerField()
     invoice_line = models.ForeignKey(
-        PurchaseInvoiceLine, on_delete=models.PROTECT, related_name="debit_lines"
+        PurchaseInvoiceLine,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="debit_lines",
+    )
+    # A bill without goods receipt (reason "bill_only"): its line instead.
+    # `new_rate` set = a lower rate on `qty`; empty = `qty` pieces sent back.
+    expense_line = models.ForeignKey(
+        PurchaseInvoiceExpenseLine,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="debit_lines",
     )
     # Goods returned: the return line settled. Rate charged higher (Sidharth,
     # 2026-11-16, preview 78): no return; `rate` is the bill's, `new_rate` the

@@ -36,7 +36,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from buying import rates, tds
+from buying import bill_only_notes, rates, tds
 from buying.api import CANCEL, CREATE, SUBMIT, VIEW, _check, _company, _plain
 from buying.invoices import _gst, _side, _text, grni_value, system_ledger
 from buying.models import (
@@ -64,6 +64,7 @@ ZERO = Decimal("0")
 RUPEE = Decimal("1")
 RATE = "rate"
 CHARGES = "charges"
+BILL_ONLY = bill_only_notes.BILL_ONLY
 
 
 # What is left to debit -------------------------------------------------------
@@ -101,6 +102,8 @@ def _notes(company):
 
 
 def _line_out(ln: DebitNoteLine, note: DebitNote) -> dict:
+    if ln.expense_line_id:
+        return bill_only_notes.line_out(ln, note)
     if ln.return_line_id is None:
         left = rates.kept_qty(ln.invoice_line)
     else:
@@ -329,7 +332,12 @@ def _note_out(note: DebitNote, lines: bool = True) -> dict:
     }
     if lines:
         rows = note.lines.select_related(
-            "item", "unit", "invoice_line__receipt_line", "return_line__ret"
+            "item",
+            "unit",
+            "invoice_line__receipt_line",
+            "return_line__ret",
+            "expense_line__item",
+            "expense_line__unit",
         )
         data["lines"] = [_line_out(ln, note) for ln in rows]
         data["charges"] = [
@@ -360,7 +368,9 @@ def _entries(note: DebitNote) -> list[dict]:
     if not note.lines.exists() and not (note.reason == CHARGES and note.charges.exists()):
         return []
     try:
-        if note.reason == RATE:
+        if note.reason == BILL_ONLY:
+            gl = bill_only_notes.plan(note, preview=True)
+        elif note.reason == RATE:
             gl = _rate_plan(note, preview=True)[0]
         elif note.reason == CHARGES:
             gl = _charge_plan(note, preview=True)[0]
@@ -380,7 +390,8 @@ def _entries(note: DebitNote) -> list[dict]:
 
 
 class LineSerializer(serializers.Serializer):
-    invoice_line = serializers.IntegerField()
+    invoice_line = serializers.IntegerField(required=False, allow_null=True)
+    expense_line = serializers.IntegerField(required=False, allow_null=True)
     return_line = serializers.IntegerField(required=False, allow_null=True)
     new_rate = serializers.DecimalField(
         max_digits=18, decimal_places=6, min_value=Decimal("0"), required=False, allow_null=True
@@ -494,6 +505,16 @@ def _save(note: DebitNote, data: dict) -> None:
         .select_related("supplier", "branch")
         .first()
     )
+    if inv is not None and inv.kind == PurchaseInvoice.DIRECT:
+        # A bill without goods receipt (preview service-po/2, 2026-12-11).
+        bill_only_notes.check_bill(inv)
+        if data.get("charges"):
+            data = {**data, "charges": []}
+        rows = bill_only_notes.checked_rows(inv, data.get("lines") or [], note)
+        _fill(note, inv, {**data, "reason": BILL_ONLY}, rows)
+        return
+    if data.get("reason") == BILL_ONLY:
+        raise ValidationError({"invoice": ["Pick a bill made without goods receipt."]})
     if data.get("reason") == CHARGES:
         charge_bill(inv)
         _fill(note, inv, data, [], _claims(inv, data, note))
@@ -531,6 +552,9 @@ def _save(note: DebitNote, data: dict) -> None:
         )
         if il is None:
             errors.append(f"Line {n}: pick a line of {inv.number}.")
+            continue
+        if line.get("return_line") is None:
+            errors.append(f"Line {n}: pick a submitted return of {il.item.name}.")
             continue
         rln = (
             PurchaseReturnLine.objects.select_related("ret")
@@ -834,6 +858,19 @@ def _submit(note: DebitNote, user) -> None:
         raise ValidationError(
             {"note_date": [f"The bill was posted on {note.invoice.posting_date:%d-%m-%Y}."]}
         )
+    if note.reason == BILL_ONLY:
+        bill_only_notes.recheck(note)
+        note.number = numbering.next_document_number(
+            note.company, KIND, note.note_date, note.branch
+        )
+        note.save(update_fields=["number"])
+        gl = bill_only_notes.plan(note)
+        voucher = Voucher(
+            note.company, note.branch, note.note_date, KIND, note.pk, note.number, user
+        )
+        service.post(voucher, gl=gl)
+        _done(note, user)
+        return
     if note.reason == RATE:
         _submit_rate(note, user)
         _done(note, user)
@@ -1169,6 +1206,16 @@ class NoteDraftFromView(APIView):
             ).first()
             if inv is None:
                 raise ValidationError({"invoice": ["Pick a submitted purchase invoice."]})
+            if inv.kind == PurchaseInvoice.DIRECT:
+                bill_only_notes.check_bill(inv)
+                if not (lines := bill_only_notes.draft_lines(inv)):
+                    raise ValidationError(
+                        {
+                            "detail": "Nothing on this bill takes a debit note: only goods "
+                            "not kept in stock do, and what is left of them is debited."
+                        }
+                    )
+                return Response({**_draft_for(inv, lines), "reason": BILL_ONLY})
             if q.get("reason") == RATE:
                 rates.regular_bill(inv)
                 if not (lines := rates.draft_lines(inv)):
