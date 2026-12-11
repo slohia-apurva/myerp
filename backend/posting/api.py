@@ -316,7 +316,53 @@ def stock_entries(company: Company, kinds: list[str], pk: int) -> dict:
         "reversed": any(m.is_reversal for m in moves),
         "rows": rows,
         "moved_by": [],
+        "recosts": recosts(company, kinds, pk),
     }
+
+
+def recosts(company: Company, kinds: list[str], pk: int) -> list[dict]:
+    """Issues costed again because a receipt was entered late (posting/recost.py):
+    those this entry caused, and those of this entry's own issues."""
+    from django.db.models import Q
+
+    from posting.models import StockRecost
+    from posting.reports import entry
+
+    found = (
+        StockRecost.objects.filter(company=company)
+        .filter(
+            Q(cause_type__in=kinds, cause_id=pk)
+            | Q(issue__voucher_type__in=kinds, issue__voucher_id=pk)
+        )
+        .select_related("issue", "item__stock_unit")
+        .order_by("date", "id")
+    )
+    out = []
+    for rc in found:
+        gl = GLEntry.objects.filter(
+            voucher_type="stock_recost", voucher_id=rc.pk, is_reversal=False
+        )
+        out.append(
+            {
+                "id": rc.pk,
+                "number": rc.number,
+                "date": rc.date,
+                "item_name": rc.item.name,
+                "qty": str(-rc.issue.qty),
+                "unit": rc.item.stock_unit.short_name,
+                "issue": entry(rc.issue.voucher_type, rc.issue.voucher_id, rc.issue.voucher_no),
+                "cause": entry(rc.cause_type, rc.cause_id, rc.cause_no),
+                "cost_was": str(rc.cost_was),
+                "cost_now": str(rc.cost_now),
+                "difference": str(rc.cost_now - rc.cost_was),
+                "cancelled": rc.cancelled_at is not None,
+                "posting": [
+                    {"ledger_name": e.ledger.name, "debit": str(e.debit), "credit": str(e.credit)}
+                    for e in gl.select_related("ledger")
+                ],
+            }
+        )
+    return out
 
 
 def moving_docs(company: Company, kind: str, pk: int):
@@ -389,6 +435,7 @@ class StockEntriesView(APIView):
                     "reversed": False,
                     "rows": [],
                     "moved_by": _moved_by(company, kind, entry),
+                    "recosts": [],
                 }
             )
         if kind not in STOCK_KINDS:
