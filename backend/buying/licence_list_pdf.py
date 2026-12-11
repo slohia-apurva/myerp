@@ -14,6 +14,7 @@ from django.utils import timezone
 from rest_framework.views import APIView
 
 from buying.api import VIEW, _check, _letterhead, _order, _orders, _plain
+from core import print_sizes as S
 from core import printout
 from core.api import Signed
 
@@ -99,17 +100,23 @@ def licence_list_pdf(o, to: str = "", invoice: str = "", bl: str = "") -> bytes:
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     green, slate = colors.HexColor(printout.GREEN), colors.HexColor(printout.SLATE)
-    base = ParagraphStyle("b", fontName=regular, fontSize=9, leading=12)
-    small = ParagraphStyle("s", parent=base, fontSize=8, leading=10, textColor=slate)
+    base = ParagraphStyle("b", fontName=regular, fontSize=S.PARAGRAPH, leading=S.PARAGRAPH + 3)
+    small = ParagraphStyle(
+        "s", parent=base, fontSize=S.PARAGRAPH, leading=S.PARAGRAPH + 2.5, textColor=slate
+    )
     centre = ParagraphStyle("c", parent=base, alignment=TA_CENTER)
     centre_small = ParagraphStyle("cs", parent=small, alignment=TA_CENTER)
-    name = ParagraphStyle("n", parent=centre, fontName=bold, fontSize=14, leading=18)
-    title = ParagraphStyle("t", parent=centre, fontName=bold, fontSize=15, leading=20)
+    name = ParagraphStyle(
+        "n", parent=centre, fontName=bold, fontSize=S.COMPANY, leading=S.COMPANY + 4
+    )
+    title = ParagraphStyle("t", parent=centre, fontName=bold, fontSize=S.TITLE, leading=S.TITLE + 5)
     title.textColor = green
     label = ParagraphStyle("l", parent=base, fontName=bold, textColor=green)
-    head = ParagraphStyle("h", parent=base, fontName=bold, fontSize=8, textColor=green)
+    head = ParagraphStyle(
+        "h", parent=base, fontName=bold, fontSize=S.HEAD, leading=S.HEAD + 3, textColor=green
+    )
     head_r = ParagraphStyle("hr", parent=head, alignment=TA_RIGHT)
-    cell = ParagraphStyle("cl", parent=base, fontSize=8.5, leading=11)
+    cell = ParagraphStyle("cl", parent=base, fontSize=S.BODY, leading=S.BODY + 2.5)
     cell_r = ParagraphStyle("cr", parent=cell, alignment=TA_RIGHT)
 
     page = landscape(A4)
@@ -205,16 +212,16 @@ def licence_list_pdf(o, to: str = "", invoice: str = "", bl: str = "") -> bytes:
         if lic:
             on = Paragraph(
                 f"<b>{t(lic['number'])}</b> · S.No <b>{lic['serial']}</b><br/>"
-                f"<font size=7.5 color='{printout.SLATE}'>{t(lic['description'])}</font>",
+                f"<font size={S.NOTE} color='{printout.SLATE}'>{t(lic['description'])}</font>",
                 cell,
             )
             before = Paragraph(
-                f"{t(lic['before'][0])}<br/><font size=7.5 color='{printout.SLATE}'>"
+                f"{t(lic['before'][0])}<br/><font size={S.NOTE} color='{printout.SLATE}'>"
                 f"{lic['currency']} {_money(lic['before'][1])}</font>",
                 cell_r,
             )
             after = Paragraph(
-                f"{t(lic['after'][0])}<br/><font size=7.5 color='{printout.SLATE}'>"
+                f"{t(lic['after'][0])}<br/><font size={S.NOTE} color='{printout.SLATE}'>"
                 f"{lic['currency']} {_money(lic['after'][1])}</font>",
                 cell_r,
             )
@@ -225,7 +232,7 @@ def licence_list_pdf(o, to: str = "", invoice: str = "", bl: str = "") -> bytes:
             [
                 Paragraph(str(r["position"]), cell),
                 Paragraph(
-                    f"{t(r['item'])}<br/><font size=7.5 color='{printout.SLATE}'>our code "
+                    f"{t(r['item'])}<br/><font size={S.NOTE} color='{printout.SLATE}'>our code "
                     f"{t(r['code'])}</font>",
                     cell,
                 ),
@@ -292,7 +299,9 @@ def licence_list_pdf(o, to: str = "", invoice: str = "", bl: str = "") -> bytes:
                 "",
                 Paragraph(
                     t(f"For {lh['name']}") + "<br/><br/><br/><b>Authorised Signatory</b>",
-                    ParagraphStyle("sg", parent=base, alignment=TA_CENTER),
+                    ParagraphStyle(
+                        "sg", parent=base, fontSize=S.SIGN, leading=S.SIGN + 3, alignment=TA_CENTER
+                    ),
                 ),
             ]
         ],
@@ -304,9 +313,10 @@ def licence_list_pdf(o, to: str = "", invoice: str = "", bl: str = "") -> bytes:
 
     def footer(canvas, number: int, total_pages: int) -> None:
         canvas.saveState()
-        canvas.setFont(regular, 7.5)
+        canvas.setFont(regular, S.FOOTER)
         canvas.setFillColor(slate)
         canvas.drawString(margin, 7 * mm, f"Advance Licence Item List · {o.number or 'Draft'}")
+        canvas.setFont(bold, S.PAGE)
         canvas.drawRightString(page[0] - margin, 7 * mm, f"Page {number} of {total_pages}")
         canvas.restoreState()
 

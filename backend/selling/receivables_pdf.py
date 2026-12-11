@@ -40,6 +40,7 @@ from buying.payables_pdf import (
     _width,
 )
 from core import india, payment, print_mark, printout
+from core import print_sizes as S
 from core.api import Signed
 from core.models import Ledger, SalesPerson
 from selling import receivables
@@ -141,7 +142,7 @@ def management_pdf(company, params) -> bytes:
     for n, r in enumerate(rows, 1):
         note = " · ".join(x for x in (r["code"], r["term"], r["salesman"]) if x)
         limit = _inr(r["limit"], True) or "—"
-        over = f'<br/><font size="{kit.size - 1.4}" color="{RED}">Over limit</font>'
+        over = f'<br/><font size="{S.NOTE}" color="{RED}">Over limit</font>'
         line = [
             kit.cell(str(n)),
             kit.cell(r["customer"], note),
@@ -189,8 +190,7 @@ def management_pdf(company, params) -> bytes:
             PageBreak(),
             kit.p(
                 f"Accounts Receivable with Bills · As on {_dmy(a.as_on)}",
-                size=11,
-                lead=14,
+                size=S.SECTION,
                 bold=True,
                 colour=DEEP,
             ),
@@ -206,7 +206,7 @@ def management_pdf(company, params) -> bytes:
                 current = r["customer_id"]
                 bits = (r["customer"], r["code"], r["term"], r["salesman"])
                 title = " · ".join(x for x in bits if x)
-                body.append([kit.p(kit.t(title), size=8.6, bold=True, colour=DEEP)] + [""] * 7)
+                body.append([kit.p(kit.t(title), size=S.TOTAL, bold=True, colour=DEEP)] + [""] * 7)
                 group_rows.append(len(body))
             body.append(_bill_cells(kit, r))
         if current is not None:
@@ -230,7 +230,7 @@ def _customer_box(kit: _Kit, ledger: Ledger) -> list:
     """The customer's name, address, GSTIN, code and credit limit. No "Bill To"
     label over it (Sidharth, 2026-11-29)."""
     party = ledger.party if ledger.party_id else None
-    out = [kit.p(f"<b>{kit.t(ledger.name)}</b>", size=9.4, lead=13)]
+    out = [kit.p(f"<b>{kit.t(ledger.name)}</b>", size=S.PARAGRAPH)]
     place = None
     if party:
         place = party.addresses.filter(is_billing=True).first() or party.addresses.first()
@@ -245,7 +245,7 @@ def _customer_box(kit: _Kit, ledger: Ledger) -> list:
                 x for x in (f"{state} ({place.state_code})" if state else "", place.country) if x
             )
         )
-        out.append(kit.p("<br/>".join(kit.t(x) for x in lines), size=8.8, lead=12.5))
+        out.append(kit.p("<br/>".join(kit.t(x) for x in lines), size=S.BODY))
     facts = []
     if party:
         term = party.credit_term.name if party.credit_term_id else ""
@@ -262,7 +262,7 @@ def _customer_box(kit: _Kit, ledger: Ledger) -> list:
         facts.append(("Credit Limit", f"₹{_inr(str(ledger.credit_limit))}"))
     rows = [f'<font color="{GREEN}"><b>{k}</b></font>&nbsp;&nbsp;{kit.t(v)}' for k, v in facts if v]
     if rows:
-        out.append(kit.p("<br/>".join(rows), size=8.8, lead=13))
+        out.append(kit.p("<br/>".join(rows), size=S.BODY))
     return out
 
 
@@ -309,7 +309,7 @@ def customer_pdf(company, ledger: Ledger, params) -> bytes:
     from reportlab.platypus import KeepTogether, Spacer, Table, TableStyle
 
     kit = _Kit()
-    kit.size, kit.pad = 7.6, 3
+    kit.size, kit.pad = S.BODY, 3
     a = receivables.asked(params)
     a.customer = ledger.pk
     a.branch = a.salesman = a.group = None
@@ -338,7 +338,8 @@ def customer_pdf(company, ledger: Ledger, params) -> bytes:
         ("Of which overdue", _inr(overdue)),
     ]
     sum_rows = [
-        [kit.p(kit.t(k), size=8.8), kit.p(kit.t(v), size=8.8, align="right")] for k, v in summary
+        [kit.p(kit.t(k), size=S.BODY), kit.p(kit.t(v), size=S.BODY, align="right")]
+        for k, v in summary
     ]
     balance = totals["balance"]
     owes = Decimal(balance) >= 0
@@ -346,8 +347,10 @@ def customer_pdf(company, ledger: Ledger, params) -> bytes:
     plain = balance.lstrip("-")
     sum_rows.append(
         [
-            kit.p("Balance Receivable", size=10, bold=True, colour=DEEP),
-            kit.p(kit.t(f"{_inr(plain)} {side}"), size=10, bold=True, colour=DEEP, align="right"),
+            kit.p("Balance Receivable", size=S.GRAND, bold=True, colour=DEEP),
+            kit.p(
+                kit.t(f"{_inr(plain)} {side}"), size=S.GRAND, bold=True, colour=DEEP, align="right"
+            ),
         ]
     )
     sum_table = Table(sum_rows, colWidths=[None, 90])
@@ -374,14 +377,14 @@ def customer_pdf(company, ledger: Ledger, params) -> bytes:
             kit,
             [
                 _customer_box(kit, ledger),
-                [kit.p("SUMMARY", size=7.2, lead=10, bold=True, colour=LEAF), sum_table],
+                [kit.p("SUMMARY", size=S.BOX_LABEL, bold=True, colour=LEAF), sum_table],
             ],
             [width * 0.55 - 5, width * 0.45 - 5],
             filled=True,
         ),
         Spacer(1, 8),
         # The sentence stays; its "In Plain Words" label went (Sidharth, 2026-11-29).
-        kit.p(owe, size=9.4, lead=13),
+        kit.p(owe, size=S.PARAGRAPH),
         Spacer(1, 6),
     ]
     body = [_bill_cells(kit, r, 30) for r in rows]
@@ -395,7 +398,7 @@ def customer_pdf(company, ledger: Ledger, params) -> bytes:
     story.append(_grid(kit, BILL_HEADS, body, widths, span=3))
     story += [
         Spacer(1, 8),
-        _strip(kit, a.labels, b, balance, width, a.by_bill, 9),
+        _strip(kit, a.labels, b, balance, width, a.by_bill, S.GRAND),
         Spacer(1, 10),
     ]
     mail = lh.get("email") or ""
@@ -429,12 +432,12 @@ def customer_pdf(company, ledger: Ledger, params) -> bytes:
                 kit,
                 [
                     [
-                        kit.p("PLEASE PAY", size=7.2, lead=10, bold=True, colour=LEAF),
-                        kit.p(pay_text, size=8.8, lead=12.5),
+                        kit.p("PLEASE PAY", size=S.BOX_LABEL, bold=True, colour=LEAF),
+                        kit.p(pay_text, size=S.BODY),
                     ],
                     [
-                        kit.p("PLEASE CONFIRM", size=7.2, lead=10, bold=True, colour=LEAF),
-                        kit.p(confirm, size=8.8, lead=12.5),
+                        kit.p("PLEASE CONFIRM", size=S.BOX_LABEL, bold=True, colour=LEAF),
+                        kit.p(confirm, size=S.BODY),
                     ],
                 ],
                 [width * 0.58 - 5, width * 0.42 - 5],
@@ -447,8 +450,8 @@ def customer_pdf(company, ledger: Ledger, params) -> bytes:
                 kit,
                 [
                     [
-                        kit.p("PLEASE CONFIRM", size=7.2, lead=10, bold=True, colour=LEAF),
-                        kit.p(confirm, size=8.8, lead=12.5),
+                        kit.p("PLEASE CONFIRM", size=S.BOX_LABEL, bold=True, colour=LEAF),
+                        kit.p(confirm, size=S.BODY),
                     ]
                 ],
                 [width],
@@ -462,13 +465,12 @@ def customer_pdf(company, ledger: Ledger, params) -> bytes:
                 [
                     kit.p(
                         kit.t(f"FOR {company.name.upper()}"),
-                        size=7.2,
-                        lead=10,
+                        size=S.BOX_LABEL,
                         bold=True,
                         colour=LEAF,
                     ),
                     Spacer(1, 30),
-                    kit.p("Authorised Signatory", size=8.8),
+                    kit.p("Authorised Signatory", size=S.BODY),
                 ],
             ]
         ],

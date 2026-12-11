@@ -17,6 +17,7 @@ from decimal import Decimal
 
 from django.utils import timezone
 
+from core import print_sizes as S
 from core import printout
 
 INK = "#1F2933"
@@ -146,15 +147,15 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             s.alignment = TA_CENTER
         return s
 
-    body = style("body", 8)
-    body_r = style("bodyr", 8, align="right")
-    bold_s = style("bold", 8, font=bold)
-    bold_r = style("boldr", 8, font=bold, align="right")
-    muted = style("muted", 7.5, colour=MUTED)
-    lab = style("lab", 6.5, font=bold, colour=LEAF)
-    head = style("head", 7.5, font=bold, colour="#FFFFFF")
-    head_r = style("headr", 7.5, font=bold, colour="#FFFFFF", align="right")
-    sub_s = style("sub", 6.5, font=bold, colour=DEEP)
+    body = style("body", S.BODY)
+    body_r = style("bodyr", S.BODY, align="right")
+    bold_s = style("bold", S.BODY, font=bold)
+    bold_r = style("boldr", S.BODY, font=bold, align="right")
+    muted = style("muted", S.NOTE, colour=MUTED)
+    lab = style("lab", S.BOX_LABEL, font=bold, colour=LEAF)
+    head = style("head", S.HEAD, font=bold, colour="#FFFFFF")
+    head_r = style("headr", S.HEAD, font=bold, colour="#FFFFFF", align="right")
+    sub_s = style("sub", S.BOX_LABEL, font=bold, colour=DEEP)
 
     lh = o["letterhead"]
     imp = o.get("import_details") or {}
@@ -192,7 +193,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
 
     def under(fc_text: str, rupees: str) -> str:
         """The bill's own currency, with the rupee value under it, smaller."""
-        return f"{t(fc_text)}<br/><font size=7 color='#3E4C59'>{t('₹' + rupees)}</font>"
+        return f"{t(fc_text)}<br/><font size={S.NOTE} color='#3E4C59'>{t('₹' + rupees)}</font>"
 
     def rate(v) -> str:
         d = Decimal(str(v or 0))
@@ -210,9 +211,9 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             [
                 Paragraph(
                     t(lh["name"][:1]),
-                    style("logo", 14, 16, bold, "#FFFFFF", "center"),
+                    style("logo", S.LOGO, 16, bold, "#FFFFFF", "center"),
                 ),
-                Paragraph(t(lh["name"]), style("co", 12, 15, bold)),
+                Paragraph(t(lh["name"]), style("co", S.COMPANY, 15, bold)),
             ]
         ],
         colWidths=[24, None],
@@ -255,13 +256,14 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     ):
         if f := facts(pairs):
             lh_html.append(f)
-    lh_par = Paragraph("<br/>".join(lh_html), style("lh", 7.5, 11, colour=MUTED))
+    lh_par = Paragraph("<br/>".join(lh_html), style("lh", S.ADDRESS, 8.5, colour=MUTED))
     title_cell = [
-        Paragraph(doc_title, style("h1", 16, 19, bold, DEEP, "right")),
+        Paragraph(doc_title, style("h1", S.TITLE, 17, bold, DEEP, "right")),
         Paragraph(
-            t(o["number"] or "Draft · number on Submit"), style("no", 11, 15, bold, INK, "right")
+            t(o["number"] or "Draft · number on Submit"),
+            style("no", S.NUMBER, 13, bold, INK, "right"),
         ),
-        Paragraph(f"Date {_dmy(o['order_date'])}", style("dt", 10, 13, align="right")),
+        Paragraph(f"Date {_dmy(o['order_date'])}", style("dt", S.DATE, 13, align="right")),
     ]
     if o.get("revision") and o.get("revised_at"):
         # Changed after Submit (Sidharth, 2026-12-07): "Revised 1 · 07-12-2026".
@@ -356,10 +358,10 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     def card(title: str, name: str, place: dict | None, keys: list[str], label=False, iec=""):
         parts = [Paragraph(title.upper(), lab)]
         if not place:
-            parts.append(Paragraph(f"<b>{t(name)}</b>", body))
+            parts.append(Paragraph(f"<font size={S.PARTY}><b>{t(name)}</b></font>", body))
             return parts
         nm = (place.get("title") or name) if label else name
-        rows = [f"<b>{t(nm)}</b>"]
+        rows = [f"<font size={S.PARTY}><b>{t(nm)}</b></font>"]
         rows += [t(x) for x in (place.get("address") or "").split("\n") if x.strip()]
         if place.get("city") or place.get("pincode"):
             rows.append(t(" - ".join(x for x in [place.get("city"), place.get("pincode")] if x)))
@@ -369,7 +371,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             rows.append(t(" - ".join(x for x in [state, "India"] if x)))
         else:
             rows.append(t(place.get("country")))
-        parts.append(Paragraph("<br/>".join(rows), style("addr", 7.5, 10.5)))
+        parts.append(Paragraph("<br/>".join(rows), style("addr", S.ADDRESS, 8.5)))
         fact_rows = []
         for k in keys:
             v = (
@@ -384,8 +386,8 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             if v:
                 fact_rows.append(
                     [
-                        Paragraph(labels[k], style("dtl", 7, 9.5, bold, DEEP)),
-                        Paragraph(t(v).replace("\n", "<br/>"), style("dd", 7, 9.5)),
+                        Paragraph(labels[k], style("dtl", S.DETAIL, 8, bold, DEEP)),
+                        Paragraph(t(v).replace("\n", "<br/>"), style("dd", S.DETAIL, 8)),
                     ]
                 )
         if fact_rows:
@@ -532,8 +534,8 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         # long values (the IRN) on a row of their own (Sidharth, 2026-12-01).
         wide = set(o.get("meta_wide") or ())
         short = [(k, v) for k, v in meta if k not in wide]
-        k_s = style("mk", 7.5, 10, bold, DEEP)
-        v_s = style("mv", 7.5, 10)
+        k_s = style("mk", S.DETAIL, 8, bold, DEEP)
+        v_s = style("mv", S.DETAIL, 8)
         lw = 74
         vw = width / 3 - lw
         rows, spans = [], []
@@ -610,29 +612,33 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         if v in (None, ""):
             return ""
         shown = _plain(v) if isinstance(v, Decimal) else t(v)
-        return f"<br/><font size=7 color='#3E4C59'>{shown}</font>"
+        return f"<br/><font size={S.NOTE} color='#3E4C59'>{shown}</font>"
 
     for i, x in enumerate(lines):
         number = f" · {t(x['item_number'])}" if x.get("item_number") else ""
         text = f"<b>{t(x['item_name'])}{number}</b>"
         if code := x.get("supplier_code") or x.get("customer_code"):
-            text += f"<br/><font size=7 color='#3E4C59'>Your code {t(code)}</font>"
+            text += f"<br/><font size={S.NOTE} color='#3E4C59'>Your code {t(code)}</font>"
         if x.get("held_as"):
-            text += f"<br/><font size=7 color='#3E4C59'>{t(x['held_as'])}</font>"
+            text += f"<br/><font size={S.NOTE} color='#3E4C59'>{t(x['held_as'])}</font>"
         if x.get("batch_number"):
-            text += f"<br/><font size=7 color='#3E4C59'>Batch No {t(x['batch_number'])}</font>"
+            text += (
+                f"<br/><font size={S.NOTE} color='#3E4C59'>Batch No {t(x['batch_number'])}</font>"
+            )
         if x.get("description"):
             d = t(x["description"]).replace("\n", "<br/>")
-            text += f"<br/><font size=7 color='#3E4C59'>{d}</font>"
+            text += f"<br/><font size={S.NOTE} color='#3E4C59'>{d}</font>"
         r = rate(x["rate"])
         if fc and x.get("fc_rate") is not None:
             # The exchange rate shows how the rupee rate came (Sidharth, 2026-12-09).
             r = (
-                f"{t(fc_rate(x['fc_rate']))}<br/><font size=7 color='#3E4C59'>"
+                f"{t(fc_rate(x['fc_rate']))}<br/><font size={S.NOTE} color='#3E4C59'>"
                 f"× {t(fc_rate_shown)}<br/>{t('₹' + r)}</font>"
             )
         if Decimal(x.get("discount_pct") or 0) > 0:
-            r += f"<br/><font size=7 color='#3E4C59'>less {_plain(x['discount_pct'])}%</font>"
+            r += (
+                f"<br/><font size={S.NOTE} color='#3E4C59'>less {_plain(x['discount_pct'])}%</font>"
+            )
         row = [
             Paragraph(str(i + 1), body),
             Paragraph(text, body),
@@ -686,7 +692,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                 Paragraph(str(len(lines) + i + 1), body),
                 Paragraph(f"<b>{t(x['item_name'])}</b>", body),
                 Paragraph(t(x.get("sac") or ""), body),
-                Paragraph(t(basis(x)), style("basis", 7.5, colour=MUTED, align="right")),
+                Paragraph(t(basis(x)), style("basis", S.NOTE, colour=MUTED, align="right")),
                 "",
                 "",
             ]
@@ -752,8 +758,8 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         th = [hsn_head, "Taxable ₹"] + (["GST %"] if one is None else [])
         th += [cs("IGST")] if igst else [cs("CGST"), cs("SGST")]
         th.append("Tax ₹")
-        mh = style("taxh", 7.5, colour=MUTED)
-        mhr = style("taxhr", 7.5, colour=MUTED, align="right")
+        mh = style("taxh", S.HEAD, colour=MUTED)
+        mhr = style("taxhr", S.HEAD, colour=MUTED, align="right")
         tdata = [[Paragraph(t(h), mh if i == 0 else mhr) for i, h in enumerate(th)]]
         for (code, r), v in tax.items():
             row = [Paragraph(t(code), body), Paragraph(money(v["taxable"]), body_r)]
@@ -842,26 +848,28 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     gi = len(tdata)
     tdata.append(
         [
-            Paragraph(t(grand), style("g", 10.5, 13, bold)),
-            Paragraph(t(shown_total), style("gr", 10.5, 13, bold, DEEP, "right")),
+            Paragraph(t(grand), style("g", S.GRAND, 11, bold)),
+            Paragraph(t(shown_total), style("gr", S.GRAND, 11, bold, DEEP, "right")),
         ]
     )
     if fc:
         tdata.append(
             [
                 Paragraph("Total (INR)", bold_s),
-                Paragraph(t(f"₹{money(o['total'])}"), style("gri", 9, 12, bold, DEEP, "right")),
+                Paragraph(
+                    t(f"₹{money(o['total'])}"), style("gri", S.TOTAL, 10, bold, DEEP, "right")
+                ),
             ]
         )
     after = len(tdata)
     for k, v, b in o.get("after_total") or []:
         tdata.append(
             [
-                Paragraph(t(k), style("ak", 9, 12, bold) if b else body),
-                Paragraph(t(v), style("av", 9, 12, bold, DEEP, "right") if b else body_r),
+                Paragraph(t(k), style("ak", S.GRAND, 11, bold) if b else body),
+                Paragraph(t(v), style("av", S.GRAND, 11, bold, DEEP, "right") if b else body_r),
             ]
         )
-    # The amount column takes ₹99,99,99,999.99 at 10.5 pt on one line.
+    # The amount column takes ₹99,99,99,999.99 at the grand-total size on one line.
     totals = Table(tdata, colWidths=[80, 116])
     totals.setStyle(
         TableStyle(
@@ -907,8 +915,8 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         ]
     dues_parts: list = []
     if o.get("dues"):
-        dh = style("dh", 7.5, colour=MUTED)
-        dhr = style("dhr", 7.5, colour=MUTED, align="right")
+        dh = style("dh", S.HEAD, colour=MUTED)
+        dhr = style("dhr", S.HEAD, colour=MUTED, align="right")
         ddata = [[Paragraph("Due Date", dh), Paragraph(f"Amount {'' if fc else sym}".strip(), dhr)]]
         ddata += [
             [
@@ -939,8 +947,8 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     def posting_box(rows: list[dict], second: str = "For"):
         """The LEDGER POSTING table: ledger, `second` (what for, or its group),
         debit, credit and the total."""
-        ph = style("ph", 7.5, colour=MUTED)
-        phr = style("phr", 7.5, colour=MUTED, align="right")
+        ph = style("ph", S.HEAD, colour=MUTED)
+        phr = style("phr", S.HEAD, colour=MUTED, align="right")
         pdata = [
             [
                 Paragraph("Ledger", ph),
@@ -956,7 +964,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             pdata.append(
                 [
                     Paragraph(t(e["ledger"]), body),
-                    Paragraph(t(e["why"]), style("why", 7, 9.5, colour=MUTED)),
+                    Paragraph(t(e["why"]), style("why", S.NOTE, 8, colour=MUTED)),
                     Paragraph(money(d) if d else "", body_r),
                     Paragraph(money(k) if k else "", body_r),
                 ]
@@ -988,8 +996,8 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
 
     def extra_box(extra: dict):
         """A tracking table: {title, heads, rows, right, widths, total, note}."""
-        eh = style("eh", 7.5, colour=MUTED)
-        ehr = style("ehr", 7.5, colour=MUTED, align="right")
+        eh = style("eh", S.HEAD, colour=MUTED)
+        ehr = style("ehr", S.HEAD, colour=MUTED, align="right")
         nums = extra["right"]
         edata = [
             [Paragraph(t(h), ehr if r else eh) for h, r in zip(extra["heads"], nums, strict=True)]
@@ -1023,7 +1031,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         )
         part = [Paragraph(t(extra["title"]).upper(), lab), et]
         if extra.get("note"):
-            part.append(Paragraph(t(extra["note"]), style("en", 7, 9.5, colour=MUTED)))
+            part.append(Paragraph(t(extra["note"]), style("en", S.NOTE, 8, colour=MUTED)))
         return KeepTogether(part)
 
     if o.get("posting"):
@@ -1109,7 +1117,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         who = f" By {o['submitted_by_name']}" if o.get("submitted_by_name") else ""
         approved = f"Document Generated{who} on {when:%d-%m-%Y %H:%M}"
     sign_img = _image(o.get("submitted_by_signature"))
-    sign = [Paragraph(f"For {t(lh['name'])}", style("for", 8, align="center"))]
+    sign = [Paragraph(f"For {t(lh['name'])}", style("for", S.SIGN, align="center"))]
     if sign_img is not None:
         iw, ih = sign_img.getSize()
         h = 30
@@ -1121,8 +1129,8 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         sign.append(Spacer(1, 30))
     line = Table(
         [
-            [Paragraph("Authorised Signatory", style("as", 8, align="center"))],
-            [Paragraph(t(approved), style("ap", 7.5, colour=MUTED, align="center"))],
+            [Paragraph("Authorised Signatory", style("as", S.SIGN, align="center"))],
+            [Paragraph(t(approved), style("ap", S.GENERATED, colour=MUTED, align="center"))],
         ],
         colWidths=[190 if beside else 200],
     )
@@ -1161,7 +1169,9 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     if office := o.get("office"):
         story_tail += [PageBreak(), Paragraph("OFFICE COPY · POSTINGS", lab)]
         if office.get("intro"):
-            story_tail += [Paragraph(t(office["intro"]), style("oi", 8, 11, colour=MUTED))]
+            story_tail += [
+                Paragraph(t(office["intro"]), style("oi", S.PARAGRAPH, 10, colour=MUTED))
+            ]
         story_tail += [Spacer(1, 8)]
         if office["posting"]:
             story_tail += [posting_box(office["posting"], office["second"])]
@@ -1206,20 +1216,20 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         canvas.setFillColor(c(LEAF))
         canvas.roundRect(left, top - 24, 24, 24, 5, stroke=0, fill=1)
         canvas.setFillColor(c("#FFFFFF"))
-        canvas.setFont(bold, 14)
+        canvas.setFont(bold, S.LOGO)
         canvas.drawCentredString(left + 12, top - 17, lh["name"][:1])
         canvas.setFillColor(c(INK))
-        canvas.setFont(bold, 12)
+        canvas.setFont(bold, S.COMPANY)
         canvas.drawString(left + 32, top - 16, lh["name"])
         x = page_w - right
         canvas.setFillColor(c(DEEP))
-        canvas.setFont(bold, 11)
+        canvas.setFont(bold, S.NUMBER)
         canvas.drawRightString(x, top - 8, doc_title)
         canvas.setFillColor(c(INK))
-        canvas.setFont(bold, 9)
+        canvas.setFont(bold, S.BODY)
         canvas.drawRightString(x, top - 19, f"{o['number'] or 'Draft'} · {_dmy(o['order_date'])}")
         canvas.setFillColor(c(MUTED))
-        canvas.setFont(regular, 8)
+        canvas.setFont(regular, S.BODY)
         canvas.drawRightString(x, top - 29, f"{party_name} · continued")
         canvas.setStrokeColor(c(LEAF))
         canvas.setLineWidth(2.2)
@@ -1228,10 +1238,10 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
 
     def footer(canvas, number: int, total: int) -> None:
         canvas.saveState()
-        canvas.setFont(regular, 7)
+        canvas.setFont(regular, S.FOOTER)
         canvas.setFillColor(c("#7B8794"))
         canvas.drawString(left, 7 * mm, foot)
-        canvas.setFont(bold, 8)
+        canvas.setFont(bold, S.PAGE)
         canvas.setFillColor(c(DEEP))
         canvas.drawRightString(page_w - right, 7 * mm, f"Page {number} of {total}")
         canvas.restoreState()
@@ -1289,7 +1299,10 @@ def _payment_box(pay: dict, width: float, t, style, lab, c, bold: str, compact=F
             if v
         ]
     rows = [
-        [Paragraph(t(k), style("pk", 7.5, 10, bold, DEEP)), Paragraph(t(v), style("pv", 7.5, 10))]
+        [
+            Paragraph(t(k), style("pk", S.DETAIL, 8, bold, DEEP)),
+            Paragraph(t(v), style("pv", S.DETAIL, 8)),
+        ]
         for k, v in pairs
     ]
     facts = Table(rows, colWidths=[62 if compact else 78, None])

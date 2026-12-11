@@ -40,6 +40,7 @@ from buying.models import (
     PurchaseInvoiceRateLine,
 )
 from core import paging, print_mark, printout
+from core import print_sizes as S
 from core.api import Signed
 from core.models import Item
 
@@ -530,7 +531,7 @@ def register_pdf(company, params) -> bytes:
             {"detail": f"{len(rows):,} lines is too many to print. Narrow the dates."}
         )
     kit = _Kit()
-    kit.size, kit.pad = 7.8, 4
+    kit.size, kit.pad = S.BODY, 4
     width = _width(True)
     start, end = _day(params, "from"), _day(params, "to")
     period = f"{_dmy(start) or 'Start'} to {_dmy(end) or 'today'}"
@@ -544,20 +545,21 @@ def register_pdf(company, params) -> bytes:
         ),
         Spacer(1, 8),
     ]
-    cap = {"size": 7.2, "lead": 10, "bold": True, "colour": LEAF}
+    cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
     shown = [kit.p("SHOWN", **cap)] + [
-        kit.p(kit.t(x), size=8.6, lead=12) for x in _shown(company, params)
+        kit.p(kit.t(x), size=S.BODY) for x in _shown(company, params)
     ]
 
     def two(rows_, last_bold=True):
         body = [
-            [kit.p(kit.t(k), size=8.6), kit.p(kit.t(v), size=8.6, align="right")] for k, v in rows_
+            [kit.p(kit.t(k), size=S.BODY), kit.p(kit.t(v), size=S.BODY, align="right")]
+            for k, v in rows_
         ]
         if last_bold:
             k, v = rows_[-1]
             body[-1] = [
-                kit.p(kit.t(k), size=9.6, bold=True, colour=DEEP),
-                kit.p(kit.t(v), size=9.6, bold=True, colour=DEEP, align="right"),
+                kit.p(kit.t(k), size=S.GRAND, bold=True, colour=DEEP),
+                kit.p(kit.t(v), size=S.GRAND, bold=True, colour=DEEP, align="right"),
             ]
         table = Table(body, colWidths=[None, 90])
         table.setStyle(
@@ -594,15 +596,15 @@ def register_pdf(company, params) -> bytes:
     ]
     rate_rows = [
         [
-            kit.p(f"<b>{h}</b>", size=7.8, colour=DEEP, align="left" if i == 0 else "right")
+            kit.p(f"<b>{h}</b>", size=S.HEAD, colour=DEEP, align="left" if i == 0 else "right")
             for i, h in enumerate(("Rate", "Taxable", "CGST", "SGST", "IGST"))
         ]
     ]
     for r in data["by_rate"]:
         rate_rows.append(
-            [kit.p(f"{r['rate']}%", size=8.4)]
+            [kit.p(f"{r['rate']}%", size=S.BODY)]
             + [
-                kit.p(printout.indian(r[k]), size=8.4, align="right")
+                kit.p(printout.indian(r[k]), size=S.BODY, align="right")
                 for k in ("taxable", "cgst", "sgst", "igst")
             ]
         )
@@ -648,7 +650,7 @@ def register_pdf(company, params) -> bytes:
         def cell(main, note="", right=False, ink=ink):
             text = kit.t(main)
             if note:
-                text += f'<br/><font size="{kit.size - 1.4}" color="{SUB}">{kit.t(note)}</font>'
+                text += f'<br/><font size="{S.NOTE}" color="{SUB}">{kit.t(note)}</font>'
             return kit.p(
                 text,
                 size=kit.size,

@@ -19,6 +19,7 @@ from rest_framework.exceptions import ValidationError
 
 from buying import item_analysis as ia
 from buying.purchase_mis_years import _growth, year_label, year_spans
+from core import print_sizes as S
 
 ZERO = Decimal("0")
 SHOWS = {"value", "qty", "rate"}
@@ -331,7 +332,7 @@ def years_grid_pdf(
     from core import print_mark
 
     kit = _Kit()
-    kit.size, kit.pad = 7.8, 3.6
+    kit.size, kit.pad = S.BODY, 3.6
     width = _width(True)
     story = [
         _heading(kit, _letterhead(company), title.upper(), lines, width),
@@ -339,7 +340,7 @@ def years_grid_pdf(
     ]
     rows = [[_pdf_cell(kit, *c) for c in r] for r in body]
     story.append(_grid(kit, heads, rows, [width * s for s in shares], total=total))
-    cap = {"size": 7.2, "lead": 10, "bold": True, "colour": LEAF}
+    cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
     for name, h, b, s in extra:
         story += [Spacer(1, 10), kit.p(name.upper(), **cap)]
         story.append(
@@ -368,7 +369,7 @@ def _pdf_cell(kit, text, right=False, note="", tone=""):
     if tone == "bold":
         t = f"<b>{t}</b>"
     if note:
-        t += f'<br/><font size="{kit.size - 1.4}" color="{SUB}">{kit.t(note)}</font>'
+        t += f'<br/><font size="{S.NOTE}" color="{SUB}">{kit.t(note)}</font>'
     return kit.p(
         t, size=kit.size, lead=kit.size * 1.25, colour=ink, align="right" if right else "left"
     )

@@ -55,6 +55,7 @@ from buying.models import (
     PurchaseReturnLine,
 )
 from core import paging, print_mark, printout
+from core import print_sizes as S
 from core.api import Signed
 from core.models import ItemGroup
 
@@ -702,7 +703,7 @@ def performance_pdf(company, params) -> bytes:
     rows = a["rows"]
     s = summary(a)
     kit = _Kit()
-    kit.size, kit.pad = 7.8, 3.6
+    kit.size, kit.pad = S.BODY, 3.6
     width = _width(True)
     period = f"{_dmy(a['start'])} to {_dmy(a['end'])}"
     story = [
@@ -715,7 +716,7 @@ def performance_pdf(company, params) -> bytes:
         ),
         Spacer(1, 8),
     ]
-    cap = {"size": 7.2, "lead": 10, "bold": True, "colour": LEAF}
+    cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
     shown_lines = [f"Orders placed {period}"]
     if a["span"]:
         shown_lines.append(
@@ -723,11 +724,12 @@ def performance_pdf(company, params) -> bytes:
             f"{_dmy(a['span'][1])})"
         )
     shown_lines.append(f"Late after {_int(params, 'late', 1, 0, 60)} day(s)")
-    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=8.6, lead=12) for x in shown_lines]
+    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=S.BODY) for x in shown_lines]
 
     def pairs_table(pairs):
         body = [
-            [kit.p(kit.t(k), size=8.6), kit.p(kit.t(v), size=8.6, align="right")] for k, v in pairs
+            [kit.p(kit.t(k), size=S.BODY), kit.p(kit.t(v), size=S.BODY, align="right")]
+            for k, v in pairs
         ]
         t = Table(body, colWidths=[None, 90])
         t.setStyle(
@@ -790,7 +792,7 @@ def performance_pdf(company, params) -> bytes:
         if bold:
             text = f"<b>{text}</b>"
         if note:
-            text += f'<br/><font size="{kit.size - 1.4}" color="#6B7A72">{kit.t(note)}</font>'
+            text += f'<br/><font size="{S.NOTE}" color="#6B7A72">{kit.t(note)}</font>'
         return kit.p(
             text,
             size=kit.size,

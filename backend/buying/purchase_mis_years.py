@@ -24,6 +24,7 @@ from django.db.models.functions import TruncMonth
 
 from buying.models import DebitNote, PurchaseInvoice, PurchaseInvoiceLine
 from buying.purchase_mis import _back, _money, _pct, fy_start, months
+from core import print_sizes as S
 
 ZERO = Decimal("0")
 YEARS = {f"years_{n}": n for n in range(2, 6)}
@@ -243,12 +244,12 @@ def years_pdf(company, a) -> bytes:
 
     y = a["years"]
     kit = _Kit()
-    kit.size, kit.pad = 7.8, 3.6
+    kit.size, kit.pad = S.BODY, 3.6
     width = _width(True)
     money = printout.indian
     day = f"{_dmy(a['start'])} to {_dmy(a['end'])}"
     who = "All group companies" if a["group"] else company.name
-    cap = {"size": 7.2, "lead": 10, "bold": True, "colour": LEAF}
+    cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
 
     def cell(text, right=False, ink=INK, bold=False):
         t = kit.t(text)

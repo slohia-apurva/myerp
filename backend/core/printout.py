@@ -21,6 +21,7 @@ from django.http import HttpResponse
 from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
 
+from core import print_sizes as S
 from core.api import Signed
 
 MAX_ROWS = 20000
@@ -130,13 +131,19 @@ def pdf(title: str, scope: str, sheets: list[dict], mark: bytes | None = None) -
         value = value if rupee else value.replace("₹", "Rs ")
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-    cell = ParagraphStyle("cell", fontName=regular, fontSize=8, leading=10)
+    cell = ParagraphStyle("cell", fontName=regular, fontSize=S.BODY, leading=S.BODY + 2.5)
     cell_right = ParagraphStyle("cellr", parent=cell, alignment=TA_RIGHT)
-    head = ParagraphStyle("head", fontName=bold, fontSize=8, leading=10, textColor=SLATE)
+    head = ParagraphStyle(
+        "head", fontName=bold, fontSize=S.HEAD, leading=S.HEAD + 2.5, textColor=SLATE
+    )
     head_right = ParagraphStyle("headr", parent=head, alignment=TA_RIGHT)
-    h1 = ParagraphStyle("h1", fontName=bold, fontSize=15, leading=19, textColor=GREEN)
-    h2 = ParagraphStyle("h2", fontName=bold, fontSize=11, leading=14, textColor=GREEN)
-    sub = ParagraphStyle("sub", fontName=regular, fontSize=9, leading=12, textColor=SLATE)
+    h1 = ParagraphStyle("h1", fontName=bold, fontSize=S.TITLE, leading=S.TITLE + 4, textColor=GREEN)
+    h2 = ParagraphStyle(
+        "h2", fontName=bold, fontSize=S.SECTION, leading=S.SECTION + 3, textColor=GREEN
+    )
+    sub = ParagraphStyle(
+        "sub", fontName=regular, fontSize=S.DATE, leading=S.DATE + 3, textColor=SLATE
+    )
 
     page = landscape(A4)
     margin = 12 * mm
@@ -202,10 +209,11 @@ def pdf(title: str, scope: str, sheets: list[dict], mark: bytes | None = None) -
 
     def footer(canvas, number: int, total: int) -> None:
         canvas.saveState()
-        canvas.setFont(regular, 7.5)
+        canvas.setFont(regular, S.FOOTER)
         canvas.setFillColor(colors.HexColor(SLATE))
         line = f"{title} · {scope}" if scope else title
         canvas.drawString(margin, 7 * mm, line if rupee else line.replace("₹", "Rs "))
+        canvas.setFont(bold, S.PAGE)
         canvas.drawRightString(page[0] - margin, 7 * mm, f"Page {number} of {total}")
         if picture is not None and number == 1:
             # First page only, centred in the top margin beside the title.

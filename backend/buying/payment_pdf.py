@@ -14,6 +14,7 @@ from decimal import Decimal
 
 from buying.models import Payment
 from buying.po_pdf import CARD_LINE, DEEP, INK, LEAF, MUTED, SUB, _image, _indian_int
+from core import print_sizes as S
 from core import printout, words
 
 ZERO = Decimal("0")
@@ -79,16 +80,16 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
             s.alignment = TA_CENTER
         return s
 
-    body = style("b", 8)
-    body_r = style("br", 8, align="right")
-    small = style("s", 6.5, colour=MUTED)
-    small_r = style("sr", 6.5, colour=MUTED, align="right")
-    head = style("h", 6.8, font=bold, colour="#FFFFFF")
-    head_r = style("hr", 6.8, font=bold, colour="#FFFFFF", align="right")
-    lab = style("l", 7.5, font=bold, colour=LEAF)
-    box_t = style("bt", 7.5, font=bold, colour=DEEP)
-    tot = style("t", 8, font=bold)
-    tot_r = style("tr", 8, font=bold, align="right")
+    body = style("b", S.BODY)
+    body_r = style("br", S.BODY, align="right")
+    small = style("s", S.NOTE, colour=MUTED)
+    small_r = style("sr", S.NOTE, colour=MUTED, align="right")
+    head = style("h", S.HEAD, font=bold, colour="#FFFFFF")
+    head_r = style("hr", S.HEAD, font=bold, colour="#FFFFFF", align="right")
+    lab = style("l", S.DETAIL, font=bold, colour=LEAF)
+    box_t = style("bt", S.BOX_LABEL, font=bold, colour=DEEP)
+    tot = style("t", S.TOTAL, font=bold)
+    tot_r = style("tr", S.TOTAL, font=bold, align="right")
 
     page_w, page_h = A4
     left = right = 13 * mm
@@ -104,18 +105,19 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
         f"{k} {v}" for k, v in [("GSTIN", lh.get("gstin")), ("PAN", lh.get("pan"))] if v
     )
     company = [
-        Paragraph(t(lh["name"]), style("co", 13, 16, bold, DEEP)),
+        Paragraph(t(lh["name"]), style("co", S.COMPANY, 15, bold, DEEP)),
         Paragraph(
-            "<br/>".join(t(x) for x in [place, numbers] if x), style("ad", 7.5, 10, colour=MUTED)
+            "<br/>".join(t(x) for x in [place, numbers] if x),
+            style("ad", S.ADDRESS, 8.5, colour=MUTED),
         ),
     ]
     right_cell = [
-        Paragraph(title, style("ti", 15, 18, bold, DEEP, "right")),
+        Paragraph(title, style("ti", S.TITLE, 17, bold, DEEP, "right")),
         Paragraph(
             f"No <b>{t(p.number or 'Draft · number on Submit')}</b>",
-            style("no", 9, 12, align="right"),
+            style("no", S.NUMBER, 13, align="right"),
         ),
-        Paragraph(f"Date <b>{_dmy(p.pay_date)}</b>", style("dt", 9, 12, align="right")),
+        Paragraph(f"Date <b>{_dmy(p.pay_date)}</b>", style("dt", S.DATE, 13, align="right")),
     ]
     band = Table([[company, right_cell]], colWidths=[width * 0.6, width * 0.4])
     band.setStyle(
@@ -249,7 +251,7 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
                 Paragraph(f"Amount paid <b>{t(words.amount(p.total))}</b>", body),
                 Paragraph(
                     f"₹{_money(p.total)}" if rupee else f"Rs {_money(p.total)}",
-                    style("am", 15, 18, bold, DEEP, "right"),
+                    style("am", S.GRAND, 11, bold, DEEP, "right"),
                 ),
             ]
         ],
@@ -326,7 +328,7 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
         signs = Table(
             [
                 [
-                    Paragraph(f"<b>{x}</b>", style("sg" + x, 8, align="center"))
+                    Paragraph(f"<b>{x}</b>", style("sg" + x, S.SIGN, align="center"))
                     for x in ("Prepared By", "Checked By", "Approved By")
                 ]
             ],
@@ -410,10 +412,10 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
             total = len(self._saved)
             for state in self._saved:
                 self.__dict__.update(state)
-                self.setFont(regular, 7)
+                self.setFont(regular, S.FOOTER)
                 self.setFillColor(c("#7B8794"))
                 self.drawString(left, 7 * mm, foot)
-                self.setFont(bold, 8)
+                self.setFont(bold, S.PAGE)
                 self.setFillColor(c(DEEP))
                 self.drawRightString(page_w - right, 7 * mm, f"Page {self._pageNumber} of {total}")
                 super().showPage()

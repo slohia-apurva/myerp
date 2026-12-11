@@ -54,6 +54,7 @@ from buying.models import (
     PurchaseOrderLine,
 )
 from core import paging, print_mark, printout
+from core import print_sizes as S
 from core.api import Signed
 from core.models import CreditTermPart, Ledger, LedgerGroup, PartyDocument
 from posting.service import gl_balance
@@ -989,7 +990,7 @@ def outflow_pdf(company, params) -> bytes:
         raise ValidationError({"detail": f"{len(rows):,} rows is too many to print."})
     s = summary(a)
     kit = _Kit()
-    kit.size, kit.pad = 7.6, 3.6
+    kit.size, kit.pad = S.BODY, 3.6
     width = _width(True)
     day = f"From {_dmy(a['start'])} · {a['weeks']} weeks ahead"
     title = "PAYMENT DUE AND CASH OUTFLOW"
@@ -999,12 +1000,13 @@ def outflow_pdf(company, params) -> bytes:
         ),
         Spacer(1, 8),
     ]
-    cap = {"size": 7.2, "lead": 10, "bold": True, "colour": LEAF}
+    cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
     money = printout.indian
 
     def pairs_table(pairs):
         body = [
-            [kit.p(kit.t(k), size=8.6), kit.p(kit.t(v), size=8.6, align="right")] for k, v in pairs
+            [kit.p(kit.t(k), size=S.BODY), kit.p(kit.t(v), size=S.BODY, align="right")]
+            for k, v in pairs
         ]
         t = Table(body, colWidths=[None, 100])
         t.setStyle(
@@ -1023,7 +1025,7 @@ def outflow_pdf(company, params) -> bytes:
     shown_lines.append(f"Cash and bank on {_dmy(a['start'])}: ₹{money(s['cash'])}")
     if s["runout"]:
         shown_lines.append(f"Used up by the week of {s['runout']}")
-    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=8.6, lead=12) for x in shown_lines]
+    shown = [kit.p("SHOWN", **cap)] + [kit.p(kit.t(x), size=S.BODY) for x in shown_lines]
     totals = [
         kit.p("TOTALS ₹", **cap),
         pairs_table(
@@ -1060,7 +1062,7 @@ def outflow_pdf(company, params) -> bytes:
         if bold:
             text = f"<b>{text}</b>"
         if note:
-            text += f'<br/><font size="{kit.size - 1.4}" color="{SUB}">{kit.t(note)}</font>'
+            text += f'<br/><font size="{S.NOTE}" color="{SUB}">{kit.t(note)}</font>'
         return kit.p(
             text,
             size=kit.size,
