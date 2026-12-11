@@ -95,6 +95,9 @@ def _booked_to(
         return asset.group
     if ledger is not None:
         return ledger
+    if item is not None and item.maintain_stock:
+        # Goods kept in stock billed before they came (2026-12-11).
+        return accounts.system_ledger(company, accounts.BILLS_NOT_RECEIVED_GOODS)
     try:
         return accounts.expense_ledger(company, item)
     except ValidationError:
@@ -113,7 +116,13 @@ def line_out(ln: PurchaseInvoiceExpenseLine) -> dict:
         "asset": ln.asset_id,
         "name": ln.label,
         "what": (
-            ("Service item" if ln.item.item_type == Item.SERVICE else "Item not kept in stock")
+            (
+                "Service item"
+                if ln.item.item_type == Item.SERVICE
+                else "Goods to come"
+                if ln.item.maintain_stock
+                else "Item not kept in stock"
+            )
             if ln.item_id
             else "Fixed asset"
             if ln.asset_id
@@ -258,6 +267,12 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
                 continue
         elif line.get("item"):
             item = _items().filter(pk=line["item"]).first()
+            if item is None and line.get("order_line"):
+                # Goods kept in stock, billed from their order before they come
+                # (Sidharth, 2026-12-11, preview service-po/3).
+                item = Item.objects.filter(
+                    pk=line["item"], maintain_stock=True, item_type=Item.GOODS
+                ).first()
             if item is None:
                 errors.append(
                     f"Line {n}: pick a service or an item not kept in stock. Items kept in "
@@ -345,6 +360,9 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
             errors.append(f"Line {n}: {why}")
     if errors:
         raise ValidationError({"lines": errors})
+    ahead = [r for r in rows if r.item is not None and r.item.maintain_stock]
+    if ahead and foreign:
+        raise ValidationError({"lines": ["Imported goods are billed with their goods."]})
     items = [r.item for r in rows]
     suggested, _why = reverse_charge.suggested(items, party)
     choice = data.get("reverse_charge")
@@ -357,6 +375,10 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
     )
     credit = data.get("rcm_input_credit")
     inv.rcm_input_credit = reverse_charge.input_credit(items) if credit is None else credit
+    if rcm and ahead:
+        raise ValidationError(
+            {"reverse_charge": ["Goods billed before they come can't be on reverse charge."]}
+        )
     if rcm:  # the supplier charges no GST: it is ours to pay
         for r in rows:
             r.amount = r.taxable
@@ -399,11 +421,10 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
 
 
 def _order_line(company, supplier, item, pk) -> PurchaseOrderLine | None:
-    """An open purchase order line of this supplier for this item, billed only
-    (a service, or goods kept out of stock)."""
-    from buying.not_received import bill_only
-
-    if item is None or not bill_only(item):
+    """An open purchase order line of this supplier for this item: billed only
+    (a service, or goods kept out of stock), or goods kept in stock billed
+    before they come."""
+    if item is None:
         return None
     return (
         PurchaseOrderLine.objects.filter(
@@ -419,25 +440,49 @@ def _order_line(company, supplier, item, pk) -> PurchaseOrderLine | None:
 
 
 def billed_from_orders(inv: PurchaseInvoice, sign: int) -> None:
-    """Submit (+1) or Cancel (-1): the purchase order lines of goods never received
-    count what this bill billed, and their orders' status follows."""
+    """Submit (+1) or Cancel (-1): the purchase order lines billed from count
+    it. "Bill Only" lines count as received; goods kept in stock count as
+    billed ahead, to be received on a goods receipt (2026-12-11)."""
+    from buying.not_received import ahead_left, bill_only
     from buying.receipts import order_status
 
     orders = {}
-    for ln in inv.expense_lines.filter(order_line__isnull=False).select_related("order_line"):
-        ol = PurchaseOrderLine.objects.select_for_update().get(pk=ln.order_line_id)
-        if sign > 0 and not ol.closed_at and ln.qty > ol.qty - ol.received_qty:
+    rows = inv.expense_lines.filter(order_line__isnull=False).select_related(
+        "order_line__order", "item"
+    )
+    for ln in rows:
+        ol = (
+            PurchaseOrderLine.objects.select_for_update()
+            .select_related("order", "item")
+            .get(pk=ln.order_line_id)
+        )
+        if bill_only(ol.item):
+            left = ol.qty - ol.received_qty
+        else:
+            left = ahead_left(ol)
+            if sign < 0 and ln.received_qty:
+                raise ValidationError(
+                    {
+                        "detail": f"{ln.item.name} of this bill is received already; cancel "
+                        "that goods receipt first."
+                    }
+                )
+        if sign > 0 and not ol.closed_at and ln.qty > left:
             raise ValidationError(
                 {
                     "lines": [
                         f"Line {ln.position}: bills {_plain(ln.qty)}, but only "
-                        f"{_plain(max(ol.qty - ol.received_qty, ZERO))} of it is still to be "
+                        f"{_plain(max(left, ZERO))} of it is still to be "
                         f"billed on {ol.order.number}."
                     ]
                 }
             )
-        ol.received_qty += sign * ln.qty
-        ol.save(update_fields=["received_qty"])
+        if bill_only(ol.item):
+            ol.received_qty += sign * ln.qty
+            ol.save(update_fields=["received_qty"])
+        else:
+            ol.billed_ahead += sign * ln.qty
+            ol.save(update_fields=["billed_ahead"])
         orders[ol.order_id] = ol.order
     for o in orders.values():
         order_status(o)
@@ -472,6 +517,9 @@ def _in_rupees(inv: PurchaseInvoice, rows: list[PurchaseInvoiceExpenseLine]) -> 
 def _line_ledger(company, ln: PurchaseInvoiceExpenseLine) -> Ledger:
     if ln.asset_id:
         return ln.asset.group
+    if ln.item_id and ln.item.maintain_stock:
+        # Billed before the goods came: cleared by their goods receipt (2026-12-11).
+        return accounts.system_ledger(company, accounts.BILLS_NOT_RECEIVED_GOODS)
     return ln.ledger or accounts.expense_ledger(company, ln.item)
 
 
@@ -480,21 +528,44 @@ def plan(inv: PurchaseInvoice, preview: bool = False) -> list[GLLine]:
     gl: list[GLLine] = []
     # Reverse charge GST that cannot be claimed back is a cost of each line.
     cost_gst = inv.reverse_charge and not inv.rcm_input_credit
+    # GST on goods billed before they came is held until they are received
+    # (CGST sec 16(2)(b); Sidharth, 2026-12-11, preview service-po/3).
+    held = ZERO
     for ln in inv.expense_lines.select_related("item", "ledger", "asset__group"):
-        led = _line_ledger(company, ln)
+        if ln.item_id and ln.item.maintain_stock:
+            held += ln.cgst + ln.sgst + ln.igst
+        led = (
+            system_ledger(company, accounts.BILLS_NOT_RECEIVED_GOODS, preview)
+            if ln.item_id and ln.item.maintain_stock
+            else _line_ledger(company, ln)
+        )
         name = ln.label if (ln.item_id or ln.asset_id) else ""
         why = " · ".join(x for x in (name, ln.description) if x)
         debit = ln.taxable + (ln.cgst + ln.sgst + ln.igst if cost_gst else ZERO)
         gl.append(GLLine(led, debit=debit, remarks=why))
     if not cost_gst:
         why = "Reverse charge: input credit" if inv.reverse_charge else ""
-        for code, value in (
-            (accounts.INPUT_CGST, inv.cgst_total),
-            (accounts.INPUT_SGST, inv.sgst_total),
-            (accounts.INPUT_IGST, inv.igst_total),
+        ahead = [
+            ln
+            for ln in inv.expense_lines.select_related("item")
+            if ln.item_id and ln.item.maintain_stock
+        ]
+        for code, value, field in (
+            (accounts.INPUT_CGST, inv.cgst_total, "cgst"),
+            (accounts.INPUT_SGST, inv.sgst_total, "sgst"),
+            (accounts.INPUT_IGST, inv.igst_total, "igst"),
         ):
+            value -= sum((getattr(ln, field) for ln in ahead), ZERO)
             if value:
                 gl.append(GLLine(system_ledger(company, code, preview), debit=value, remarks=why))
+        if held:
+            gl.append(
+                GLLine(
+                    system_ledger(company, accounts.GST_GOODS_NOT_RECEIVED, preview),
+                    debit=held,
+                    remarks="Claimed when the goods are received",
+                )
+            )
     if inv.reverse_charge:
         for code, value in (
             (accounts.RCM_CGST, inv.cgst_total),

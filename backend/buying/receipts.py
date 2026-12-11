@@ -23,10 +23,12 @@ from audit.models import AuditEntry
 from buying import challan_check
 from buying.api import _addresses_out, _company, _letterhead, branch_title, orders_insurance
 from buying.models import (
+    AdvanceReceipt,
     GoodsReceipt,
     GoodsReceiptLine,
     GoodsReceiptPutaway,
     PurchaseInvoice,
+    PurchaseInvoiceExpenseLine,
     PurchaseInvoiceLine,
     PurchaseOrder,
     PurchaseOrderLine,
@@ -792,13 +794,28 @@ def _submit(r: GoodsReceipt, user) -> None:
     charges = _charges_for(lines)
     stock: list[StockLine] = []
     owners: list[GoodsReceiptLine] = []
+    # Goods billed before they came (Sidharth, 2026-12-11, preview service-po/3):
+    # that part comes in at the bill's rate and clears "Bills Received but
+    # Goods not Received" instead of GRNI.
+    ahead = {ln.pk: _ahead_parts(ln) for ln in lines if ln.accepted_qty > 0}
     for ln in lines:
         if ln.accepted_qty <= 0:
             continue
         ol = ln.order_line
         factor = _factor(ln.item, ln.unit_id)
-        goods = ol.taxable / ol.qty * ln.accepted_qty * rate_to_inr
-        extra = charges.get(ln.pk, ZERO) * rate_to_inr
+        parts = ahead[ln.pk]
+        billed_qty = sum((p.qty for p in parts), ZERO)
+        goods = sum((p.value for p in parts), ZERO) + (
+            ol.taxable / ol.qty * (ln.accepted_qty - billed_qty) * rate_to_inr
+        )
+        # The order's charges ride only on the part not billed ahead: that part
+        # waits for a bill, which takes them.
+        extra = (
+            charges.get(ln.pk, ZERO)
+            * rate_to_inr
+            * (ln.accepted_qty - billed_qty)
+            / ln.accepted_qty
+        )
         stock_rate = (goods + extra) / (ln.accepted_qty * factor)
         ln.charges_value = money(extra)
         for p in ln.putaways.all():
@@ -817,6 +834,7 @@ def _submit(r: GoodsReceipt, user) -> None:
             )
             owners.append(ln)
     grni = accounts.system_ledger(r.company, accounts.GRNI)
+    ahead_value = sum((p.value for ps in ahead.values() for p in ps), ZERO)
 
     def gl(values):
         per_ledger: dict[int, Decimal] = defaultdict(lambda: ZERO)
@@ -826,9 +844,39 @@ def _submit(r: GoodsReceipt, user) -> None:
             ledgers[led.pk] = led
             per_ledger[led.pk] += value
         total = sum(per_ledger.values(), ZERO)
-        return [GLLine(ledgers[k], debit=v) for k, v in per_ledger.items()] + [
-            GLLine(grni, credit=total, remarks=f"Goods from {r.supplier}")
-        ]
+        out = [GLLine(ledgers[k], debit=v) for k, v in per_ledger.items() if v]
+        if not ahead_value:
+            return out + [GLLine(grni, credit=total, remarks=f"Goods from {r.supplier}")]
+        # Paise from rounding the stock values stay with GRNI, or with the
+        # bills' ledger when every part was billed ahead.
+        some_unbilled = any(
+            ln.accepted_qty > sum((p.qty for p in ahead[ln.pk]), ZERO)
+            for ln in lines
+            if ln.accepted_qty > 0
+        )
+        to_bills = ahead_value if some_unbilled else total
+        brgnr = accounts.system_ledger(r.company, accounts.BILLS_NOT_RECEIVED_GOODS)
+        bills = sorted({p.bill_line.invoice.number for ps in ahead.values() for p in ps})
+        out.append(GLLine(brgnr, credit=to_bills, remarks=f"Billed before on {', '.join(bills)}"))
+        if total - to_bills:
+            out.append(GLLine(grni, credit=total - to_bills, remarks=f"Goods from {r.supplier}"))
+        held = accounts.system_ledger(r.company, accounts.GST_GOODS_NOT_RECEIVED)
+        for code, field in (
+            (accounts.INPUT_CGST, "cgst"),
+            (accounts.INPUT_SGST, "sgst"),
+            (accounts.INPUT_IGST, "igst"),
+        ):
+            value = sum((getattr(p, field) for ps in ahead.values() for p in ps), ZERO)
+            if value:
+                out.append(
+                    GLLine(
+                        accounts.system_ledger(r.company, code),
+                        debit=value,
+                        remarks="GST of the bill, goods now received",
+                    )
+                )
+                out.append(GLLine(held, credit=value, remarks="Goods now received"))
+        return out
 
     voucher = Voucher(r.company, r.branch, r.receipt_date, KIND, r.pk, r.number, user)
     done = service.post(voucher, stock=stock, gl=gl)
@@ -840,7 +888,11 @@ def _submit(r: GoodsReceipt, user) -> None:
         ln.save(update_fields=["value", "charges_value"])
         ol = PurchaseOrderLine.objects.select_for_update().get(pk=ln.order_line_id)
         ol.received_qty += ln.accepted_qty
-        ol.save(update_fields=["received_qty"])
+        parts = ahead.get(ln.pk) or []
+        if parts:
+            _take_ahead(ln, parts)
+            ol.received_ahead += sum((p.qty for p in parts), ZERO)
+        ol.save(update_fields=["received_qty", "received_ahead"])
     _make_packages(r, lines)
     r.stock_value = sum(line_values.values(), ZERO)
     r.status = GoodsReceipt.SUBMITTED
@@ -858,6 +910,90 @@ def _submit(r: GoodsReceipt, user) -> None:
     from selling.picking import recheck
 
     recheck(r.company, r.branch, user)
+
+
+def _ahead_parts(ln: GoodsReceiptLine, lock: bool = True) -> list[AdvanceReceipt]:
+    """The parts of a receipt line that bills made before the goods came
+    cover, oldest bill first, at each bill's rate and GST (in rupees)."""
+    out, left = [], ln.accepted_qty
+    rows = (
+        (
+            PurchaseInvoiceExpenseLine.objects.select_for_update()
+            if lock
+            else PurchaseInvoiceExpenseLine.objects.all()
+        )
+        .filter(
+            order_line_id=ln.order_line_id,
+            invoice__status=PurchaseInvoice.SUBMITTED,
+            item_id=ln.item_id,
+        )
+        .select_related("invoice")
+        .order_by("invoice__posting_date", "invoice_id", "position")
+    )
+    for bl in rows:
+        if left <= 0:
+            break
+        free = bl.qty - bl.received_qty
+        if free <= 0:
+            continue
+        if bl.unit_id and bl.unit_id != ln.unit_id:
+            free = free * _factor(ln.item, bl.unit_id) / _factor(ln.item, ln.unit_id)
+        q = min(free, left)
+        share = (
+            q / bl.qty
+            if bl.unit_id in (None, ln.unit_id)
+            else (q * _factor(ln.item, ln.unit_id) / _factor(ln.item, bl.unit_id) / bl.qty)
+        )
+        out.append(
+            AdvanceReceipt(
+                receipt_line=ln,
+                bill_line=bl,
+                qty=q,
+                value=money(bl.taxable * share),
+                cgst=money(bl.cgst * share),
+                sgst=money(bl.sgst * share),
+                igst=money(bl.igst * share),
+            )
+        )
+        left -= q
+    return out
+
+
+def _take_ahead(ln: GoodsReceiptLine, parts: list[AdvanceReceipt]) -> None:
+    """After posting: the parts are kept, the bills' lines count them as
+    received, and the receipt line counts them as billed."""
+    AdvanceReceipt.objects.bulk_create(parts)
+    for p in parts:
+        bl = p.bill_line
+        bill_qty = p.qty
+        if bl.unit_id and bl.unit_id != ln.unit_id:
+            bill_qty = p.qty * _factor(ln.item, ln.unit_id) / _factor(ln.item, bl.unit_id)
+        PurchaseInvoiceExpenseLine.objects.filter(pk=bl.pk).update(
+            received_qty=F("received_qty") + bill_qty
+        )
+    ln.billed_qty += sum((p.qty for p in parts), ZERO)
+    ln.billed_value += sum((p.value for p in parts), ZERO)
+    ln.save(update_fields=["billed_qty", "billed_value"])
+
+
+def _undo_ahead(ln: GoodsReceiptLine) -> Decimal:
+    """Cancel: the bills' lines take back what this receipt line took."""
+    qty = ZERO
+    for p in ln.advance_parts.select_related("bill_line"):
+        bl = p.bill_line
+        bill_qty = p.qty
+        if bl.unit_id and bl.unit_id != ln.unit_id:
+            bill_qty = p.qty * _factor(ln.item, ln.unit_id) / _factor(ln.item, bl.unit_id)
+        PurchaseInvoiceExpenseLine.objects.filter(pk=bl.pk).update(
+            received_qty=F("received_qty") - bill_qty
+        )
+        qty += p.qty
+        ln.billed_qty -= p.qty
+        ln.billed_value -= p.value
+    if qty:
+        ln.save(update_fields=["billed_qty", "billed_value"])
+        ln.advance_parts.all().delete()
+    return qty
 
 
 def _make_packages(r: GoodsReceipt, lines: list[GoodsReceiptLine]) -> None:
@@ -966,10 +1102,11 @@ def _cancel(r: GoodsReceipt, user, reason: str) -> None:
         Package.objects.filter(voucher_type=KIND, voucher_id=r.pk).update(
             status=Package.CANCELLED, left_qty=ZERO
         )
-        for ln in r.lines.all():
+        for ln in r.lines.select_related("item"):
             ol = PurchaseOrderLine.objects.select_for_update().get(pk=ln.order_line_id)
             ol.received_qty -= ln.accepted_qty
-            ol.save(update_fields=["received_qty"])
+            ol.received_ahead -= _undo_ahead(ln)
+            ol.save(update_fields=["received_qty", "received_ahead"])
         for o in r.orders.all():
             order_status(o)
     r.status = GoodsReceipt.CANCELLED
@@ -1164,9 +1301,20 @@ def _posting_preview(r: GoodsReceipt) -> dict:
     per_ledger: dict[int, Decimal] = defaultdict(lambda: ZERO)
     ledgers: dict[int, Ledger] = {}
     unset: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    ahead_value = ZERO
     for ln in lines:
         ol = ln.order_line
-        value = (ol.taxable / ol.qty * ln.accepted_qty + charges.get(ln.pk, ZERO)) * rate_to_inr
+        parts = _ahead_parts(ln, lock=False) if r.currency == "INR" else []
+        billed = sum((p.qty for p in parts), ZERO)
+        ahead_value += sum((p.value for p in parts), ZERO)
+        value = (
+            sum((p.value for p in parts), ZERO)
+            + (
+                ol.taxable / ol.qty * (ln.accepted_qty - billed)
+                + charges.get(ln.pk, ZERO) * (ln.accepted_qty - billed) / ln.accepted_qty
+            )
+            * rate_to_inr
+        )
         try:
             led = accounts.stock_ledger(r.company, ln.item)
         except ValidationError:
@@ -1179,8 +1327,13 @@ def _posting_preview(r: GoodsReceipt) -> dict:
     rows += [posting_api.ledger_row(None, debit=v, missing=text) for text, v in unset.items()]
     total = sum(per_ledger.values(), ZERO) + sum(unset.values(), ZERO)
     if rows:
+        if ahead_value:
+            # Billed before the goods came (2026-12-11): that part clears the bill.
+            brgnr = accounts.system_ledger(r.company, accounts.BILLS_NOT_RECEIVED_GOODS)
+            rows.append(posting_api.ledger_row(brgnr, credit=min(ahead_value, total)))
         grni = accounts.system_ledger(r.company, accounts.GRNI)
-        rows.append(posting_api.ledger_row(grni, credit=total))
+        if total - ahead_value > 0:
+            rows.append(posting_api.ledger_row(grni, credit=total - ahead_value))
     note = (
         f"Give the exchange rate (rupees per {r.currency}) to see the rupee values. "
         if no_rate
