@@ -2731,6 +2731,67 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "contacts",
+    title: "Contacts",
+    summary:
+      "One record per contact person, shared by every customer and supplier they deal for; find and merge contacts kept twice.",
+    body: (
+      <>
+        <p>
+          A contact person is kept once, even when they deal for several
+          customers or suppliers (one person handling three group firms, say).
+          Their "Name", "Phone" and "Email" belong to the person: change them
+          once and every party shows the new details, on its screen, its mails
+          and its prints. What they are on each party ("Designation" and the
+          contact types "Main", "Accounting", "Shipping", "Purchase", "Sales")
+          is set on that party's own "Contacts" box.
+        </p>
+        <h3>The Contacts list</h3>
+        <ol>
+          <li>Click "Masters" in the top menu, then "Accounts", then "Contacts".</li>
+          <li>
+            The list shows each person's "Name", "Phone" (with the other phone
+            after it), "Email" and the parties they are "Contact For". Type
+            in the boxes under the headings to search; under "Contact For",
+            type part of a party's name.
+          </li>
+          <li>
+            Click a row to see its details at the right; "Open" (or a double
+            click) opens the person.
+          </li>
+        </ol>
+        <h3>Change a contact</h3>
+        <p>
+          On the person's page, change "Name", "Phone", "Email", "Other
+          Phone" or "Notes" and click "Save". The box "Contact For These
+          Parties" lists every party with its designation and contact type
+          there; click a party's name to open it. A phone belongs to one
+          person only: a number another contact already has is refused, with
+          an "Open" link to that contact. "Other Phone" is for an office line
+          and may be shared; an email may be shared too (an accounts@ mailbox).
+          Tick "Disabled" to stop offering the person under "Add Contact";
+          the parties keep them. "Add Contact" here makes a person on their
+          own, to add to parties later.
+        </p>
+        <h3>Possible duplicates and merging</h3>
+        <p>
+          Tick "Show Possible Duplicates" to list contacts that may be one
+          person kept twice: the same name (capitals and spaces aside), or the
+          same email on two contacts. Click one, then "Merge…" at the right.
+          In "Merge With", pick the other one (the look-alikes on the list are
+          offered first; you can also type any name, phone or email). Pick
+          which "Name", "Phone" and "Email" to keep and click "Merge". The two
+          become one contact linked to the parties of both; the phone not
+          kept goes into "Other Phone". Each party keeps its designation and
+          contact types; a party that had both becomes one line with the
+          types of both, and orders that mailed either go on mailing the one
+          left. When MyERP was updated, contacts with the same phone, or the
+          same email and name, were merged automatically.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "sales-people",
     title: "People (salesmen, purchasers, stores)",
     summary:

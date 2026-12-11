@@ -152,6 +152,9 @@ let workingCompany: number | undefined;
 export function setWorkingCompany(id: number | undefined) {
   workingCompany = id;
 }
+export function getWorkingCompany(): number | undefined {
+  return workingCompany;
+}
 
 /** "Create …" for a shared customer or supplier picker, when the person may add masters and a company
  * is chosen; otherwise undefined (no "Create …"). */

@@ -167,3 +167,87 @@ def test_migration_merges_the_same_person(alpha):
         assert (sir.phone, sir.other_phone) == ("", "9830012345")
         assert Contact.objects.filter(name__iexact="meena").count() == 1
         assert not PartyContact.objects.filter(contact__isnull=True).exists()
+
+
+# The Contacts screen (PR 2): list, edit, Possible Duplicates and Merge.
+
+
+def test_contacts_screen_lists_and_edits(accountant, company, alpha):  # noqa: F811
+    new_party(accountant, company, "A Foods", [{"name": "Amit Roy", "phone": "9830555120"}])
+    new_party(accountant, company, "B Foods", [{"name": "Rina Das", "phone": "9830012345"}])
+    page = call(accountant, "get", "contacts/?page=1&name=amit").json()
+    assert page["count"] == 1
+    amit = page["results"][0]
+    assert amit["party_count"] == 1 and amit["parties"][0]["name"] == "A Foods"
+    assert amit["parties"][0]["ledgers"][0]["company"] == company
+    by_party = call(accountant, "get", "contacts/?page=1&parties=b%20foods").json()
+    assert [c["name"] for c in by_party["results"]] == ["Rina Das"]
+
+    # Changed on the Contacts screen: every party line follows.
+    url = f"contacts/{amit['id']}/"
+    change = {"phone": "+91 98305 55199", "other_phone": "033 2210 4455", "notes": "WhatsApp"}
+    assert call(accountant, "patch", url, change).status_code == 200
+    with use_tenant(alpha):
+        assert PartyContact.objects.get(party__name="A Foods").phone == "+91 98305 55199"
+    clash = call(accountant, "patch", url, {"phone": "098300 12345"})
+    assert clash.status_code == 400
+    assert clash.json()["existing"]["kind"] == "contact"
+    # A new contact on its own, not yet on any party.
+    made = call(accountant, "post", "contacts/", {"name": "Sourav", "phone": "7980240810"})
+    assert made.status_code == 201, made.json()
+    assert made.json()["party_count"] == 0
+
+
+def test_possible_duplicates_and_merge(accountant, company, alpha):  # noqa: F811
+    new_party(
+        accountant,
+        company,
+        "Kolkata Tea Agents",
+        [{"name": "Amit Roy", "phone": "9830555120", "email": "amit@tea.in", "kinds": ["sales"]}],
+    )
+    new_party(
+        accountant,
+        company,
+        "Assam Gold Teas",
+        [{"name": "AMIT ROY", "phone": "9830555121", "designation": "Owner", "is_primary": True}],
+    )
+    new_party(accountant, company, "Other Foods", [{"name": "Isha", "phone": "9000000001"}])
+    found = call(accountant, "get", "contacts/?page=1&duplicates=1").json()
+    assert sorted(c["name"] for c in found["results"]) == ["AMIT ROY", "Amit Roy"]
+    keep, other = sorted(found["results"], key=lambda c: c["name"] != "Amit Roy")
+    with use_tenant(alpha):
+        dropped_link = PartyContact.objects.get(contact_id=other["id"]).pk
+    merged = call(
+        accountant,
+        "post",
+        f"contacts/{keep['id']}/merge/",
+        {"other": other["id"], "name": "keep", "phone": "other", "email": "keep"},
+    )
+    assert merged.status_code == 200, merged.json()
+    body = merged.json()
+    assert (body["name"], body["phone"], body["email"]) == ("Amit Roy", "9830555121", "amit@tea.in")
+    assert body["other_phone"] == "9830555120"
+    assert sorted(p["name"] for p in body["parties"]) == ["Assam Gold Teas", "Kolkata Tea Agents"]
+    with use_tenant(alpha):
+        assert not Contact.objects.filter(pk=other["id"]).exists()
+        moved = PartyContact.objects.get(pk=dropped_link)  # the same line, now the kept person
+        assert (moved.name, moved.designation, moved.is_primary) == ("Amit Roy", "Owner", True)
+    assert call(accountant, "get", "contacts/?page=1&duplicates=1").json()["count"] == 0
+
+
+def test_merge_joins_the_same_party(alpha):
+    with use_tenant(alpha):
+        a = Party.objects.create(name="A Foods")
+        contacts.save_party_contacts(
+            a,
+            [
+                {"name": "Ravi", "phone": "9830012345", "kinds": ["accounts"]},
+                {"name": "Ravi K", "phone": "9830012399", "kinds": ["sales"], "is_primary": True},
+            ],
+        )
+        ravi, ravi_k = Contact.objects.get(name="Ravi"), Contact.objects.get(name="Ravi K")
+        contacts.merge(ravi, ravi_k, {"name": "keep", "phone": "keep", "email": "keep"})
+        line = PartyContact.objects.get(party=a)
+        assert line.contact_id == ravi.pk
+        assert line.kinds == ["accounts", "sales"] and line.is_primary
+        assert Contact.objects.get(pk=ravi.pk).other_phone == "9830012399"

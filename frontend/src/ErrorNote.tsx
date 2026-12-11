@@ -16,6 +16,8 @@ export function existingHref(e: Existing): string | null {
       return `#/brands?open=${e.id}`;
     case "sales_person":
       return `#/sales-people?open=${e.id}`;
+    case "contact":
+      return `#/contacts?open=${e.id}`;
     case "item_group":
       return `#/item-groups?open=${e.id}`;
     case "credit_term":
