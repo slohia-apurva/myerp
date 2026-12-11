@@ -129,6 +129,9 @@ def _line_out(ln: DeliveryNoteLine, note: DeliveryNote) -> dict:
         "item_name": ln.item.name,
         "item_number": ln.item.item_number,
         "held_as": held_as(ln.item),
+        # "Not Sent": an item kept out of stock (a printing cylinder left with the
+        # printer), billed but never picked or sent (Sidharth, 2026-12-10).
+        "not_sent": not ln.item.maintain_stock,
         # The goods code goes on the challan and the e-way bill (a job-work
         # service keeps its goods code apart).
         "hsn": ln.item.delivery_hsn or ln.item.hsn,
@@ -306,9 +309,47 @@ def make(p: PickList, user) -> DeliveryNote:
                 for r in picked
             ]
         )
+    lines += add_not_sent(n, start=max((ln.position for ln in lines), default=0))
     _totals(n, lines)
     n.save()
     return n
+
+
+def not_sent_lines(o: SalesOrder) -> list[SalesOrderLine]:
+    """The order's lines of items kept out of stock (printing cylinders, plates,
+    dies left with the printer) still to be billed and not on a draft note
+    already (Sidharth, 2026-12-10, preview mockups/not-despatched/1)."""
+    on_draft = set(
+        DeliveryNoteLine.objects.filter(note__order=o, note__status=DeliveryNote.DRAFT).values_list(
+            "order_line_id", flat=True
+        )
+    )
+    return [
+        ln
+        for ln in o.lines.select_related("item", "unit").order_by("position")
+        if not ln.item.maintain_stock and picking.pending(ln) > 0 and ln.pk not in on_draft
+    ]
+
+
+def add_not_sent(n: DeliveryNote, start: int = 0) -> list[DeliveryNoteLine]:
+    """Put the order's "Not Sent" lines on this note in full, with no bins: they
+    are billed with the order's first invoice but never leave our stock."""
+    out = []
+    for ol in not_sent_lines(n.order):
+        ln = DeliveryNoteLine(
+            note=n,
+            position=ol.position,
+            order_line=ol,
+            item=ol.item,
+            unit=ol.unit,
+            qty=picking.pending(ol),
+            rate=ol.rate,
+            gst_rate=ol.gst_rate,
+        )
+        _price(ln, n.interstate)
+        ln.save()
+        out.append(ln)
+    return out
 
 
 def live_note(p: PickList) -> DeliveryNote | None:
@@ -447,7 +488,8 @@ def _save(n: DeliveryNote, data: dict) -> None:
         DeliveryNoteBin.objects.filter(line__note=n).delete()
         DeliveryNoteBin.objects.bulk_create(rows)
         for ln in lines.values():
-            ln.qty = sent[ln.pk] / picking.factor(ln.order_line)
+            if ln.item.maintain_stock:  # a "Not Sent" line keeps its quantity
+                ln.qty = sent[ln.pk] / picking.factor(ln.order_line)
     for ln in lines.values():
         _price(ln, n.interstate)
         ln.save()
@@ -477,7 +519,7 @@ def problems(n: DeliveryNote) -> list[dict]:
     asked: dict[tuple, Decimal] = defaultdict(lambda: ZERO)
     first: dict[tuple, tuple] = {}
     for ln in lines:
-        if ln.item_id not in free:
+        if ln.item.maintain_stock and ln.item_id not in free:
             # Free per bin and batch; packages only say which bag.
             here: dict[tuple, Decimal] = defaultdict(lambda: ZERO)
             for s in picking.spots(ln.item, n.branch, n.area, n.pick_list):
@@ -606,7 +648,8 @@ def _submit(n: DeliveryNote, user) -> None:
         ]
 
     voucher = Voucher(n.company, n.branch, n.note_date, KIND, n.pk, n.number, user)
-    done = service.post(voucher, stock=moves, gl=gl)
+    # A note of "Not Sent" lines only moves no stock and posts nothing.
+    done = service.post(voucher, stock=moves, gl=gl) if moves else service.Posted()
     line_cost: dict[int, Decimal] = defaultdict(lambda: ZERO)
     for (ln, b), value in zip(owners, done.stock_values, strict=True):
         b.cost = -value
@@ -662,7 +705,8 @@ def _cancel(n: DeliveryNote, user, reason: str) -> None:
             from selling.bill_and_hold import undo
 
             undo(n, user, reason)
-        service.cancel(KIND, n.pk, user)
+        if service.is_posted(KIND, n.pk):  # a note of "Not Sent" lines posted nothing
+            service.cancel(KIND, n.pk, user)
         for ln in n.lines.all():
             if not ln.qty:
                 continue
@@ -713,6 +757,8 @@ def _posting_preview(n: DeliveryNote) -> dict:
     used: dict[int, Decimal] = {}
     short = []
     for ln in _sending(n):
+        if not ln.item.maintain_stock:  # "Not Sent": no stock, no cost
+            continue
         qty = sum((b.qty for b in ln.bins.all()), ZERO)
         value = _fifo_cost(n, ln.item, qty, used)
         if value is None:
@@ -1011,7 +1057,8 @@ class NotePdfView(APIView):
             ]
             if x
         )
-        lines = [ln for ln in data["lines"] if Decimal(ln["qty"])]
+        # "Not Sent" lines are billed but do not travel: the challan leaves them out.
+        lines = [ln for ln in data["lines"] if Decimal(ln["qty"]) and not ln["not_sent"]]
         if packing:
             rows = []
             for ln in lines:
@@ -1069,9 +1116,10 @@ class NotePdfView(APIView):
                 for ln in lines
             ]
             gst = "IGST" if data["interstate"] else "CGST + SGST"
-            tax = Decimal(data["total"]) - Decimal(data["taxable_total"])
+            taxable = sum((Decimal(ln["taxable"]) for ln in lines), Decimal("0"))
+            value = sum((Decimal(ln["amount"]) for ln in lines), Decimal("0"))
             rows.append(
-                ["", "Total", "", "", "", data["taxable_total"], f"{gst} {tax}", data["total"]]
+                ["", "Total", "", "", "", str(taxable), f"{gst} {value - taxable}", str(value)]
             )
             sheet = {
                 "title": "",
