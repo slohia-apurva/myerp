@@ -173,6 +173,8 @@ type Shortage = {
   transfer?: number;
   /** Bill and Hold: what free stock gives, in stock units, held with "Bill and Hold Now" (Sidharth, 2026-12-08). */
   from_stock?: string;
+  /** Kept out of stock and never received (printing cylinders with the printer): ordered in full (Sidharth, 2026-12-10). */
+  not_received?: boolean;
   from_name?: string;
   /** A Customer Provided material: the draft Material Request to its customer (Sidharth, 2026-12-09). */
   request?: number;
@@ -1667,13 +1669,23 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                 <ul>
                   {shortages.map((n, k) => (
                     <li key={k}>
-                      {n.action === "ok" ? (
+                      {n.not_received && n.action === "ok" ? (
+                        `${n.item_name} (Not Received): ${n.message}`
+                      ) : n.action === "ok" ? (
                         `${n.item_name}: ${n.from_stock} ${n.stock_unit} from our stock, nothing to buy. Hold it with "Bill and Hold Now".`
                       ) : (
                         <>
                       {n.used_by && <span style={{ paddingLeft: `${(n.level ?? 1) * 16}px` }}>↳ </span>}
                       {n.item_name}
-                      {n.used_by && ` (material for ${n.used_by})`}: Expected {n.expected} {n.stock_unit}
+                      {n.used_by && ` (material for ${n.used_by})`}
+                      {n.not_received ? (
+                        <>
+                          {" "}
+                          <span className="tag">Not Received</span>: Needed {n.short} {n.stock_unit}, kept by the supplier
+                        </>
+                      ) : (
+                        <>: Expected {n.expected} {n.stock_unit}</>
+                      )}
                       {Number(n.safety) > 0 && `, below its safety stock of ${n.safety}`}
                       {" → "}
                       {n.action === "po" && n.order ? (

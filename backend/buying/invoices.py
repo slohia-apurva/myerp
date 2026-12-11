@@ -1031,6 +1031,10 @@ def _cancel(inv: PurchaseInvoice, user, reason: str) -> None:
         )
     if inv.status == PurchaseInvoice.SUBMITTED:
         service.cancel(KIND, inv.pk, user)
+        if inv.kind == PurchaseInvoice.DIRECT:  # goods never received, billed from the order
+            from buying.direct_bills import billed_from_orders
+
+            billed_from_orders(inv, -1)
         for ln in inv.lines.all():
             GoodsReceiptLine.objects.filter(pk=ln.receipt_line_id).update(
                 billed_qty=F("billed_qty") - ln.qty,

@@ -120,6 +120,9 @@ type LicencePick = {
 };
 
 export type PurchaseOrder = OrderInsurance & {
+  /** "Not Received" lines still to bill, and a draft bill already made for them (2026-12-10). */
+  bill_not_received?: boolean;
+  not_received_draft?: number | null;
   licences?: LicenceUse[];
   /** Goods Stay in Place: the group company's Sales Invoice that made it. */
   made_by?: MadeBy | null;
@@ -1988,9 +1991,24 @@ function printMenu(companyId: number, id: number | null) {
 }
 
 /** "Create ▾" on a submitted order: the documents that follow from it. */
-const createFromOrder = (companyId: number, id: number, drafts: Record<string, SavedDraft>) => [
+const createFromOrder = (companyId: number, id: number, drafts: Record<string, SavedDraft>, order?: PurchaseOrder, onError?: (err: unknown) => void) => [
   draftOr(companyId, drafts, "goods_receipt", { label: "Goods Receipt (goods received)", onClick: () => openTab(`#/companies/${companyId}/goods-receipts?form=new&order=${id}`) }),
   draftOr(companyId, drafts, "purchase_invoice", { label: "Purchase Invoice (supplier's bill)", onClick: () => openTab(`#/companies/${companyId}/purchase-invoices?form=new&order=${id}`) }),
+  // Goods never received (printing cylinders kept by the printer): a bill straight from the order (Sidharth, 2026-12-10).
+  ...(order?.not_received_draft
+    ? [{ label: "Open Saved Draft: Purchase Invoice (not received)", onClick: () => openTab(`#/companies/${companyId}/purchase-invoices?view=${order.not_received_draft}`) }]
+    : order?.bill_not_received
+      ? [
+          {
+            label: "Purchase Invoice (not received)",
+            title: "A bill without goods receipt for the lines that stay with the supplier",
+            onClick: () =>
+              api<{ invoice: number }>(`v1/purchase-orders/${id}/bill-not-received/`, {})
+                .then((made) => openTab(`#/companies/${companyId}/purchase-invoices?view=${made.invoice}`))
+                .catch((err) => onError?.(err)),
+          },
+        ]
+      : []),
 ];
 
 // The order's own page (read only) ------------------------------------------------------
@@ -2106,7 +2124,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               </button>
             )}
             {(order.status === "ordered" || order.status === "part_received") && (
-              <ActionsMenu label="Create" main items={createFromOrder(companyId, order.id, drafts)} />
+              <ActionsMenu label="Create" main items={createFromOrder(companyId, order.id, drafts, order, setError)} />
             )}
           </>
         }
@@ -2276,6 +2294,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                       <td>{i + 1}</td>
                       <td>
                         <b>{l.item_name}</b>
+                        {l.stock === false && <span className="tag" title="Stays with the supplier: no Goods Receipt for it">Not Received</span>}
                         <div className="small">{l.item_number}</div>
                         {l.batch_number && <div className="small">Batch No {l.batch_number}</div>}
                         {l.licence_label && <div className="small">Advance Licence {l.licence_label}</div>}

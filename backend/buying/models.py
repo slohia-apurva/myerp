@@ -687,6 +687,15 @@ class PurchaseInvoiceExpenseLine(models.Model):
         related_name="bill_lines",
     )
     epcg_duty_saved = models.DecimalField(**MONEY, null=True, blank=True)
+    # A purchase order line of goods never received (a printing cylinder kept by
+    # the printer), billed straight from the order (Sidharth, 2026-12-10).
+    order_line = models.ForeignKey(
+        "PurchaseOrderLine",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="bill_lines",
+    )
 
     class Meta:
         ordering = ["position"]

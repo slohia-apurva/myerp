@@ -463,6 +463,10 @@ def _order_out(o: PurchaseOrder, lines: bool = True) -> dict:
         for row in data["lines"]:
             row["supplier_code"] = codes.get(row["item"], "")
         data["charges"] = [_charge_out(c) for c in o.charges.all()]
+        # Goods never received: billed from the order (Sidharth, 2026-12-10).
+        from buying import not_received
+
+        data.update(not_received.order_out(o))
         from buying.advance_licences import summary
 
         data["licences"] = summary(o)
@@ -1284,7 +1288,7 @@ class OrderLineCloseView(APIView):
         else:
             if ln.closed_at:
                 raise ValidationError({"detail": "This line is already closed."})
-            if not ln.item.maintain_stock or ln.received_qty >= ln.qty:
+            if ln.item.item_type != Item.GOODS or ln.received_qty >= ln.qty:
                 raise ValidationError({"detail": "Nothing is pending on this line."})
             reason = str(request.data.get("reason", "")).strip()
             if not reason:

@@ -660,6 +660,7 @@ def for_sales_order(so, user, today=None) -> list[dict]:
 
     for item in sorted(items.values(), key=lambda i: i.name.lower()):
         consider(item)
+    _not_received(so, ledgers, notes, to_buy)
     for group in to_buy.values():
         try:
             with tenant_atomic():
@@ -715,6 +716,75 @@ def for_sales_order(so, user, today=None) -> list[dict]:
     so.shortages = notes
     so.save(update_fields=["shortages"])
     return notes
+
+
+def _not_received(so, ledgers, notes: list[dict], to_buy: dict) -> None:
+    """Goods sold but kept out of stock, which never come to us either (printing
+    cylinders, plates and dies left with the printer; Sidharth, 2026-12-10,
+    preview mockups/not-despatched/2): ordered in full from the item's Preferred
+    Supplier on the order's draft purchase order, stock never counted, less what
+    purchase orders made for this order already have."""
+    lines = [
+        ln
+        for ln in so.lines.select_related("item__stock_unit", "item__preferred_supplier", "unit")
+        if not ln.item.maintain_stock
+        and ln.item.item_type == Item.GOODS
+        and ln.item.allow_purchase
+        and not ln.closed_at
+    ]
+    if not lines:
+        return
+    ids = {ln.item_id for ln in lines}
+    factors = _factors(ids)
+    wanted = _in_stock_units([(ln.item_id, ln.unit_id, ln.qty) for ln in lines], factors)
+    ordered = _in_stock_units(
+        PurchaseOrderLine.objects.filter(
+            order__sales_order=so, item_id__in=ids, closed_at__isnull=True
+        )
+        .exclude(order__status=PurchaseOrder.CANCELLED)
+        .values_list("item_id", "unit_id", "qty"),
+        factors,
+    )
+    done: set[int] = set()
+    for ln in sorted(lines, key=lambda x: x.item.name.lower()):
+        item = ln.item
+        if item.pk in done:
+            continue
+        done.add(item.pk)
+        need = wanted[item.pk] - ordered.get(item.pk, ZERO)
+        unit = item.stock_unit
+        note = {
+            "item": item.pk,
+            "item_name": item.name,
+            "stock_unit": unit.short_name or unit.name,
+            "expected": "0",
+            "short": _plain(max(need, ZERO)),
+            "safety": "0",
+            "action": "ok",
+            "order": None,
+            "message": "",
+            "from_stock": "0",
+            "not_received": True,
+        }
+        notes.append(note)
+        if need <= 0:
+            note["message"] = "Already on a purchase order for this order."
+            continue
+        p_unit, qty, _whole = _in_purchase_unit(item, need, factors)
+        note.update(qty=_plain(qty), unit_name=p_unit.short_name or p_unit.name)
+        ledger = ledgers.get(item.preferred_supplier_id) if item.preferred_supplier_id else None
+        if ledger is None or not ledger.is_active:
+            note["action"] = "no_supplier"
+            note["message"] = (
+                f"{item.preferred_supplier.name} has no supplier ledger in this company."
+                if item.preferred_supplier_id
+                else "The item has no Preferred Supplier."
+            )
+            continue
+        note["action"] = "po"
+        to_buy[ledger.pk].append(
+            {"item": item, "unit": p_unit, "qty": qty, "supplier": ledger, "note": note}
+        )
 
 
 def _ask_customer(so, ask: dict, user, today) -> None:

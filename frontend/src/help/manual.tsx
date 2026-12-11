@@ -5173,6 +5173,22 @@ export const MANUAL: Chapter[] = [
             becomes "Part received", then "Received".
           </li>
           <li>
+            Goods kept by the supplier and never received, such as printing
+            cylinders, plates and punching dies (items with "Maintain stock"
+            off), show "Not Received" on the order. They never go on a goods
+            receipt. When the supplier's bill comes, use "Create ▾" ›
+            "Purchase Invoice (not received)": it makes a bill without goods
+            receipt for what is still to be billed, each line marked "Not
+            Received from Purchase Order …", booked to the item's Expense
+            Account. Fill in the bill number, date and total and "Submit": the
+            order counts those lines as received. If a draft of that bill
+            exists the menu reads "Open Saved Draft: Purchase Invoice (not
+            received)". Cancelling the bill puts the lines back to be billed. A
+            Sales Order with such an item puts it, in full, on the draft
+            purchase order to the item's "Preferred Supplier" made on
+            "Submit", and never orders it twice.
+          </li>
+          <li>
             A submitted order shows a "Received" box: each stock line's
             "Ordered", "Received" and "Pending" quantity and its status
             ("Received", "… short", "… over", "Not received" or "Closed"). When

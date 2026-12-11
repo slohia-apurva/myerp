@@ -703,7 +703,12 @@ def _differences(r: GoodsReceipt, user) -> None:
 def order_status(o: PurchaseOrder) -> None:
     """Received when every stock line has all it ordered; Closed when every line
     is received or closed and some were closed short."""
-    lines = [ol for ol in o.lines.select_related("item") if ol.item.maintain_stock]
+    # Goods kept out of stock count too: billed straight from the order (2026-12-10).
+    lines = [
+        ol
+        for ol in o.lines.select_related("item")
+        if ol.item.maintain_stock or ol.item.item_type == Item.GOODS
+    ]
     if lines and all(ol.received_qty >= ol.qty for ol in lines):
         o.status = PurchaseOrder.RECEIVED
     elif lines and all(ol.received_qty >= ol.qty or ol.closed_at for ol in lines):

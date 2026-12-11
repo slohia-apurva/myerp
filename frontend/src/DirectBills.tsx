@@ -53,6 +53,9 @@ export type DirectLine = {
   epcg_label?: string;
   epcg_duty_saved?: string | null;
   epcg_obligation?: string | null;
+  /** A purchase order line of goods never received that this line bills (2026-12-10). */
+  order_line?: number | null;
+  order_number?: string;
 };
 export type DirectBill = {
   id: number;
@@ -93,7 +96,7 @@ type Lists = {
   units: { id: number; name: string }[];
   assets?: { id: number; name: string; booked_to_name: string }[];
 };
-type Row = { key: number; pick: string; description: string; hsn: string; unit: string; qty: string; rate: string; gst_rate: string; epcg?: string; epcgLabel?: string; epcgSaved?: string };
+type Row = { key: number; pick: string; description: string; hsn: string; unit: string; qty: string; rate: string; gst_rate: string; epcg?: string; epcgLabel?: string; epcgSaved?: string; orderLine?: number | null; orderNumber?: string };
 type EpcgPick = { id: number; label: string; hint: string };
 
 const base = (companyId: number) => `#/companies/${companyId}/purchase-invoices`;
@@ -186,6 +189,8 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
           epcg: l.epcg_line ? String(l.epcg_line) : "",
           epcgLabel: l.epcg_label ?? "",
           epcgSaved: l.epcg_duty_saved ?? "",
+          orderLine: l.order_line ?? null,
+          orderNumber: l.order_number ?? "",
         }))
       : [blank()],
   );
@@ -243,8 +248,8 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
     const [kind, id] = v.split(":");
     if (kind === "item") {
       const it = lists?.items.find((x) => String(x.id) === id);
-      change(key, { pick: v, hsn: it?.hsn ?? "", unit: it ? String(it.unit) : "", gst_rate: it?.gst_rate ?? "" });
-    } else change(key, { pick: v });
+      change(key, { pick: v, hsn: it?.hsn ?? "", unit: it ? String(it.unit) : "", gst_rate: it?.gst_rate ?? "", orderLine: null, orderNumber: "" });
+    } else change(key, { pick: v, orderLine: null, orderNumber: "" });
   };
   const bookedTo = (r: Row) => {
     const [kind, id] = r.pick.split(":");
@@ -314,6 +319,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
             gst_rate: r.gst_rate || "0",
             epcg_line: kind === "asset" && !fc && r.epcg ? Number(r.epcg) : null,
             epcg_duty_saved: kind === "asset" && !fc && r.epcg ? r.epcgSaved || null : null,
+            order_line: kind === "item" && r.orderLine ? r.orderLine : null,
           };
         }),
       against: againstBody(against),
@@ -559,6 +565,11 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                         <td>{i + 1}</td>
                         <td className="po-item">
                           <Combobox value={r.pick} onChange={(v) => pickLine(r.key, v)} options={options} ariaLabel="Item, ledger or fixed asset" placeholder="Type an item, ledger or asset…" />
+                          {r.orderLine && (
+                            <span className="small">
+                              <span className="tag">Not Received</span> from Purchase Order {r.orderNumber}
+                            </span>
+                          )}
                         </td>
                         <td style={{ minWidth: 170 }}>
                           <input value={r.description} maxLength={200} onChange={(e) => change(r.key, { description: e.target.value })} aria-label="Description" />
