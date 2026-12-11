@@ -83,7 +83,7 @@ class _Kit:
                 f"s{len(self._styles)}",
                 fontName=self.bold if bold else self.regular,
                 fontSize=size,
-                leading=lead or size * 1.3,
+                leading=min(lead or 99, S.lead(size)),
                 textColor=colour,
                 alignment={"left": TA_LEFT, "right": TA_RIGHT, "center": TA_CENTER}[align],
             )
@@ -132,8 +132,8 @@ def _heading(kit: _Kit, lh: dict, title: str, lines: list[str], width: float):
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("LEFTPADDING", (0, 0), (0, 0), 0),
                 ("RIGHTPADDING", (0, 0), (0, 0), 0),
-                ("TOPPADDING", (0, 0), (0, 0), 3),
-                ("BOTTOMPADDING", (0, 0), (0, 0), 3),
+                ("TOPPADDING", (0, 0), (0, 0), S.CELL_PAD),
+                ("BOTTOMPADDING", (0, 0), (0, 0), S.CELL_PAD),
                 ("LEFTPADDING", (1, 0), (1, 0), 8),
             ]
         )
@@ -176,11 +176,11 @@ def _heading(kit: _Kit, lh: dict, title: str, lines: list[str], width: float):
         TableStyle(
             [
                 ("VALIGN", (0, 0), (0, 0), "TOP"),
-                ("VALIGN", (1, 0), (1, 0), "BOTTOM"),
+                ("VALIGN", (1, 0), (1, 0), "TOP"),
                 ("LEFTPADDING", (0, 0), (-1, -1), 0),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-                ("TOPPADDING", (1, 0), (1, 0), 26),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                ("TOPPADDING", (0, 0), (-1, -1), 0),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), S.BOX_PAD),
                 ("LINEBELOW", (0, 0), (-1, 0), 2.2, colors.HexColor(LEAF)),
             ]
         )
@@ -238,8 +238,8 @@ def _strip(
     table = Table(data, colWidths=widths)
     style = [
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), S.HEAD_PAD),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), S.HEAD_PAD),
         ("LEFTPADDING", (0, 0), (-1, -1), 6),
         ("RIGHTPADDING", (0, 0), (-1, -1), 4),
     ]
@@ -285,10 +285,10 @@ def _grid(
         ("LINEBELOW", (0, 1), (-1, -1), 0.5, colors.HexColor(LINE)),
         ("LEFTPADDING", (0, 0), (-1, -1), kit.pad),
         ("RIGHTPADDING", (0, 0), (-1, -1), kit.pad),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-        ("TOPPADDING", (0, 0), (-1, 0), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, 0), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), S.CELL_PAD),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), S.CELL_PAD),
+        ("TOPPADDING", (0, 0), (-1, 0), S.HEAD_PAD),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), S.HEAD_PAD),
     ]
     for n in groups:
         style += [("BACKGROUND", (0, n), (-1, n), colors.HexColor(MINT)), ("SPAN", (0, n), (-1, n))]
@@ -432,9 +432,9 @@ def management_pdf(company, params) -> bytes:
             [f"As on {_dmy(a.as_on)} · {aged}", " · ".join(scope)],
             width,
         ),
-        Spacer(1, 8),
+        Spacer(1, S.GAP),
         _strip(kit, a.labels, totals["b"], totals["due"], width, a.by_bill),
-        Spacer(1, 8),
+        Spacer(1, S.GAP),
     ]
     labels = [lab if i == 0 and not a.by_bill else lab for i, lab in enumerate(a.labels)]
     heads = [("#", False), ("Supplier", False), ("Bills", True)] + [
@@ -490,7 +490,7 @@ def management_pdf(company, params) -> bytes:
                 bold=True,
                 colour=DEEP,
             ),
-            Spacer(1, 5),
+            Spacer(1, S.SMALL_GAP),
         ]
         body, group_rows, sub_rows = [], [], []
         current = None
@@ -608,7 +608,7 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
             [f"As on {_dmy(a.as_on)}", f"Printed {_dmy(datetime.date.today())}"],
             width,
         ),
-        Spacer(1, 10),
+        Spacer(1, S.GAP),
     ]
     less = sum(float(totals[k]) for k in ("tds", "dn", "paid"))
     summary = [
@@ -644,7 +644,7 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
                 ("TOPPADDING", (0, 0), (-1, -1), 1.5),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
                 ("LINEABOVE", (0, -1), (-1, -1), 1.6, colors.HexColor(LEAF)),
-                ("TOPPADDING", (0, -1), (-1, -1), 5),
+                ("TOPPADDING", (0, -1), (-1, -1), S.HEAD_PAD),
             ]
         )
     )
@@ -656,7 +656,7 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
                 [kit.p("SUMMARY", size=S.BOX_LABEL, bold=True, colour=LEAF), sum_table],
             ]
         ],
-        colWidths=[width * 0.55, 10, None],
+        colWidths=[width * 0.55, 10, width * 0.45 - 10],
     )
     boxes.setStyle(
         TableStyle(
@@ -666,8 +666,8 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("LEFTPADDING", (0, 0), (-1, -1), 10),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-                ("TOPPADDING", (0, 0), (-1, -1), 8),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
+                ("TOPPADDING", (0, 0), (-1, -1), S.BOX_PAD),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), S.BOX_PAD),
                 ("LEFTPADDING", (1, 0), (1, 0), 0),
                 ("RIGHTPADDING", (1, 0), (1, 0), 0),
             ]
@@ -682,10 +682,10 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
     )
     story += [
         boxes,
-        Spacer(1, 8),
+        Spacer(1, S.GAP),
         kit.p("IN PLAIN WORDS", size=S.BOX_LABEL, bold=True, colour=LEAF),
         kit.p(owe, size=S.PARAGRAPH),
-        Spacer(1, 6),
+        Spacer(1, S.GAP),
     ]
     heads = [("Your Bill No / Our Entry", False)] + BILL_HEADS[1:]
     body = [_bill_cells(kit, r) for r in rows]
@@ -707,9 +707,9 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
     widths = [width * x for x in (0.15, 0.11, 0.11, 0.12, 0.08, 0.13, 0.08, 0.13, 0.09)]
     story.append(_grid(kit, heads, body, widths, span=3))
     story += [
-        Spacer(1, 8),
+        Spacer(1, S.GAP),
         _strip(kit, a.labels, b, totals["balance"], width, a.by_bill, S.GRAND),
-        Spacer(1, 10),
+        Spacer(1, S.GAP),
     ]
     mail = lh.get("email") or ""
     confirm = (
@@ -740,7 +740,7 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
                 ],
             ]
         ],
-        colWidths=[width * 0.6, 10, None],
+        colWidths=[width * 0.6, 10, width * 0.4 - 10],
     )
     end.setStyle(
         TableStyle(
@@ -750,8 +750,8 @@ def supplier_pdf(company, ledger: Ledger, params) -> bytes:
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("LEFTPADDING", (0, 0), (-1, -1), 10),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-                ("TOPPADDING", (0, 0), (-1, -1), 8),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
+                ("TOPPADDING", (0, 0), (-1, -1), S.BOX_PAD),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), S.BOX_PAD),
                 ("LEFTPADDING", (1, 0), (1, 0), 0),
                 ("RIGHTPADDING", (1, 0), (1, 0), 0),
             ]

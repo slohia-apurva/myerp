@@ -714,7 +714,7 @@ def performance_pdf(company, params) -> bytes:
             [f"Orders {period}", f"Printed {_dmy(datetime.date.today())}"],
             width,
         ),
-        Spacer(1, 8),
+        Spacer(1, S.GAP),
     ]
     cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
     shown_lines = [f"Orders placed {period}"]
@@ -777,15 +777,15 @@ def performance_pdf(company, params) -> bytes:
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 9),
         ("RIGHTPADDING", (0, 0), (-1, -1), 9),
-        ("TOPPADDING", (0, 0), (-1, -1), 7),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), S.BOX_PAD),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), S.BOX_PAD),
     ]
     for col in (0, 2, 4):
         style.append(("BACKGROUND", (col, 0), (col, 0), colors.HexColor(CARD)))
     for col in (1, 3):
         style += [("LEFTPADDING", (col, 0), (col, 0), 0), ("RIGHTPADDING", (col, 0), (col, 0), 0)]
     boxes.setStyle(TableStyle(style))
-    story += [boxes, Spacer(1, 9)]
+    story += [boxes, Spacer(1, S.GAP)]
 
     def cell(main, note="", right=False, ink=INK, bold=False):
         text = kit.t(main)

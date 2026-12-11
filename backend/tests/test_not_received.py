@@ -11,6 +11,7 @@ from buying.models import PurchaseOrder
 from core.models import Item
 from tenancy.context import use_tenant
 from tests.test_direct_bills import office  # noqa: F401
+from tests.test_goods_receipts import store  # noqa: F401
 from tests.test_purchase_orders import buyer, call, order, owner, world  # noqa: F401
 
 pytestmark = pytest.mark.django_db(databases="__all__")
@@ -93,3 +94,73 @@ def test_an_order_with_nothing_unreceived_has_no_such_bill(buyer, world):
     assert po["bill_not_received"] is False
     refused = call(buyer, "post", f"purchase-orders/{po['id']}/bill-not-received/", {})
     assert refused.status_code == 400
+
+
+def test_services_on_an_order_are_billed_from_it_never_received(buyer, store, office, alpha):
+    """Preview service-po/1 (Sidharth, 2026-12-11): a service line is "Bill
+    Only" like goods kept out of stock; a Goods Receipt from an order of such
+    lines alone says "No items for receipt"."""
+    from core.models import ItemUnit
+    from tests.test_goods_receipts import receipt
+
+    with use_tenant(alpha):
+        amc = Item.objects.get(pk=office["amc"])
+        unit = amc.stock_unit_id
+        ItemUnit.objects.get_or_create(item=amc, unit_id=unit, defaults={"factor": 1})
+    lines = [{"item": office["amc"], "unit": unit, "qty": "1", "rate": "12000"}]
+    url = f"companies/{office['company']}/purchase-orders/"
+    made = call(buyer, "post", url, order(office, lines=lines, submit=True))
+    assert made.status_code == 201, made.json()
+    po = made.json()
+    assert po["lines"][0]["bill_only"] is True
+    assert po["bill_not_received"] is True and po["receivable"] is False
+    # Not offered for a receipt, and refused if picked anyway.
+    pending = call(
+        store, "get", f"companies/{office['company']}/goods-receipts/pending/"
+        f"?supplier={office['local']}"
+    ).json()  # fmt: skip
+    assert po["id"] not in [o["id"] for o in pending]
+    grn = call(
+        store, "post", f"companies/{office['company']}/goods-receipts/",
+        receipt({**office, "po": po["id"]}, []),
+    )  # fmt: skip
+    assert grn.status_code == 400
+    assert "No items for receipt" in grn.json()["orders"][0]
+    # Billed from the order; Submit counts it, and the order is Received.
+    bill_id = call(buyer, "post", f"purchase-orders/{po['id']}/bill-not-received/", {}).json()[
+        "invoice"
+    ]
+    bill = call(buyer, "get", f"purchase-invoices/{bill_id}/").json()
+    [line] = bill["expense_lines"]
+    body = {
+        "supplier": bill["supplier"],
+        "branch": bill["branch"],
+        "bill_no": "AMC/9",
+        "bill_date": po["order_date"],
+        "bill_total": bill["total"],
+        "lines": [{k: line[k] for k in ("item", "unit", "qty", "rate", "gst_rate", "order_line")}],
+        "submit": True,
+    }
+    done = call(buyer, "patch", f"direct-bills/{bill_id}/", body)
+    assert done.status_code == 200, done.json()
+    with use_tenant(alpha):
+        assert PurchaseOrder.objects.get(pk=po["id"]).status == PurchaseOrder.RECEIVED
+
+
+def test_a_service_line_can_be_closed(buyer, office, alpha):
+    from core.models import ItemUnit
+
+    with use_tenant(alpha):
+        amc = Item.objects.get(pk=office["amc"])
+        unit = amc.stock_unit_id
+        ItemUnit.objects.get_or_create(item=amc, unit_id=unit, defaults={"factor": 1})
+    lines = [{"item": office["amc"], "unit": unit, "qty": "1", "rate": "12000"}]
+    url = f"companies/{office['company']}/purchase-orders/"
+    po = call(buyer, "post", url, order(office, lines=lines, submit=True)).json()
+    line = po["lines"][0]["id"]
+    closed = call(
+        buyer, "post", f"purchase-orders/{po['id']}/lines/{line}/close/", {"reason": "Not needed"}
+    )
+    assert closed.status_code == 200, closed.json()
+    with use_tenant(alpha):
+        assert PurchaseOrder.objects.get(pk=po["id"]).status == PurchaseOrder.CLOSED

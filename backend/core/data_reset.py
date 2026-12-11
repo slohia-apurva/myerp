@@ -39,6 +39,7 @@ from core.models import (
     Brand,
     Certificate,
     Company,
+    Contact,
     CreditTerm,
     Item,
     ItemAccount,
@@ -168,6 +169,11 @@ def _backup(level: str, scope) -> str:
     if level == "masters" or level == "all":
         parties = list(_orphan_parties(scope))
         objects += list(PartyAddress.objects.filter(party__in=parties))
+        objects += list(
+            Contact.objects.filter(links__party__in=parties)
+            .exclude(links__party__in=Party.objects.exclude(pk__in=[p.pk for p in parties]))
+            .distinct()
+        )
         objects += list(PartyContact.objects.filter(party__in=parties))
         objects += list(PartyProduct.objects.filter(party__in=parties))
         objects += list(PartyItemName.objects.filter(party__in=parties))
@@ -238,6 +244,8 @@ def _delete_masters(scope) -> None:
     ItemAccount.objects.filter(expense_ledger__in=_scope_ledgers(scope)).delete()
     _scope_ledgers(scope).delete()
     Party.objects.filter(pk__in=parties).delete()
+    # Shared contacts left with no party go too (core.contacts).
+    Contact.objects.filter(links__isnull=True).delete()
     _certificates(scope).delete()
     # Bins before the racks they stand on.
     _locations(scope).filter(kind="bin").delete()

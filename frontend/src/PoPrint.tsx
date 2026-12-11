@@ -47,9 +47,16 @@ export function PoPrint({ id, pdf }: { id: number; pdf: boolean }) {
     api<Order>(`v1/purchase-orders/${id}/`).then(setOrder, setError);
   }, [id]);
   // Only the pages print.
+  // Safari, and every browser on an iPhone or iPad, ignores "margin: 0" below and keeps its
+  // own margins with the web address at the foot, so a full A4 sheet would not fit: its
+  // foot spilled onto a blank second page and its right edge was cut off. There each
+  // sheet prints a little smaller (po-fit in app.css) so it fits inside those margins.
   useEffect(() => {
+    const ua = navigator.userAgent;
+    const ownMargins = /AppleWebKit/.test(ua) && !/Chrome\/|Chromium|Edg\//.test(ua);
     document.body.classList.add("printing-doc");
-    return () => document.body.classList.remove("printing-doc");
+    if (ownMargins) document.body.classList.add("po-fit");
+    return () => document.body.classList.remove("printing-doc", "po-fit");
   }, []);
   useEffect(() => {
     if (!order || !ready) return;
@@ -624,6 +631,7 @@ function FullHead({ order }: { order: Order }) {
         ["Our Contact", ourContact],
       ];
   const facts = (...keys: string[]) => keys;
+  const shown = meta.filter(([, v]) => v);
   return (
     <div>
       {lh.mark && <img className="po-mark-img" src={lh.mark} alt="" />}
@@ -679,18 +687,24 @@ function FullHead({ order }: { order: Order }) {
           facts={isImport ? facts("gstin", "contact", "phone") : facts("gstin", "fssai", "contact", "phone", "email")}
         />
       </div>
-      <div className={`po-meta${isImport ? " import" : ""}`}>
-        {meta
-          .filter(([, v]) => v)
-          .map(([k, v]) => (
-            <div key={k}>
-              <div className="po-lab">{k}</div>
-              {v}
-            </div>
-          ))}
+      <div className="po-meta" style={{ gridTemplateColumns: `repeat(${metaColumns(shown.length)}, 1fr)` }}>
+        {shown.map(([k, v]) => (
+          <div key={k}>
+            <div className="po-lab">{k}</div>
+            {v}
+          </div>
+        ))}
       </div>
     </div>
   );
+}
+
+/** The details spread across the full width (Sidharth, 2026-12-11): as many columns as
+ * details shown, up to six a row, rows kept even (as po_pdf.py). */
+function metaColumns(n: number) {
+  if (n <= 0) return 1;
+  const rows = Math.ceil(n / 6);
+  return Math.ceil(n / rows);
 }
 
 function ShortHead({ order }: { order: Order }) {

@@ -131,9 +131,9 @@ def management_pdf(company, params) -> bytes:
             [f"As on {_dmy(a.as_on)} · {aged}", " · ".join(scope)],
             width,
         ),
-        Spacer(1, 8),
+        Spacer(1, S.GAP),
         _strip(kit, a.labels, totals["b"], totals["due"], width, a.by_bill),
-        Spacer(1, 8),
+        Spacer(1, S.GAP),
     ]
     heads = [("#", False), ("Customer", False), ("Credit Limit ₹", True), ("Bills", True)]
     heads += [(f"{x} ₹", True) for x in a.labels]
@@ -194,7 +194,7 @@ def management_pdf(company, params) -> bytes:
                 bold=True,
                 colour=DEEP,
             ),
-            Spacer(1, 5),
+            Spacer(1, S.SMALL_GAP),
         ]
         body, group_rows, sub_rows = [], [], []
         current = None
@@ -283,8 +283,8 @@ def _boxes(kit: _Kit, cells: list, widths: list, *, filled: bool):
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 10),
         ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-        ("TOPPADDING", (0, 0), (-1, -1), 8),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
+        ("TOPPADDING", (0, 0), (-1, -1), S.BOX_PAD),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), S.BOX_PAD),
     ]
     for n in range(len(cells)):
         col = n * 2
@@ -328,7 +328,7 @@ def customer_pdf(company, ledger: Ledger, params) -> bytes:
             [f"As on {_dmy(a.as_on)}", f"Printed {_dmy(datetime.date.today())}"],
             width,
         ),
-        Spacer(1, 10),
+        Spacer(1, S.GAP),
     ]
     less = sum(Decimal(totals[k]) for k in ("cn", "received"))
     summary = [
@@ -362,7 +362,7 @@ def customer_pdf(company, ledger: Ledger, params) -> bytes:
                 ("TOPPADDING", (0, 0), (-1, -1), 1.5),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
                 ("LINEABOVE", (0, -1), (-1, -1), 1.6, colors.HexColor(LEAF)),
-                ("TOPPADDING", (0, -1), (-1, -1), 5),
+                ("TOPPADDING", (0, -1), (-1, -1), S.HEAD_PAD),
             ]
         )
     )
@@ -382,10 +382,10 @@ def customer_pdf(company, ledger: Ledger, params) -> bytes:
             [width * 0.55 - 5, width * 0.45 - 5],
             filled=True,
         ),
-        Spacer(1, 8),
+        Spacer(1, S.GAP),
         # The sentence stays; its "In Plain Words" label went (Sidharth, 2026-11-29).
         kit.p(owe, size=S.PARAGRAPH),
-        Spacer(1, 6),
+        Spacer(1, S.GAP),
     ]
     body = [_bill_cells(kit, r, 30) for r in rows]
     n = totals["bills"]
@@ -397,9 +397,9 @@ def customer_pdf(company, ledger: Ledger, params) -> bytes:
     widths = [width * x for x in (0.19, 0.11, 0.11, 0.13, 0.14, 0.11, 0.12, 0.09)]
     story.append(_grid(kit, BILL_HEADS, body, widths, span=3))
     story += [
-        Spacer(1, 8),
+        Spacer(1, S.GAP),
         _strip(kit, a.labels, b, balance, width, a.by_bill, S.GRAND),
-        Spacer(1, 10),
+        Spacer(1, S.GAP),
     ]
     mail = lh.get("email") or ""
     pay = payment.details(company)
@@ -474,19 +474,19 @@ def customer_pdf(company, ledger: Ledger, params) -> bytes:
                 ],
             ]
         ],
-        colWidths=[width * 0.62, None],
+        colWidths=[width * 0.62, width * 0.38],
     )
     sign.setStyle(
         TableStyle(
             [
                 ("BOX", (1, 0), (1, 0), 0.8, colors.HexColor(BOX)),
                 ("LEFTPADDING", (1, 0), (1, 0), 10),
-                ("TOPPADDING", (1, 0), (1, 0), 8),
-                ("BOTTOMPADDING", (1, 0), (1, 0), 9),
+                ("TOPPADDING", (1, 0), (1, 0), S.BOX_PAD),
+                ("BOTTOMPADDING", (1, 0), (1, 0), S.BOX_PAD),
             ]
         )
     )
-    story.append(KeepTogether([*blocks, Spacer(1, 8), sign]))
+    story.append(KeepTogether([*blocks, Spacer(1, S.GAP), sign]))
     footer = f"Outstanding Bills · {ledger.name} · As on {_dmy(a.as_on)}"
     return _build(
         story,

@@ -32,6 +32,11 @@ export type PartyAddress = {
   is_shipping: boolean;
 };
 export type PartyContact = {
+  /** The shared person (Masters › Contacts): name, phone and email belong to it and
+   * change on every party it is on. Empty for a person not saved yet. */
+  contact?: number | null;
+  /** The other parties this person is contact for (from the server). */
+  shared_with?: string[];
   name: string;
   designation: string;
   phone: string;
@@ -169,6 +174,78 @@ const blankAddress = (stateCode: string): PartyAddress => ({
 });
 
 const blankContact = (): PartyContact => ({ name: "", designation: "", phone: "", email: "", is_primary: false, kinds: [] });
+
+/** A contact found by "Add Contact": a person kept once and shared by parties. */
+type FoundContact = { id: number; name: string; phone: string; email: string; parties: { id: number; name: string }[] };
+
+/** "Add Contact" on a party (Sidharth, 2026-12-11, mockups/shared-contacts): type a name,
+ * phone or email to pick a person already kept (linked here, nothing typed twice), or
+ * "New contact" to start one with the typed text. */
+function AddContact(props: { taken: number[]; onAdd: (row: PartyContact, open: boolean) => void }) {
+  const [typed, setTyped] = useState("");
+  const [found, setFound] = useState<FoundContact[]>([]);
+  useEffect(() => {
+    const q = typed.trim();
+    if (!q) {
+      setFound([]);
+      return;
+    }
+    const t = setTimeout(() => {
+      api<FoundContact[]>(`v1/contacts/?q=${encodeURIComponent(q)}`).then(setFound, () => setFound([]));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [typed]);
+  const options = found.map((c) => {
+    const here = props.taken.includes(c.id);
+    const others = c.parties.map((x) => x.name).join(", ");
+    return {
+      value: String(c.id),
+      label: c.name,
+      hint: [c.phone, c.email, here ? "already on this party" : others && `contact for ${others}`]
+        .filter(Boolean)
+        .join(" · "),
+      search: `${c.phone.replace(/\D/g, "")} ${c.email}`,
+    };
+  });
+  return (
+    <label className="add-contact">
+      Add Contact
+      <Combobox
+        options={options}
+        value=""
+        placeholder="Type a name, phone or email"
+        ariaLabel="Add Contact"
+        onType={setTyped}
+        onChange={(v) => {
+          const c = found.find((x) => String(x.id) === v);
+          if (!c || props.taken.includes(c.id)) return;
+          const row: PartyContact = {
+            ...blankContact(),
+            contact: c.id,
+            name: c.name,
+            phone: c.phone,
+            email: c.email,
+            shared_with: c.parties.map((x) => x.name),
+          };
+          props.onAdd(row, false);
+          setTyped("");
+        }}
+        createHere={{
+          label: "New contact",
+          pick: (text) => {
+            const t = text.trim();
+            const row = blankContact();
+            if (t.includes("@")) row.email = t;
+            else if (/^[+\d][\d\s-]*$/.test(t)) row.phone = t;
+            else row.name = t;
+            props.onAdd(row, true);
+            setTyped("");
+          },
+        }}
+      />
+    </label>
+  );
+}
 
 export type PartyTab = "none" | "general" | "details" | "addresses" | "contacts" | "banks" | "documents" | "products" | "prices" | "labels" | "extra";
 
@@ -1045,6 +1122,7 @@ export function PartyFields({
               <th>Phone</th>
               <th>Email</th>
               <th>Type</th>
+              <th>Also Contact For</th>
               <th />
             </tr>
           </thead>
@@ -1064,6 +1142,17 @@ export function PartyFields({
                     </span>
                   ))}
                 </td>
+                <td>
+                  {(c.shared_with ?? []).length > 0 ? (
+                    c.shared_with!.map((n) => (
+                      <span className="tag" key={n}>
+                        {n}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="small">Only this party</span>
+                  )}
+                </td>
                 <td className="row-edit">
                   <button type="button" className="link" onClick={() => openContact.show(i)}>
                     Edit
@@ -1072,15 +1161,22 @@ export function PartyFields({
               </tr>
             ) : (
             <tr key={i}>
-            <td colSpan={6} className="row-open">
+            <td colSpan={7} className="row-open">
             <div className="address-card">
+              {(c.shared_with ?? []).length > 0 && (
+                <p className="note">
+                  <strong>{c.name}</strong> is one person shared by {c.shared_with!.length + 1} parties (also{" "}
+                  {c.shared_with!.join(", ")}). Name, phone and email changed here change on all of them. Designation
+                  and Contact Type are for this party only.
+                </p>
+              )}
               <div className="row">
                 <label>
                   Name
                   <input required value={c.name} onChange={(e) => setContact(i, { name: e.target.value })} />
                 </label>
                 <label>
-                  Designation
+                  Designation Here
                   <input
                     value={c.designation}
                     placeholder="e.g. Purchase manager, Accounts"
@@ -1099,7 +1195,7 @@ export function PartyFields({
                 </label>
               </div>
               <div className="address-flags">
-                <span className="small">Contact Type</span>
+                <span className="small">Contact Type Here</span>
                 <label className="check">
                   <input
                     type="checkbox"
@@ -1130,7 +1226,7 @@ export function PartyFields({
                     openContact.removed(i);
                   }}
                 >
-                  Remove
+                  Remove From This Party
                 </button>
                 <button type="button" onClick={(e) => foldIfFilled(e.currentTarget, () => openContact.hide(i))}>
                   Done
@@ -1144,16 +1240,13 @@ export function PartyFields({
           </tbody>
         </table>
       )}
-      <button
-        type="button"
-        className="link"
-        onClick={() => {
-          openContact.show(p.contacts.length);
-          set({ contacts: [...p.contacts, { ...blankContact(), is_primary: p.contacts.length === 0 }] });
+      <AddContact
+        taken={p.contacts.map((c) => c.contact ?? 0)}
+        onAdd={(row, open) => {
+          if (open) openContact.show(p.contacts.length);
+          set({ contacts: [...p.contacts, { ...row, is_primary: p.contacts.length === 0 }] });
         }}
-      >
-        + Add contact
-      </button>
+      />
       </PanelBox>
       <PanelBox ctx={ctx} code="banks" off={!supplier}>
         <BankAccounts

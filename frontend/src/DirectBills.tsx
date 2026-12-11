@@ -567,7 +567,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                           <Combobox value={r.pick} onChange={(v) => pickLine(r.key, v)} options={options} ariaLabel="Item, ledger or fixed asset" placeholder="Type an item, ledger or asset…" />
                           {r.orderLine && (
                             <span className="small">
-                              <span className="tag">Not Received</span> from Purchase Order {r.orderNumber}
+                              <span className="tag">Bill Only</span> from Purchase Order {r.orderNumber}
                             </span>
                           )}
                         </td>

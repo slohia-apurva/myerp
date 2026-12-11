@@ -1605,12 +1605,65 @@ def validate_contact_kinds(value):
         )
 
 
+def phone_key(phone: str) -> str:
+    """A phone number reduced to compare: digits only, an Indian number
+    without +91 or the leading 0 ("+91 98200 12345" = "098200-12345")."""
+    digits = re.sub(r"\D", "", phone or "")
+    if len(digits) == 12 and digits.startswith("91"):
+        return digits[2:]
+    if len(digits) == 11 and digits.startswith("0"):
+        return digits[1:]
+    return digits
+
+
+class Contact(models.Model):
+    """One person, kept once and linked to every customer or supplier they
+    deal for (Sidharth, 2026-12-11, mockups/shared-contacts): a name, phone or
+    email changed once changes on every party. A phone belongs to one contact
+    only; an email may be a firm's shared mailbox (accounts@) and "Other
+    Phone" an office line, so those may repeat. The party's
+    own link (PartyContact) holds the designation and contact types there."""
+
+    name = models.CharField(max_length=100)
+    phone = models.CharField(max_length=20, blank=True, validators=[india.validate_phone])
+    phone_key = models.CharField(max_length=20, blank=True, editable=False)
+    email = models.EmailField(blank=True)
+    other_phone = models.CharField(max_length=20, blank=True, validators=[india.validate_phone])
+    notes = models.CharField(max_length=300, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                "phone_key", condition=~models.Q(phone_key=""), name="contact_phone_unique"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+    def save(self, *args, **kwargs):
+        self.phone_key = phone_key(self.phone)
+        super().save(*args, **kwargs)
+        # Each party's link keeps a copy of the name, phone and email, so mails,
+        # prints and searches read them as before; it follows the contact.
+        self.links.exclude(name=self.name, phone=self.phone, email=self.email).update(
+            name=self.name, phone=self.phone, email=self.email
+        )
+
+
 class PartyContact(models.Model):
     """A person to deal with at a customer or supplier: the owner, the
     purchase manager, accounts. One can be ticked as the main contact, and
-    each can be of several types (see CONTACT_KINDS)."""
+    each can be of several types (see CONTACT_KINDS). The person is a shared
+    Contact; name, phone and email here are copies of it, kept in step by
+    Contact.save. Designation and types are this party's own."""
 
     party = models.ForeignKey(Party, on_delete=models.CASCADE, related_name="contacts")
+    contact = models.ForeignKey(
+        Contact, null=True, blank=True, on_delete=models.PROTECT, related_name="links"
+    )
     name = models.CharField(max_length=100)
     designation = models.CharField(max_length=60, blank=True)  # e.g. "Purchase manager"
     phone = models.CharField(max_length=20, blank=True, validators=[india.validate_phone])
@@ -1620,9 +1673,19 @@ class PartyContact(models.Model):
 
     class Meta:
         ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(fields=["party", "contact"], name="party_contact_once"),
+        ]
 
     def __str__(self) -> str:
         return self.name
+
+    def save(self, *args, **kwargs):
+        if self.contact_id is None:
+            from core.contacts import link_for_new
+
+            link_for_new(self)
+        super().save(*args, **kwargs)
 
 
 class PartyBankAccount(models.Model):

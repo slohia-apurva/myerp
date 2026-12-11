@@ -404,6 +404,17 @@ def _save(r: GoodsReceipt, data: dict) -> None:
             raise ValidationError({"orders": [f"{o.number} is not an order of {supplier}."]})
         if o.status not in PurchaseOrder.OPEN:
             raise ValidationError({"orders": [f"{o.number} is {o.get_status_display().lower()}."]})
+        if not any(ol.item.maintain_stock for ol in o.lines.select_related("item")):
+            # Services and goods kept out of stock are billed from the order
+            # (Sidharth, 2026-12-11, preview service-po/1).
+            raise ValidationError(
+                {
+                    "orders": [
+                        f"No items for receipt on {o.number}: its lines are Bill Only (a "
+                        f"service, or goods not kept in stock). Make the bill from the order."
+                    ]
+                }
+            )
         # Goods ordered for one branch may come into another (Sidharth, 2026-11-27):
         # the stock is where it arrived. Only within the same state, since the
         # supplier's bill and its CGST + SGST or IGST follow the order's state, and
@@ -465,6 +476,11 @@ def _save(r: GoodsReceipt, data: dict) -> None:
         ol = order_lines.get(line["order_line"])
         if ol is None:
             errors.setdefault("lines", []).append(f"Line {n}: not a line of the orders picked.")
+            continue
+        if not ol.item.maintain_stock:
+            errors.setdefault("lines", []).append(
+                f"Line {n}: {ol.item} is Bill Only; bill it from {ol.order.number}."
+            )
             continue
         if ol.pk in seen:
             errors.setdefault("lines", []).append(f"Line {n}: {ol.item} is on the receipt twice.")
@@ -701,14 +717,10 @@ def _differences(r: GoodsReceipt, user) -> None:
 
 
 def order_status(o: PurchaseOrder) -> None:
-    """Received when every stock line has all it ordered; Closed when every line
-    is received or closed and some were closed short."""
-    # Goods kept out of stock count too: billed straight from the order (2026-12-10).
-    lines = [
-        ol
-        for ol in o.lines.select_related("item")
-        if ol.item.maintain_stock or ol.item.item_type == Item.GOODS
-    ]
+    """Received when every line has all it ordered; Closed when every line is
+    received or closed and some were closed short. Bill Only lines (services,
+    goods kept out of stock) count once billed (2026-12-10, 2026-12-11)."""
+    lines = list(o.lines.all())
     if lines and all(ol.received_qty >= ol.qty for ol in lines):
         o.status = PurchaseOrder.RECEIVED
     elif lines and all(ol.received_qty >= ol.qty or ol.closed_at for ol in lines):
@@ -1259,6 +1271,8 @@ class PendingOrdersView(APIView):
                         "lines": pending_lines(o),
                     }
                     for o in rows.order_by("order_date", "id")
+                    # Orders of Bill Only lines alone have nothing to receive.
+                    if pending_lines(o)
                 ]
             )
         )

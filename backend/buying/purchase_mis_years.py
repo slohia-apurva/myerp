@@ -278,7 +278,7 @@ def years_pdf(company, a) -> bytes:
             ],
             width,
         ),
-        Spacer(1, 8),
+        Spacer(1, S.GAP),
         kit.p("YEAR BY YEAR ₹", **cap),
     ]
     heads = [("Year", False), ("Purchases", True), ("Growth", True), ("Debit Notes", True)]
@@ -315,7 +315,7 @@ def years_pdf(company, a) -> bytes:
     )
     story += [
         _grid(kit, heads, body, [width / 9] * 9),
-        Spacer(1, 9),
+        Spacer(1, S.GAP),
         kit.p("MONTH BY MONTH ₹", **cap),
     ]
     heads = [("Month", False)] + [(x, True) for x in y["labels"]] + [("vs Last Year", True)]
@@ -329,7 +329,7 @@ def years_pdf(company, a) -> bytes:
         + [pct(y["years"][-1]["growth"])]
     )
     cols = len(heads)
-    story += [_grid(kit, heads, body, [width / cols] * cols), Spacer(1, 9)]
+    story += [_grid(kit, heads, body, [width / cols] * cols), Spacer(1, S.GAP)]
     story.append(kit.p("TOP SUPPLIERS ₹", **cap))
     heads = [("Supplier", False)] + [(x, True) for x in y["labels"]] + [("A Year", True)]
     body = [
