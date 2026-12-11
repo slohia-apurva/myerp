@@ -172,3 +172,43 @@ def test_list_pages_searches_and_sorts_on_the_server(stores, books):  # noqa: F8
     assert _page_ids(stores, url(w), number="draft", sort="reason") == [e["id"]]
     assert _page_ids(stores, url(w), items=item[:4].lower(), status="draft") == [e["id"]]
     assert _page_ids(stores, url(w), status="submitted") == []
+
+
+def test_a_late_cheaper_receipt_lowers_the_own_use_cost(stores, owner, books):  # noqa: F811
+    """Sidharth, 2026-12-11 (cost-follows-goods preview 2): a receipt dated
+    before the Own Use costs it again; the difference goes to the ledger the
+    entry charged, and the entry's own cost follows."""
+    import datetime
+
+    from core.models import Company, WarehouseLocation
+    from posting import accounts
+    from posting.models import StockRecost
+    from posting.service import GLLine, StockLine, Voucher, post
+
+    w = books
+    receive(w, w["bin"], "300")  # at 10 a packet, today
+    done = call(stores, "post", url(w), body(w, submit=True))
+    assert done.status_code == 201, done.json()
+    e = done.json()
+    assert e["value"] == "240.00"
+    with use_tenant(w["tenant"]):
+        company = Company.objects.get(pk=w["company"])
+        loc = WarehouseLocation.objects.get(pk=w["bin"])
+        tea = Item.objects.get(pk=w["tea"])
+        stock = accounts.stock_ledger(company, tea)
+        grni = accounts.system_ledger(company, accounts.GRNI)
+        post(
+            Voucher(company, loc.branch, TODAY - datetime.timedelta(days=3), "test_receipt", 99,
+                    "T-99"),
+            stock=[StockLine(tea, loc, Decimal("24"), Decimal("8"))],
+            gl=lambda v: [GLLine(stock, debit=v[0]), GLLine(grni, credit=v[0])],
+        )  # fmt: skip
+        rc = StockRecost.objects.get(issue__voucher_type="own_use")
+        assert (rc.cost_was, rc.cost_now) == (Decimal("240.00"), Decimal("192.00"))
+        rows = GLEntry.objects.filter(voucher_type="stock_recost", voucher_id=rc.pk)
+        assert {(r.ledger.name, r.debit, r.credit) for r in rows} == {
+            ("Stock", Decimal("48.00"), Decimal("0.00")),
+            ("Cost of Tea", Decimal("0.00"), Decimal("48.00")),
+        }
+    again = call(stores, "get", f"own-use/{e['id']}/").json()
+    assert again["value"] == "192.00"

@@ -169,3 +169,54 @@ class StockRevaluation(VoucherRef):
 
     def __str__(self) -> str:
         return f"{self.voucher_no}: lot {self.lot_id} {self.value}"
+
+
+class StockRecost(models.Model):
+    """A later issue costed again (Sidharth, 2026-12-11, preview
+    mockups/cost-follows-goods/2): a valued receipt was entered with a date
+    before an issue of the same item and branch that, oldest first, should
+    have taken it. The issue's lots are changed (StockRecostSwap) and the
+    difference in its cost is posted as voucher "stock_recost", dated the
+    issue's own date, to the ledger that booked the issue."""
+
+    company = models.ForeignKey("core.Company", on_delete=models.PROTECT, related_name="+")
+    branch = models.ForeignKey("core.Branch", on_delete=models.PROTECT, related_name="+")
+    number = models.CharField(max_length=40)
+    date = models.DateField()
+    item = models.ForeignKey("core.Item", on_delete=models.PROTECT, related_name="+")
+    # The late receipt that caused it.
+    cause_type = models.CharField(max_length=30)
+    cause_id = models.PositiveBigIntegerField()
+    cause_no = models.CharField(max_length=40)
+    # The issue costed again.
+    issue = models.ForeignKey(StockMove, on_delete=models.PROTECT, related_name="recosts")
+    cost_was = models.DecimalField(max_digits=18, decimal_places=2)
+    cost_now = models.DecimalField(max_digits=18, decimal_places=2)
+    booked_to = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["date", "id"]
+        indexes = [models.Index(fields=["cause_type", "cause_id"])]
+
+    def __str__(self) -> str:
+        return f"{self.number}: {self.issue_id} {self.cost_was} → {self.cost_now}"
+
+
+class StockRecostSwap(models.Model):
+    """Part of an issue moved from a newer lot (given back) to an older one
+    (taken instead), so a cancel can put it back."""
+
+    recost = models.ForeignKey(StockRecost, on_delete=models.PROTECT, related_name="swaps")
+    from_lot = models.ForeignKey(StockLot, on_delete=models.PROTECT, related_name="+")
+    to_lot = models.ForeignKey(StockLot, on_delete=models.PROTECT, related_name="+")
+    qty = models.DecimalField(max_digits=18, decimal_places=6)
+    value_back = models.DecimalField(max_digits=18, decimal_places=2)
+    value_taken = models.DecimalField(max_digits=18, decimal_places=2)
+
+    def __str__(self) -> str:
+        return f"{self.qty} from lot {self.from_lot_id} to lot {self.to_lot_id}"
