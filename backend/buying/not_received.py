@@ -25,17 +25,23 @@ from tenancy.context import tenant_atomic
 ZERO = Decimal("0")
 
 
+def bill_only(item: Item) -> bool:
+    """A line never on a Goods Receipt, billed straight from its order: a
+    service, or goods kept out of stock (Sidharth, 2026-12-11, preview
+    service-po/1). The item's own settings decide it."""
+    return item.item_type == Item.SERVICE or (
+        item.item_type == Item.GOODS and not item.maintain_stock
+    )
+
+
 def pending(o: PurchaseOrder) -> list[PurchaseOrderLine]:
-    """The order's "Not Received" lines still to be billed."""
+    """The order's "Bill Only" lines still to be billed."""
     if o.status not in (PurchaseOrder.ORDERED, PurchaseOrder.PART_RECEIVED):
         return []
     return [
         ol
         for ol in o.lines.select_related("item", "unit").order_by("position")
-        if not ol.item.maintain_stock
-        and ol.item.item_type == Item.GOODS
-        and not ol.closed_at
-        and ol.received_qty < ol.qty
+        if bill_only(ol.item) and not ol.closed_at and ol.received_qty < ol.qty
     ]
 
 
@@ -76,7 +82,7 @@ def make_bill(o: PurchaseOrder, user) -> PurchaseInvoice:
             "supplier": o.supplier_id,
             "branch": o.branch_id,
             "credit_term": o.credit_term_id,
-            "notes": f"Billed from Purchase Order {o.number}: goods kept by the supplier.",
+            "notes": f"Billed from Purchase Order {o.number}.",
             "lines": lines,
         },
     )
@@ -88,11 +94,16 @@ def order_out(o: PurchaseOrder) -> dict:
     return {
         "bill_not_received": bool(pending(o)) and draft is None,
         "not_received_draft": draft.pk if draft else None,
+        # Anything for a Goods Receipt: lines kept in stock still to come.
+        "receivable": any(
+            ol.item.maintain_stock and not ol.closed_at and ol.received_qty < ol.qty
+            for ol in o.lines.select_related("item")
+        ),
     }
 
 
 class BillNotReceivedView(APIView):
-    """POST: "Create ▾ › Purchase Invoice" for the order's "Not Received" lines;
+    """POST: "Create ▾ › Purchase Invoice" for the order's "Bill Only" lines;
     answers the draft bill (an existing draft is opened, never a second one)."""
 
     permission_classes = [Signed]
@@ -107,7 +118,7 @@ class BillNotReceivedView(APIView):
         if inv is None:
             if not pending(o):
                 raise ValidationError(
-                    {"detail": "Nothing on this order is billed without a goods receipt."}
+                    {"detail": "Nothing on this order is left to bill without a goods receipt."}
                 )
             inv = make_bill(o, request.user)
         return Response({"invoice": inv.pk})

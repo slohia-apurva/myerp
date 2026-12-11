@@ -1331,7 +1331,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                           <span className="small">{l.what}</span>
                           {l.order_number && (
                             <span className="small">
-                              <span className="tag">Not Received</span> from Purchase Order {l.order_number}
+                              <span className="tag">Bill Only</span> from Purchase Order {l.order_number}
                             </span>
                           )}
                           {l.epcg_label && (

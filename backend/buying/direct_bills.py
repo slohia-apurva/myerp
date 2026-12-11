@@ -395,8 +395,11 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
 
 
 def _order_line(company, supplier, item, pk) -> PurchaseOrderLine | None:
-    """An open purchase order line of this supplier for this item, kept out of stock."""
-    if item is None or item.maintain_stock:
+    """An open purchase order line of this supplier for this item, billed only
+    (a service, or goods kept out of stock)."""
+    from buying.not_received import bill_only
+
+    if item is None or not bill_only(item):
         return None
     return (
         PurchaseOrderLine.objects.filter(
