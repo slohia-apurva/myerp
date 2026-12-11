@@ -26,6 +26,8 @@ import { AgainstFormBox, againstBody, draftsOf, type AgainstRow } from "./Expens
  * listed with the purchase invoices. */
 
 export type DirectLine = {
+  /** Goods not kept in stock: can take a debit note (2026-12-11). */
+  debitable?: boolean;
   id?: number;
   item: number | null;
   ledger: number | null;

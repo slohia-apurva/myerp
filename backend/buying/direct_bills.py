@@ -102,8 +102,12 @@ def _booked_to(
 
 
 def line_out(ln: PurchaseInvoiceExpenseLine) -> dict:
+    from buying.bill_only_notes import can_debit
+
     return {
         "id": ln.pk,
+        # Goods not kept in stock take a debit note (2026-12-11); services do not.
+        "debitable": can_debit(ln),
         "item": ln.item_id,
         "ledger": ln.ledger_id,
         "asset": ln.asset_id,

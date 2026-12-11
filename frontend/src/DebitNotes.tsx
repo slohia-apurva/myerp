@@ -16,6 +16,7 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { EntriesBox, Totals, type Entry } from "./PurchaseInvoices";
 import { rateCalc, RateLinesTable, type RateLine } from "./RateLines";
 import { useReturns } from "./Refresh";
+import { billOnlyTaxable, BillOnlyLinesTable } from "./BillOnlyLines";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 
@@ -31,6 +32,9 @@ type Line = RateLine & {
   return_line: number | null;
   return_number: string;
   item?: number;
+  /** A bill without goods receipt (2026-12-11): its line, and "rate" or "sent_back". */
+  expense_line?: number | null;
+  claim?: string;
 };
 type Due = { due_date: string; bill: string; less: string; now_due: string };
 /** A charge debited back (preview 106): the bill's charge's share, or one added by hand. */
@@ -366,6 +370,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
   const [reason, setReason] = useState(note?.reason ?? props.from?.reason ?? "returned");
   const isRate = reason === "rate";
   const isCharges = reason === "charges";
+  const isBillOnly = reason === "bill_only";
   const [supNo, setSupNo] = useState(note?.supplier_note_no ?? "");
   const [supDate, setSupDate] = useState(note?.supplier_note_date ?? "");
   const [notes, setNotes] = useState(note?.notes ?? "");
@@ -403,7 +408,10 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
     try {
       const got = await api<DraftFrom>(`v1/companies/${companyId}/debit-notes/draft-from/?invoice=${v}${reasonQuery(why)}`);
       setFrom(got);
-      setLines(got.lines);
+      // A bill without goods receipt takes only its own kind of note (2026-12-11).
+      if (got.reason === "bill_only") setReason("bill_only");
+      else if (why === "bill_only") setReason("returned");
+      setLines(got.lines.map((l) => (got.reason === "bill_only" ? { ...l, claim: "rate", new_rate: l.rate } : l)));
       setCharges((got.charges ?? []).map(draftOf));
     } catch (err) {
       setError(err);
@@ -420,12 +428,12 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
 
   // Totals as the server works them out: GST per line, the total to the rupee.
   const calc = lines.map((l) => {
-    const taxable = r2(num(l.qty) * num(l.rate));
+    const taxable = isBillOnly ? billOnlyTaxable(l) : r2(num(l.qty) * num(l.rate));
     const t = r2((taxable * num(l.gst_rate)) / 100);
     const g = head.interstate ? { c: 0, s: 0, i: t } : { c: r2(t / 2), s: r2(t - r2(t / 2)), i: 0 };
     return { taxable, ...g, amount: r2(taxable + t) };
   });
-  const ccalc = (isRate ? [] : charges).map((c) => {
+  const ccalc = (isRate || isBillOnly ? [] : charges).map((c) => {
     const taxable = r2(num(c.amount));
     const t = r2((taxable * num(c.gst_rate)) / 100);
     return head.interstate ? { taxable, c: 0, s: 0, i: t } : { taxable, c: r2(t / 2), s: r2(t - r2(t / 2)), i: 0 };
@@ -454,7 +462,11 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
       supplier_note_no: supNo,
       supplier_note_date: supDate || null,
       notes,
-      lines: isRate
+      lines: isBillOnly
+        ? lines
+            .filter((_, i) => calc[i].taxable > 0)
+            .map((l) => ({ expense_line: l.expense_line, qty: l.qty, new_rate: (l.claim ?? "rate") === "rate" ? l.new_rate : null }))
+        : isRate
         ? lines
             .filter((_, i) => rated.rows[i].taxable > 0)
             .map((l) => ({
@@ -469,7 +481,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
               return_line: l.return_line,
               qty: l.qty,
             })),
-      charges: isRate
+      charges: isRate || isBillOnly
         ? []
         : charges
             .filter((c) => c.item && num(c.amount) > 0)
@@ -577,7 +589,11 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
               </label>
               <label>
                 <span className="req">Reason</span>
-                <Combobox required value={reason} onChange={pickReason} options={REASONS} />
+                {isBillOnly ? (
+                  <input value="Bill without goods receipt" readOnly />
+                ) : (
+                  <Combobox required value={reason} onChange={pickReason} options={REASONS} />
+                )}
               </label>
               <label>
                 Supplier's Credit Note No
@@ -646,6 +662,14 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
           <Fold title="Items" open summary={lines.length ? `${lines.length} ${lines.length === 1 ? "line" : "lines"}` : ""}>
             {lines.length === 0 ? (
               <p className="small">Pick the purchase invoice, or open this from a Purchase Invoice's or Purchase Return's "Create ▾".</p>
+            ) : isBillOnly ? (
+              <>
+                <BillOnlyLinesTable lines={lines} interstate={head.interstate} onChange={(i, patch) => setLines((ls) => ls.map((l, n) => (n === i ? { ...l, ...patch } : l)))} />
+                <p className="small">
+                  A bill without goods receipt: only goods not kept in stock are listed (services take no debit note). Per line pick "Rate" and type the agreed rate, or "Sent Back" and the
+                  pieces returned. Lines left unchanged are not on the note. A line cannot be claimed beyond what was billed less earlier debit notes. It comes off the ledger the bill booked it to.
+                </p>
+              </>
             ) : isRate ? (
               <>
                 <RateLinesTable lines={lines} way="down" interstate={head.interstate} onChange={changeRate} />
@@ -704,7 +728,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
             )}
           </Fold>
           )}
-          {!isRate && !isCharges && (
+          {!isRate && !isCharges && !isBillOnly && (
             <Fold title="Charges" open summary={charges.length ? `${charges.length}` : "None"}>
               <p className="small">
                 Filled in from the bill: each charge's share for the goods sent back. Change an amount, remove a line, or add a charge (for example return freight we
@@ -898,6 +922,7 @@ function NoteView({ companyId, id, can }: { companyId: number; id: number; can: 
               <span className="tag">Bill {note.bill_no}</span>
               {note.reason === "rate" && <span className="tag">Rate charged higher</span>}
               {note.reason === "charges" && <span className="tag">Charges claimed back</span>}
+              {note.reason === "bill_only" && <span className="tag">Bill without goods receipt</span>}
               {(note.returns ?? []).map((n) => (
                 <span key={n} className="tag">
                   Return {n}
@@ -948,7 +973,9 @@ function NoteView({ companyId, id, can }: { companyId: number; id: number; can: 
           </Fold>
           {note.reason !== "charges" && (
           <Fold title="Items" open>
-            {note.reason === "rate" ? (
+            {note.reason === "bill_only" ? (
+              <BillOnlyLinesTable lines={note.lines ?? []} interstate={note.interstate} />
+            ) : note.reason === "rate" ? (
               <RateLinesTable lines={note.lines ?? []} way="down" interstate={note.interstate} />
             ) : (
               <div className="table-scroll">

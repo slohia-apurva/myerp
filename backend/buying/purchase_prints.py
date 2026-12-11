@@ -56,10 +56,12 @@ def debit_note_data(note: DebitNote) -> dict:
         "supplier": _supplier_box(inv, orders),
         "bill_to": _branch_address(note.branch),
     }
-    rate = note.reason == "rate"
+    # A bill without goods receipt mixes lower rates and pieces sent back (2026-12-11).
+    rate = note.reason in ("rate", "bill_only")
     described = {
         ln.pk: order_description(ln.invoice_line.receipt_line)
         for ln in note.lines.select_related("invoice_line__receipt_line__order_line")
+        if ln.invoice_line_id
     }
     data["lines"] = [
         {
@@ -70,7 +72,11 @@ def debit_note_data(note: DebitNote) -> dict:
                     described.get(x["id"], ""),
                     f"Rate {x['rate']} → {x['new_rate']} on {x['qty']} {x['unit_name']}"
                     if rate and x.get("new_rate") is not None
-                    else (f"Returned on {x['return_number']}" if x["return_number"] else ""),
+                    else (
+                        f"Returned on {x['return_number']}"
+                        if x["return_number"]
+                        else ("Sent back" if note.reason == "bill_only" else "")
+                    ),
                 ]
                 if y
             ),
