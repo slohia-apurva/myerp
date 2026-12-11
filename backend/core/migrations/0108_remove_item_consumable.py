@@ -6,7 +6,7 @@ from django.db import migrations
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0106_item_consumable"),
+        ("core", "0107_shared_contacts"),
     ]
 
     operations = [
