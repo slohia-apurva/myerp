@@ -792,9 +792,6 @@ def _submit(r: GoodsReceipt, user) -> None:
     charges = _charges_for(lines)
     stock: list[StockLine] = []
     owners: list[GoodsReceiptLine] = []
-    # A consumable's stock is quantity only: what it cost is booked to its
-    # Expense Account here, as used (Sidharth, 2026-12-11, mockups/consumables/2).
-    consumed: dict[int, Decimal] = defaultdict(lambda: ZERO)
     for ln in lines:
         if ln.accepted_qty <= 0:
             continue
@@ -804,8 +801,6 @@ def _submit(r: GoodsReceipt, user) -> None:
         extra = charges.get(ln.pk, ZERO) * rate_to_inr
         stock_rate = (goods + extra) / (ln.accepted_qty * factor)
         ln.charges_value = money(extra)
-        if ln.item.consumable:
-            consumed[ln.pk] = money(goods + extra)
         for p in ln.putaways.all():
             if p.batch_id is None and p.batch_number:
                 p.batch = _new_batch(ln.item, p)
@@ -827,23 +822,13 @@ def _submit(r: GoodsReceipt, user) -> None:
         per_ledger: dict[int, Decimal] = defaultdict(lambda: ZERO)
         ledgers = {}
         for ln, value in zip(owners, values, strict=True):
-            if ln.item.consumable:
-                continue
             led = accounts.stock_ledger(r.company, ln.item)
             ledgers[led.pk] = led
             per_ledger[led.pk] += value
-        used = []
-        for ln in lines:
-            if consumed.get(ln.pk):
-                led = accounts.expense_ledger(r.company, ln.item)
-                why = "Consumable, booked as used"
-                used.append(GLLine(led, debit=consumed[ln.pk], remarks=why))
-        total = sum(per_ledger.values(), ZERO) + sum((x.debit for x in used), ZERO)
-        return (
-            [GLLine(ledgers[k], debit=v) for k, v in per_ledger.items() if v]
-            + used
-            + [GLLine(grni, credit=total, remarks=f"Goods from {r.supplier}")]
-        )
+        total = sum(per_ledger.values(), ZERO)
+        return [GLLine(ledgers[k], debit=v) for k, v in per_ledger.items()] + [
+            GLLine(grni, credit=total, remarks=f"Goods from {r.supplier}")
+        ]
 
     voucher = Voucher(r.company, r.branch, r.receipt_date, KIND, r.pk, r.number, user)
     done = service.post(voucher, stock=stock, gl=gl)
@@ -851,8 +836,7 @@ def _submit(r: GoodsReceipt, user) -> None:
     for ln, value in zip(owners, done.stock_values, strict=True):
         line_values[ln.pk] += value
     for ln in lines:
-        # A consumable's line value is what it put through GRNI (its stock is nil).
-        ln.value = consumed.get(ln.pk) or line_values.get(ln.pk, ZERO)
+        ln.value = line_values.get(ln.pk, ZERO)
         ln.save(update_fields=["value", "charges_value"])
         ol = PurchaseOrderLine.objects.select_for_update().get(pk=ln.order_line_id)
         ol.received_qty += ln.accepted_qty
@@ -1184,14 +1168,10 @@ def _posting_preview(r: GoodsReceipt) -> dict:
         ol = ln.order_line
         value = (ol.taxable / ol.qty * ln.accepted_qty + charges.get(ln.pk, ZERO)) * rate_to_inr
         try:
-            if ln.item.consumable:
-                led = accounts.expense_ledger(r.company, ln.item)
-            else:
-                led = accounts.stock_ledger(r.company, ln.item)
+            led = accounts.stock_ledger(r.company, ln.item)
         except ValidationError:
             group = accounts.main_group(ln.item)
-            what = "COGS/Expense Ledger" if ln.item.consumable else "Stock Ledger"
-            unset[f"{what} of item group {group} not set"] += value
+            unset[f"Stock Ledger of item group {group} not set"] += value
             continue
         ledgers[led.pk] = led
         per_ledger[led.pk] += value

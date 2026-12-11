@@ -462,9 +462,7 @@ def check_line(
                 qty = count * each
                 fields.update(packages=count, package_type=kind, package_qty=each)
             given, _ = gain_rate(e.company, e.branch, item, batch)
-            if item.consumable:
-                rate = ZERO  # quantity only: its cost was booked as used on receipt
-            elif rate_fixed(item, batch, given):
+            if rate_fixed(item, batch, given):
                 rate = given  # the stock's own cost, never typed over
             elif line_rate is None or line_rate < 0:
                 found.append(f"Line {k}: give the rate of {item.name}'s new batch.")
@@ -649,8 +647,6 @@ def _submit(e: StockAdjustment, user) -> None:
         net: dict[int, Decimal] = defaultdict(lambda: ZERO)
         ledgers = {}
         for (ln, _), value in zip(pairs, values, strict=True):
-            if ln.item.consumable:  # quantity only, never in a stock ledger
-                continue
             led = accounts.stock_ledger(e.company, ln.item)
             ledgers[led.pk] = led
             net[led.pk] += value  # signed: + in, - out
@@ -722,8 +718,6 @@ def ledger_posting(e: StockAdjustment) -> dict:
     names: dict = {}
     lines = _lines(e)
     for ln in lines:
-        if ln.item.consumable:  # quantity only, never in a stock ledger
-            continue
         value = ln.amount if ln.direction == GAIN else -ln.amount
         try:
             led = accounts.stock_ledger(e.company, ln.item)

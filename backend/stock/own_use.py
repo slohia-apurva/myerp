@@ -310,7 +310,7 @@ def problems(e: OwnUse) -> list[dict]:
                     f"{_place_name(e.branch, e.area)}; {picking.plain(ln.qty)} is to be used.",
                 }
             )
-        if not ln.item.consumable and _ledger_of(e, ln) is None:
+        if _ledger_of(e, ln) is None:
             out.append(
                 {
                     "line": ln.position,
@@ -323,8 +323,7 @@ def problems(e: OwnUse) -> list[dict]:
 
 
 def _stock_needs(e: OwnUse, lines) -> list[tuple[int, Item]]:
-    # A consumable's cost was booked when it came in: it needs no ledger here.
-    return [(ln.position, ln.item) for ln in lines if not ln.item.consumable]
+    return [(ln.position, ln.item) for ln in lines]
 
 
 def refused(e: OwnUse, user) -> Response | None:
@@ -368,8 +367,6 @@ def _submit(e: OwnUse, user) -> None:
         cr: dict[int, Decimal] = defaultdict(lambda: ZERO)
         ledgers = {}
         for (ln, _), value in zip(owners, values, strict=True):
-            if ln.item.consumable:  # booked as used on receipt: quantity only
-                continue
             charge = _ledger_of(e, ln)
             stock = accounts.stock_ledger(e.company, ln.item)
             ledgers[charge.pk], ledgers[stock.pk] = charge, stock
@@ -440,8 +437,6 @@ def ledger_posting(e: OwnUse) -> dict:
     cr: dict = defaultdict(lambda: ZERO)
     names: dict = {}
     for ln in _lines(e):
-        if ln.item.consumable:  # booked as used on receipt: quantity only
-            continue
         cost = _estimate(e, ln)
         charge = _ledger_of(e, ln)
         key = charge.pk if charge else f"x{ln.position}"

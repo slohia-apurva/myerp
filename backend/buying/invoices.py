@@ -659,8 +659,6 @@ def rate_split(il, qty: Decimal, diff: Decimal, effect):
     the ledger that booked their use. Adds to `effect`; returns (to stock
     still held, to goods used)."""
     company = il.receipt_line.receipt.company
-    if recost.consumed(company, il.item, diff, effect):
-        return ZERO, diff
     lots = recost.receipt_lots("goods_receipt", il.receipt_line.receipt_id, il.item_id)
     in_stock = recost.spread(lots, diff, effect, company)
     return in_stock, diff - in_stock

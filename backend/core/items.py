@@ -283,7 +283,6 @@ class ItemSerializer(serializers.ModelSerializer):
             "qc_required",
             "default_request_type",
             "maintain_stock",
-            "consumable",
             "allow_purchase",
             "allow_sales",
             "purchase_charge",
@@ -315,11 +314,6 @@ class ItemSerializer(serializers.ModelSerializer):
         if self.context.get("list"):
             return None
         status = lock_status("item", item)
-        if has_stock_entries(item):
-            status["locked"] = [*status["locked"], "consumable"]
-        elif to_consumable_only(item):
-            # Goods kept out of stock may still become consumables (Sidharth, 2026-12-11).
-            status["locked"] = [f for f in status["locked"] if f != "maintain_stock"]
         if status["in_use"]:
             # GST rates up to this day are fixed (refuse_rate_changes).
             last = last_entry_date(item)
@@ -514,42 +508,13 @@ def _take_number(item: Item, number: str | None) -> None:
     item.item_number = number
 
 
-def has_stock_entries(item: Item) -> bool:
-    from posting.models import StockMove
-
-    return bool(item.pk) and StockMove.objects.filter(item=item).exists()
-
-
-def to_consumable_only(item: Item) -> bool:
-    """Goods kept out of stock that have never had a stock entry: they may
-    become consumables ("Maintain Stock" and "Zero Value" ticked) even
-    when bills are against them (Sidharth, 2026-12-11: stationery and tape
-    that do arrive get a receipt)."""
-    return (
-        bool(item.pk)
-        and item.item_type == Item.GOODS
-        and not item.maintain_stock
-        and not has_stock_entries(item)
-    )
-
-
 def _save_item(item: Item, data: dict, user=None) -> Item:
     _take_number(item, data.pop("item_number", None))
     rows = data.pop("units", None)
     rates = data.pop("gst_rates", None)
     party_names = data.pop("party_names", None)
     plans = data.pop("plans", None)
-    # "Zero Value" locks once the item has a stock entry (its moves would read
-    # wrong), not on orders or bills alone.
-    if "consumable" in data and item.pk and data["consumable"] != item.consumable:
-        if has_stock_entries(item):
-            raise ValidationError(
-                {"consumable": ['Cannot change "Zero Value": this item already has stock entries.']}
-            )
-    checked = data
-    if data.get("maintain_stock") and data.get("consumable") and to_consumable_only(item):
-        checked = {k: v for k, v in data.items() if k != "maintain_stock"}
-    refuse_key_changes("item", item, checked)
+    refuse_key_changes("item", item, data)
     if "item_group" in data:
         refuse_move_outside_top(
             "item", item, "item_group", item.item_group, data["item_group"], "item"
@@ -606,7 +571,6 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
         "qc_required",
         "default_request_type",
         "maintain_stock",
-        "consumable",
         "allow_purchase",
         "allow_sales",
         "purchase_charge",
@@ -633,19 +597,6 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
     if item.reverse_charge and item.item_type != Item.SERVICE:
         raise ValidationError(
             {"reverse_charge": ["Only a service is bought under reverse charge."]}
-        )
-    if item.consumable and not (
-        item.item_type == Item.GOODS
-        and item.maintain_stock
-        and item.default_request_type != Item.CUSTOMER_PROVIDED
-    ):
-        raise ValidationError(
-            {
-                "consumable": [
-                    'Only goods with "Maintain Stock" ticked, not Customer Provided, can be '
-                    '"Zero Value".'
-                ]
-            }
         )
     if "hsn" in data and data["hsn"] and not data["hsn"].isdigit():
         raise ValidationError({"hsn": ["The HSN code is digits only."]})
@@ -1113,7 +1064,6 @@ exchange.register(
             "batch_tracked": "Track batches",
             "default_request_type": "Main fulfilment",
             "maintain_stock": "Maintain stock",
-            "consumable": "Zero value",
             "allow_purchase": "Allow purchase",
             "allow_sales": "Allow sales",
             "purchase_charge": "Use as purchase charge",
@@ -1292,7 +1242,6 @@ SORTS = {
     "sales_unit": "sales_unit__name",
     "purchase_unit": "purchase_unit__name",
     "maintain_stock": "maintain_stock",
-    "consumable": "consumable",
     "batches": "batch_tracked",
     "qc": "qc_required",
     "allow_purchase": "allow_purchase",

@@ -808,8 +808,6 @@ def _submit(note: CreditNote, user) -> None:
         cogs: dict[int, list] = {}
         for ln, value in zip(back, values, strict=True):
             ln.cost = value
-            if ln.item.consumable:  # quantity only: no cost comes back
-                continue
             led = accounts.stock_ledger(company, ln.item)
             stock.setdefault(led.pk, [led, ZERO])[1] += value
             led = accounts.cogs_ledger(company, ln.item)
@@ -898,7 +896,7 @@ def _posting_preview(note: CreditNote) -> dict:
     sums.clear()
     cost = ZERO
     for ln in lines:
-        if _comes_back(note, ln) and not ln.item.consumable:
+        if _comes_back(note, ln):
             f = unit_factor(ln.invoice_line.note_line.order_line)
             value = _money(ln.qty * f * _stock_rate(ln))
             cost += value
