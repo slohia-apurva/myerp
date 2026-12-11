@@ -522,7 +522,7 @@ def has_stock_entries(item: Item) -> bool:
 
 def to_consumable_only(item: Item) -> bool:
     """Goods kept out of stock that have never had a stock entry: they may
-    become consumables ("Maintain Stock" on, "Stock Value: Consumable") even
+    become consumables ("Maintain Stock" and "Zero Value" ticked) even
     when bills are against them (Sidharth, 2026-12-11: stationery and tape
     that do arrive get a receipt)."""
     return (
@@ -539,16 +539,12 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
     rates = data.pop("gst_rates", None)
     party_names = data.pop("party_names", None)
     plans = data.pop("plans", None)
-    # "Stock Value" locks once the item has a stock entry (its moves would read
+    # "Zero Value" locks once the item has a stock entry (its moves would read
     # wrong), not on orders or bills alone.
     if "consumable" in data and item.pk and data["consumable"] != item.consumable:
         if has_stock_entries(item):
             raise ValidationError(
-                {
-                    "consumable": [
-                        "Cannot change the Stock Value: this item already has stock entries."
-                    ]
-                }
+                {"consumable": ['Cannot change "Zero Value": this item already has stock entries.']}
             )
     checked = data
     if data.get("maintain_stock") and data.get("consumable") and to_consumable_only(item):
@@ -647,7 +643,7 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
             {
                 "consumable": [
                     'Only goods with "Maintain Stock" ticked, not Customer Provided, can be '
-                    "a consumable."
+                    '"Zero Value".'
                 ]
             }
         )
@@ -1117,7 +1113,7 @@ exchange.register(
             "batch_tracked": "Track batches",
             "default_request_type": "Main fulfilment",
             "maintain_stock": "Maintain stock",
-            "consumable": "Consumable (stock at zero value)",
+            "consumable": "Zero value",
             "allow_purchase": "Allow purchase",
             "allow_sales": "Allow sales",
             "purchase_charge": "Use as purchase charge",

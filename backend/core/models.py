@@ -1133,12 +1133,12 @@ class Item(models.Model):
     default_request_type = models.CharField(max_length=20, choices=REQUEST_TYPES, blank=True)
 
     maintain_stock = models.BooleanField(default=True)
-    # "Stock Value: Consumable" (Sidharth, 2026-12-10/11, mockups/consumables):
+    # "Zero Value" (a consumable) (Sidharth, 2026-12-10/11, mockups/consumables):
     # spares, oil, packing tape, stationery. Stock is kept (bins, bags, planning)
     # but at nil value: the Goods Receipt books what it cost straight to the
     # item's Expense Account, and issues move quantity only. Goods with "Maintain
     # Stock" only, never Customer Provided.
-    consumable = models.BooleanField(default=False)
+    consumable = models.BooleanField(default=False)  # "Zero Value" on the item form
     allow_purchase = models.BooleanField(default=True)
     allow_sales = models.BooleanField(default=True)
     # A service billed as an extra on purchases (Sidharth, 2026-11-14): freight
