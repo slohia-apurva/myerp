@@ -135,7 +135,7 @@ def _summary_box(kit: _Kit, data: dict) -> list:
                 ("TOPPADDING", (0, 0), (-1, -1), 1.5),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
                 ("LINEABOVE", (0, -1), (-1, -1), 1.6, colors.HexColor(LEAF)),
-                ("TOPPADDING", (0, -1), (-1, -1), 5),
+                ("TOPPADDING", (0, -1), (-1, -1), S.HEAD_PAD),
             ]
         )
     )
@@ -168,11 +168,11 @@ def statement_pdf(company, ledger: Ledger, data: dict) -> bytes:
             [period, f"Printed {_dmy(datetime.date.today())}"],
             width,
         ),
-        Spacer(1, 10),
+        Spacer(1, S.GAP),
     ]
     boxes = Table(
         [[_ledger_box(kit, ledger), "", _summary_box(kit, data)]],
-        colWidths=[width * 0.5, 10, None],
+        colWidths=[width * 0.5, 10, width * 0.5 - 10],
     )
     boxes.setStyle(
         TableStyle(
@@ -182,14 +182,14 @@ def statement_pdf(company, ledger: Ledger, data: dict) -> bytes:
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("LEFTPADDING", (0, 0), (-1, -1), 10),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-                ("TOPPADDING", (0, 0), (-1, -1), 8),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
+                ("TOPPADDING", (0, 0), (-1, -1), S.BOX_PAD),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), S.BOX_PAD),
                 ("LEFTPADDING", (1, 0), (1, 0), 0),
                 ("RIGHTPADDING", (1, 0), (1, 0), 0),
             ]
         )
     )
-    story += [boxes, Spacer(1, 10)]
+    story += [boxes, Spacer(1, S.GAP)]
 
     body = [
         [

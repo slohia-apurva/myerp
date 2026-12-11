@@ -336,13 +336,13 @@ def years_grid_pdf(
     width = _width(True)
     story = [
         _heading(kit, _letterhead(company), title.upper(), lines, width),
-        Spacer(1, 8),
+        Spacer(1, S.GAP),
     ]
     rows = [[_pdf_cell(kit, *c) for c in r] for r in body]
     story.append(_grid(kit, heads, rows, [width * s for s in shares], total=total))
     cap = {"size": S.BOX_LABEL, "bold": True, "colour": LEAF}
     for name, h, b, s in extra:
-        story += [Spacer(1, 10), kit.p(name.upper(), **cap)]
+        story += [Spacer(1, S.GAP), kit.p(name.upper(), **cap)]
         story.append(
             _grid(
                 kit,

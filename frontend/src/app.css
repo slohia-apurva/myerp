@@ -2927,6 +2927,18 @@ td.nowrap {
   display: flow-root;
 }
 .po-page td,
+/* Print spacing (Sidharth, 2026-12-11: "minimum between lines and sections"), the
+ * same values as core/print_sizes.py: LEAD, GAP, SMALL_GAP, BOX_PAD, HEAD_PAD, CELL_PAD. */
+.po-page,
+.grn-doc,
+.bin-sheet {
+  --print-lead: 1.2;
+  --print-gap: 6pt;
+  --print-small-gap: 3pt;
+  --print-box-pad: 5pt;
+  --print-head-pad: 3pt;
+  --print-cell-pad: 2pt;
+}
 .po-page th {
   border: 0;
 }
@@ -2943,7 +2955,7 @@ td.nowrap {
   color: #1f2933;
   font-family: Inter, system-ui, sans-serif;
   font-size: 7pt;
-  line-height: 1.4;
+  line-height: var(--print-lead);
 }
 .po-page > div.po-measure-body {
   height: 100%;
@@ -2998,7 +3010,7 @@ td.nowrap {
   align-items: flex-end;
   gap: 16px;
   border-bottom: 3px solid #2e9e62;
-  padding-bottom: 8pt;
+  padding-bottom: var(--print-box-pad);
 }
 .po-band h1 {
   margin: 0;
@@ -3014,15 +3026,15 @@ td.nowrap {
 .po-no {
   font-size: 10pt;
   font-weight: 600;
-  margin-top: 4pt;
+  margin-top: 1pt;
 }
 .po-date {
   font-size: 10pt;
 }
 .po-band-short {
   align-items: flex-end;
-  padding-bottom: 6pt;
-  margin-bottom: 10pt;
+  padding-bottom: var(--print-box-pad);
+  margin-bottom: var(--print-gap);
 }
 .po-short-title {
   font-size: 10pt;
@@ -3050,9 +3062,9 @@ td.nowrap {
   font-size: 12pt;
 }
 .po-lh {
-  margin-top: 6pt;
+  margin-top: var(--print-small-gap);
   font-size: 6pt;
-  line-height: 1.5;
+  line-height: var(--print-lead);
 }
 .po-lab {
   color: #2e9e62;
@@ -3063,27 +3075,27 @@ td.nowrap {
   margin-bottom: 2pt;
 }
 .po-gap {
-  margin-top: 10pt;
+  margin-top: var(--print-gap);
 }
 .po-cards {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
-  gap: 10pt;
-  margin: 12pt 0 10pt;
+  gap: var(--print-gap);
+  margin: var(--print-gap) 0;
 }
 .po-addr {
   background: #f3faf6;
   border-radius: 5pt;
-  padding: 7pt;
-  line-height: 1.45;
+  padding: var(--print-box-pad);
+  line-height: var(--print-lead);
 }
 .po-addr dl {
   display: grid;
   grid-template-columns: 42pt 1fr;
   gap: 1pt 4pt;
-  margin: 5pt 0 0;
+  margin: var(--print-small-gap) 0 0;
   border-top: 1px solid #d6ebdd;
-  padding-top: 4pt;
+  padding-top: var(--print-small-gap);
 }
 .po-addr dl > div {
   display: contents;
@@ -3098,17 +3110,13 @@ td.nowrap {
 }
 .po-meta {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 8pt;
-  margin-bottom: 10pt;
-}
-.po-meta.import {
-  grid-template-columns: repeat(4, 1fr);
+  gap: var(--print-gap);
+  margin-bottom: var(--print-gap);
 }
 .po-items th {
   background: #14532d;
   color: #fff;
-  padding: 5pt 4pt;
+  padding: var(--print-head-pad) 4pt;
   font-size: 7pt;
   font-weight: 600;
   text-align: left;
@@ -3120,7 +3128,7 @@ td.nowrap {
   text-align: right;
 }
 .po-items td {
-  padding: 5pt;
+  padding: var(--print-cell-pad) 5pt;
   vertical-align: top;
 }
 .po-items td.po-r {
@@ -3143,7 +3151,7 @@ td.nowrap {
   font-size: 6.5pt;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  padding: 4pt 5pt;
+  padding: var(--print-head-pad) 5pt;
 }
 .po-items tr.po-carry td,
 .po-items tr.po-brought td {
@@ -3158,7 +3166,7 @@ td.nowrap {
   font-weight: 600;
 }
 .po-cont {
-  margin: 8pt 0 0;
+  margin: var(--print-gap) 0 0;
   font-style: italic;
   color: #616e7c;
 }
@@ -3171,13 +3179,13 @@ td.nowrap {
 .po-sums {
   display: flex;
   gap: 16pt;
-  padding-top: 14pt;
+  padding-top: var(--print-gap);
 }
 .po-grow {
   flex: 1;
 }
 .po-tax td {
-  padding: 3pt 4pt;
+  padding: var(--print-cell-pad) 4pt;
   white-space: nowrap;
 }
 .po-tax thead td {
@@ -3189,10 +3197,10 @@ td.nowrap {
   align-self: flex-start;
   background: #f3faf6;
   border-radius: 5pt;
-  padding: 8pt;
+  padding: var(--print-box-pad);
 }
 .po-totals td {
-  padding: 3pt 4pt;
+  padding: var(--print-cell-pad) 4pt;
 }
 .po-totals tr.po-grand td {
   border-top: 2px solid #2e9e62;
@@ -3634,7 +3642,7 @@ label.attach-kind .combo * {
   color: #1f2933;
   font-family: Inter, system-ui, sans-serif;
   font-size: 7pt;
-  line-height: 1.4;
+  line-height: var(--print-lead);
 }
 /* Font sizes of every print (Sidharth, 2026-12-11, core/print_sizes.py): the note
  * takes the common set; bin sheets keep their larger text, read from a distance. */
@@ -3694,8 +3702,8 @@ label.attach-kind .combo * {
 .grn-doc-cards {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10pt;
-  margin: 12pt 0 6pt;
+  gap: var(--print-gap);
+  margin: var(--print-gap) 0;
 }
 .grn-doc-cards .po-addr dl {
   grid-template-columns: 78pt 1fr;
@@ -3704,7 +3712,7 @@ label.attach-kind .combo * {
   padding: 0;
 }
 .grn-doc-h {
-  margin: 12pt 0 4pt;
+  margin: var(--print-gap) 0 var(--print-small-gap);
 }
 /* The Office Copy's postings start a page of their own (Sidharth, 2026-12-09). */
 .grn-office-page {
