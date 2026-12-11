@@ -21,9 +21,10 @@ Checks made here, for every document:
   at the same moment cannot both pass the checks;
 * batch-wise FIFO (decision 0002): an issue uses the lots of its own batch
   and bin first, then the oldest lots of the item in the branch, all dated on
-  or before it. A valued entry dated before a later issue of
-  the same item and branch is refused for now, because it would change that
-  issue's cost (the background repost of rule 8 is not built yet).
+  or before it. A valued receipt may be dated on any day of an open month
+  (Sidharth, 2026-12-11): later issues that should have taken it are costed
+  again (posting/recost.py). An issue dated before a later issue of the same
+  item and branch is still refused.
 """
 
 from collections.abc import Callable, Sequence
@@ -234,14 +235,12 @@ def _receive(voucher: Voucher, line: StockLine, common: dict) -> tuple[StockMove
     if line.valued and line.value is not None:
         if line.value < 0:
             _refuse(f"The value of {line.item.name} cannot be below nil.", "rate")
-        _check_not_before_issues(voucher, line.item)
         value = money(line.value)
         rate = (value / line.qty).quantize(Decimal("0.000001"))
     else:
         if line.valued:
             if line.rate is None or line.rate < 0:
                 _refuse(f"Give the rate of {line.item.name}.", "rate")
-            _check_not_before_issues(voucher, line.item)
         rate = line.rate if line.valued else ZERO
         value = money(line.qty * rate) if line.valued else ZERO
     move = StockMove.objects.create(
@@ -259,7 +258,7 @@ def _receive(voucher: Voucher, line: StockLine, common: dict) -> tuple[StockMove
         **common,
     )
     if line.valued:
-        StockLot.objects.create(
+        lot = StockLot.objects.create(
             company=voucher.company,
             branch=voucher.branch,
             item=line.item,
@@ -271,6 +270,9 @@ def _receive(voucher: Voucher, line: StockLine, common: dict) -> tuple[StockMove
             value_left=value,
             move=move,
         )
+        from posting import recost
+
+        recost.later_issues(voucher, lot, voucher.user)
     return move, value
 
 
@@ -445,11 +447,42 @@ def _post(voucher, stock, gl, revalue) -> Posted:
     return out
 
 
+def post_reversal(
+    voucher: Voucher, gl: Sequence[GLLine] = (), revalue: Sequence[Revalue] = ()
+) -> None:
+    """Take back part of what a voucher posted, as rows marked as its reversal
+    (a re-cost undone, posting/recost.py). The month must be open."""
+    with tenant_atomic():
+        fiscal.assert_open(voucher.company, voucher.date)
+        common = {**_common(voucher, voucher.user), "is_reversal": True}
+        for r in revalue:
+            if money(r.value):
+                _revalue(voucher, r, common)
+        lines = _check_gl(voucher, gl)
+        GLEntry.objects.bulk_create(
+            [
+                GLEntry(
+                    company=voucher.company,
+                    branch=voucher.branch,
+                    date=voucher.date,
+                    ledger=x.ledger,
+                    debit=x.debit,
+                    credit=x.credit,
+                    remarks=x.remarks,
+                    **common,
+                )
+                for x in lines
+            ]
+        )
+
+
 def _revalue(voucher: Voucher, r: Revalue, common: dict) -> StockRevaluation:
     lot = StockLot.objects.select_for_update().get(pk=r.lot.pk)
     value = money(r.value)
-    if lot.company_id != voucher.company.pk or lot.branch_id != voucher.branch.pk:
-        _refuse("Stock of another branch cannot be revalued here.")
+    # A lot in another branch of the company may be revalued: a bill's extra
+    # cost follows goods moved there (posting/recost.py).
+    if lot.company_id != voucher.company.pk:
+        _refuse("Stock of another company cannot be revalued here.")
     if lot.qty_left <= 0:
         _refuse(f"No stock is left in the lot of {lot.item} to revalue.")
     if lot.value_left + value < 0:
@@ -459,7 +492,7 @@ def _revalue(voucher: Voucher, r: Revalue, common: dict) -> StockRevaluation:
     lot.save(update_fields=["value_left", "rate"])
     return StockRevaluation.objects.create(
         company=voucher.company,
-        branch=voucher.branch,
+        branch_id=lot.branch_id,
         item_id=lot.item_id,
         lot=lot,
         date=voucher.date,
@@ -496,6 +529,13 @@ def _cancel(voucher_type: str, voucher_id: int, user=None) -> None:
         "is_reversal": True,
     }
     _lock_stock((m.item_id, m.branch_id) for m in originals_stock)
+    from posting import recost
+
+    # A receipt entered late put later issues onto its lots: they go back first.
+    recost.undo_for_cause(voucher_type, voucher_id, user)
+    for move in originals_stock:
+        if move.qty < 0:
+            recost.undo_for_issue(move, user)
     taking: dict[tuple, Decimal] = {}  # what earlier lines of this cancel already take back
     for move in originals_stock:
         if move.qty > 0:

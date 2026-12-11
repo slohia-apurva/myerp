@@ -155,14 +155,16 @@ def test_an_issue_cannot_use_lots_received_after_it(books):
             issue(b, 2, "5", D2)
 
 
-def test_backdated_entries_before_an_issue_are_refused(books):
+def test_a_receipt_may_be_dated_before_a_later_issue(books):
+    """Sidharth, 2026-12-11: receipts on any date. The issue on D3 took the
+    older lot of D1, which still comes first, so its cost stands."""
     b = books
     with use_tenant(b["tenant"]), tenant_atomic():
         receive(b, 1, "10", "5", D1)
         issue(b, 2, "5", D3)
-        with pytest.raises(ValidationError, match="already been issued"):
-            receive(b, 3, "10", "6", D2)
-        receive(b, 4, "10", "6", D3)  # the same day or later is fine
+        receive(b, 3, "10", "6", D2)
+        receive(b, 4, "10", "6", D3)
+        assert gl_balance(b["stock_ledger"]) == D("145.00")  # 50 - 25 + 60 + 60
 
 
 def test_batches_and_bins(books):

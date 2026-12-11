@@ -101,6 +101,7 @@ DOCUMENT_TYPES = [
     ("own_use", "Own use", "OU", False),
     ("opening_stock", "Opening stock", "OS", False),
     ("stock_adjustment", "Stock adjustment", "SA", False),
+    ("stock_recost", "Stock re-cost", "RC", False),
     ("manufacturing_order", "Manufacturing order", "MO", False),
 ]
 DOC_TYPES = {code: (label, short, gst) for code, label, short, gst in DOCUMENT_TYPES}

@@ -23,7 +23,23 @@ type Row = {
   valued: boolean;
 };
 type MovedBy = { id: number; number: string; kind: string; page: string; qty: string; value: string };
-type Data = { posted: boolean; reversed: boolean; rows: Row[]; moved_by: MovedBy[] };
+type Link = { type_label: string; id: number; number: string; page: string };
+type Recost = {
+  id: number;
+  number: string;
+  date: string;
+  item_name: string;
+  qty: string;
+  unit: string;
+  issue: Link;
+  cause: Link;
+  cost_was: string;
+  cost_now: string;
+  difference: string;
+  cancelled: boolean;
+  posting: { ledger_name: string; debit: string; credit: string }[];
+};
+type Data = { posted: boolean; reversed: boolean; rows: Row[]; moved_by: MovedBy[]; recosts: Recost[] };
 
 const qty = (v: string) =>
   v ? Number(v).toLocaleString("en-IN", { minimumFractionDigits: 3, maximumFractionDigits: 6 }) : "";
@@ -56,6 +72,84 @@ export function StockEntries({ companyId, kind, id, stamp }: { companyId: number
     );
   }
   if (!data.rows.length) return null;
+  return (
+    <>
+      <Moves data={data} />
+      {data.recosts.length > 0 && <Recosts companyId={companyId} rows={data.recosts} />}
+    </>
+  );
+}
+
+const day = (d: string) => d.split("-").reverse().join("-");
+
+/** "Costed Again" (Sidharth, 2026-12-11, preview mockups/cost-follows-goods/2): a receipt entered
+ * with an earlier date made later issues take its older stock first; each such issue's cost is
+ * corrected by a Stock Re-cost entry dated the issue's own date. */
+function Recosts({ companyId, rows }: { companyId: number; rows: Recost[] }) {
+  const link = (l: Link) =>
+    l.page ? <a href={`#/companies/${companyId}/${l.page}?view=${l.id}`}>{l.number}</a> : <span>{l.number}</span>;
+  const live = rows.filter((r) => !r.cancelled);
+  const total = live.reduce((s, r) => s + Number(r.difference), 0);
+  return (
+    <Fold title="Costed Again" open summary={`${rows.length} ${rows.length === 1 ? "issue" : "issues"} · cost ${total > 0 ? "up" : "down"} ₹${money(String(Math.abs(total)))}`}>
+      <p className="small">
+        A receipt was entered with a date before these issues. Oldest stock goes out first, so each issue's cost is
+        corrected by a Stock Re-cost entry on the issue's own date.
+      </p>
+      <div className="table-scroll">
+        <table className="grid">
+          <thead>
+            <tr>
+              <th>Re-cost</th>
+              <th>Issue</th>
+              <th>Receipt Entered Late</th>
+              <th>Item</th>
+              <th className="num">Qty</th>
+              <th className="num">Cost Was ₹</th>
+              <th className="num">Cost Now ₹</th>
+              <th className="num">Difference ₹</th>
+              <th>Ledger Posting</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td>
+                  {r.number}
+                  <div className="small">{day(r.date)}{r.cancelled ? " · Cancelled" : ""}</div>
+                </td>
+                <td>
+                  {link(r.issue)}
+                  <div className="small">{r.issue.type_label}</div>
+                </td>
+                <td>
+                  {link(r.cause)}
+                  <div className="small">{r.cause.type_label}</div>
+                </td>
+                <td>{r.item_name}</td>
+                <td className="num">
+                  {qty(r.qty)} {r.unit}
+                </td>
+                <td className="num">{money(r.cost_was)}</td>
+                <td className="num">{money(r.cost_now)}</td>
+                <td className="num">{money(r.difference)}</td>
+                <td className="small">
+                  {r.posting.map((p, i) => (
+                    <div key={i}>
+                      {Number(p.debit) ? `Dr ${p.ledger_name} ${money(p.debit)}` : `Cr ${p.ledger_name} ${money(p.credit)}`}
+                    </div>
+                  ))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Fold>
+  );
+}
+
+function Moves({ data }: { data: Data }) {
   const sum = (key: "qty_in" | "qty_out" | "value") => data.rows.reduce((s, r) => s + Number(r[key] || 0), 0);
   const units = new Set(data.rows.map((r) => r.unit));
   const oneUnit = units.size === 1 ? [...units][0] : "";

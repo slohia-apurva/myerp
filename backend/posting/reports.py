@@ -81,6 +81,8 @@ NAMES = {
     "manufacturing_order": "Manufacturing Order",
     "erpnext_entry": "ERPNext Entry",
     "erpnext_entry_in": "ERPNext Entry (second branch)",
+    "stock_recost": "Stock Re-cost",
+    "stock_recost_swap": "Stock Re-cost",
 }
 
 
@@ -120,6 +122,19 @@ def _place(loc) -> str:
 
 
 def entry(voucher_type: str, voucher_id: int, voucher_no: str) -> dict:
+    if voucher_type in ("stock_recost", "stock_recost_swap"):
+        # A re-cost opens the issue it costed again, whose Stock Entries box shows it.
+        from posting.models import StockRecost
+
+        rc = StockRecost.objects.select_related("issue").filter(pk=voucher_id).first()
+        if rc is not None:
+            return {
+                "type": voucher_type,
+                "type_label": NAMES[voucher_type],
+                "id": rc.issue.voucher_id,
+                "number": voucher_no,
+                "page": PAGES.get(rc.issue.voucher_type, ""),
+            }
     return {
         "type": voucher_type,
         "type_label": NAMES.get(voucher_type, voucher_type.replace("_", " ").title()),

@@ -5613,6 +5613,26 @@ export const MANUAL: Chapter[] = [
           entry the strip says "Reversed on cancel". A draft has no stock
           entries yet: they appear once it is submitted.
         </p>
+        <h3>Receipts entered late</h3>
+        <p>
+          A goods receipt (or any entry that brings stock in: opening stock, a
+          stock adjustment gain, a transfer received) may be dated on any day of
+          an open month, even before goods of the same item were issued. Oldest
+          stock goes out first, so an issue made after the receipt's date that
+          took newer stock is costed again: it now takes the late receipt's
+          stock, and the difference in its cost is posted by a "Stock Re-cost"
+          entry (RC/…) dated the issue's own date, between the stock ledger and
+          the ledger that booked the issue ("Cost of Goods Sold" once invoiced,
+          "Goods Delivered but Bills not Made" before, the Own Use ledger,
+          "Stock Adjustment"; goods moved by a transfer carry it on to where they
+          went). Both the receipt and the issue show it in a "Costed Again" box
+          under "Stock Entries": "Re-cost", "Issue", "Receipt Entered Late",
+          "Item", "Qty", "Cost Was ₹", "Cost Now ₹", "Difference ₹" and its
+          "Ledger Posting". A batch item issues its own batch first, so a late
+          receipt of another batch changes nothing. If the issue's month is
+          locked, the receipt is refused until the month is opened. Cancelling
+          the receipt puts the issues back as they were.
+        </p>
         <h3>Postings on prints</h3>
         <p>
           Our own documents print their "Ledger Posting" and "Stock Entries"
