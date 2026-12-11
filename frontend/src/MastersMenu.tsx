@@ -128,6 +128,7 @@ export function MastersMenu(props: { active: boolean; company?: Company; canSeeM
       [
         ["Ledger groups", at("groups"), own],
         ["Ledgers", at("ledgers"), own],
+        ["Contacts", "#/contacts", see],
         ["Party verification", at("party-verification"), own],
         ["Insurance policies", at("insurance"), own],
         ["Fixed assets", at("fixed-assets"), own && !!company?.modules.includes("fixed_assets")],

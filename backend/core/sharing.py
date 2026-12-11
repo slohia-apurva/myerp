@@ -42,6 +42,7 @@ MASTERS = {
     "terms": "#/terms?open={id}",
     "mail_template": "#/mail-templates?open={id}",
     "sales_person": "#/sales-people?open={id}",
+    "contact": "#/contacts?open={id}",
     "ledger": "#/companies/{company}/ledgers?open={id}",
     "courier_account": "#/companies/{company}/couriers?open={id}",
     "warehouse_location": "#/companies/{company}/warehouses?open={id}",

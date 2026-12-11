@@ -122,6 +122,7 @@ SKIP = {
     "id",
     "credentials",  # never logged: only the date they were saved shows
     "created_at",
+    "phone_key",  # a contact's phone kept as digits to compare (core.contacts)
     "shortages",  # a sales order's planned shortages: shown on the order itself
     "base_currency",
     "code",
@@ -215,6 +216,7 @@ def _register() -> None:
         Brand,
         Certificate,
         Company,
+        Contact,
         CreditTerm,
         FiscalYear,
         Item,
@@ -544,6 +546,9 @@ def _register() -> None:
                     "repeat_template": "Then template",
                     "last_run_on": "Last run",
                 },
+            ),
+            Contact: Tracked(
+                "contact", "Contact", lambda r: None, labels={"other_phone": "Other phone"}
             ),
             SalesPerson: Tracked(
                 "sales_person",

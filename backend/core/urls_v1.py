@@ -56,7 +56,9 @@ urlpatterns = [
     path("currencies/", api.CurrencyListView.as_view(), name="currencies"),
     path("people/", api.PeopleView.as_view(), name="people"),
     path("parties/", api.PartyListView.as_view(), name="parties"),
-    path("contacts/", contacts.ContactSearchView.as_view(), name="contacts"),
+    path("contacts/", contacts.ContactListView.as_view(), name="contacts"),
+    path("contacts/<int:pk>/", contacts.ContactDetailView.as_view(), name="contact"),
+    path("contacts/<int:pk>/merge/", contacts.ContactMergeView.as_view(), name="contact-merge"),
     path("gstin-lookup/", gstin_lookup.GstinLookupView.as_view(), name="gstin_lookup"),
     path("ifsc/<str:code>/", gstin_lookup.IfscView.as_view(), name="ifsc"),
     path(

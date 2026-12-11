@@ -6711,3 +6711,15 @@ table.report.owner-depts .dept-late .pill {
   max-width: 560px;
   margin-top: 12px;
 }
+
+/* Contacts list: the "Show Possible Duplicates" tick above the table (2026-12-11). */
+.list-ticks {
+  margin: 0 0 8px;
+}
+.popup.merge-contacts {
+  width: min(680px, 100%);
+}
+.popup.merge-contacts table.grid {
+  width: 100%;
+  margin: 8px 0;
+}

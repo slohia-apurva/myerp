@@ -2,7 +2,7 @@ import { DEDUCTEE_TYPES } from "./Tds";
 import { TdsCertificates } from "./TdsCertificates";
 import { CountryPicker, PinPicker } from "./Pin";
 import { Section } from "./Brand";
-import { SidePanel, SideRows } from "./Master";
+import { openNewTab, SidePanel, SideRows } from "./Master";
 import { PartyDocuments } from "./PartyDocuments";
 import { PartyProducts, type PartyProduct } from "./PartyProducts";
 import { Combobox } from "./Combobox";
@@ -1218,6 +1218,11 @@ export function PartyFields({
                     {label}
                   </label>
                 ))}
+                {c.contact ? (
+                  <button type="button" className="link" onClick={() => openNewTab(`#/contacts?form=${c.contact}`)}>
+                    Open Contact
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="link danger"
