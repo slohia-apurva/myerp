@@ -68,6 +68,16 @@ urlpatterns = [
         name="balance-sheet-pdf",
     ),
     path(
+        "companies/<int:pk>/profit-and-loss/",
+        financials.ProfitAndLossView.as_view(),
+        name="profit-and-loss",
+    ),
+    path(
+        "companies/<int:pk>/profit-and-loss/pdf/",
+        financials_pdf.ProfitAndLossPdfView.as_view(),
+        name="profit-and-loss-pdf",
+    ),
+    path(
         "companies/<int:pk>/ledger-statement/",
         books.LedgerStatementView.as_view(),
         name="ledger-statement",

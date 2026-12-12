@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db.models import Sum
@@ -136,6 +136,34 @@ LETTERS = "abcdefghijklmnopqrstuvwxyz"
 ROMAN = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"]
 FIRMS = (Company.PROPRIETORSHIP, Company.PARTNERSHIP, Company.LLP)
 
+# The Statement of Profit and Loss (Sidharth, approved 2026-12-12, previews
+# mockups/profit-and-loss/1-3): income and expense group code -> line.
+PL_CODE_LINE = {
+    "sales_accounts": "revenue",
+    "direct_incomes": "revenue",
+    "indirect_incomes": "other_income",
+    "purchase_accounts": "materials",
+    "material_purchases": "materials",
+    "stock_in_trade_purchases": "stock_in_trade",
+    "direct_expenses": "other_expenses",
+    "indirect_expenses": "other_expenses",
+    "employee_benefits": "employee_benefits",
+    "finance_costs": "finance_costs",
+    "depreciation": "depreciation",
+    "other_expenses": "other_expenses",
+    "tax_expense": "tax",
+}
+# (roman, key, label): the income lines, then the expense lines lettered (a), (b) …
+PL_INCOME = [("I", "revenue", "Revenue from Operations"), ("II", "other_income", "Other Income")]
+PL_EXPENSES = [
+    ("materials", "Cost of Materials Consumed"),
+    ("stock_in_trade", "Purchases of Stock-in-Trade"),
+    ("employee_benefits", "Employee Benefits Expense"),
+    ("finance_costs", "Finance Costs"),
+    ("depreciation", "Depreciation and Amortisation Expense"),
+    ("other_expenses", "Other Expenses"),
+]
+
 
 def money(v: Decimal | None) -> str | None:
     return None if v is None else str(v.quantize(CENT))
@@ -150,6 +178,7 @@ class Chart:
     kids: dict[int | None, list[LedgerGroup]] = field(default_factory=lambda: defaultdict(list))
     line_of: dict[int, str] = field(default_factory=dict)
     capital_lines: list[tuple[str, str, int | None]] = field(default_factory=list)
+    pl_line_of: dict[int, str] = field(default_factory=dict)
 
     @classmethod
     def of(cls, company: Company) -> Chart:
@@ -166,7 +195,20 @@ class Chart:
                 chart.capital_lines.append((f"capital:{g.pk}", g.name, g.pk))
         for g in chart.groups.values():
             chart.line_of[g.pk] = chart._line(g, capital)
+            chart.pl_line_of[g.pk] = chart._pl_line(g)
         return chart
+
+    def _pl_line(self, g: LedgerGroup) -> str:
+        """The Profit and Loss line of an income or expense group ("" for others)."""
+        if g.nature not in (INCOME, EXPENSE):
+            return ""
+        x = g
+        while True:
+            if x.code in PL_CODE_LINE:
+                return PL_CODE_LINE[x.code]
+            if x.parent_id is None:
+                return "other_income" if x.nature == INCOME else "other_expenses"
+            x = self.groups[x.parent_id]
 
     def _line(self, g: LedgerGroup, capital: LedgerGroup | None) -> str:
         if g.nature in (INCOME, EXPENSE):
@@ -343,20 +385,21 @@ def _row(kind, pk, name, depth, a, b) -> dict:
     return {"kind": kind, "id": pk, "name": name, "depth": depth} | _pair(a, b)
 
 
-def _note_rows(chart: Chart, ledgers, key, liability, now: Column, before) -> list[dict]:
+def _note_rows(chart: Chart, ledgers, key, liability, now, before, line_of=None) -> list[dict]:
     """The groups and ledgers behind a line: each group that starts the line
     (one whose parent goes elsewhere) and the groups and ledgers under it with
     an amount on either date. A line made of one group lists that group's
     ledgers directly, its sub-groups as headings."""
     if key in (THIS_YEAR, EARLIER):
         return []
+    line_of = line_of if line_of is not None else chart.line_of
     by_group: dict[int, list[Ledger]] = defaultdict(list)
     for led in ledgers:
         by_group[led.group_id].append(led)
     roots = [
         g
         for g in chart.groups.values()
-        if chart.line_of[g.pk] == key and (g.parent_id is None or chart.line_of[g.parent_id] != key)
+        if line_of[g.pk] == key and (g.parent_id is None or line_of[g.parent_id] != key)
     ]
     roots.sort(key=lambda g: (g.sequence, g.name.lower()))
 
@@ -376,7 +419,7 @@ def _note_rows(chart: Chart, ledgers, key, liability, now: Column, before) -> li
                 if tb is not None:
                     tb += b
         for child in chart.kids.get(g.pk, []):
-            if chart.line_of[child.pk] != key:
+            if line_of[child.pk] != key:
                 continue
             sub, a, b = walk(child, depth + 1)
             if sub:
@@ -424,6 +467,138 @@ def _signature(company: Company) -> dict:
     return {"for": f"For {company.name}", "signers": ["Authorised Signatory"]}
 
 
+def profit_and_loss(
+    company: Company, start: date, end: date, compare: tuple[date, date] | None
+) -> dict:
+    """Income and expenses in a period, in the Schedule III form, with the same
+    period a year before beside it. The notes carry on from the Balance Sheet
+    as on To, as they print one after the other."""
+    chart = Chart.of(company)
+    ledgers = list(Ledger.objects.filter(company=company).order_by("name"))
+    if compare is not None and compare[1] < company.books_start:
+        compare = None
+    pl = [led for led in ledgers if chart.pl_line_of.get(led.group_id)]
+
+    def moves(a: date, b: date) -> Column:
+        got = balances(company, b, a)
+        kept = {led.pk: got[led.pk] for led in pl if got.get(led.pk)}
+        return Column(b, a, kept, ZERO, ZERO)
+
+    now = moves(start, end)
+    before = moves(*compare) if compare else None
+    sheet = balance_sheet(company, end, compare[1] if compare else None)
+    first = len(sheet["notes"]) + 1
+    notes: list[dict] = []
+    line_of = chart.pl_line_of
+
+    def total(col: Column | None, key: str, income: bool) -> Decimal | None:
+        if col is None:
+            return None
+        v = sum((col.ledger.get(led.pk, ZERO) for led in pl if line_of[led.group_id] == key), ZERO)
+        return -v if income else v
+
+    def line(key: str, label: str, income: bool, letter: str) -> dict | None:
+        a, b = total(now, key, income), total(before, key, income)
+        if not a and not b:
+            return None
+        number = first + len(notes)
+        rows = _note_rows(chart, ledgers, key, income, now, before, line_of)
+        notes.append({"number": number, "line": key, "title": label, "rows": rows} | _pair(a, b))
+        return {
+            "kind": "line",
+            "key": key,
+            "label": label,
+            "letter": letter,
+            "note": number,
+        } | _pair(a, b)
+
+    def add(x: Decimal | None, y: Decimal | None) -> Decimal | None:
+        return None if x is None else x + (y or ZERO)
+
+    income_lines = [r for r in (line(k, n, True, roman) for roman, k, n in PL_INCOME) if r]
+    inc_a = sum((Decimal(r["now"]) for r in income_lines), ZERO)
+    inc_b = sum((Decimal(r["before"]) for r in income_lines), ZERO) if before else None
+    letters = iter(LETTERS)
+    expense_lines = []
+    for key, name in PL_EXPENSES:
+        row = line(key, name, False, "")
+        if row:
+            expense_lines.append(row | {"letter": next(letters)})
+    exp_a = sum((Decimal(r["now"]) for r in expense_lines), ZERO)
+    exp_b = sum((Decimal(r["before"]) for r in expense_lines), ZERO) if before else None
+    pbt_a = inc_a - exp_a
+    pbt_b = None if before is None else inc_b - exp_b
+    tax = line("tax", "Current and Deferred Tax", False, "1")
+    tax_a = Decimal(tax["now"]) if tax else ZERO
+    tax_b = (Decimal(tax["before"]) if tax else ZERO) if before else None
+    profit_a = pbt_a - tax_a
+    profit_b = None if before is None else pbt_b - tax_b
+
+    # Checks: the profit is the one the Balance Sheet shows when the period is
+    # the year so far; stock at the start and end from the books.
+    year_start = fiscal_year_start(end, company.fiscal_year_start_month)
+    stock = [led.pk for led in ledgers if chart.line_of[led.group_id] == "stock_in_hand"]
+    at_end = balances(company, end)
+    at_start = balances(company, start - timedelta(days=1))
+    opening = sum((at_start.get(pk, ZERO) for pk in stock), ZERO)
+    closing = sum((at_end.get(pk, ZERO) for pk in stock), ZERO)
+    revenue = next((Decimal(r["now"]) for r in income_lines if r["key"] == "revenue"), ZERO)
+    goods = sum(
+        (Decimal(r["now"]) for r in expense_lines if r["key"] in ("materials", "stock_in_trade")),
+        ZERO,
+    )
+    sheet_profit = sheet["checks"]["profit_this_year"] if start == year_start else None
+    return {
+        "company_name": company.name,
+        "registration": _registration(company),
+        "signature": _signature(company),
+        "from": start,
+        "to": end,
+        "compare_from": compare[0] if compare else None,
+        "compare_to": compare[1] if compare else None,
+        "income": income_lines,
+        "total_income": _pair(inc_a, inc_b),
+        "expenses": expense_lines,
+        "total_expenses": _pair(exp_a, exp_b),
+        "before_tax": _pair(pbt_a, pbt_b),
+        "tax": tax,
+        "profit": _pair(profit_a, profit_b),
+        "notes": notes,
+        "first_note": first,
+        "checks": {
+            "balance_sheet_profit": sheet_profit,
+            "matches_balance_sheet": sheet_profit is None or Decimal(sheet_profit) == profit_a,
+            "opening_stock": money(opening),
+            "closing_stock": money(closing),
+            "gross_profit": money(revenue - goods),
+            "margin": (str((profit_a / revenue * 100).quantize(CENT)) if revenue else None),
+        },
+    }
+
+
+def _period_asked(request, company) -> tuple[date, date, tuple[date, date] | None]:
+    """From (default the start of the year To falls in), To (default today) and
+    Compare With: the same period a year before (default) or "none"."""
+    from posting.reports import _day
+
+    end = _day(request, "to", date.today())
+    start = _day(request, "from", fiscal_year_start(end, company.fiscal_year_start_month))
+    if start > end:
+        from rest_framework.exceptions import ValidationError
+
+        raise ValidationError({"from": "From is after To."})
+    if request.query_params.get("compare") == "none":
+        return start, end, None
+    return start, end, (_year_back(start), _year_back(end))
+
+
+def _year_back(d: date) -> date:
+    try:
+        return d.replace(year=d.year - 1)
+    except ValueError:  # 29 February
+        return d.replace(year=d.year - 1, day=28)
+
+
 def _asked(request, company) -> tuple[date, date | None]:
     """As On (default today) and Compare With: a date, "none", or the same day
     a year before (the default)."""
@@ -451,3 +626,15 @@ class BalanceSheetView(APIView):
         company = _company(request, pk)
         on, compare = _asked(request, company)
         return Response(balance_sheet(company, on, compare))
+
+
+class ProfitAndLossView(APIView):
+    """GET companies/<id>/profit-and-loss/?from=&to=&compare=(none)"""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _see_books(request)
+        company = _company(request, pk)
+        start, end, compare = _period_asked(request, company)
+        return Response(profit_and_loss(company, start, end, compare))

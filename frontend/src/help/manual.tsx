@@ -9890,7 +9890,7 @@ export const MANUAL: Chapter[] = [
     id: "accounts-reports",
     title: "Accounts reports",
     summary:
-      "The Balance Sheet in the Schedule III form, the Trial Balance of every ledger under its groups, and the Ledger Statement of one ledger with each entry.",
+      "The Profit and Loss Account and the Balance Sheet in the Schedule III form, the Trial Balance of every ledger under its groups, and the Ledger Statement of one ledger with each entry.",
     body: (
       <>
         <p>
@@ -9899,6 +9899,53 @@ export const MANUAL: Chapter[] = [
           entry is in them. Anyone whose role may see accounts can open them.
           Each has the "Actions ▾" button with "Print" and "Download PDF".
         </p>
+        <h3>Profit and Loss Account</h3>
+        <ul>
+          <li>
+            The Statement of Profit and Loss in the Schedule III form: "I.
+            Revenue from Operations", "II. Other Income", "III. Total Income",
+            "IV. Expenses" with its lines ("(a) Cost of Materials Consumed",
+            "Employee Benefits Expense", "Finance Costs", "Depreciation and
+            Amortisation Expense", "Other Expenses" …), "Total Expenses", "V.
+            Profit Before Tax", "VI. Tax Expense" and "VII. Profit for the
+            Year". Each line has its "Note No."; the notes carry on from the
+            Balance Sheet's, as the two print one after the other. Lines with
+            nothing in either period are left out.
+          </li>
+          <li>
+            "From" starts at the first day of the financial year and "To" at
+            today. "Compare With" puts the same period a year before beside it
+            ("Same Period Year Before"), or nothing ("None"). "Amounts In" and
+            "Show Ledgers Under Each Line" work as on the Balance Sheet.
+          </li>
+          <li>
+            Each line is made from the income and expense ledger groups it
+            stands for: "Revenue from Operations" is Sales Accounts and Other
+            Operating Revenue, "Cost of Materials Consumed" is Purchase of
+            Materials,
+            "Purchases of Stock-in-Trade" is Purchase of Stock-in-Trade, and so
+            on. As stock is kept item by item, the cost of what was used or
+            sold is already in those ledgers.
+          </li>
+          <li>
+            Click a line's arrow, name or amount to see its ledger groups and
+            ledgers, and its "Note No." for the note at the right. A ledger
+            opens its Ledger Statement for the same From and To.
+          </li>
+          <li>
+            The "Checks" box says whether the profit is the one the Balance
+            Sheet shows as on To (when From is the first day of the year), and
+            shows the opening and closing stock, the gross profit (revenue less
+            materials and stock-in-trade) and the net profit margin.
+          </li>
+          <li>
+            "Actions ▾" › "Print" or "Download PDF" makes the classic boxed
+            print: the company heading, "Statement of Profit and Loss for the
+            year ended …" (or "for the period … to …"), the lines with their
+            notes, "Transferred to Partners' Current Capital Accounts" for a
+            firm or LLP, the signature block, then every note.
+          </li>
+        </ul>
         <h3>Balance Sheet</h3>
         <ul>
           <li>
