@@ -327,8 +327,8 @@ export function ReceivablesPage({ companyId, canMail }: { companyId: number; can
   const excel = excelItem(title, scope, load, setError);
   const pdfUrl = (layout: string) => `/api/v1/companies/${companyId}/accounts-receivable/pdf/?${filters}&layout=${layout}`;
   const managementItems: MenuItem[] = [
-    { label: "Print Summary with Ageing", onClick: () => openTab(pdfUrl("summary")) },
-    { label: "Print Summary with Bills", onClick: () => openTab(pdfUrl("bills")) },
+    { label: "Summary with Ageing", onClick: () => openTab(pdfUrl("summary")) },
+    { label: "Summary with Bills", onClick: () => openTab(pdfUrl("bills")) },
   ];
   const statementUrl = (id: number, download = false) =>
     `/api/v1/companies/${companyId}/accounts-receivable/customers/${id}/pdf/?as_on=${asOn}&age_by=${ageBy}${download ? "&download=1" : ""}`;

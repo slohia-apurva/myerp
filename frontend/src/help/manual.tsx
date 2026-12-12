@@ -169,6 +169,19 @@ export const MANUAL: Chapter[] = [
           brands, units, item groups, users, companies, branches and the rest.
         </p>
 
+        <h3>The "Actions" menu</h3>
+        <p>
+          Every list, report and master screen has one "Actions ▾" button at the top right. Its list
+          is sorted into the same parts on every screen, always in this order, each with a green
+          heading and a thin line above it: "Print" (print, "Download PDF" and any special print of
+          the screen, such as "Summary with Ageing"), "Excel" ("Export All", "Export Filtered",
+          "Import from Excel…"), "Email" ("Schedule Email…") and "This List" ("Choose Columns…" and
+          the list's own settings). A part the screen does not have is left out. A small green
+          picture before each line tells print, PDF, Excel and email apart at a glance. A greyed line
+          says why in grey at its right, for example "type a search first" for "Export Filtered".
+          The "Print ▾" and "Create ▾" buttons on an entry keep their short plain list.
+        </p>
+
         <h3>Searching a list</h3>
         <p>
           On the masters lists ("Items", "Units", "Brands", "Credit terms",
@@ -1276,8 +1289,7 @@ export const MANUAL: Chapter[] = [
           finds an item by its barcode, and the "Item Group" box by the group's
           name. Columns without a search box (such as "In Stock") cannot be searched.
           "Print" and "Download PDF" under "Actions" print the page you see, in
-          your columns; "Export All to Excel" gives every item, and "Export Filtered
-          to Excel" only the items your searches find.
+          your columns; "Export All" gives every item, and "Export Filtered" only the items your searches find.
         </p>
         <p>
           To sort the list, click a column heading: the whole list (not just
@@ -1300,7 +1312,7 @@ export const MANUAL: Chapter[] = [
           column with "Choose Columns…". Type "none" in its search box to see
           the items that have no section yet, or a section ("194Q", "393(1)
           Sl. 8(ii)" or "purchase of goods") to see the items under it. Then
-          use "Actions", "Export All to Excel", fill in the "TDS section" column of
+          use "Actions", "Export All", fill in the "TDS section" column of
           the "Items" sheet, and bring the file back with "Import from Excel…":
           each item is found by its ID or "Item number" and only what you
           changed is saved (see "Import, export and print"). Type the old
@@ -1707,7 +1719,7 @@ export const MANUAL: Chapter[] = [
           received has "no rate" and is named under the box.
         </p>
         <Note>
-          "Actions ▾" on the list has "Import from Excel…", "Export All to Excel", "Export Filtered to Excel",
+          "Actions ▾" on the list has "Import from Excel…", "Export All", "Export Filtered",
           "Print" and "Download PDF". The file has the BOMs on one sheet and the
           materials and by-products on sheets of their own, each row naming
           its "BOM" by number. A new BOM in a file needs a number of its own
@@ -3023,7 +3035,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <h3>Export to Excel</h3>
         <p>
-          Click "Actions" and then "Export All to Excel" to download the whole list
+          Click "Actions" and then "Export All" to download the whole list
           as an Excel file (.xlsx). The first column, "ID", is MyERP's own
           number for each record. The second sheet, "How to fill", lists every
           column, whether it must be filled, and what may be written in it (for
@@ -3032,10 +3044,10 @@ export const MANUAL: Chapter[] = [
         <p>
           To export only part of a list, type in the column search boxes first (on
           "Ledgers" you may also pick a group), then click "Actions" and "Export
-          Filtered to Excel". The line shows how many records it will export. It
+          Filtered" (under "Excel"). The line shows how many records it will export. It
           takes every record the searches find, on all pages, not just the page
           you see, and inactive ones only when "Show Inactive" is ticked. The file
-          is the same as "Export All to Excel", with the rows inside those records
+          is the same as "Export All", with the rows inside those records
           on their own sheets, so it can be imported as it is. The line is greyed
           out until something is typed in a search box. To copy masters into
           another MyERP (for example from a trial copy into the live one), clear
@@ -3104,7 +3116,7 @@ export const MANUAL: Chapter[] = [
         <h3>Import</h3>
         <ol>
           <li>
-            Click "Actions", then "Export All to Excel" (to change records you
+            Click "Actions", then "Export All" (to change records you
             have), or "Import from Excel…" and then "blank template" (to add new
             ones).
           </li>
@@ -4020,8 +4032,8 @@ export const MANUAL: Chapter[] = [
           out. Once a bill names the asset, its "Asset Group" is locked. An imported asset is billed in the
           supplier's currency and cleared on a bill of entry made from that bill; the customs duty (BCD, SWS,
           other) is added to its cost too, and shows in "Cost Built Up" with the bill of entry's number.
-          Depreciation comes later. "Actions ▾" holds "Import from Excel…", "Export All to
-          Excel", "Export Filtered to Excel", "Print" and "Download PDF" (see "Import, export and print").
+          Depreciation comes later. "Actions ▾" holds "Import from Excel…", "Export All",
+          "Export Filtered", "Print" and "Download PDF" (see "Import, export and print").
         </p>
       </>
     ),
@@ -4098,7 +4110,7 @@ export const MANUAL: Chapter[] = [
           stay open.
         </p>
         <p>
-          "Actions ▾" holds "Import from Excel…", "Export All to Excel", "Export Filtered to Excel", "Print"
+          "Actions ▾" holds "Import from Excel…", "Export All", "Export Filtered", "Print"
           and "Download PDF" (see "Import, export and print"); the top-ups go
           on a sheet of their own.
         </p>
@@ -8463,9 +8475,8 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             "Actions ▾" offers each of print, PDF and Excel twice. "Print All",
-            "Download PDF All" and "Export All to Excel" take every line on the
-            day. "Print Filtered", "Download PDF Filtered" and "Export Filtered
-            to Excel" take only the lines your column searches show, with their
+            "Download PDF All" and "Export All" take every line on the
+            day. "Print Filtered", "Download PDF Filtered" and "Export Filtered" take only the lines your column searches show, with their
             total, and name the searches under the title; they are greyed out
             until something is typed in a search box. The grey figure at the
             right of each says how many lines it holds.
@@ -9611,9 +9622,8 @@ export const MANUAL: Chapter[] = [
             Both views show 25 lines a page, with a "Search" box under each
             heading and a click on a heading to sort. "Actions ▾" holds "Choose
             Columns…", "Print", "Download PDF" and "Export to Excel" (every line,
-            not only the page), and two prints for management: "Print Summary
-            with Ageing" (the ageing boxes and one line per supplier) and "Print
-            Summary with Bills" (the same, then each supplier's open bills).
+            not only the page), and two prints for management: "Summary
+            with Ageing" (the ageing boxes and one line per supplier) and "Summary with Bills" (the same, then each supplier's open bills).
           </li>
           <li>
             The supplier's "Outstanding Bills" print shows the company heading,
@@ -9707,8 +9717,8 @@ export const MANUAL: Chapter[] = [
           <li>
             Both views show 25 lines a page, with a "Search" box under each
             heading and a click on a heading to sort. "Actions ▾" also holds two
-            prints for management: "Print Summary with Ageing" (the ageing boxes
-            and one line per customer with its credit limit) and "Print Summary
+            prints for management: "Summary with Ageing" (the ageing boxes
+            and one line per customer with its credit limit) and "Summary
             with Bills" (the same, then each customer's open invoices).
           </li>
           <li>

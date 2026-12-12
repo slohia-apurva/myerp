@@ -307,8 +307,8 @@ export function PayablesPage({ companyId, canMail, canPay }: { companyId: number
   const excel = excelItem(title, scope, load, setError);
   const pdfUrl = (layout: string) => `/api/v1/companies/${companyId}/accounts-payable/pdf/?${filters}&layout=${layout}`;
   const managementItems: MenuItem[] = [
-    { label: "Print Summary with Ageing", onClick: () => openTab(pdfUrl("summary")) },
-    { label: "Print Summary with Bills", onClick: () => openTab(pdfUrl("bills")) },
+    { label: "Summary with Ageing", onClick: () => openTab(pdfUrl("summary")) },
+    { label: "Summary with Bills", onClick: () => openTab(pdfUrl("bills")) },
   ];
   const statementUrl = (id: number, download = false) =>
     `/api/v1/companies/${companyId}/accounts-payable/suppliers/${id}/pdf/?as_on=${asOn}&age_by=${ageBy}${download ? "&download=1" : ""}`;
