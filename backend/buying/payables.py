@@ -112,6 +112,17 @@ class Bill:
     age: int = 0
     # (due date, amount) still open after notes and payments, earliest first.
     open_parts: list[list] = field(default_factory=list)
+    # A bill in a foreign currency: its currency and the rate it was booked at
+    # (rupees per unit); payments pay it in that currency (2026-12-12).
+    currency: str = "INR"
+    rate: Decimal | None = None
+
+    @property
+    def fc_balance(self) -> Decimal | None:
+        """What is left, in the bill's own currency, at its booked rate."""
+        if self.currency == "INR" or not self.rate:
+            return None
+        return (self.balance / self.rate).quantize(PAISE, rounding=ROUND_HALF_UP)
 
     def settle(self, as_on: datetime.date, by_bill: bool) -> None:
         self.balance = self.amount - self.tds - self.dn - self.paid
@@ -226,6 +237,8 @@ def every_bill(
             tds=inv.tds_total,
             parts=[[d.due_date, d.amount] for d in inv.dues.all()],
             branch_id=inv.branch_id,
+            currency=inv.currency,
+            rate=inv.exchange_rate if inv.currency != "INR" else None,
         )
         bills[inv.pk] = b
     ids = list(bills)
@@ -270,7 +283,7 @@ def every_bill(
     if not branch:
         for ob in (
             LedgerOpeningBill.objects.filter(ledger__in=ledgers, bill_date__lte=as_on)
-            .select_related("ledger__party__credit_term", "ledger__salesman")
+            .select_related("ledger__party__credit_term", "ledger__salesman", "ledger__currency")
             .order_by("bill_date", "id")
         ):
             signed = ob.amount if ob.side == CR else -ob.amount
@@ -285,6 +298,8 @@ def every_bill(
                     amount=signed,
                     parts=[[ob.due_date or ob.bill_date, signed]],
                     opening_id=ob.pk,
+                    currency=ob.ledger.currency.code if ob.ledger.currency_id else "INR",
+                    rate=ob.rate if ob.ledger.currency_id else None,
                 )
             )
     _payments(company, as_on, out, ledgers, branch)
@@ -374,6 +389,8 @@ def _payments(company, as_on, out: list[Bill], ledgers, branch: int | None) -> N
                 parts=[[p.pay_date, -p.on_account]],
                 branch_id=p.branch_id,
                 drafts=drafts[p.pk],
+                currency=p.currency,
+                rate=p.exchange_rate if p.currency != "INR" else None,
             )
         )
 

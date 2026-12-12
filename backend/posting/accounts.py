@@ -46,6 +46,8 @@ RCM_IGST = "rcm_igst"
 # Input GST of a bill that came before its goods: claimed only once the goods
 # are received (CGST sec 16(2)(b)); the Goods Receipt moves it to Input GST.
 GST_GOODS_NOT_RECEIVED = "gst_goods_not_received"
+EXCHANGE_DIFFERENCE = "exchange_difference"
+BANK_CHARGES = "bank_charges"
 # Duty and import IGST on a bill of entry, until the ICEGATE challan is paid.
 CUSTOMS_DUTY_PAYABLE = "customs_duty_payable"
 
@@ -71,6 +73,8 @@ SYSTEM_LEDGERS = {
     RCM_IGST: ("Output IGST (Reverse Charge)", "duties_taxes"),
     CUSTOMS_DUTY_PAYABLE: ("Customs Duty Payable", "duties_taxes"),
     GST_GOODS_NOT_RECEIVED: ("Input GST on Goods not Received", "other_current_assets"),
+    EXCHANGE_DIFFERENCE: ("Exchange Gain or Loss", "other_expenses"),
+    BANK_CHARGES: ("Bank Charges", "finance_costs"),
 }
 
 # Made with every company; their names cannot change, their group can.

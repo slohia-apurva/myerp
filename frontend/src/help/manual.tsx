@@ -7136,6 +7136,21 @@ export const MANUAL: Chapter[] = [
             first.
           </li>
           <li>
+            A supplier with a foreign currency ledger (USD import suppliers) is
+            paid in that currency. Each bill shows its balance in rupees and,
+            under it, in its currency "at" the rate it was booked at (the
+            import bill's exchange rate, as on the bill of entry); "Pay Now",
+            "On Account" and advances are typed in the currency. Pick the mode
+            "Wire Transfer (SWIFT)" and type the "Bank Rate (₹ per USD)" from
+            the bank's debit advice (needed to Submit) and any "Bank Charges
+            ₹". The supplier is debited at each bill's own rate, the bank is
+            credited at the bank rate plus charges, and the difference goes to
+            the ledger "Exchange Gain or Loss" (charges to "Bank Charges").
+            Paying all of a bill clears it exactly in both currencies. A USD
+            advance is kept at its own bank rate; using it on a bill booked at
+            another rate posts the difference to "Exchange Gain or Loss" too.
+          </li>
+          <li>
             A bill already in another draft payment says "in draft payment of
             …". "Submit" checks every balance again, so a bill is never paid
             twice.

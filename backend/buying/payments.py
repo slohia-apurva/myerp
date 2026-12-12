@@ -130,6 +130,9 @@ def _bill_out(b: payables.Bill, payment_id: int | None = None) -> dict:
         "paid": payables.money(b.paid),
         "paid_note": ", ".join(b.paid_notes),
         "balance": payables.money(b.balance),
+        "currency": b.currency,
+        "rate": b.rate,
+        "fc_balance": payables.money(b.fc_balance) if b.fc_balance is not None else None,
         "in_draft": [
             {"id": pid, "date": _dmy(timezone.localtime(numbers[pid]).date())}
             for pid in drafts
@@ -165,6 +168,13 @@ class PaymentSerializer(serializers.Serializer):
     )
     lines = LineSerializer(many=True, required=False, default=list)
     advances = AdvanceSerializer(many=True, required=False, default=list)
+    # A foreign currency supplier: the bank's rate and its charges.
+    exchange_rate = serializers.DecimalField(
+        max_digits=18, decimal_places=9, required=False, allow_null=True, default=None
+    )
+    bank_charges = serializers.DecimalField(
+        max_digits=18, decimal_places=2, required=False, default=ZERO
+    )
     submit = serializers.BooleanField(required=False, default=False)
 
 
@@ -186,9 +196,44 @@ def _paid_from(company: Company, pk: int) -> Ledger:
     return found
 
 
+# Foreign currency suppliers (Sidharth, 2026-12-12, preview advances-forex/1):
+# each bill is paid in its currency at the rate it was booked at (the import
+# bill / bill of entry rate); the bank pays at today's bank rate; the
+# difference is exchange gain or loss.
+
+
+def currency_of(supplier: Ledger) -> str:
+    return supplier.currency.code if supplier.currency_id else "INR"
+
+
+def foreign(p: Payment) -> bool:
+    return p.currency != "INR"
+
+
+def _fx(value: Decimal, rate: Decimal | None) -> Decimal:
+    return payables.money(value * rate) if rate else ZERO
+
+
+def _inr(value: Decimal, rate: Decimal | None) -> Decimal:
+    return Decimal(_fx(value, rate))
+
+
+def pay_amount(b: payables.Bill) -> Decimal:
+    """What paying the bill in full takes, in the supplier's currency."""
+    return b.fc_balance if b.fc_balance is not None else b.balance
+
+
+def line_input(ln: PaymentLine) -> Decimal:
+    """A line's Pay Now as typed: in the currency for a foreign supplier."""
+    return ln.fc_amount if ln.fc_amount is not None else ln.amount
+
+
 def _lines(p: Payment, wanted: list[dict]) -> list[PaymentLine]:
     """The ticked bills with their Pay Now, each no more than the bill's balance
-    (other draft payments are not counted: Submit checks again)."""
+    (other draft payments are not counted: Submit checks again). For a foreign
+    supplier Pay Now is in its currency, turned into rupees at each bill's own
+    booked rate (paying all of it clears the rupees exactly)."""
+    fc = foreign(p)
     open_ = {b.key: b for b in supplier_bills(p.company, p.supplier, p.pay_date)}
     out, seen = [], set()
     for n, w in enumerate(wanted, start=1):
@@ -203,12 +248,22 @@ def _lines(p: Payment, wanted: list[dict]) -> list[PaymentLine]:
             )
         if amount <= 0:
             raise ValidationError({"lines": [f"Bill {b.bill_no}: Pay Now must be more than 0."]})
-        if amount > b.balance:
+        if fc and (b.currency != p.currency or not b.rate):
+            raise ValidationError(
+                {
+                    "lines": [
+                        f"Bill {b.bill_no} is not booked in {p.currency} at a rate; "
+                        "it cannot be paid in this voucher."
+                    ]
+                }
+            )
+        most = pay_amount(b) if fc else b.balance
+        if amount > most:
             raise ValidationError(
                 {
                     "lines": [
                         f"Bill {b.bill_no}: Pay Now {payables.money(amount)} is more than "
-                        f"its balance {payables.money(b.balance)}."
+                        f"its balance {payables.money(most)}."
                     ]
                 }
             )
@@ -222,7 +277,9 @@ def _lines(p: Payment, wanted: list[dict]) -> list[PaymentLine]:
                 position=n,
                 invoice_id=b.invoice_id,
                 opening_bill_id=b.opening_id,
-                amount=amount,
+                amount=(b.balance if amount == most else _inr(amount, b.rate)) if fc else amount,
+                fc_amount=amount if fc else None,
+                rate=b.rate if fc else None,
             )
         )
     return out
@@ -231,16 +288,20 @@ def _lines(p: Payment, wanted: list[dict]) -> list[PaymentLine]:
 # Advances used (Sidharth, 2026-12-12, preview mockups/advances-forex/1) -------
 
 
-def _used_elsewhere(advance: Payment, p: Payment | None, drafts: bool = False) -> Decimal:
+def _used_elsewhere(
+    advance: Payment, p: Payment | None, drafts: bool = False, fc: bool = False
+) -> Decimal:
     """What other vouchers used of the advance: submitted ones (and drafts too
-    when `drafts`)."""
+    when `drafts`); in its currency when `fc`."""
     rows = PaymentAdvanceUse.objects.filter(advance=advance)
     rows = rows.exclude(payment__status=Payment.CANCELLED)
     if not drafts:
         rows = rows.filter(payment__status=Payment.SUBMITTED)
     if p is not None and p.pk:
         rows = rows.exclude(payment=p)
-    return sum(rows.values_list("amount", flat=True), ZERO)
+    return sum(
+        (v or ZERO for v in rows.values_list("fc_amount" if fc else "amount", flat=True)), ZERO
+    )
 
 
 def _advances(company: Company, supplier: Ledger, day: datetime.date | None):
@@ -257,8 +318,9 @@ def open_advances(company, supplier, day, payment: Payment | None = None) -> lis
     """For the form's "Advances To Use": each advance with what is left."""
     out = []
     for a in _advances(company, supplier, day):
-        earlier = _used_elsewhere(a, payment)
-        left = a.on_account - earlier
+        fc = a.currency != "INR"
+        earlier = _used_elsewhere(a, payment, fc=fc)
+        left = (a.fc_on_account if fc else a.on_account) - earlier
         if left <= 0:
             continue
         drafts = (
@@ -271,7 +333,9 @@ def open_advances(company, supplier, day, payment: Payment | None = None) -> lis
                 "advance": a.pk,
                 "number": a.number,
                 "date": a.pay_date,
-                "paid": payables.money(a.on_account),
+                "paid": payables.money(a.fc_on_account if fc else a.on_account),
+                "currency": a.currency,
+                "rate": a.exchange_rate if fc else None,
                 "used_earlier": payables.money(earlier),
                 "left": payables.money(left),
                 "in_draft": [
@@ -307,7 +371,10 @@ def _uses(p: Payment, wanted: list[dict]) -> list[PaymentAdvanceUse]:
         amount = w["amount"]
         if amount <= 0:
             raise ValidationError({"advances": [f"{a.number}: Use Now must be more than 0."]})
-        left = a.on_account - _used_elsewhere(a, p)
+        if a.currency != p.currency:
+            raise ValidationError({"advances": [f"{a.number} was paid in {a.currency}."]})
+        fc = foreign(p)
+        left = (a.fc_on_account if fc else a.on_account) - _used_elsewhere(a, p, fc=fc)
         if amount > left:
             raise ValidationError(
                 {
@@ -317,7 +384,16 @@ def _uses(p: Payment, wanted: list[dict]) -> list[PaymentAdvanceUse]:
                     ]
                 }
             )
-        out.append(PaymentAdvanceUse(payment=p, position=n, advance=a, amount=amount))
+        if fc:  # its rupees at the advance's own rate; all of what is left clears it
+            inr = (
+                a.on_account - _used_elsewhere(a, p)
+                if amount == left
+                else _inr(amount, a.exchange_rate)
+            )
+            use = PaymentAdvanceUse(payment=p, position=n, advance=a, amount=inr, fc_amount=amount)
+        else:
+            use = PaymentAdvanceUse(payment=p, position=n, advance=a, amount=amount)
+        out.append(use)
     return out
 
 
@@ -342,9 +418,19 @@ def _save(p: Payment, data: dict) -> None:
     p.reference = data.get("reference", "").strip()
     p.cheque_date = data.get("cheque_date") if p.mode == "cheque" else None
     p.narration = data.get("narration", "").strip()
-    p.on_account = data.get("on_account") or ZERO
-    if p.on_account < 0:
+    p.currency = currency_of(p.supplier)
+    on_account = data.get("on_account") or ZERO
+    if on_account < 0:
         raise ValidationError({"on_account": ["On Account cannot be less than 0."]})
+    fc = foreign(p)
+    p.exchange_rate = data.get("exchange_rate") if fc else None
+    if p.exchange_rate is not None and p.exchange_rate <= 0:
+        raise ValidationError({"exchange_rate": ["The bank rate must be more than 0."]})
+    p.bank_charges = (data.get("bank_charges") or ZERO) if fc else ZERO
+    if p.bank_charges < 0:
+        raise ValidationError({"bank_charges": ["Bank charges cannot be less than 0."]})
+    p.fc_on_account = on_account if fc else ZERO
+    p.on_account = _inr(on_account, p.exchange_rate) if fc else on_account
     account = data.get("bank_account")
     p.bank_account = None
     if account and p.mode != "cash":
@@ -355,24 +441,35 @@ def _save(p: Payment, data: dict) -> None:
             raise ValidationError({"bank_account": ["Pick one of the supplier's bank accounts."]})
     lines = _lines(p, data.get("lines") or [])
     uses = _uses(p, data.get("advances") or [])
-    bills = sum((ln.amount for ln in lines), ZERO)
-    if bills + p.on_account <= 0:
+    # Typed amounts: in the currency for a foreign supplier.
+    bills = sum((line_input(ln) for ln in lines), ZERO)
+    used = sum(((u.fc_amount if fc else u.amount) for u in uses), ZERO)
+    if bills + on_account <= 0:
         raise ValidationError({"lines": ["Tick a bill to pay, or put an amount On Account."]})
     p.advance_used = sum((u.amount for u in uses), ZERO)
-    if uses and p.on_account:
+    if uses and on_account:
         raise ValidationError(
             {"on_account": ["Use an earlier advance or pay a new one On Account, not both."]}
         )
-    if p.advance_used > bills:
+    if used > bills:
         raise ValidationError(
             {
                 "advances": [
-                    f"The advances used, {payables.money(p.advance_used)}, are more than the "
+                    f"The advances used, {payables.money(used)}, are more than the "
                     f"bills ticked, {payables.money(bills)}."
                 ]
             }
         )
-    p.total = bills + p.on_account - p.advance_used
+    if fc:
+        p.fc_total = bills + on_account - used
+        cash = _inr(p.fc_total, p.exchange_rate)
+        p.total = cash + p.bank_charges
+        booked = sum((ln.amount for ln in lines), ZERO) + p.on_account - p.advance_used
+        p.exchange_difference = cash - booked if (p.exchange_rate or not p.fc_total) else ZERO
+    else:
+        p.fc_total = ZERO
+        p.total = bills + on_account - used
+        p.exchange_difference = ZERO
     p.branch = _branch(p, lines)
     p.save()
     p.lines.all().delete()
@@ -384,11 +481,20 @@ def _save(p: Payment, data: dict) -> None:
 
 
 def set_off_only(p: Payment) -> bool:
-    """Earlier advances cover the bills: no money moves, nothing posts."""
+    """Earlier advances cover the bills: no money moves (in rupees nothing
+    posts; in a foreign currency only the exchange difference)."""
     return p.total == 0 and p.advance_used > 0
 
 
+def _side(ledger: Ledger, value: Decimal, remarks: str) -> GLLine:
+    if value >= 0:
+        return GLLine(ledger, debit=value, remarks=remarks)
+    return GLLine(ledger, credit=-value, remarks=remarks)
+
+
 def _plan(p: Payment) -> list[GLLine]:
+    if foreign(p):
+        return _foreign_plan(p)
     if set_off_only(p):
         return []
     bills = ", ".join(_line_bill_no(ln) for ln in p.lines.select_related("invoice", "opening_bill"))
@@ -405,6 +511,50 @@ def _plan(p: Payment) -> list[GLLine]:
     ]
 
 
+def _foreign_plan(p: Payment) -> list[GLLine]:
+    """Dr the supplier at the bills' booked rates (less advances at theirs),
+    Dr bank charges, Cr the bank at the bank rate; the rest is exchange gain
+    (Cr) or loss (Dr)."""
+    from posting import accounts
+
+    lines = list(p.lines.select_related("invoice", "opening_bill"))
+    bills = ", ".join(_line_bill_no(ln) for ln in lines)
+    booked = sum((ln.amount for ln in lines), ZERO) + p.on_account - p.advance_used
+    cur = p.currency
+    rate = f" at {payables._plain(p.exchange_rate)}" if p.exchange_rate else ""
+    what = f"{cur} {payables.money(p.fc_total)}{rate}"
+    if bills:
+        what += f" against {bills}"
+    if p.fc_on_account:
+        what += f"; {cur} {payables.money(p.fc_on_account)} on account"
+    if p.advance_used:
+        used = ", ".join(u.advance.number for u in p.advances_used.select_related("advance"))
+        what += f"; less advance {used}"
+    gl = []
+    if booked:
+        gl.append(_side(p.supplier, booked, what))
+    if p.bank_charges:
+        gl.append(
+            GLLine(
+                accounts.system_ledger(p.company, accounts.BANK_CHARGES),
+                debit=p.bank_charges,
+                remarks=f"On payment to {p.supplier.name}",
+            )
+        )
+    if p.exchange_difference:
+        gl.append(
+            _side(
+                accounts.system_ledger(p.company, accounts.EXCHANGE_DIFFERENCE),
+                p.exchange_difference,
+                f"{cur} paid{rate} against the bills' own rates",
+            )
+        )
+    if p.total:
+        how = " ".join(x for x in [MODE_LABELS.get(p.mode, ""), p.reference] if x)
+        gl.append(GLLine(p.paid_from, credit=p.total, remarks=f"{how} to {p.supplier.name}"))
+    return gl
+
+
 def _line_bill_no(ln: PaymentLine) -> str:
     if ln.invoice_id:
         return ln.invoice.bill_no or ln.invoice.number
@@ -414,12 +564,18 @@ def _line_bill_no(ln: PaymentLine) -> str:
 def _submit(p: Payment, user) -> None:
     attachments.require_file(p, KIND)
     # The bank pays from the bank upload file, which needs the supplier's account.
+    if foreign(p) and (p.fc_total or p.fc_on_account) and not p.exchange_rate:
+        raise ValidationError(
+            {"exchange_rate": [f"Type the bank's rate: rupees per {p.currency}, from its advice."]}
+        )
+    if foreign(p) and p.mode == "cash":
+        raise ValidationError({"mode": [f"A {p.currency} payment goes through the bank."]})
     if p.mode in ("neft", "rtgs", "imps") and p.bank_account_id is None and not set_off_only(p):
         raise ValidationError(
             {"bank_account": ["Pick the supplier's bank account to pay to before Submit."]}
         )
     # The balances again, as they stand now: another payment may have paid a bill.
-    wanted = [{"key": bill_key(ln), "amount": ln.amount} for ln in p.lines.all()]
+    wanted = [{"key": bill_key(ln), "amount": line_input(ln)} for ln in p.lines.all()]
     lines = _lines(p, wanted)
     p.lines.all().delete()
     PaymentLine.objects.bulk_create(lines)
@@ -427,12 +583,22 @@ def _submit(p: Payment, user) -> None:
     Payment.objects.select_for_update().filter(
         pk__in=[u.advance_id for u in p.advances_used.all()]
     ).exists()
-    _uses(p, [{"advance": u.advance_id, "amount": u.amount} for u in p.advances_used.all()])
+    uses = _uses(
+        p,
+        [
+            {"advance": u.advance_id, "amount": u.fc_amount if foreign(p) else u.amount}
+            for u in p.advances_used.all()
+        ],
+    )
+    if [u.amount for u in uses] != [u.amount for u in p.advances_used.all()]:
+        raise ValidationError(
+            {"advances": ["An advance changed since this was saved: Save again."]}
+        )
     p.number = numbering.next_document_number(p.company, KIND, p.pay_date, p.branch)
     p.save()
-    if not set_off_only(p):
+    if gl := _plan(p):
         voucher = Voucher(p.company, p.branch, p.pay_date, KIND, p.pk, p.number, user)
-        service.post(voucher, gl=_plan(p))
+        service.post(voucher, gl=gl)
     p.status = Payment.SUBMITTED
     p.submitted_at = timezone.now()
     p.submitted_by = user
@@ -448,7 +614,7 @@ def _cancel(p: Payment, user, reason: str) -> None:
     if using:
         names = ", ".join(sorted({u.payment.number or "a draft payment" for u in using}))
         raise ValidationError({"detail": f"Its advance is used on {names}; cancel that first."})
-    if p.status == Payment.SUBMITTED and not set_off_only(p):
+    if p.status == Payment.SUBMITTED and _plan(p):
         service.cancel(KIND, p.pk, user)
     p.status = Payment.CANCELLED
     p.cancel_reason = reason[:200]
@@ -519,10 +685,17 @@ def _out(p: Payment, lines: bool = True) -> dict:
                 "date": u.advance.pay_date,
                 "paid": payables.money(u.advance.on_account),
                 "amount": payables.money(u.amount),
+                "fc_amount": payables.money(u.fc_amount) if u.fc_amount is not None else None,
             }
             for u in p.advances_used.select_related("advance")
         ],
         "total": p.total,
+        "currency": p.currency,
+        "exchange_rate": p.exchange_rate,
+        "fc_on_account": p.fc_on_account,
+        "fc_total": p.fc_total,
+        "bank_charges": p.bank_charges,
+        "exchange_difference": p.exchange_difference,
         "cancel_reason": p.cancel_reason,
         "created_by_name": p.created_by.display_name if p.created_by else "",
         "created_at": p.created_at,
@@ -570,6 +743,9 @@ def lines_out(p: Payment) -> list[dict]:
             "paid_earlier": payables.money(paid),
             "paid_note": ", ".join(n for n in (b.paid_notes if b else []) if n and n != p.number),
             "pay_now": payables.money(ln.amount),
+            # A foreign currency bill: Pay Now in it, at the bill's booked rate.
+            "fc_pay_now": payables.money(ln.fc_amount) if ln.fc_amount is not None else None,
+            "rate": ln.rate,
         }
         if b:
             left = b.amount - b.tds - b.dn - paid - ln.amount
@@ -784,7 +960,7 @@ class PaymentSetupView(APIView):
                 Ledger.objects.filter(company=company, party_side="supplier"),
                 request.query_params,
             )
-            .select_related("party")
+            .select_related("party", "currency")
             .prefetch_related("party__bank_accounts")
             .order_by("name")
         )
@@ -796,6 +972,7 @@ class PaymentSetupView(APIView):
                     "is_active": s.is_active,
                     "vendor_number": s.party.vendor_number if s.party_id else "",
                     "pan": s.party.pan if s.party_id else "",
+                    "currency": currency_of(s),
                     "bank_accounts": [
                         _account_out(a) for a in (s.party.bank_accounts.all() if s.party_id else [])
                     ],
@@ -942,9 +1119,9 @@ class MakePaymentsView(APIView):
 
 def _make_one(user, company, supplier, paid_from, data, bills, account, draft) -> int:
     if draft is not None:
-        have = {bill_key(ln): ln.amount for ln in draft.lines.all()}
+        have = {bill_key(ln): line_input(ln) for ln in draft.lines.all()}
         lines = [{"key": k, "amount": a} for k, a in have.items()]
-        lines += [{"key": b.key, "amount": b.balance} for b in bills if b.key not in have]
+        lines += [{"key": b.key, "amount": pay_amount(b)} for b in bills if b.key not in have]
         _save(
             draft,
             {
@@ -956,8 +1133,14 @@ def _make_one(user, company, supplier, paid_from, data, bills, account, draft) -
                 "reference": draft.reference,
                 "cheque_date": draft.cheque_date,
                 "narration": draft.narration,
-                "on_account": draft.on_account,
+                "on_account": draft.fc_on_account if foreign(draft) else draft.on_account,
                 "lines": lines,
+                "advances": [
+                    {"advance": u.advance_id, "amount": u.fc_amount if foreign(draft) else u.amount}
+                    for u in draft.advances_used.all()
+                ],
+                "exchange_rate": draft.exchange_rate,
+                "bank_charges": draft.bank_charges,
             },
         )
         return draft.pk
@@ -970,7 +1153,7 @@ def _make_one(user, company, supplier, paid_from, data, bills, account, draft) -
             "pay_date": data["pay_date"],
             "mode": data["mode"],
             "bank_account": account.pk if account and data["mode"] != "cash" else None,
-            "lines": [{"key": b.key, "amount": b.balance} for b in bills],
+            "lines": [{"key": b.key, "amount": pay_amount(b)} for b in bills],
         },
     )
     return p.pk

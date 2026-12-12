@@ -300,6 +300,22 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
             ),
         ]
     story += [Spacer(1, S.GAP), amount]
+    if p.currency != "INR":  # a foreign currency payment (2026-12-12)
+        fx = [f"Paid {p.currency} {_money(p.fc_total)}"]
+        if p.exchange_rate:
+            fx.append(f"at the bank rate ₹{p.exchange_rate.normalize():f} per {p.currency}")
+        if p.bank_charges:
+            fx.append(f"plus bank charges ₹{_money(p.bank_charges)}")
+        if p.exchange_difference:
+            gain = "loss" if p.exchange_difference > 0 else "gain"
+            fx.append(f"(exchange {gain} ₹{_money(abs(p.exchange_difference))})")
+        lines = [ln for ln in data["lines"] if ln.get("fc_pay_now")]
+        per = "; ".join(
+            f"{t(ln['bill_no'])}: {p.currency} {_money(ln['fc_pay_now'])} at "
+            f"{Decimal(str(ln['rate'])).normalize():f}"
+            for ln in lines
+        )
+        story += [Paragraph(t(" ".join(fx)) + (f". Bills: {per}" if per else ""), body)]
     if p.narration:
         story += [Spacer(1, S.GAP), Paragraph("NARRATION", box_t), Paragraph(t(p.narration), body)]
 

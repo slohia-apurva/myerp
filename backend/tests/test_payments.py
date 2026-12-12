@@ -12,6 +12,7 @@ from core.models import Ledger, LedgerGroup, LedgerOpeningBill, PartyBankAccount
 from posting.service import gl_balance
 from tenancy.context import use_tenant
 from tests.test_goods_receipts import box_line, grn, receipt, store, tea_line, url  # noqa: F401
+from tests.test_import_bills import imported  # noqa: F401
 from tests.test_purchase_invoices import _body, _inv_url, g_company, received  # noqa: F401
 from tests.test_purchase_orders import TODAY, buyer, call, client_for, owner, world  # noqa: F401
 from tests.test_purchase_returns import _bill
@@ -302,3 +303,81 @@ def test_an_advance_is_used_on_a_later_bill_and_a_set_off_posts_nothing(billed, 
         assert back.status_code == 200, back.json()
     assert _ap_bill(owner, g, f"pv-{adv['id']}")["balance"] == "-3000.00"
     assert _owed(alpha, g) == owed - D("3000")
+
+
+def test_a_usd_supplier_is_paid_in_usd_with_exchange_gain_or_loss(buyer, owner, imported, alpha):
+    """Sidharth, 2026-12-12: the bill at its booked (bill of entry) rate, the bank
+    at today's rate; the difference is exchange gain or loss."""
+    from posting import accounts
+    from tests.test_import_bills import _body as import_body
+
+    g = imported
+    base = f"companies/{g['company']}/purchase-invoices/"
+    draft = call(buyer, "get", f"{base}draft-from/?receipt={g['receipt']}").json()
+    draft["exchange_rate"] = "94.50"
+    inv = call(buyer, "post", base, import_body(draft, bill_total="2550", submit=True))
+    assert inv.status_code == 201, inv.json()
+    inv = inv.json()  # USD 2,550 = Rs 2,40,975.00
+    with use_tenant(alpha):
+        company = g_company(g)
+        group = LedgerGroup.objects.get(company=company, code="bank_accounts")
+        bank = Ledger.objects.create(company=company, group=group, name="HDFC Bank CA 5020")
+        supplier = Ledger.objects.get(pk=g["ceylon"])
+
+    def pay(lines, **more):
+        body = {"supplier": g["ceylon"], "paid_from": bank.pk, "pay_date": TODAY.isoformat(),
+                "mode": "swift", "lines": lines, **more}  # fmt: skip
+        return call(owner, "post", f"companies/{g['company']}/payments/", body)
+
+    key = f"pi-{inv['id']}"
+    form = call(owner, "get", f"companies/{g['company']}/payments/bills/?supplier={g['ceylon']}")
+    row = next(b for b in form.json()["bills"] if b["key"] == key)
+    assert (row["currency"], row["fc_balance"], row["balance"]) == ("USD", "2550.00", "240975.00")
+
+    no_rate = pay([{"key": key, "amount": "1000"}], submit=True)
+    assert no_rate.status_code == 400 and "bank's rate" in str(no_rate.json())
+    # USD 1,000 at 95.10 against the bill's 94.50, with Rs 500 bank charges.
+    first = pay([{"key": key, "amount": "1000"}], exchange_rate="95.10", bank_charges="500",
+                submit=True)  # fmt: skip
+    assert first.status_code == 201, first.json()
+    first = first.json()
+    assert (first["fc_total"], first["total"], first["exchange_difference"]) == (
+        "1000.00", "95600.00", "600.00",
+    )  # fmt: skip
+    assert first["lines"][0]["pay_now"] == "94500.00"
+    with use_tenant(alpha):
+        assert gl_balance(supplier) == -D("146475.00")
+        fx = accounts.system_ledger(company, accounts.EXCHANGE_DIFFERENCE)
+        assert gl_balance(fx) == D("600.00")
+        assert gl_balance(accounts.system_ledger(company, accounts.BANK_CHARGES)) == D("500")
+        assert gl_balance(bank) == -D("95600.00")
+
+    # A USD 500 advance at 95.00, then used on the bill: booked 94.50, so a loss of 250.
+    adv = pay([], on_account="500", exchange_rate="95", submit=True)
+    assert adv.status_code == 201, adv.json()
+    adv = adv.json()
+    assert (adv["on_account"], adv["fc_on_account"]) == ("47500.00", "500.00")
+    use = [{"advance": adv["id"], "amount": "500"}]
+    off = pay([{"key": key, "amount": "500"}], advances=use, submit=True)
+    assert off.status_code == 201, off.json()
+    off = off.json()
+    assert off["set_off_only"] is True and off["exchange_difference"] == "250.00"
+    with use_tenant(alpha):
+        assert gl_balance(fx) == D("850.00")
+
+    # The rest, USD 1,050, at 96: the bill clears exactly in rupees too.
+    last = pay([{"key": key, "amount": "1050"}], exchange_rate="96", submit=True)
+    assert last.status_code == 201, last.json()
+    last = last.json()
+    assert (last["lines"][0]["pay_now"], last["total"]) == ("99225.00", "100800.00")
+    with use_tenant(alpha):
+        assert gl_balance(supplier) == 0
+        assert gl_balance(fx) == D("2425.00")
+    pdf = call(owner, "get", f"payments/{last['id']}/pdf/?download=1")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+
+    # Cancelling puts the bill back, in both currencies.
+    back = call(owner, "post", f"payments/{last['id']}/cancel/", {"reason": "x"})
+    assert back.status_code == 200, back.json()
+    with use_tenant(alpha):
+        assert gl_balance(supplier) == -D("99225.00")
