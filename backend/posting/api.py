@@ -272,6 +272,8 @@ STOCK_KINDS = {
     "stock_adjustment",
     "bill_of_entry",
     "bill_of_entry_out",
+    "material_issue",
+    "material_return",
 }
 # Invoices move no stock themselves: the box names the entries that did.
 MOVED_BY = {"purchase_invoice": "goods_receipt", "sales_invoice": "delivery_note"}
@@ -494,6 +496,7 @@ class CostFollowView(APIView):
                     "delivery_note": sent,
                     "own_use": "Used up (Own Use)",
                     "stock_adjustment": "Shortage (Stock Adjustment)",
+                    "material_issue": "Issued to production",
                 }.get(m.voucher_type, "Used")
                 unit = m.item.stock_unit.short_name
             out.append(

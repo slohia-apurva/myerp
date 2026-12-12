@@ -104,6 +104,8 @@ DOCUMENT_TYPES = [
     ("stock_adjustment", "Stock adjustment", "SA", False),
     ("stock_recost", "Stock re-cost", "RC", False),
     ("manufacturing_order", "Manufacturing order", "MO", False),
+    ("material_issue", "Material issue (to production)", "MI", False),
+    ("material_return", "Material return (from production)", "MR", False),
 ]
 DOC_TYPES = {code: (label, short, gst) for code, label, short, gst in DOCUMENT_TYPES}
 DOC_CHOICES = [(code, label) for code, label, *_ in DOCUMENT_TYPES]

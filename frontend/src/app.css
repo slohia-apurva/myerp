@@ -6864,3 +6864,8 @@ table.fin-statement tr.fin-profit td {
   font-weight: 700;
   margin: 0 0 6px;
 }
+
+/* Material Issue: a package taken from free stock, not on the order's pick list ("Extra", preview 4). */
+.grid tr.warn-row td {
+  background: #fffbeb;
+}

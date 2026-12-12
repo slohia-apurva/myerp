@@ -40,6 +40,8 @@ SEE = {
     "sales_invoice": ("sales.view",),
     "credit_note": ("sales.view",),
     "manufacturing_order": ("production.view",),
+    "material_issue": ("production.view",),
+    "material_return": ("production.view",),
     "stock_transfer": ("stock.view",),
     "stock_receipt": ("stock.view",),
     "material_request": ("sales.view",),
@@ -77,6 +79,8 @@ SHORT = {
     "sales_invoice": "SI",
     "credit_note": "Credit Note",
     "manufacturing_order": "MO",
+    "material_issue": "Issue",
+    "material_return": "Return",
     "stock_transfer": "Transfer",
     "expense_bill": "Expenses",
     "stock_receipt": "Stock Receipt",
@@ -103,6 +107,7 @@ def _date(obj):
         "note_date",
         "invoice_date",
         "adj_date",
+        "issue_date",
         "pay_date",
         "boe_date",
         "complaint_date",
@@ -545,15 +550,16 @@ def _mo(o):
         (
             "Made From It",
             [
-                (
-                    "later",
-                    "Material Issue",
-                    "not built yet: materials issued to this order will show here",
-                ),
+                ("material_issue", o.issues.all()),
+                ("material_return", o.returns.all()),
                 ("later", "Production Entry", "not built yet: what was made will show here"),
             ],
         ),
     ]
+
+
+def _mi(e):
+    return [], [("Came From", [("manufacturing_order", [e.order])])]
 
 
 def _mr(r):
@@ -589,7 +595,7 @@ def _models():
         TdsAdjustment,
         TdsPayment,
     )
-    from manufacturing.models import ManufacturingOrder
+    from manufacturing.models import ManufacturingOrder, MaterialIssue, MaterialReturn
     from selling.models import (
         CreditNote,
         DeliveryNote,
@@ -618,6 +624,8 @@ def _models():
         "sales_invoice": (SalesInvoice, _si),
         "credit_note": (CreditNote, _cn),
         "manufacturing_order": (ManufacturingOrder, _mo),
+        "material_issue": (MaterialIssue, _mi),
+        "material_return": (MaterialReturn, _mi),
         "stock_transfer": (StockTransfer, _st),
     }
 

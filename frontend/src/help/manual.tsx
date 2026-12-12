@@ -4999,8 +4999,10 @@ export const MANUAL: Chapter[] = [
           list shows "MO No", "Item", "Qty", "BOM Version", "Batch No", "Due"
           and "Status"; "Show" picks open, draft, completed, closed, cancelled
           or all orders. The order posts nothing in the books or the stock:
-          the materials leave with a Material Issue and the goods come in with
-          a Production Entry (both coming later, under "Create ▾").
+          the materials leave with a Material Issue (and what is not used
+          comes back with a Material Return), both from "Create ▾" on the
+          submitted order; the goods come in with a Production Entry (coming
+          next).
         </p>
         <p>
           The list shows 25 orders a page, newest first, with the page buttons
@@ -5096,6 +5098,95 @@ export const MANUAL: Chapter[] = [
           "Cancel" (with a reason) is allowed only while nothing has been
           issued. Files go in "Attachments" at the right, also after Submit.
         </Note>
+      </>
+    ),
+  },
+  {
+    id: "material-issues",
+    title: "Material issue",
+    summary: "Materials sent to the shop floor for a manufacturing order, by scanning each package: checked against the pick list, at cost into Work in Progress.",
+    body: (
+      <>
+        <p>
+          A Material Issue sends materials out of the store to a submitted
+          manufacturing order. On a long order make one each day or each trip:
+          open the order and choose "Create ▾", then "Material Issue", as often
+          as needed. "Entry", then "Production", then "Material Issue" lists
+          them all with "Entry No", "Date", "Manufacturing Order", "Materials",
+          "Issued To", "Value ₹" and "Status".
+        </p>
+        <p>
+          Scan each package label in the "Scan Packages" box, or type its
+          number (PK-000123, or just 123) and press Enter. The system checks
+          the package against the order and fills in the item, bin, batch and
+          quantity. A package goes out whole; type a smaller "Issue Qty" if
+          only part of it is taken out. "Add All Picked" adds every package
+          still on the order's pick list in one go.
+        </p>
+        <p>
+          The "Check" column says "✓ On pick list" for a package the order
+          holds, and "⚠ Extra" (amber) for a package of a material of the order
+          that was not on its pick list: it is taken from free stock, so more
+          can be issued a second time. A package is refused, with the reason in
+          red, when it is not a material of the order, is held for another
+          order or pick list, is not in the order's "Materials From", or its
+          batch is on hold. Issuing more than the order needs is not stopped:
+          send back what is left with a Material Return.
+        </p>
+        <p>
+          "Issued To" starts with the order's supervisor. The "Pick List
+          Check" box at the right shows, for the whole order with this issue,
+          each material's "Needed" and "Issued", with "✓", "+ over" or "to go".
+          "Issues On This Order" lists the earlier ones.
+        </p>
+        <p>
+          "Submit" gives the number (MI/…). Each package leaves its bin at its
+          batch's own cost: Dr "Work in Progress", Cr each item group's stock
+          ledger ("Ledger Posting" shows it before and after). A customer's
+          goods (job work) are scanned the same way but move as quantity only.
+          The order counts what is issued and becomes "In Process"; the issued
+          packages leave its pick list. "Print" gives the "Material Issue Slip"
+          with a sign line for the person it went to. Only the Owner can cancel
+          a submitted issue (a draft can be cancelled by whoever made it), and
+          not after something of it has come back with a Material Return:
+          cancel that first.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "material-returns",
+    title: "Material return",
+    summary: "Materials not used, back from the shop floor to the store at the cost they went out at.",
+    body: (
+      <>
+        <p>
+          A Material Return brings back what went out to a manufacturing order
+          and was not used. Open the order and choose "Create ▾", then
+          "Material Return". "Entry", then "Production", then "Material
+          Return" lists them all.
+        </p>
+        <p>
+          Scan each package coming back (or type its number and press Enter).
+          Only a package that went out to this order and is not back yet is
+          taken. Its "Went Out" quantity is filled in: if the bag was opened,
+          type in "Coming Back" what is left in it. The package keeps its
+          number and goes back to the bin shown in "Back To Bin" (the one it
+          came from to start with; pick another if it goes elsewhere).
+        </p>
+        <p>
+          Loose goods (issued without a package) are listed under "Loose Goods
+          Out With The Order": "Bring Back" adds one, type the quantity and pick
+          its "Package Type"; a new package is numbered on Submit and its label
+          can be printed from it.
+        </p>
+        <p>
+          "Submit" gives the number (MR/…). The goods come back at the cost
+          they went out at (the average of this order's issues of that item and
+          batch): Dr the stock ledger, Cr "Work in Progress". The order's
+          "Issued" goes down by what came back. Only the Owner can cancel a
+          submitted return, and not once a package it made has been used.
+        </p>
       </>
     ),
   },
