@@ -9802,7 +9802,7 @@ export const MANUAL: Chapter[] = [
     body: (
       <>
         <p>
-          Click "Reports" in the top menu and point at "Books". The reports there
+          Click "Reports" in the top menu and point at "Accounting". The reports there
           show the company picked at the top right and read straight from the books, so every submitted
           entry is in them. Anyone whose role may see accounts can open them.
           Each has the "Actions ▾" button with "Print" and "Download PDF".

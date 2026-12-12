@@ -276,7 +276,7 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
       ],
     ],
     [
-      "Books",
+      "Accounting",
       [
         ["Trial Balance", `#/companies/${id}/trial-balance`, props.books],
         ["Ledger Statement", `#/companies/${id}/ledger-statement`, props.books],
