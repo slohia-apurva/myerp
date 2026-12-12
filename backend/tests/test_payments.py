@@ -248,3 +248,57 @@ def test_make_payment_makes_one_draft_per_supplier_and_uses_a_saved_draft(
     assert _ap_bill(owner, g, ob_key) is None
     advice = call(owner, "get", f"payments/{sandi['id']}/").json()["lines"][0]
     assert advice["still_due"] == "0.00" and advice["pay_now"] == "21600.00"
+
+
+def test_an_advance_is_used_on_a_later_bill_and_a_set_off_posts_nothing(billed, owner, alpha):
+    """Sidharth, 2026-12-12, preview mockups/advances-forex/1."""
+    g = billed
+    key = f"pi-{g['inv']['id']}"
+    owed = _owed(alpha, g)
+    adv = _pay(owner, g, [], submit=True, on_account="3000.00")
+    assert adv.status_code == 201, adv.json()
+    adv = adv.json()
+    assert _owed(alpha, g) == owed - D("3000")
+
+    form = call(owner, "get", f"{_url(g)}bills/?supplier={g['local']}").json()
+    assert [(a["number"], a["left"]) for a in form["advances"]] == [(adv["number"], "3000.00")]
+
+    # Pay 5,000 of the bill using 2,000 of the advance: the bank pays 3,000.
+    use = [{"advance": adv["id"], "amount": "2000.00"}]
+    both = _pay(owner, g, [{"key": key, "amount": "5000.00"}], on_account="10", advances=use)
+    assert both.status_code == 400 and "not both" in str(both.json())
+    too_much = [{"advance": adv["id"], "amount": "3500.00"}]
+    over = _pay(owner, g, [{"key": key, "amount": "5000.00"}], advances=too_much)
+    assert over.status_code == 400 and "left of it" in str(over.json())
+    paid = _pay(owner, g, [{"key": key, "amount": "5000.00"}], submit=True, advances=use)
+    assert paid.status_code == 201, paid.json()
+    paid = paid.json()
+    assert (paid["total"], paid["advance_used"]) == ("3000.00", "2000.00")
+    assert _owed(alpha, g) == owed - D("6000")  # 3,000 advance + 3,000 now
+    with use_tenant(alpha):
+        assert gl_balance(Ledger.objects.get(pk=g["bank"])) == D("-6000")
+    ap = _ap_bill(owner, g, key)
+    assert ap["paid"] == "5000.00"
+    assert _ap_bill(owner, g, f"pv-{adv['id']}")["balance"] == "-1000.00"
+
+    # The last 1,000 of the advance settles more of the bill: nothing posts, no bank.
+    rest = [{"advance": adv["id"], "amount": "1000.00"}]
+    off = _pay(owner, g, [{"key": key, "amount": "1000.00"}], submit=True, advances=rest,
+               bank_account=None)  # fmt: skip
+    assert off.status_code == 201, off.json()
+    off = off.json()
+    assert off["set_off_only"] is True and off["number"] and off["total"] == "0.00"
+    assert _owed(alpha, g) == owed - D("6000")
+    assert _ap_bill(owner, g, key)["paid"] == "6000.00"
+    assert _ap_bill(owner, g, f"pv-{adv['id']}") is None  # fully used
+    pdf = call(owner, "get", f"payments/{off['id']}/pdf/?download=1")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+
+    # The advance cannot be cancelled while used; cancelling the users frees it.
+    gone = call(owner, "post", f"payments/{adv['id']}/cancel/", {"reason": "x"})
+    assert gone.status_code == 400 and paid["number"] in str(gone.json())
+    for p in (off, paid):
+        back = call(owner, "post", f"payments/{p['id']}/cancel/", {"reason": "x"})
+        assert back.status_code == 200, back.json()
+    assert _ap_bill(owner, g, f"pv-{adv['id']}")["balance"] == "-3000.00"
+    assert _owed(alpha, g) == owed - D("3000")

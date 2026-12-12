@@ -223,6 +223,12 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
              Paragraph(_money(p.on_account), body_r), ""]
         )  # fmt: skip
         sums[4] += p.on_account
+    for u in data.get("advances", []):
+        rows.append(
+            [Paragraph(t(f"Less advance {u['number']} of {_dmy(u['date'])}"), body), "", "",
+             "", "", "", Paragraph(f"− {_money(u['amount'])}", body_r), ""]
+        )  # fmt: skip
+        sums[4] -= Decimal(str(u["amount"]))
     n = len(data["lines"])
     rows.append(
         [Paragraph(f"{n} bill{'' if n == 1 else 's'}", tot), ""]
@@ -248,7 +254,12 @@ def payment_pdf(p: Payment, office: bool = False) -> bytes:
     amount = Table(
         [
             [
-                Paragraph(f"Amount paid <b>{t(words.amount(p.total))}</b>", body),
+                Paragraph(
+                    "Settled from the advance above: no money paid now"
+                    if data.get("set_off_only")
+                    else f"Amount paid <b>{t(words.amount(p.total))}</b>",
+                    body,
+                ),
                 Paragraph(
                     f"₹{_money(p.total)}" if rupee else f"Rs {_money(p.total)}",
                     style("am", S.GRAND, 11, bold, DEEP, "right"),

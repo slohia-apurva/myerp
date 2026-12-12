@@ -498,6 +498,17 @@ export function PayablesPage({ companyId, canMail, canPay }: { companyId: number
                   <tr className={ticked[r.id] ? "selected" : ""}>
                     <td className="no-print tick-col">
                       {Number(r.balance) > 0 && <input type="checkbox" aria-label={`Tick bill ${r.bill_no}`} checked={!!ticked[r.id]} onChange={(e) => tick(r, e.target.checked)} />}
+                      {/* An advance On Account: "Set Off" against the supplier's oldest bills (2026-12-12, preview advances-forex/1). */}
+                      {canPay && String(r.id).startsWith("pv-") && (
+                        <button
+                          type="button"
+                          className="link"
+                          title="Use this advance on the supplier's open bills"
+                          onClick={() => openTab(`#/companies/${companyId}/payments?form=new&supplier=${r.supplier_id}&setoff=${String(r.id).slice(3)}`)}
+                        >
+                          Set Off
+                        </button>
+                      )}
                     </td>
                     {shown.map((c) => (
                       <td key={c.key} className={c.num ? "num" : c.nowrap ? "nowrap" : undefined}>

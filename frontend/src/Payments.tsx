@@ -46,7 +46,10 @@ type OpenBill = {
   balance: string;
   in_draft: { id: number; date: string }[];
 };
-type Bills = { bills: OpenBill[]; total_due: string; overdue: string; advance: string; credit_term: string; pan: string };
+/** An earlier "On Account" advance that can settle bills (2026-12-12, preview advances-forex/1). */
+type OpenAdvance = { advance: number; number: string; date: string; paid: string; used_earlier: string; left: string; in_draft: { id: number; date: string }[] };
+type UsedAdvance = { advance: number; number: string; date: string; paid: string; amount: string };
+type Bills = { bills: OpenBill[]; advances?: OpenAdvance[]; total_due: string; overdue: string; advance: string; credit_term: string; pan: string };
 type Line = {
   key: string;
   invoice: number | null;
@@ -84,6 +87,9 @@ type Payment = {
   bank_account_detail: Account | null;
   narration: string;
   on_account: string;
+  advance_used?: string;
+  set_off_only?: boolean;
+  advances?: UsedAdvance[];
   total: string;
   cancel_reason: string;
   created_by_name: string;
@@ -284,7 +290,8 @@ function PaymentList({ companyId, canCreate }: { companyId: number; canCreate: b
 
 // The bills paid, as the view and the advice show them -------------------------------------------
 
-function PaidTable({ lines, onAccount }: { lines: Line[]; onAccount: string }) {
+function PaidTable({ lines, onAccount, advances = [] }: { lines: Line[]; onAccount: string; advances?: UsedAdvance[] }) {
+  const used = advances.reduce((n, a) => n + Number(a.amount), 0);
   const sum = (k: keyof Line) => lines.reduce((n, l) => n + Number(l[k] || 0), 0);
   return (
     <div className="table-scroll">
@@ -338,6 +345,17 @@ function PaidTable({ lines, onAccount }: { lines: Line[]; onAccount: string }) {
               <td />
             </tr>
           )}
+          {advances.map((a) => (
+            <tr key={`adv-${a.advance}`}>
+              <td colSpan={7}>
+                <b>Less advance {a.number}</b> <span className="small">paid {dmy(a.date)} On Account</span>
+              </td>
+              <td className="num">
+                <b>− {money(a.amount)}</b>
+              </td>
+              <td />
+            </tr>
+          ))}
         </tbody>
         <tfoot>
           <tr>
@@ -348,7 +366,7 @@ function PaidTable({ lines, onAccount }: { lines: Line[]; onAccount: string }) {
             <td className="num">{money(sum("tds"))}</td>
             <td className="num">{money(sum("dn"))}</td>
             <td className="num">{money(sum("paid_earlier"))}</td>
-            <td className="num">{money(sum("pay_now") + Number(onAccount || 0))}</td>
+            <td className="num">{money(sum("pay_now") + Number(onAccount || 0) - used)}</td>
             <td className="num">{money(sum("still_due"))}</td>
           </tr>
         </tfoot>
@@ -395,6 +413,9 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
   const [onAccount, setOnAccount] = useState(Number(p?.on_account ?? 0) ? String(p?.on_account) : "");
   // The ticked bills, by key ("pi-12", "ob-3"), with their Pay Now.
   const [pay, setPay] = useState<Record<string, string>>(() => Object.fromEntries((p?.lines ?? []).map((l) => [l.key, l.pay_now])));
+  // Earlier advances used on the ticked bills; "?setoff=<payment>" from Accounts Payable ticks one.
+  const [use, setUse] = useState<Record<string, string>>(() => Object.fromEntries((p?.advances ?? []).map((a) => [String(a.advance), a.amount])));
+  const [setOff, setSetOff] = useState(() => (p ? "" : hashParam("setoff") ?? ""));
   const [bills, setBills] = useState<Bills | null>(null);
   const [draftId, setDraftId] = useState<number | null>(p?.id ?? null);
   const [saved, setSaved] = useState(0);
@@ -412,11 +433,29 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
     if (!supplier) return setBills(null);
     api<Bills>(`v1/companies/${companyId}/payments/bills/?supplier=${supplier}&date=${date}${draftId ? `&payment=${draftId}` : ""}`).then(setBills, setError);
   }, [companyId, supplier, date, draftId, visits]);
+  // From Accounts Payable's "Set Off": the advance ticked, the oldest bills up to what is left of it.
+  useEffect(() => {
+    if (!setOff || !bills) return;
+    const a = bills.advances?.find((x) => String(x.advance) === setOff);
+    setSetOff("");
+    if (!a) return;
+    let left = Number(a.left);
+    const next: Record<string, string> = {};
+    for (const b of bills.bills) {
+      if (left <= 0) break;
+      const take = Math.min(left, Number(b.balance));
+      next[b.key] = take.toFixed(2);
+      left -= take;
+    }
+    setPay(next);
+    setUse({ [setOff]: (Number(a.left) - left).toFixed(2) });
+  }, [bills, setOff]);
   // A supplier picked: its Main account to start, its old ticks dropped.
   const pickSupplier = (v: string) => {
     if (v === supplier) return;
     setSupplier(v);
     setPay({});
+    setUse({});
     const s = suppliers.find((x) => String(x.id) === v);
     const main = s?.bank_accounts.find((a) => a.is_main) ?? s?.bank_accounts[0];
     setAccount(main ? String(main.id) : "");
@@ -429,7 +468,18 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
       return next;
     });
   const billsTotal = useMemo(() => Object.values(pay).reduce((n, v) => n + Number(v || 0), 0), [pay]);
-  const total = billsTotal + Number(onAccount || 0);
+  const usedTotal = useMemo(() => Object.values(use).reduce((n, v) => n + Number(v || 0), 0), [use]);
+  const toPay = billsTotal + Number(onAccount || 0);
+  // What the bank pays: the bills less the advances used. 0 with an advance = a set-off only.
+  const total = Math.round((toPay - usedTotal) * 100) / 100;
+  const setOffOnly = total === 0 && usedTotal > 0;
+  const useAdvance = (a: OpenAdvance, on: boolean) =>
+    setUse((prev) => {
+      const next = { ...prev };
+      if (on) next[String(a.advance)] = Math.min(Number(a.left), Math.max(0, billsTotal - usedTotal)).toFixed(2);
+      else delete next[String(a.advance)];
+      return next;
+    });
   const cash = mode === "cash";
 
   const close = () =>
@@ -453,6 +503,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
       narration,
       on_account: onAccount || "0",
       lines,
+      advances: Object.entries(use).map(([k, v]) => ({ advance: Number(k), amount: v || "0" })),
       submit,
     };
     try {
@@ -483,7 +534,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
     e.preventDefault();
     save(false);
   };
-  const ready = !!supplier && !!paidFrom && total > 0;
+  const ready = !!supplier && !!paidFrom && (total > 0 || setOffOnly);
   return (
     <section className="page item-edit">
       <PageHeader
@@ -575,7 +626,64 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
               </label>
             </div>
           </Fold>
-          <Fold title="Bills Paid" open summary={`₹${money(total)}`}>
+          {bills && ((bills.advances ?? []).length > 0 || Object.keys(use).length > 0) && (
+            <Fold title="Advances To Use" open summary={usedTotal ? `₹${money(String(usedTotal))} used` : `${(bills.advances ?? []).length} open`}>
+              <div className="table-scroll">
+                <table className="grid po-lines">
+                  <thead>
+                    <tr>
+                      <th className="no-print">Use</th>
+                      <th>Advance</th>
+                      <th>Date</th>
+                      <th className="num">Paid ₹</th>
+                      <th className="num">Used Earlier ₹</th>
+                      <th className="num">Left ₹</th>
+                      <th className="num">Use Now ₹</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(bills.advances ?? []).map((a) => {
+                      const on = use[String(a.advance)] !== undefined;
+                      return (
+                        <tr key={a.advance} className={on ? "selected" : undefined}>
+                          <td className="no-print">
+                            <input type="checkbox" aria-label={`Use advance ${a.number}`} checked={on} onChange={(e) => useAdvance(a, e.target.checked)} />
+                          </td>
+                          <td>
+                            <a href={`${base(companyId)}?view=${a.advance}`} target="_blank" rel="noreferrer">
+                              {a.number}
+                            </a>
+                            <div className="small">On Account{a.in_draft.length > 0 ? ` · in draft payment of ${a.in_draft.map((d) => d.date).join(", ")}` : ""}</div>
+                          </td>
+                          <td className="nowrap">{dmy(a.date)}</td>
+                          <td className="num">{money(a.paid)}</td>
+                          <td className="num">{amt(a.used_earlier)}</td>
+                          <td className="num">{money(a.left)}</td>
+                          <td className="num">
+                            {on && (
+                              <input
+                                className="num"
+                                inputMode="decimal"
+                                aria-label={`Use now of ${a.number}`}
+                                value={use[String(a.advance)]}
+                                onChange={(e) => setUse((prev) => ({ ...prev, [String(a.advance)]: e.target.value }))}
+                              />
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="small">
+                Advances paid earlier "On Account" to this supplier. Ticking one takes what is left of it, up to the bills ticked; it can be lowered. Using an advance posts
+                nothing more (it was debited to the supplier when paid): the bank pays only the bills less the advances used. When the advances cover the bills, this voucher is
+                an Advance Set-Off: no money moves, nothing posts, and Pay To Account and the UTR are not needed.
+              </p>
+            </Fold>
+          )}
+          <Fold title="Bills Paid" open summary={setOffOnly ? "Advance Set-Off" : `₹${money(String(total))}`}>
             {!supplier && <p className="small">Pick the supplier: its open bills list here.</p>}
             {bills && (
               <div className="table-scroll">
@@ -673,11 +781,29 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
                       <td colSpan={8}>
                         {Object.keys(pay).length} {Object.keys(pay).length === 1 ? "bill" : "bills"} ticked
                       </td>
-                      <td className="num">Amount Paid</td>
+                      <td className="num">{usedTotal ? "Bills Paid" : "Amount Paid"}</td>
                       <td className="num">
-                        <b>{money(total)}</b>
+                        <b>{money(String(usedTotal ? toPay : total))}</b>
                       </td>
                     </tr>
+                    {usedTotal > 0 && (
+                      <>
+                        <tr>
+                          <td />
+                          <td colSpan={8} />
+                          <td className="num">Less Advances Used</td>
+                          <td className="num">− {money(String(usedTotal))}</td>
+                        </tr>
+                        <tr>
+                          <td />
+                          <td colSpan={8}>{setOffOnly && <span className="pill on">Advance Set-Off: no money paid now</span>}</td>
+                          <td className="num">Paid From Bank Now</td>
+                          <td className="num">
+                            <b>{money(String(total))}</b>
+                          </td>
+                        </tr>
+                      </>
+                    )}
                   </tfoot>
                 </table>
               </div>
@@ -918,7 +1044,7 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
             </dl>
           </Fold>
           <Fold title="Bills Paid" open summary={`₹${money(p.total)}`}>
-            <PaidTable lines={p.lines ?? []} onAccount={p.on_account} />
+            <PaidTable lines={p.lines ?? []} onAccount={p.on_account} advances={p.advances ?? []} />
           </Fold>
           <LedgerPosting url={`v1/payments/${p.id}/ledger-posting/`} stamp={p.status} />
           <Connections companyId={companyId} kind="payment" id={p.id} stamp={p.status} />
