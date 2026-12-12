@@ -41,6 +41,7 @@ from buying.api import VIEW, _check, _company
 from buying.models import (
     DebitNote,
     Payment,
+    PaymentAdvanceUse,
     PaymentLine,
     PurchaseInvoice,
     PurchaseInvoiceTds,
@@ -331,7 +332,34 @@ def _payments(company, as_on, out: list[Bill], ledgers, branch: int | None) -> N
     ).select_related("supplier__party__credit_term", "supplier__salesman")
     if branch:
         advances = advances.filter(branch_id=branch)
+    advances = list(advances)
+    # What later vouchers used of each advance (2026-12-12): submitted ones by
+    # `as_on` take it off; drafts only say so.
+    used: dict[int, Decimal] = defaultdict(lambda: ZERO)
+    used_notes: dict[int, list[str]] = defaultdict(list)
+    drafts: dict[int, list[tuple]] = defaultdict(list)
+    for adv, pay_id, number, status, day, amount in (
+        PaymentAdvanceUse.objects.filter(advance__in=advances)
+        .exclude(payment__status=Payment.CANCELLED)
+        .order_by("payment__pay_date", "payment_id")
+        .values_list(
+            "advance_id",
+            "payment_id",
+            "payment__number",
+            "payment__status",
+            "payment__pay_date",
+            "amount",
+        )
+    ):
+        if status == Payment.DRAFT:
+            drafts[adv].append((pay_id, amount))
+        elif day <= as_on:
+            used[adv] += amount
+            used_notes[adv].append(number)
     for p in advances:
+        left = p.on_account - used[p.pk]
+        if left <= 0:
+            continue
         out.append(
             Bill(
                 key=f"pv-{p.pk}",
@@ -341,8 +369,11 @@ def _payments(company, as_on, out: list[Bill], ledgers, branch: int | None) -> N
                 our_no="On Account",
                 bill_date=p.pay_date,
                 amount=-p.on_account,
+                paid=-used[p.pk],
+                paid_notes=used_notes[p.pk],
                 parts=[[p.pay_date, -p.on_account]],
                 branch_id=p.branch_id,
+                drafts=drafts[p.pk],
             )
         )
 

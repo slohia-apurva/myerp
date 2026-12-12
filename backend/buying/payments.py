@@ -41,7 +41,7 @@ from rest_framework.views import APIView
 from buying import payables
 from buying.api import _company
 from buying.invoices import _text
-from buying.models import Payment, PaymentLine, PurchaseInvoice
+from buying.models import Payment, PaymentAdvanceUse, PaymentLine, PurchaseInvoice
 from core import attachments, numbering, paging
 from core.api import Signed
 from core.companies import visible_companies
@@ -141,6 +141,11 @@ def _bill_out(b: payables.Bill, payment_id: int | None = None) -> dict:
 # Saving ----------------------------------------------------------------------
 
 
+class AdvanceSerializer(serializers.Serializer):
+    advance = serializers.IntegerField()
+    amount = serializers.DecimalField(max_digits=18, decimal_places=2)
+
+
 class LineSerializer(serializers.Serializer):
     key = serializers.RegexField(r"^(pi|ob)-\d+$")
     amount = serializers.DecimalField(max_digits=18, decimal_places=2)
@@ -159,6 +164,7 @@ class PaymentSerializer(serializers.Serializer):
         max_digits=18, decimal_places=2, required=False, default=ZERO
     )
     lines = LineSerializer(many=True, required=False, default=list)
+    advances = AdvanceSerializer(many=True, required=False, default=list)
     submit = serializers.BooleanField(required=False, default=False)
 
 
@@ -222,6 +228,99 @@ def _lines(p: Payment, wanted: list[dict]) -> list[PaymentLine]:
     return out
 
 
+# Advances used (Sidharth, 2026-12-12, preview mockups/advances-forex/1) -------
+
+
+def _used_elsewhere(advance: Payment, p: Payment | None, drafts: bool = False) -> Decimal:
+    """What other vouchers used of the advance: submitted ones (and drafts too
+    when `drafts`)."""
+    rows = PaymentAdvanceUse.objects.filter(advance=advance)
+    rows = rows.exclude(payment__status=Payment.CANCELLED)
+    if not drafts:
+        rows = rows.filter(payment__status=Payment.SUBMITTED)
+    if p is not None and p.pk:
+        rows = rows.exclude(payment=p)
+    return sum(rows.values_list("amount", flat=True), ZERO)
+
+
+def _advances(company: Company, supplier: Ledger, day: datetime.date | None):
+    """The supplier's submitted "On Account" advances paid by `day`."""
+    rows = Payment.objects.filter(
+        company=company, supplier=supplier, status=Payment.SUBMITTED, on_account__gt=0
+    )
+    if day is not None:
+        rows = rows.filter(pay_date__lte=day)
+    return rows.order_by("pay_date", "pk")
+
+
+def open_advances(company, supplier, day, payment: Payment | None = None) -> list[dict]:
+    """For the form's "Advances To Use": each advance with what is left."""
+    out = []
+    for a in _advances(company, supplier, day):
+        earlier = _used_elsewhere(a, payment)
+        left = a.on_account - earlier
+        if left <= 0:
+            continue
+        drafts = (
+            PaymentAdvanceUse.objects.filter(advance=a, payment__status=Payment.DRAFT)
+            .exclude(payment=payment if payment is not None and payment.pk else None)
+            .values_list("payment_id", "payment__created_at")
+        )
+        out.append(
+            {
+                "advance": a.pk,
+                "number": a.number,
+                "date": a.pay_date,
+                "paid": payables.money(a.on_account),
+                "used_earlier": payables.money(earlier),
+                "left": payables.money(left),
+                "in_draft": [
+                    {"id": pid, "date": _dmy(timezone.localtime(at).date())} for pid, at in drafts
+                ],
+            }
+        )
+    return out
+
+
+def _uses(p: Payment, wanted: list[dict]) -> list[PaymentAdvanceUse]:
+    """The advances ticked, each no more than what is left of it."""
+    out, seen = [], set()
+    for n, w in enumerate(wanted, start=1):
+        a = (
+            Payment.objects.filter(
+                pk=w["advance"], company=p.company, supplier=p.supplier, on_account__gt=0
+            )
+            .exclude(pk=p.pk)
+            .first()
+        )
+        if a is None or a.status != Payment.SUBMITTED:
+            raise ValidationError(
+                {"advances": [f"Line {n}: pick a submitted advance of {p.supplier.name}."]}
+            )
+        if a.pk in seen:
+            raise ValidationError({"advances": [f"{a.number} is ticked twice."]})
+        seen.add(a.pk)
+        if a.pay_date > p.pay_date:
+            raise ValidationError(
+                {"advances": [f"{a.number} is dated {_dmy(a.pay_date)}, after this voucher."]}
+            )
+        amount = w["amount"]
+        if amount <= 0:
+            raise ValidationError({"advances": [f"{a.number}: Use Now must be more than 0."]})
+        left = a.on_account - _used_elsewhere(a, p)
+        if amount > left:
+            raise ValidationError(
+                {
+                    "advances": [
+                        f"{a.number}: Use Now {payables.money(amount)} is more than the "
+                        f"{payables.money(left)} left of it."
+                    ]
+                }
+            )
+        out.append(PaymentAdvanceUse(payment=p, position=n, advance=a, amount=amount))
+    return out
+
+
 def _branch(p: Payment, lines: list[PaymentLine]) -> Branch:
     """The latest bill's branch, else the head office."""
     ids = [ln.invoice_id for ln in lines if ln.invoice_id]
@@ -255,20 +354,50 @@ def _save(p: Payment, data: dict) -> None:
         if p.bank_account is None:
             raise ValidationError({"bank_account": ["Pick one of the supplier's bank accounts."]})
     lines = _lines(p, data.get("lines") or [])
-    p.total = sum((ln.amount for ln in lines), ZERO) + p.on_account
-    if p.total <= 0:
+    uses = _uses(p, data.get("advances") or [])
+    bills = sum((ln.amount for ln in lines), ZERO)
+    if bills + p.on_account <= 0:
         raise ValidationError({"lines": ["Tick a bill to pay, or put an amount On Account."]})
+    p.advance_used = sum((u.amount for u in uses), ZERO)
+    if uses and p.on_account:
+        raise ValidationError(
+            {"on_account": ["Use an earlier advance or pay a new one On Account, not both."]}
+        )
+    if p.advance_used > bills:
+        raise ValidationError(
+            {
+                "advances": [
+                    f"The advances used, {payables.money(p.advance_used)}, are more than the "
+                    f"bills ticked, {payables.money(bills)}."
+                ]
+            }
+        )
+    p.total = bills + p.on_account - p.advance_used
     p.branch = _branch(p, lines)
     p.save()
     p.lines.all().delete()
     PaymentLine.objects.bulk_create(lines)
+    p.advances_used.all().delete()
+    for u in uses:
+        u.payment = p
+    PaymentAdvanceUse.objects.bulk_create(uses)
+
+
+def set_off_only(p: Payment) -> bool:
+    """Earlier advances cover the bills: no money moves, nothing posts."""
+    return p.total == 0 and p.advance_used > 0
 
 
 def _plan(p: Payment) -> list[GLLine]:
+    if set_off_only(p):
+        return []
     bills = ", ".join(_line_bill_no(ln) for ln in p.lines.select_related("invoice", "opening_bill"))
     what = f"Paid against {bills}" if bills else "Paid on account"
     if bills and p.on_account:
         what += f"; {payables.money(p.on_account)} on account"
+    if p.advance_used:
+        used = ", ".join(u.advance.number for u in p.advances_used.select_related("advance"))
+        what += f"; less advance {used} {payables.money(p.advance_used)}"
     how = " ".join(x for x in [MODE_LABELS.get(p.mode, ""), p.reference] if x)
     return [
         GLLine(p.supplier, debit=p.total, remarks=what),
@@ -285,7 +414,7 @@ def _line_bill_no(ln: PaymentLine) -> str:
 def _submit(p: Payment, user) -> None:
     attachments.require_file(p, KIND)
     # The bank pays from the bank upload file, which needs the supplier's account.
-    if p.mode in ("neft", "rtgs", "imps") and p.bank_account_id is None:
+    if p.mode in ("neft", "rtgs", "imps") and p.bank_account_id is None and not set_off_only(p):
         raise ValidationError(
             {"bank_account": ["Pick the supplier's bank account to pay to before Submit."]}
         )
@@ -294,10 +423,16 @@ def _submit(p: Payment, user) -> None:
     lines = _lines(p, wanted)
     p.lines.all().delete()
     PaymentLine.objects.bulk_create(lines)
+    # And what is left of each advance used: another voucher may have used it.
+    Payment.objects.select_for_update().filter(
+        pk__in=[u.advance_id for u in p.advances_used.all()]
+    ).exists()
+    _uses(p, [{"advance": u.advance_id, "amount": u.amount} for u in p.advances_used.all()])
     p.number = numbering.next_document_number(p.company, KIND, p.pay_date, p.branch)
     p.save()
-    voucher = Voucher(p.company, p.branch, p.pay_date, KIND, p.pk, p.number, user)
-    service.post(voucher, gl=_plan(p))
+    if not set_off_only(p):
+        voucher = Voucher(p.company, p.branch, p.pay_date, KIND, p.pk, p.number, user)
+        service.post(voucher, gl=_plan(p))
     p.status = Payment.SUBMITTED
     p.submitted_at = timezone.now()
     p.submitted_by = user
@@ -305,7 +440,15 @@ def _submit(p: Payment, user) -> None:
 
 
 def _cancel(p: Payment, user, reason: str) -> None:
-    if p.status == Payment.SUBMITTED:
+    using = (
+        PaymentAdvanceUse.objects.filter(advance=p)
+        .exclude(payment__status=Payment.CANCELLED)
+        .select_related("payment")
+    )
+    if using:
+        names = ", ".join(sorted({u.payment.number or "a draft payment" for u in using}))
+        raise ValidationError({"detail": f"Its advance is used on {names}; cancel that first."})
+    if p.status == Payment.SUBMITTED and not set_off_only(p):
         service.cancel(KIND, p.pk, user)
     p.status = Payment.CANCELLED
     p.cancel_reason = reason[:200]
@@ -367,6 +510,18 @@ def _out(p: Payment, lines: bool = True) -> dict:
         "bank_account_detail": _account_out(p.bank_account),
         "narration": p.narration,
         "on_account": p.on_account,
+        "advance_used": p.advance_used,
+        "set_off_only": set_off_only(p),
+        "advances": [
+            {
+                "advance": u.advance_id,
+                "number": u.advance.number,
+                "date": u.advance.pay_date,
+                "paid": payables.money(u.advance.on_account),
+                "amount": payables.money(u.amount),
+            }
+            for u in p.advances_used.select_related("advance")
+        ],
         "total": p.total,
         "cancel_reason": p.cancel_reason,
         "created_by_name": p.created_by.display_name if p.created_by else "",
@@ -507,7 +662,9 @@ class PaymentListView(APIView):
         if view in (Payment.DRAFT, Payment.SUBMITTED, Payment.CANCELLED):
             rows = rows.filter(status=view)
         elif view == "no_utr":
-            rows = rows.filter(status=Payment.SUBMITTED, reference="").exclude(mode="cash")
+            rows = rows.filter(status=Payment.SUBMITTED, reference="", total__gt=0).exclude(
+                mode="cash"
+            )
         if supplier := request.query_params.get("supplier"):
             rows = rows.filter(supplier_id=int(supplier) if supplier.isdigit() else 0)
         if "page" in request.query_params:
@@ -690,6 +847,12 @@ class PaymentBillsView(APIView):
             _text(
                 {
                     "bills": [_bill_out(b, payment_id) for b in bills],
+                    "advances": open_advances(
+                        company,
+                        supplier,
+                        day,
+                        Payment.objects.filter(pk=payment_id).first() if payment_id else None,
+                    ),
                     "total_due": payables.money(due),
                     "overdue": payables.money(overdue),
                     "advance": payables.money(advance),

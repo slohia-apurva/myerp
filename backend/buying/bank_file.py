@@ -158,6 +158,7 @@ def waiting(company: Company, bank, sent: bool):
         status=Payment.SUBMITTED,
         reference="",
         mode__in=BANK_MODES,
+        total__gt=0,  # an advance set-off moves no money
     )
     if not sent:
         rows = rows.filter(bank_file_at__isnull=True)

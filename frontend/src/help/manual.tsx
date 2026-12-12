@@ -7120,6 +7120,22 @@ export const MANUAL: Chapter[] = [
             until it is set against bills.
           </li>
           <li>
+            "Advances To Use" lists the supplier's earlier "On Account"
+            advances with what is "Left" of each. Tick one to use it on the
+            ticked bills: "Use Now ₹" fills with what is left, up to the bills,
+            and can be lowered. The bank then pays only the bills less the
+            advances ("Less Advances Used", "Paid From Bank Now"); using an
+            advance posts nothing more, because it was debited to the supplier
+            when it was paid. When the advances cover the bills, the voucher is
+            an "Advance Set-Off": no money moves, nothing posts, and no Pay To
+            Account or UTR is needed. On Accounts Payable ("Bills" view), the
+            "Set Off" button on an advance line opens a new payment with that
+            advance and the supplier's oldest bills ticked. A voucher either
+            uses advances or pays a new one On Account, not both. An advance
+            cannot be cancelled while a voucher uses it: cancel that voucher
+            first.
+          </li>
+          <li>
             A bill already in another draft payment says "in draft payment of
             …". "Submit" checks every balance again, so a bill is never paid
             twice.

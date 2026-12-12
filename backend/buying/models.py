@@ -2177,6 +2177,9 @@ class Payment(models.Model):
     cheque_date = models.DateField(null=True, blank=True)
     narration = models.TextField(blank=True)
     on_account = models.DecimalField(**MONEY, default=Decimal("0"))
+    # Earlier "On Account" advances used on this voucher's bills (2026-12-12,
+    # preview advances-forex/1): `total` is what the bank pays, bills less this.
+    advance_used = models.DecimalField(**MONEY, default=Decimal("0"))
     total = models.DecimalField(**MONEY, default=Decimal("0"))
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     cancel_reason = models.CharField(max_length=200, blank=True)
@@ -2205,6 +2208,24 @@ class Payment(models.Model):
 
     def __str__(self) -> str:
         return self.number or f"Draft payment {self.pk}"
+
+
+class PaymentAdvanceUse(models.Model):
+    """An earlier payment's "On Account" advance used on this payment's bills
+    (Sidharth, 2026-12-12, preview mockups/advances-forex/1). It posts nothing:
+    the advance was debited to the supplier when it was paid; this only
+    settles the bills bill-wise."""
+
+    payment = models.ForeignKey(Payment, on_delete=models.CASCADE, related_name="advances_used")
+    position = models.PositiveSmallIntegerField()
+    advance = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="advance_uses")
+    amount = models.DecimalField(**MONEY, validators=[MinValueValidator(Decimal("0.01"))])
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.advance_id} used on {self.payment_id}: {self.amount}"
 
 
 class PaymentLine(models.Model):
