@@ -177,32 +177,36 @@ def statement_story(data: dict, company, scale: str) -> list:
     notes_at = len(rows) - 1
     sign = data["signature"]
     made = f"Prepared from the books on {datetime.date.today().strftime('%d-%m-%Y')}"
-    signers = Table(
-        [[c.p(x, S.SIGN, True, "center") for x in sign["signers"]]],
-        colWidths=[None] * len(sign["signers"]),
-    )
-    signers.setStyle(TableStyle([("TOPPADDING", (0, 0), (-1, -1), S.GAP * 4)]))
-    block = [c.p(sign["for"], S.SIGN, align="center"), signers]
-    rows.append([c.p(made), "", block] + [""] * (cols - 3))
+    names = [c.kit.t(x).replace(" ", "&nbsp;") for x in sign["signers"]]
+    rows.append([c.p(made), "", c.p(sign["for"], S.SIGN, align="center")] + [""] * (cols - 3))
     sign_at = len(rows) - 1
+    if len(names) == cols - 2:  # one signer under each amount column
+        rows.append(["", ""] + [c.p(n, S.SIGN, True, "center", raw=True) for n in names])
+    else:
+        together = c.p("&nbsp;&nbsp;&nbsp;&nbsp;".join(names), S.SIGN, True, "center", raw=True)
+        rows.append(["", "", together] + [""] * (cols - 3))
+    signed_at = len(rows) - 1
     style += [
         ("BOX", (0, 0), (-1, -1), 0.8, black),
         ("LINEBEFORE", (1, heads_at), (-1, last), 0.8, black),
         ("LINEABOVE", (0, notes_at), (-1, notes_at), 0.8, black),
         ("LINEBEFORE", (1, notes_at), (-1, notes_at), 0.8, black),
         ("LINEABOVE", (0, sign_at), (-1, sign_at), 0.8, black),
-        ("SPAN", (0, sign_at), (1, sign_at)),
+        ("SPAN", (0, sign_at), (1, signed_at)),
         ("SPAN", (2, sign_at), (-1, sign_at)),
-        ("LINEBEFORE", (2, sign_at), (2, sign_at), 0.8, black),
-        ("VALIGN", (0, sign_at), (1, sign_at), "BOTTOM"),
-        ("TOPPADDING", (0, sign_at), (-1, sign_at), S.GAP),
-        ("BOTTOMPADDING", (0, sign_at), (-1, sign_at), S.GAP * 2),
+        ("LINEBEFORE", (2, sign_at), (2, signed_at), 0.8, black),
         ("TOPPADDING", (0, 0), (-1, -1), S.CELL_PAD),
         ("BOTTOMPADDING", (0, 0), (-1, -1), S.CELL_PAD),
         ("TOPPADDING", (0, head_end + 1), (-1, head_end + 1), S.HEAD_PAD),
         ("BOTTOMPADDING", (0, head_end + 1), (-1, head_end + 1), S.HEAD_PAD),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("VALIGN", (0, sign_at), (1, signed_at), "BOTTOM"),
+        ("TOPPADDING", (0, sign_at), (-1, sign_at), S.GAP),
+        ("TOPPADDING", (2, signed_at), (-1, signed_at), S.GAP * 5),
+        ("BOTTOMPADDING", (0, signed_at), (-1, signed_at), S.GAP * 2),
     ]
+    if len(names) != cols - 2:
+        style.append(("SPAN", (2, signed_at), (-1, signed_at)))
     table = Table(rows, colWidths=_widths(width, compare, True), repeatRows=0)
     table.setStyle(TableStyle(style))
     return [table]
