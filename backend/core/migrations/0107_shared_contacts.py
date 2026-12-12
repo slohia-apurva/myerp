@@ -138,6 +138,11 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.RunPython(make_contacts, migrations.RunPython.noop),
+        # The rows just changed leave deferred foreign-key checks pending, and
+        # PostgreSQL will not ALTER a table with pending trigger events: run
+        # them now, before the constraints below are added (staging deploys
+        # failed on this, 2026-12-11).
+        migrations.RunSQL("SET CONSTRAINTS ALL IMMEDIATE", migrations.RunSQL.noop),
         migrations.AddConstraint(
             model_name="contact",
             constraint=models.UniqueConstraint(
