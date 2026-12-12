@@ -7407,6 +7407,39 @@ export const MANUAL: Chapter[] = [
             of last month's TDS still unpaid, by section.
           </li>
         </ul>
+        <p>
+          <b>Download Challans.</b> On the TDS Payment list, "Download Challans"
+          brings in the challans the government holds for the company's TAN
+          (its challan status, or CSI, file) and matches them to the TDS
+          payments.
+        </p>
+        <ul>
+          <li>
+            Pick "Deposited From" and "To", type the "Mobile Registered for the
+            TAN" and click "Send OTP". Type the OTP that comes to that mobile
+            and click "Download". The mobile is remembered for next time.
+          </li>
+          <li>
+            Or download the CSI file yourself from the bank or the TIN site and
+            click "Upload CSI File". A challan already brought in is never
+            added twice.
+          </li>
+          <li>
+            Each challan matches a submitted TDS Payment section that has no
+            challan yet, of the same amount (or the payment's only section with
+            its interest), paid within 10 days of the deposit date. The section
+            then gets the challan's BSR code, date and serial number, as "Set
+            Challan" does. "Challans" lists each one with "Matched To"; one with
+            nothing to match says "Not in books", with "Make TDS Payment" to
+            enter it. The Owner can "Unmatch" a wrong match.
+          </li>
+          <li>
+            Cancelling a TDS payment lets its challans go, so they match the
+            corrected payment at the next download or upload. Lines of the
+            file that could not be read are listed after the download, never
+            guessed.
+          </li>
+        </ul>
       </>
     ),
   },

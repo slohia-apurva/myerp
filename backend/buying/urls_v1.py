@@ -49,6 +49,7 @@ from buying import (
     supplier_summary,
     tds,
     tds_certificates,
+    tds_challans,
     tds_check,
     tds_payments,
     tds_register,
@@ -630,6 +631,31 @@ urlpatterns = [
         "tds-payments/<int:pk>/ledger-posting/",
         tds_payments.TdsPaymentPostingView.as_view(),
         name="tds-payment-posting",
+    ),
+    path(
+        "companies/<int:pk>/tds-challans/",
+        tds_challans.ChallanListView.as_view(),
+        name="tds-challans",
+    ),
+    path(
+        "companies/<int:pk>/tds-challans/otp/",
+        tds_challans.ChallanOtpView.as_view(),
+        name="tds-challans-otp",
+    ),
+    path(
+        "companies/<int:pk>/tds-challans/verify/",
+        tds_challans.ChallanVerifyView.as_view(),
+        name="tds-challans-verify",
+    ),
+    path(
+        "companies/<int:pk>/tds-challans/upload/",
+        tds_challans.ChallanUploadView.as_view(),
+        name="tds-challans-upload",
+    ),
+    path(
+        "tds-challans/<int:pk>/unmatch/",
+        tds_challans.ChallanForgetView.as_view(),
+        name="tds-challan-unmatch",
     ),
     path(
         "companies/<int:pk>/stock-check/",

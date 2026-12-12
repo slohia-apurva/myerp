@@ -93,6 +93,23 @@ def _tds_payments(company):
 register_entries(
     "TDS payments", lambda c: _tds_payments(c).count(), lambda c: _tds_payments(c).delete()
 )
+
+
+def _tds_challans(company):
+    from buying.models import TdsChallan, TdsChallanDownload
+
+    rows = TdsChallan.objects.all()
+    files = TdsChallanDownload.objects.all()
+    if company:
+        rows, files = rows.filter(company=company), files.filter(company=company)
+    return rows, files
+
+
+register_entries(
+    "Downloaded TDS challans",
+    lambda c: _tds_challans(c)[0].count(),
+    lambda c: [q.delete() for q in _tds_challans(c)],
+)
 register_entries(
     "TDS adjustments",
     lambda c: _tds_adjustments(c).count(),

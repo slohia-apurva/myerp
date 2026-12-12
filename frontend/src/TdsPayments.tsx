@@ -1,5 +1,5 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import { api, type SignedIn } from "./api";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { api, upload, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { PageHeader } from "./Brand";
@@ -79,6 +79,7 @@ export function TdsPaymentsPage({ companyId, session }: { companyId: number; ses
   const view = Number(hashParam("view"));
   if (form && can("create")) return <FormTab companyId={companyId} form={form} owner={owner} />;
   if (view > 0) return <PaymentView companyId={companyId} id={view} can={can} owner={owner} />;
+  if (hashParam("challans")) return <ChallansPage companyId={companyId} canCreate={can("create")} owner={owner} />;
   return <PaymentList companyId={companyId} canCreate={can("create")} />;
 }
 
@@ -128,6 +129,9 @@ function PaymentList({ companyId, canCreate }: { companyId: number; canCreate: b
         sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "payment" : "payments"}. TDS deducted in a month is paid by the 7th of the next month (30 April for March).`}
         actions={
           <>
+            <button type="button" className="secondary" onClick={() => openTab(`${base(companyId)}?challans=1`)}>
+              Download Challans
+            </button>
             {printing.menu([...printing.items, columns.item])}
             {canCreate && (
               <button type="button" onClick={() => openTab(`${base(companyId)}?form=new`)}>
@@ -768,6 +772,236 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
           </SidePanel>
         </DocSide>
       </div>
+    </section>
+  );
+}
+
+// Download Challans ---------------------------------------------------------------------------
+
+type Challan = {
+  id: number;
+  bsr_code: string;
+  challan_date: string;
+  challan_serial: string;
+  cin: string;
+  amount: string;
+  major_head: string;
+  minor_head: string;
+  section: string;
+  payment: number | null;
+  payment_number: string;
+  month: string;
+};
+type ChallanList = { tan: string; sandbox: boolean; mobile: string; from: string; to: string; challans: Challan[] };
+type TakenIn = { read: number; new: number; matched: number; unread: string[] };
+
+const monthsAgo = (n: number) => {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() - n);
+  return d.toISOString().slice(0, 10);
+};
+
+/** Entry › Accounts › TDS Payment › "Download Challans" (preview mockups/tds-payments/1 part B): the
+ * challans the government holds for the TAN, from a CSI file downloaded through Sandbox with an OTP
+ * to the TAN's registered mobile, or uploaded; matched to TDS payments (buying/tds_challans.py). */
+function ChallansPage({ companyId, canCreate, owner }: { companyId: number; canCreate: boolean; owner: boolean }) {
+  const [from, setFrom] = useKept("TdsChallans.from", () => monthsAgo(3));
+  const [to, setTo] = useKept("TdsChallans.to", () => today());
+  const [list, setList] = useState<ChallanList | null>(null);
+  const [mobile, setMobile] = useState("");
+  const [reference, setReference] = useState("");
+  const [otp, setOtp] = useState("");
+  const [note, setNote] = useState("");
+  const [result, setResult] = useState<TakenIn | null>(null);
+  const [error, setError] = useState<unknown>("");
+  const [busy, setBusy] = useState(false);
+  const chooser = useRef<HTMLInputElement>(null);
+  const reload = useCallback(() => {
+    api<ChallanList>(`v1/companies/${companyId}/tds-challans/?from=${from}&to=${to}`).then((l) => {
+      setList(l);
+      setMobile((m) => m || l.mobile);
+    }, setError);
+  }, [companyId, from, to]);
+  useEffect(reload, [reload]);
+  const run = async (work: () => Promise<void>) => {
+    setError("");
+    setBusy(true);
+    try {
+      await work();
+    } catch (err) {
+      setError(err);
+    }
+    setBusy(false);
+  };
+  const askOtp = () =>
+    run(async () => {
+      const got = await api<{ reference_id: string; message: string }>(`v1/companies/${companyId}/tds-challans/otp/`, { date_from: from, date_to: to, mobile });
+      setReference(got.reference_id);
+      setOtp("");
+      setNote(`An OTP was sent to ${mobile}. ${got.message}`.trim());
+    });
+  const verify = () =>
+    run(async () => {
+      const got = await api<TakenIn>(`v1/companies/${companyId}/tds-challans/verify/`, { reference_id: reference, otp });
+      setReference("");
+      setNote("");
+      setResult(got);
+      reload();
+    });
+  const pickFile = (file: File | undefined) =>
+    file &&
+    run(async () => {
+      const form = new FormData();
+      form.append("file", file);
+      setResult(await upload<TakenIn>(`v1/companies/${companyId}/tds-challans/upload/`, form));
+      reload();
+    });
+  const unmatch = (c: Challan) =>
+    run(async () => {
+      await api(`v1/tds-challans/${c.id}/unmatch/`, {});
+      reload();
+    });
+  const close = () =>
+    closeThisTab(() => {
+      window.location.hash = base(companyId);
+    });
+  const rows = list?.challans ?? [];
+  return (
+    <section className="page">
+      <PageHeader
+        title="Download Challans"
+        crumbs={[{ label: "Entry › Accounts › TDS Payment", href: base(companyId) }]}
+        sub={`The challans paid for TAN ${list?.tan || "…"}, as the government has them, matched to the TDS payments in the books.`}
+        actions={
+          <button type="button" className="link" onClick={close}>
+            Close
+          </button>
+        }
+      />
+      <ErrorNote error={error} />
+      {list && !list.tan && <p className="use-note">Set the company's TAN first (Admin › Companies).</p>}
+      {canCreate && list?.tan && (
+        <Fold title="Bring In Challans" open>
+          <div className="item-fields">
+            <label>
+              <span className="req">Deposited From</span>
+              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            </label>
+            <label>
+              <span className="req">To</span>
+              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            </label>
+            {list.sandbox && (
+              <label>
+                <span className="req">Mobile Registered for the TAN</span>
+                <input inputMode="numeric" maxLength={10} value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g, ""))} placeholder="10 digits" />
+              </label>
+            )}
+            {reference && (
+              <label>
+                <span className="req">OTP</span>
+                <input autoFocus inputMode="numeric" maxLength={8} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} />
+              </label>
+            )}
+          </div>
+          {note && <p className="small">{note}</p>}
+          <div className="buttons">
+            <input
+              ref={chooser}
+              className="sr-only"
+              type="file"
+              accept=".csi,.txt,text/plain"
+              onChange={(e) => {
+                pickFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <button type="button" className="secondary" disabled={busy} onClick={() => chooser.current?.click()}>
+              Upload CSI File
+            </button>
+            {list.sandbox &&
+              (reference ? (
+                <button type="button" disabled={busy || otp.length < 4} onClick={verify}>
+                  Download
+                </button>
+              ) : (
+                <button type="button" disabled={busy || mobile.length !== 10} onClick={askOtp}>
+                  Send OTP
+                </button>
+              ))}
+          </div>
+          <p className="small">
+            {list.sandbox ? '"Send OTP" has an OTP sent to the mobile registered for the TAN; type it and click "Download". ' : ""}
+            Or download the challan status (CSI) file yourself from the bank or the TIN site and click "Upload CSI File". A challan already brought in is never added twice.
+          </p>
+          {result && (
+            <p className="use-note">
+              {result.read} challans read, {result.new} new, {result.matched} matched to TDS payments.
+              {result.unread.length > 0 && ` ${result.unread.length} lines could not be read: ${result.unread.join(" | ")}`}
+            </p>
+          )}
+        </Fold>
+      )}
+      <Fold title="Challans" open summary={`${rows.length} · ₹${money(String(rows.reduce((n, c) => n + Number(c.amount), 0)))}`}>
+        <div className="table-scroll">
+          <table className="grid po-lines">
+            <thead>
+              <tr>
+                <th>BSR Code</th>
+                <th>Challan Date</th>
+                <th>Serial No</th>
+                <th>Heads</th>
+                <th className="num">Amount ₹</th>
+                <th>Matched To</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list && rows.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="small">
+                    No challans brought in for these dates yet.
+                  </td>
+                </tr>
+              )}
+              {rows.map((c) => (
+                <tr key={c.id}>
+                  <td>{c.bsr_code}</td>
+                  <td className="nowrap">{dmy(c.challan_date)}</td>
+                  <td>{c.challan_serial}</td>
+                  <td>{[c.major_head, c.minor_head].filter(Boolean).join(" / ")}</td>
+                  <td className="num">{money(c.amount)}</td>
+                  <td>
+                    {c.payment ? (
+                      <>
+                        <a href={`${base(companyId)}?view=${c.payment}`}>{c.payment_number}</a> {c.section} ✓
+                        {owner && (
+                          <button type="button" className="link" onClick={() => unmatch(c)}>
+                            Unmatch
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <span className="small">Not in books</span>{" "}
+                        {canCreate && (
+                          <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=new&month=${c.month.slice(0, 10)}`)}>
+                            Make TDS Payment
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="small">
+          A challan matches a submitted TDS Payment section without a challan, of the same amount (or the payment's only section with its interest), paid within 10 days of the deposit date; the
+          section then gets the challan's BSR code, date and serial number. A challan with nothing to match is "Not in books".
+        </p>
+      </Fold>
     </section>
   );
 }

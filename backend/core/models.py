@@ -2111,6 +2111,8 @@ class GstApiCall(models.Model):
         ("cancel_einvoice", "Cancel e-invoice"),
         ("gstin_lookup", "GSTIN lookup"),
         ("bank_verify", "Bank account check"),
+        ("csi_otp", "Challan download OTP"),
+        ("csi_download", "Challan download"),
     ]
 
     company = models.ForeignKey(

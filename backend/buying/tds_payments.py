@@ -31,7 +31,7 @@ from rest_framework.views import APIView
 
 from buying.api import _company
 from buying.invoices import _text
-from buying.models import TdsPayment, TdsPaymentLine
+from buying.models import TdsChallan, TdsPayment, TdsPaymentLine
 from buying.payments import _is_cash, cash_ledgers
 from core import attachments, numbering, paging, tds_sections
 from core.api import Signed
@@ -483,6 +483,8 @@ class TdsPaymentCancelView(APIView):
             raise ValidationError({"reason": ["Say why it is cancelled."]})
         if p.status == TdsPayment.SUBMITTED:
             service.cancel(KIND, p.pk, request.user)
+            # Its challans downloaded from the government match a new payment.
+            TdsChallan.objects.filter(line__payment=p).update(line=None)
         p.status = TdsPayment.CANCELLED
         p.cancel_reason = reason[:200]
         p.save()
