@@ -55,6 +55,8 @@ type Order = {
   best_before_unit: string;
   expiry_date: string | null;
   packing_notes: string;
+  cleaning_checklist?: string;
+  cleaning_standard?: string;
   lines: Line[];
   pack_levels?: {
     unit_name: string;
@@ -65,6 +67,12 @@ type Order = {
   letterhead?: { mark?: string; name: string };
 };
 
+/** One check or step per line; "1." or bullets typed in front are dropped. */
+const asLines = (text: string) =>
+  text
+    .split(/\n+/)
+    .map((s) => s.replace(/^\s*(\d+[.)]|[-•*])\s*/, "").trim())
+    .filter(Boolean);
 const dmy = (iso: string | null) =>
   iso ? iso.slice(0, 10).split("-").reverse().join("-") : "";
 const num = (v: string) =>
@@ -114,10 +122,9 @@ export function OperatorCopy({ id }: { id: number }) {
         <ErrorNote error={error} />
       </section>
     );
-  const steps = o.packing_notes
-    .split(/\n+/)
-    .map((s) => s.replace(/^\s*(\d+[.)]|[-•*])\s*/, "").trim())
-    .filter(Boolean);
+  const steps = asLines(o.packing_notes);
+  const standard = new Set(asLines(o.cleaning_standard ?? ""));
+  const cleaning = asLines(o.cleaning_checklist ?? "");
   const levels = o.pack_levels ?? [];
   const biggest = levels[levels.length - 1];
   const inBiggest = biggest
@@ -291,6 +298,46 @@ export function OperatorCopy({ id }: { id: number }) {
         <p className="op-small">
           Materials per 1 {o.unit_name} as the BOM gives them.
         </p>
+        {cleaning.length > 0 && (
+          <>
+            <h3>Pre-Production Cleaning (line clearance before starting)</h3>
+            <table className="op-table">
+              <thead>
+                <tr>
+                  <th style={{ width: 18 }}>#</th>
+                  <th>Check</th>
+                  <th style={{ width: 62 }}>From</th>
+                  <th style={{ width: 40 }}>Done</th>
+                  <th style={{ width: 70 }}>By</th>
+                  <th style={{ width: 50 }}>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cleaning.map((s, k) => (
+                  <tr key={k}>
+                    <td>
+                      <b>{k + 1}</b>
+                    </td>
+                    <td>{s}</td>
+                    <td className="op-mut">{standard.has(s) ? "Standard" : "This product"}</td>
+                    <td>
+                      <span className="op-box" />
+                    </td>
+                    <td />
+                    <td />
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="op-release">
+              <div>Line cleared by: ______________ Time: ______</div>
+              <div className="op-hl">
+                <b>QC release to start:</b> ______________ Time: ______
+              </div>
+            </div>
+            <p className="op-small">Packing starts only after QC release.</p>
+          </>
+        )}
         {steps.length > 0 && (
           <>
             <h3>Packing Instructions</h3>

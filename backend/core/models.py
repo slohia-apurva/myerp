@@ -96,6 +96,9 @@ class Company(models.Model):
         "Ledger", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     upi_id = models.CharField("UPI ID", max_length=100, blank=True)
+    # The checks before any production starts (Sidharth, 2026-12-12, preview 10c): one per line,
+    # copied onto each Manufacturing Order with the BOM version's own Cleaning Notes.
+    cleaning_checklist = models.TextField("pre-production cleaning", blank=True)
     # Entry types (core.attachments.LABELS) that cannot be submitted without at
     # least one attachment, e.g. ["goods_receipt", "purchase_invoice"].
     attachments_required = models.JSONField("attachment needed to submit", default=list, blank=True)

@@ -348,6 +348,8 @@ def order_out(mo: MO, full: bool = True) -> dict:
         "best_before_unit": mo.best_before_unit,
         "expiry_date": mo.expiry_date,
         "packing_notes": mo.packing_notes,
+        "cleaning_checklist": mo.cleaning_checklist,
+        "cleaning_standard": mo.company.cleaning_checklist,
         "cancel_reason": mo.cancel_reason,
         "created_by_name": mo.created_by.display_name if mo.created_by else "",
         "created_at": mo.created_at,
@@ -373,6 +375,13 @@ def order_out(mo: MO, full: bool = True) -> dict:
 
         data["letterhead"] = _letterhead(mo.company)
     return data
+
+
+def cleaning_for(company, bom: Bom) -> str:
+    """The Pre-Production Cleaning a new order starts with (Sidharth, 2026-12-12, preview
+    10c): the company's standard checks, then the BOM version's own Cleaning Notes."""
+    parts = (company.cleaning_checklist.strip(), bom.cleaning_notes.strip())
+    return "\n".join(x for x in parts if x)
 
 
 def pack_levels(item: Item) -> list[dict]:
@@ -464,6 +473,7 @@ class OrderSerializer(serializers.Serializer):
     )
     expiry_date = serializers.DateField(required=False, allow_null=True)
     packing_notes = serializers.CharField(required=False, allow_blank=True, default="")
+    cleaning_checklist = serializers.CharField(required=False, allow_blank=True, default="")
     added = AddedSerializer(many=True, required=False, default=list)
     submit = serializers.BooleanField(required=False, default=False)
 
@@ -557,6 +567,7 @@ LOCKED = {
     "best_before_unit": "Best Before",
     "expiry_date": "Expiry Date",
     "packing_notes": "Packing Notes",
+    "cleaning_checklist": "Pre-Production Cleaning",
 }
 
 
@@ -634,6 +645,7 @@ def _save(mo: MO, data: dict) -> None:
     if mo.pkd_date and mo.expiry_date and mo.expiry_date < mo.pkd_date:
         raise ValidationError({"expiry_date": ["The Expiry Date cannot be before the Pkd Date."]})
     mo.packing_notes = data.get("packing_notes", "").strip()
+    mo.cleaning_checklist = data.get("cleaning_checklist", "").strip()
     if fixed and (changed := [f for f in LOCKED if getattr(mo, f) != before[f]]):
         names = ", ".join(dict.fromkeys(LOCKED[f] for f in changed))
         raise ValidationError(
@@ -960,6 +972,7 @@ class OrderFormView(APIView):
                     }
                     for b in branches
                 ],
+                "cleaning_standard": company.cleaning_checklist,
                 "people": []
                 if paging.lean_setup(request.query_params)
                 else [
@@ -990,6 +1003,7 @@ class OrderFormView(APIView):
                                 "kind": b.kind,
                                 "customer": b.customer_id,
                                 "packing_notes": b.packing_notes,
+                                "cleaning_notes": b.cleaning_notes,
                             }
                             for b in by_item[i.pk]
                         ],

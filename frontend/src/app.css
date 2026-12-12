@@ -7097,3 +7097,16 @@ table.fin-statement tr.fin-profit td {
     box-shadow: none;
   }
 }
+.op-mut {
+  color: #555;
+}
+.op-release {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14pt;
+  margin-top: 5pt;
+}
+.op-release > div {
+  border: 1px solid #999;
+  padding: 4pt 5pt;
+}

@@ -146,6 +146,7 @@ export type Company = Contact & {
   upi_id: string;
   /** Entry types that cannot be submitted without an attachment. */
   attachments_required: string[];
+  cleaning_checklist: string;
   /** The entry types that can be ticked, as [code, label]. */
   attachment_types: [string, string][];
   base_currency: string;
@@ -644,6 +645,7 @@ function CompanyForm(props: {
   const [printGanesha, setPrintGanesha] = useState(from?.print_ganesha ?? false);
   const [payLedger, setPayLedger] = useState(c?.payment_ledger ? String(c.payment_ledger) : "");
   const [upiId, setUpiId] = useState(c?.upi_id ?? "");
+  const [cleaning, setCleaning] = useState(c?.cleaning_checklist ?? "");
   const [banks, setBanks] = useState<{ value: string; label: string }[]>([]);
   const loadBanks = useCallback(
     () =>
@@ -693,7 +695,7 @@ function CompanyForm(props: {
       multi_currency: multiCurrency,
       print_ganesha: printGanesha,
       deduct_194q: deduct194q,
-      ...(c ? { attachments_required: needFile, payment_ledger: payLedger ? Number(payLedger) : null, upi_id: upiId } : {}),
+      ...(c ? { attachments_required: needFile, payment_ledger: payLedger ? Number(payLedger) : null, upi_id: upiId, cleaning_checklist: cleaning } : {}),
       ...(!c && modules ? { modules } : {}),
       ...(c ? {} : abbr ? { abbr } : {}),
     };
@@ -913,6 +915,19 @@ function CompanyForm(props: {
           <p className="small">
             New entry types (Purchase Return, Sales Invoice and others) join this list as they
             are built, unticked.
+          </p>
+        </Section>
+      )}
+      {c && c.modules.includes("production") && (
+        <Section title="Production">
+          <label className="wide">
+            <span className="fact-label">Pre-Production Cleaning</span>
+            <textarea rows={6} value={cleaning} onChange={(e) => setCleaning(e.target.value)} placeholder="One check per line, e.g. Line, hopper and weigher emptied of the last product" />
+          </label>
+          <p className="small">
+            The checks before any production starts, one per line. Each new Manufacturing Order starts with
+            them, followed by the BOM version's own Cleaning Notes, and prints them on the "Production
+            Order (Operator Copy)" with Done, By and Time boxes and a QC release.
           </p>
         </Section>
       )}
@@ -1285,6 +1300,12 @@ function Overview({ detail }: { detail: Detail }) {
                 {[c.payment_ledger_name, c.upi_id && `UPI ${c.upi_id}`].filter(Boolean).join(" · ") || "Not printed"}
               </dd>
             </div>
+            {c.modules.includes("production") && (
+              <div>
+                <dt>Pre-Production Cleaning</dt>
+                <dd>{c.cleaning_checklist ? `${c.cleaning_checklist.split("\n").filter((x) => x.trim()).length} checks` : "None"}</dd>
+              </div>
+            )}
             <div>
               <dt>Attachment Needed to Submit</dt>
               <dd>
