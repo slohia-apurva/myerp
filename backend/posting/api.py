@@ -274,6 +274,7 @@ STOCK_KINDS = {
     "bill_of_entry_out",
     "material_issue",
     "material_return",
+    "production_entry",
 }
 # Invoices move no stock themselves: the box names the entries that did.
 MOVED_BY = {"purchase_invoice": "goods_receipt", "sales_invoice": "delivery_note"}
