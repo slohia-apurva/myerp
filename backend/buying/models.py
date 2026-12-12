@@ -2364,3 +2364,62 @@ class TdsPaymentLine(models.Model):
 
     def __str__(self) -> str:
         return f"{self.section}: {self.amount}"
+
+
+class TdsChallanDownload(models.Model):
+    """One Challan Status Inquiry (CSI) file brought in for the company's TAN:
+    downloaded through Sandbox with the OTP, or uploaded (Sidharth, 2026-12-12,
+    preview mockups/tds-payments/1 part B). The file is kept as it came."""
+
+    SANDBOX, UPLOAD = "sandbox", "upload"
+    SOURCES = [(SANDBOX, "Downloaded"), (UPLOAD, "Uploaded")]
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="tds_downloads")
+    source = models.CharField(max_length=8, choices=SOURCES)
+    date_from = models.DateField()
+    date_to = models.DateField()
+    mobile = models.CharField(max_length=10, blank=True)
+    text = models.TextField()
+    made_at = models.DateTimeField(auto_now_add=True)
+    made_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True
+    )
+
+    class Meta:
+        ordering = ["-made_at"]
+
+    def __str__(self) -> str:
+        return f"CSI {self.date_from} to {self.date_to}"
+
+
+class TdsChallan(models.Model):
+    """A challan the government has for the company's TAN, read from a CSI file,
+    and the TDS Payment section it was matched to (its challan details filled in
+    from here)."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="tds_challans")
+    bsr_code = models.CharField(max_length=7)
+    challan_date = models.DateField()
+    challan_serial = models.CharField(max_length=5)
+    amount = models.DecimalField(**MONEY)
+    major_head = models.CharField(max_length=4, blank=True)
+    minor_head = models.CharField(max_length=3, blank=True)
+    line = models.ForeignKey(
+        TdsPaymentLine, on_delete=models.SET_NULL, null=True, blank=True, related_name="challans"
+    )
+    download = models.ForeignKey(
+        TdsChallanDownload, on_delete=models.SET_NULL, null=True, related_name="challans"
+    )
+    raw = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-challan_date", "-challan_serial"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "bsr_code", "challan_date", "challan_serial"],
+                name="tds_challan_once",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.bsr_code} {self.challan_date:%d%m%Y} {self.challan_serial}"
