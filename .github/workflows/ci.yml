@@ -34,7 +34,12 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r requirements-dev.txt
       - name: OCR for the Bill Check tests
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr
+        # The runner also lists Microsoft's package repo; when that one is down
+        # (403, 2026-12-12) apt-get update fails although Ubuntu's own lists,
+        # which hold tesseract, came in. Carry on and let the install decide.
+        run: |
+          sudo apt-get update || echo "::warning::apt-get update had errors; installing from the lists that loaded"
+          sudo apt-get install -y --no-install-recommends tesseract-ocr
       - name: Lint
         run: |
           ruff check .
