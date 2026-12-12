@@ -8,7 +8,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core import duplicates, exchange
+from core import duplicates, exchange, quality
 from core.api import EDIT, VIEW, Signed, _check, _company
 from core.locks import (
     account_uses,
@@ -17,7 +17,7 @@ from core.locks import (
     refuse_move_outside_top,
     root_group,
 )
-from core.models import Company, ItemGroup, ItemGroupAccount, Ledger
+from core.models import Company, ItemGroup, ItemGroupAccount, Ledger, QualityCheckList
 from tenancy.context import tenant_atomic
 
 
@@ -87,6 +87,12 @@ class ItemGroupSerializer(serializers.ModelSerializer):
         queryset=ItemGroup.objects.all(), allow_null=True, required=False
     )
     item_count = serializers.IntegerField(read_only=True, default=0)
+    qc_check_list = serializers.PrimaryKeyRelatedField(
+        queryset=QualityCheckList.objects.all(), allow_null=True, required=False
+    )
+    qc_check_list_name = serializers.CharField(
+        source="qc_check_list.name", read_only=True, default=None
+    )
     lock = serializers.SerializerMethodField()
     accounts = serializers.SerializerMethodField()
     accounts_in = AccountRowSerializer(many=True, required=False, write_only=True)
@@ -121,6 +127,8 @@ class ItemGroupSerializer(serializers.ModelSerializer):
             "parent",
             "notes",
             "is_active",
+            "qc_check_list",
+            "qc_check_list_name",
             "item_count",
             "lock",
             "accounts",
@@ -253,11 +261,14 @@ def _save_group(group: ItemGroup, data: dict) -> ItemGroup:
             }
         )
     refuse_key_changes("item_group", group, data)
+    quality.refuse_unless_owner(group, data, {"qc_check_list": "Receiving check list"})
+    if "qc_check_list" in data:
+        quality.check_pick("qc_check_list", data["qc_check_list"], group.qc_check_list_id)
     if "parent" in data:
         refuse_move_outside_top(
             "item_group", group, "parent", group.parent, data["parent"], "group"
         )
-    for field in ("name", "parent", "notes", "is_active"):
+    for field in ("name", "parent", "notes", "is_active", "qc_check_list"):
         if field in data:
             setattr(group, field, data[field])
     try:
@@ -303,6 +314,7 @@ exchange.register(
         queryset=lambda ctx: ItemGroup.objects.order_by("name"),
         save=lambda ctx, group, data: _save_group(group or ItemGroup(), data),
         exclude=("item_count", "accounts", "accounts_in", "accounts_from"),
+        labels={"qc_check_list": "Receiving check list"},
         codecs={
             "parent": exchange.Codec(
                 to_cell=_parent_name,

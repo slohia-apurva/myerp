@@ -25,6 +25,7 @@ import { useColumns } from "./Columns";
 import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useKept } from "./Keep";
 import { useItemSearch } from "./ItemSearch";
+import { checkListOptions, useCheckLists } from "./QualityCheckLists";
 import { Connections } from "./Connections";
 import { ShareWith } from "./ShareWith";
 import { STOCK_COST } from "./StockCost";
@@ -95,6 +96,8 @@ export type Item = {
   stock_report_customer_name: string | null;
   batch_tracked: boolean;
   qc_required: boolean;
+  qc_check_list: number | null;
+  qc_check_list_name: string | null;
   default_request_type: string;
   maintain_stock: boolean;
   allow_purchase: boolean;
@@ -1046,6 +1049,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                   rows={[
                     ["Batches tracked", i.batch_tracked ? "Yes" : "No"],
                     ["Quality check on receipt", i.qc_required ? "Yes" : "No"],
+                    ...(i.qc_required ? [["Quality check list", i.qc_check_list_name || "From its item group"] as [string, string]] : []),
                     ["Minimum order qty", i.min_order_qty === null ? "" : plain(i.min_order_qty)],
                   ]}
                 />
@@ -1386,7 +1390,22 @@ function ItemForm(props: {
   const [plans, setPlans] = useState<PlanRow[]>((from?.plans ?? []).map(planRowOf));
   const [planBranches, setPlanBranches] = useState<PlanBranch[]>([]);
   const [batches, setBatches] = useState(from?.batch_tracked ?? false);
-  const [qc, setQc] = useState(from?.qc_required ?? false);
+  // Quality settings are the Owner's: a duplicate made by anyone else starts without them.
+  const qcFrom = it || props.owner ? from : null;
+  const [qc, setQc] = useState(qcFrom?.qc_required ?? false);
+  const [qcList, setQcList] = useState(qcFrom?.qc_check_list == null ? "" : String(qcFrom.qc_check_list));
+  const { lists: checkLists } = useCheckLists();
+  // The list its item group gives (or the nearest group above with one), for "From Item Group: …".
+  const groupCheckList = useMemo(() => {
+    let g = itemGroups.find((x) => String(x.id) === group);
+    const seen = new Set<number>();
+    while (g && !seen.has(g.id)) {
+      if (g.qc_check_list_name) return g.qc_check_list_name;
+      seen.add(g.id);
+      g = g.parent === null ? undefined : itemGroups.find((x) => x.id === g!.parent);
+    }
+    return "";
+  }, [itemGroups, group]);
   const [requestType, setRequestType] = useState(from?.default_request_type ?? "");
   const [owner, setOwner] = useState(from?.customer == null ? "" : String(from.customer));
   const [heldAs, setHeldAs] = useState(from?.customer_item == null ? "" : String(from.customer_item));
@@ -1588,6 +1607,7 @@ function ItemForm(props: {
         })),
       batch_tracked: batches,
       qc_required: qc,
+      qc_check_list: qc && qcList ? Number(qcList) : null,
       default_request_type: requestType,
       customer: requestType === "customer_provided" && owner ? Number(owner) : null,
       customer_item: requestType === "purchase_customer" && heldAs ? Number(heldAs) : null,
@@ -2321,10 +2341,29 @@ function ItemForm(props: {
                 </Locked>
               </label>
               <label className="check">
-                <input type="checkbox" checked={qc} onChange={(e) => setQc(e.target.checked)} />
+                <input type="checkbox" checked={qc} disabled={!props.owner} onChange={(e) => setQc(e.target.checked)} />
                 Quality Check on Receipt
               </label>
-              <p className="small">"Track Batches" asks for the batch number and expiry on every receipt and issue.</p>
+              {qc && (
+                <label>
+                  Check List
+                  {props.owner ? (
+                    <Combobox
+                      value={qcList}
+                      onChange={setQcList}
+                      empty={groupCheckList ? `From Item Group: ${groupCheckList}` : "From its Item Group (none set yet)"}
+                      options={checkListOptions(checkLists, qcList)}
+                    />
+                  ) : (
+                    <input readOnly value={from?.qc_check_list_name || (groupCheckList ? `From Item Group: ${groupCheckList}` : "None set yet")} />
+                  )}
+                  <span className="small">Leave empty to use the Item Group's list; pick one to use the item's own (Masters › Quality Check Lists).</span>
+                </label>
+              )}
+              <p className="small">
+                "Track Batches" asks for the batch number and expiry on every receipt and issue. "Quality Check on Receipt" keeps new batches in
+                Quarantine until they are checked; only an Owner changes it.
+              </p>
             </div>
           </Section>
           <Section title="Planning">

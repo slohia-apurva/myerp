@@ -18,7 +18,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
 from audit import recorder
-from core import duplicates, ifsc
+from core import duplicates, ifsc, quality
 from core.locks import lock_status, refuse_key_changes
 from core.models import (
     BILL_WISE_GROUP_CODES,
@@ -33,6 +33,7 @@ from core.models import (
     PartyItemName,
     PartyProduct,
     PriceList,
+    QualityCheckList,
     SalesPerson,
     TermsSet,
 )
@@ -214,6 +215,11 @@ class PartySerializer(serializers.ModelSerializer):
         queryset=TermsSet.objects.all(), allow_null=True, required=False
     )
     sales_terms_name = serializers.CharField(source="sales_terms.name", read_only=True)
+    # Supplier > Quality (Sidharth, 2026-12-12): extra checks, Owner only (core/quality.py).
+    qc_extra_checks = serializers.PrimaryKeyRelatedField(
+        queryset=QualityCheckList.objects.all(), allow_null=True, required=False
+    )
+    qc_extra_checks_name = serializers.CharField(source="qc_extra_checks.name", read_only=True)
     # Given on Save when blank; may be typed over, but stay unique.
     customer_number = serializers.CharField(max_length=20, allow_blank=True, required=False)
     vendor_number = serializers.CharField(max_length=20, allow_blank=True, required=False)
@@ -259,6 +265,9 @@ class PartySerializer(serializers.ModelSerializer):
             "purchase_terms_name",
             "sales_terms",
             "sales_terms_name",
+            "qc_extra_checks",
+            "qc_extra_checks_name",
+            "qc_extra_until",
             "salesman",
             "preferred_transporter",
             "no_auto_reminders",
@@ -294,7 +303,15 @@ class PartySerializer(serializers.ModelSerializer):
 
 
 # Links that may be empty (None); other blank fields are saved as "".
-NULLABLE = ("credit_term", "price_list", "buying_price_list", "purchase_terms", "sales_terms")
+NULLABLE = (
+    "credit_term",
+    "price_list",
+    "buying_price_list",
+    "purchase_terms",
+    "sales_terms",
+    "qc_extra_checks",
+    "qc_extra_until",
+)
 
 _NOT_PARTY_FIELDS = (
     "id",
@@ -310,6 +327,7 @@ _NOT_PARTY_FIELDS = (
     "buying_price_list_name",
     "purchase_terms_name",
     "sales_terms_name",
+    "qc_extra_checks_name",
     "addresses",
     "contacts",
     "bank_accounts",
@@ -445,6 +463,16 @@ def save_party(
             raise ValidationError(
                 {"party": {field: [f"Pick an active {word} set of terms and conditions."]}}
             )
+    quality.refuse_unless_owner(
+        party,
+        data,
+        {"qc_extra_checks": "Extra checks", "qc_extra_until": "Extra checks until"},
+        prefix="party",
+    )
+    if "qc_extra_checks" in data:
+        quality.check_pick(
+            "qc_extra_checks", data["qc_extra_checks"], party.qc_extra_checks_id, prefix="party"
+        )
     if party.pk:
         try:
             refuse_key_changes("party", party, data)

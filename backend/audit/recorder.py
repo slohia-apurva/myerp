@@ -84,6 +84,13 @@ LABELS = {
     "customer": "Customer",
     "batch_tracked": "Batches tracked",
     "qc_required": "Quality check on receipt",
+    "qc_check_list": "Quality check list",
+    "qc_extra_checks": "Extra quality checks",
+    "qc_extra_until": "Extra quality checks until",
+    "receipt_check_list": "Receipt checks",
+    "sample_rule": "Packages to open",
+    "sample_value": "Packages to open (number or %)",
+    "checked_by_role": "Checked by (role)",
     "default_request_type": "Main fulfilment",
     "item_type": "Type",
     "maintain_stock": "Maintain stock",
@@ -228,6 +235,7 @@ def _register() -> None:
         NumberFormat,
         PartyContact,
         PriceList,
+        QualityCheckList,
         SalesPerson,
         TermsSet,
         Unit,
@@ -460,6 +468,17 @@ def _register() -> None:
                 "Credit terms",
                 lambda r: None,
                 extras={"parts": ("Parts", lambda t: "; ".join(map(str, t.parts.all())) or None)},
+            ),
+            QualityCheckList: Tracked(
+                "quality_check_list",
+                "Quality check list",
+                lambda r: None,
+                extras={
+                    "checks": (
+                        "Checks",
+                        lambda q: "; ".join(c.name for c in q.checks.all()) or None,
+                    )
+                },
             ),
             PriceList: Tracked(
                 "price_list",
@@ -1425,6 +1444,13 @@ def scope(user=None) -> Iterator[None]:
         yield
     finally:
         _scope.reset(token)
+
+
+def acting_user():
+    """Who is making the changes now (the signed-in person of this request), or
+    None outside a request."""
+    s = _scope.get()
+    return s.user if s is not None else None
 
 
 @contextmanager

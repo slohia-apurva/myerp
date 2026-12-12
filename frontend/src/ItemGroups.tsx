@@ -11,6 +11,7 @@ import { InUseNote, type LockInfo } from "./Lock";
 import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
+import { checkListOptions, useCheckLists } from "./QualityCheckLists";
 
 /** Item groups: one tree for every company in the group, like ledger groups. */
 export type ItemGroup = {
@@ -19,6 +20,9 @@ export type ItemGroup = {
   parent: number | null;
   notes: string;
   is_active: boolean;
+  /** Receiving checks of its items that have no list of their own (Owner only). */
+  qc_check_list?: number | null;
+  qc_check_list_name?: string | null;
   item_count: number;
   lock?: LockInfo;
   /** The accounts its items post to: its own rows, or its main group's when it is a sub-group. */
@@ -76,7 +80,7 @@ const formParam = () => hashParam("form");
 export function ItemGroupsPage({ session }: { session: SignedIn }) {
   const canEdit = session.permissions.includes("masters.edit");
   const form = formParam();
-  if (form) return <GroupFormTab form={form} canEdit={canEdit} />;
+  if (form) return <GroupFormTab form={form} canEdit={canEdit} owner={session.user.is_owner} />;
   return <GroupList session={session} canEdit={canEdit} />;
 }
 
@@ -293,6 +297,7 @@ function GroupList(props: { session: SignedIn; canEdit: boolean }) {
                   ["Name", selected.name],
                   ["Under", groups.find((g) => g.id === selected.parent)?.name ?? "Top level"],
                   ["Items", String(selected.item_count)],
+                  ["Receiving Check List", selected.qc_check_list_name ?? ""],
                   ["In Use", detail ? (selected.lock?.in_use.join(", ") ?? "") : "…"],
                   ["Disabled", selected.is_active ? "No" : "Yes"],
                   ["Notes", selected.notes],
@@ -334,7 +339,7 @@ function GroupList(props: { session: SignedIn; canEdit: boolean }) {
 }
 
 /** The form of one item group, alone in its own tab: Save and Cancel close the tab. */
-function GroupFormTab(props: { form: string; canEdit: boolean }) {
+function GroupFormTab(props: { form: string; canEdit: boolean; owner: boolean }) {
   const copy = props.form.startsWith("copy-");
   const sub = props.form.startsWith("sub-");
   const key = Number(props.form.replace(/^(copy|sub)-/, ""));
@@ -387,6 +392,7 @@ function GroupFormTab(props: { form: string; canEdit: boolean }) {
       parent={sub ? key : target ? target.parent : null}
       startName={props.form === "new" ? (startName ?? undefined) : undefined}
       readOnly={readOnly}
+      owner={props.owner}
       onDone={finish}
       onCancel={() => finish()}
     />
@@ -401,11 +407,16 @@ function GroupForm(props: {
   parent: number | null;
   startName?: string;
   readOnly?: boolean;
+  owner?: boolean;
   onDone: (saved?: { id: number; name: string }) => void;
   onCancel: () => void;
 }) {
   const g = props.group;
   const copy = props.copyOf;
+  // Receiving checks: the Owner's (Sidharth, 2026-12-12, mockups/quality-receiving/1).
+  const qcFrom = g ?? (props.owner ? copy : null);
+  const [qcList, setQcList] = useState(qcFrom?.qc_check_list ? String(qcFrom.qc_check_list) : "");
+  const { lists: checkLists } = useCheckLists();
   const [name, setName] = useState(props.startName ?? (copy ? `${copy.name} (copy)` : (g?.name ?? "")));
   const [parent, setParent] = useState(props.parent === null ? "" : String(props.parent));
   const [notes, setNotes] = useState(copy?.notes ?? g?.notes ?? "");
@@ -452,7 +463,7 @@ function GroupForm(props: {
     setError("");
     setBusy(true);
     const num = (v: string) => (v === "" ? null : Number(v));
-    const body: Record<string, unknown> = { name, parent: num(parent), notes };
+    const body: Record<string, unknown> = { name, parent: num(parent), notes, qc_check_list: num(qcList) };
     if (parent === "")
       body.accounts_in = Object.entries(picks)
         .filter(([, p]) => p.stock || p.cogs || p.sales)
@@ -523,6 +534,21 @@ function GroupForm(props: {
           <label>
             Notes
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </label>
+        </div>
+      </Section>
+      <Section title="Quality">
+        <div className="item-fields">
+          <label>
+            Receiving Check List
+            {props.owner && !props.readOnly ? (
+              <Combobox value={qcList} onChange={setQcList} empty={parent === "" ? "None" : "From the group above"} options={checkListOptions(checkLists, qcList)} />
+            ) : (
+              <input readOnly value={qcFrom?.qc_check_list_name ?? (parent === "" ? "None" : "From the group above")} />
+            )}
+            <span className="small">
+              Used for its items ticked "Quality Check on Receipt" that have no list of their own. Only an Owner changes it.
+            </span>
           </label>
         </div>
       </Section>

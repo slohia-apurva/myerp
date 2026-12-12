@@ -34,6 +34,7 @@ MASTERS = {
     "item": "#/items?open={id}",
     "item_group": "#/item-groups?open={id}",
     "brand": "#/brands?open={id}",
+    "quality_check_list": "#/quality-check-lists?open={id}",
     "unit": "#/units?open={id}",
     "batch": "#/batches?open={id}",
     "bom": "#/boms?view={id}",
