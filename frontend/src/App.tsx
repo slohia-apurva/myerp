@@ -87,6 +87,7 @@ const StockSummaryPage = lazy(() => import("./Reports").then((m) => ({ default: 
 const LedgerStatementPage = lazy(() => import("./Books").then((m) => ({ default: m.LedgerStatementPage })));
 const TrialBalancePage = lazy(() => import("./Books").then((m) => ({ default: m.TrialBalancePage })));
 const BalanceSheetPage = lazy(() => import("./Financials").then((m) => ({ default: m.BalanceSheetPage })));
+const ProfitAndLossPage = lazy(() => import("./Financials").then((m) => ({ default: m.ProfitAndLossPage })));
 const PurchaseOrdersPage = lazy(() => import("./PurchaseOrders").then((m) => ({ default: m.PurchaseOrdersPage })));
 const SalesOrdersPage = lazy(() => import("./SalesOrders").then((m) => ({ default: m.SalesOrdersPage })));
 const ScanPickingPage = lazy(() => import("./ScanPicking").then((m) => ({ default: m.ScanPickingPage })));
@@ -114,7 +115,7 @@ const SupplierReplyPage = lazy(() => import("./SupplierReply").then((m) => ({ de
 
 type Page = "home" | "users" | "roles" | "companies" | "credit-terms" | "price-lists" | "terms" | "mail-templates" | "reminder-schedule" | "units" | "item-groups" | "brands" | "sales-people" | "contacts" | "batches" | "items" | "boms" | "hsn" | "reset" | "bill-reading" | "gst-portal" | "group-companies" | "migration" | "request-addition" | "countries" | "pin-codes" | "help" | "bins" | "report-schedules";
 /** The screens under "Reports" in the top menu. */
-const REPORTS = ["stock-summary", "stock-ledger", "batch-cost", "item-setup-check", "customer-item-stock", "customer-item-summary", "trial-balance", "ledger-statement", "balance-sheet", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "tds-certificates", "item-purchase-analysis", "supplier-purchase-summary", "rate-variance", "purchase-price-history", "order-receipt-bill-match", "supplier-performance", "supplier-complaints-analysis", "purchase-returns-debit-notes", "goods-due-reorder", "payment-due-cash-outflow", "purchase-mis", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
+const REPORTS = ["stock-summary", "stock-ledger", "batch-cost", "item-setup-check", "customer-item-stock", "customer-item-summary", "trial-balance", "ledger-statement", "balance-sheet", "profit-and-loss", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "tds-certificates", "item-purchase-analysis", "supplier-purchase-summary", "rate-variance", "purchase-price-history", "order-receipt-bill-match", "supplier-performance", "supplier-complaints-analysis", "purchase-returns-debit-notes", "goods-due-reorder", "payment-due-cash-outflow", "purchase-mis", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
 type Route = { page: Page; id?: number; sub?: string; subId?: number; topic?: string };
 
 function routeFromHash(): Route {
@@ -348,6 +349,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <CustomerItemSummaryPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "stock-ledger" && canSeeStock ? (
             <StockLedgerPage key={id} companyId={id} />
+          ) : page === "companies" && id && sub === "profit-and-loss" && canSeeBooks ? (
+            <ProfitAndLossPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "balance-sheet" && canSeeBooks ? (
             <BalanceSheetPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "trial-balance" && canSeeBooks ? (

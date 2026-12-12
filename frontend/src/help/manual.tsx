@@ -9890,7 +9890,7 @@ export const MANUAL: Chapter[] = [
     id: "accounts-reports",
     title: "Accounts reports",
     summary:
-      "The Balance Sheet in the Schedule III form, the Trial Balance of every ledger under its groups, and the Ledger Statement of one ledger with each entry.",
+      "The Profit and Loss Account and the Balance Sheet in the Schedule III form, the Trial Balance of every ledger under its groups, and the Ledger Statement of one ledger with each entry.",
     body: (
       <>
         <p>
@@ -9899,6 +9899,85 @@ export const MANUAL: Chapter[] = [
           entry is in them. Anyone whose role may see accounts can open them.
           Each has the "Actions ▾" button with "Print" and "Download PDF".
         </p>
+        <h3>Profit and Loss Account</h3>
+        <ul>
+          <li>
+            The Statement of Profit and Loss in the official form: Schedule III
+            for a company, the ICAI form for an LLP or partnership firm. "I.
+            Revenue from Operations", "II. Other Income", "III. Total Income",
+            "IV. Expenses" with its lines ("(a) Cost of Materials Consumed",
+            "Purchases of Stock-in-Trade", "Changes in Inventories of
+            Stock-in-Trade", "Employee Benefits Expense", "Finance Costs",
+            "Depreciation and Amortisation Expense", "Other Expenses"),
+            "Total Expenses", "V. Profit Before Tax", "VI. Tax Expense" ("Current
+            Tax", "Deferred Tax") and "VII. Profit for the Year". Each line has
+            its "Note No."; the notes carry on from the Balance Sheet's, as the
+            two print one after the other. Lines with nothing in either period
+            are left out.
+          </li>
+          <li>
+            An LLP or partnership firm has one more step before tax: "V. Profit
+            Before Partners' Remuneration and Tax", "VI. Partners' Remuneration",
+            "VII. Profit Before Tax", "VIII. Tax Expense" and "IX. Profit for the
+            Year". Partners' Remuneration is every expense ledger whose name
+            has "Partner" and "Remuneration" or "Salary" in it. Interest on
+            partners' capital stays in "Finance Costs". A tax ledger with
+            "Deferred" in its name is "Deferred Tax"; the others are "Current
+            Tax".
+          </li>
+          <li>
+            "From" starts at the first day of the financial year and "To" at
+            today. "Compare With" puts the same period a year before beside it
+            ("Same Period Year Before"), or nothing ("None"). "Amounts In" and
+            "Show Ledgers Under Each Line" work as on the Balance Sheet.
+          </li>
+          <li>
+            Each line is made from the income and expense ledger groups it
+            stands for: "Revenue from Operations" is Sales Accounts and Other
+            Operating Revenue, "Employee Benefits Expense" is Employee Benefits,
+            and so on. As stock is kept item by item, the cost of what was used
+            or sold is already in the Purchase of Materials and Purchase of
+            Stock-in-Trade ledgers; the statement still shows the working from
+            stock.
+          </li>
+          <li>
+            "Cost of Materials Consumed" is the Purchase of Materials ledgers.
+            Its note shows "Opening Stock of Materials", "Add: Purchases" (what
+            Goods Receipts, Purchase Invoices, Bills of Entry, Purchase Returns,
+            Debit Notes and re-costing put on the stock ledgers), "Add: Other
+            Stock Movements" (stock adjustments and the like, only when there
+            are any) and "Less: Closing Stock of Materials".
+          </li>
+          <li>
+            Stock is "Stock-in-Trade" when its item group's cost ledger is under
+            Purchase of Stock-in-Trade (Masters › Items & Stock › Item groups,
+            the accounts of each company); all other stock counts as materials.
+            For stock-in-trade, "Purchases of Stock-in-Trade" shows what was
+            bought, and "Changes in Inventories of Stock-in-Trade" is opening
+            stock less closing stock (in brackets when stock went up). Together
+            they make the cost of what was sold, so the total of expenses is
+            always the total of the expense ledgers.
+          </li>
+          <li>
+            Click a line's arrow, name or amount to see its ledger groups and
+            ledgers, and its "Note No." for the note at the right. A ledger
+            opens its Ledger Statement for the same From and To.
+          </li>
+          <li>
+            The "Checks" box says whether the profit is the one the Balance
+            Sheet shows as on To (when From is the first day of the year), and
+            shows the opening and closing stock, the gross profit (revenue less
+            materials, stock-in-trade and the change in inventories) and the
+            net profit margin.
+          </li>
+          <li>
+            "Actions ▾" › "Print" or "Download PDF" makes the classic boxed
+            print: the company heading, "Statement of Profit and Loss for the
+            year ended …" (or "for the period … to …"), the lines with their
+            notes, "Transferred to Partners' Current Capital Accounts" for a
+            firm or LLP, the signature block, then every note.
+          </li>
+        </ul>
         <h3>Balance Sheet</h3>
         <ul>
           <li>
@@ -9906,8 +9985,9 @@ export const MANUAL: Chapter[] = [
             Liabilities" and "II. Assets", each with its headings ("(1) Capital
             Account", "(2) Non-current Liabilities" …) and lines ("(a) Long-term
             Borrowings", "(b) Trade Payables" …), the "Note No." of each line and
-            a "TOTAL". A company (not a firm or LLP) reads "Shareholders' Funds"
-            instead of "Capital Account". Lines with nothing on either date are
+            a "TOTAL". A company reads "(1) Shareholders' Funds" and an LLP or
+            partnership firm "(1) Partners' Funds" in place of "Capital
+            Account" (a proprietor's business keeps "Capital Account"). Lines with nothing on either date are
             left out, and the letters follow the lines shown.
           </li>
           <li>

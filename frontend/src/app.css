@@ -6856,6 +6856,9 @@ button.fin-amount {
   color: var(--ink);
   border-bottom: 1px dotted var(--slate);
 }
+table.fin-statement tr.fin-profit td {
+  color: var(--deep-green);
+}
 .fin-ok {
   color: var(--deep-green);
   font-weight: 700;

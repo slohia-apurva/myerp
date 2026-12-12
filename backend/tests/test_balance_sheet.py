@@ -121,7 +121,7 @@ def test_lines_follow_schedule_iii_and_balance(owner, books):  # noqa: F811
     assert body["checks"]["difference"] == "0.00"
     # Headings and letters as Schedule III numbers them; lines with nothing are left out.
     heads = [h["title"] for h in liabilities["heads"]]
-    assert heads == ["(1) Capital Account", "(2) Non-current Liabilities"]
+    assert heads == ["(1) Partners' Funds", "(2) Non-current Liabilities"]
     ppe = assets["heads"][0]["lines"]
     assert ppe[0] == {
         "kind": "caption",
