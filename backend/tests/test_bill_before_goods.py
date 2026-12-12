@@ -95,3 +95,46 @@ def test_a_receipt_first_leaves_only_the_bill(buyer, store, grn):
     po = call(buyer, "get", f"purchase-orders/{g['po']}/").json()
     assert po["received_unbilled"] is True
     assert po["bill_not_received"] is False and po["receivable"] is False
+
+
+def test_goods_billed_first_that_never_come_take_a_debit_note(buyer, owner, store, grn, alpha):
+    """Preview service-po/3 part 4 (Sidharth, 2026-12-12): 50 Kg of the tea
+    billed never came; the debit note clears it and its held GST."""
+    g = grn
+    bill = _bill_first(buyer, g)
+    puts = [{"location": g["bin1"], "batch_number": "DTT-26-118", "qty": "550"}]
+    made = call(store, "post", url(g), receipt(g, [tea_line(g, "550", puts=puts), box_line(g)]))
+    assert made.status_code == 201, made.json()
+    done = call(store, "post", f"goods-receipts/{made.json()['id']}/submit/")
+    assert done.status_code == 200, done.json()
+    with use_tenant(alpha):
+        assert _balance(g, accounts.BILLS_NOT_RECEIVED_GOODS) == D("12500.00")
+    dn_url = f"companies/{g['company']}/debit-notes/"
+    got = call(buyer, "get", f"{dn_url}draft-from/?invoice={bill['id']}")
+    assert got.status_code == 200, got.json()
+    [tea] = got.json()["lines"]
+    assert tea["to_come"] is True and tea["left_qty"] == "50"
+    body = {
+        "invoice": bill["id"],
+        "note_date": TODAY.isoformat(),
+        "reason": "bill_only",
+        "lines": [{"expense_line": tea["expense_line"], "qty": "50", "new_rate": None}],
+    }
+    # A lower rate is refused on goods billed first.
+    refused = call(
+        buyer, "post", dn_url, {**body, "lines": [{**body["lines"][0], "new_rate": "1"}]}
+    )
+    assert refused.status_code == 400
+    note = call(buyer, "post", dn_url, {**body, "submit": True})
+    assert note.status_code == 201, note.json()
+    assert note.json()["status"] == "submitted"
+    with use_tenant(alpha):
+        assert _balance(g, accounts.BILLS_NOT_RECEIVED_GOODS) == 0
+        assert _balance(g, accounts.GST_GOODS_NOT_RECEIVED) == 0
+    po = call(buyer, "get", f"purchase-orders/{g['po']}/").json()
+    # The 50 Kg is no longer billed: it may be closed, or billed again.
+    assert po["bill_not_received"] is True
+    gone = call(owner, "post", f"debit-notes/{note.json()['id']}/cancel/", {"reason": "x"})
+    assert gone.status_code == 200, gone.json()
+    po = call(buyer, "get", f"purchase-orders/{g['po']}/").json()
+    assert po["bill_not_received"] is False

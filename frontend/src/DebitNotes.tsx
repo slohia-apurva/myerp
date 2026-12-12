@@ -35,6 +35,7 @@ type Line = RateLine & {
   /** A bill without goods receipt (2026-12-11): its line, and "rate" or "sent_back". */
   expense_line?: number | null;
   claim?: string;
+  to_come?: boolean;
 };
 type Due = { due_date: string; bill: string; less: string; now_due: string };
 /** A charge debited back (preview 106): the bill's charge's share, or one added by hand. */
@@ -411,7 +412,11 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
       // A bill without goods receipt takes only its own kind of note (2026-12-11).
       if (got.reason === "bill_only") setReason("bill_only");
       else if (why === "bill_only") setReason("returned");
-      setLines(got.lines.map((l) => (got.reason === "bill_only" ? { ...l, claim: "rate", new_rate: l.rate } : l)));
+      setLines(
+        got.lines.map((l) =>
+          got.reason !== "bill_only" ? l : l.to_come ? { ...l, claim: "sent_back", new_rate: null } : { ...l, claim: "rate", new_rate: l.rate },
+        ),
+      );
       setCharges((got.charges ?? []).map(draftOf));
     } catch (err) {
       setError(err);

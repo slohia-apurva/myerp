@@ -6927,7 +6927,12 @@ export const MANUAL: Chapter[] = [
           claimed beyond what was billed less earlier debit notes. "Submit"
           debits the supplier, credits the ledger the bill booked the line to
           (the item's Expense Account) and reverses that much input GST. A
-          reverse charge bill can't take one yet.
+          reverse charge bill can't take one yet. Goods kept in stock that were
+          billed before they came take only "Not Received", for what never
+          came ("Qty" up to what is billed and not received): it credits
+          "Bills Received but Goods not Received" and the GST held in "Input
+          GST on Goods not Received", and the order line no longer counts that
+          quantity as billed, so it can be closed or billed again.
         </p>
         <p>
           With the "Reason" "Charges claimed back" a debit note takes back only

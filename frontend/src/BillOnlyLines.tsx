@@ -8,6 +8,8 @@ export type BillOnlyLine = {
   id?: number;
   expense_line?: number | null;
   claim?: string;
+  /** Goods kept in stock billed before they came: only "Not Received" (2026-12-12). */
+  to_come?: boolean;
   item_name: string;
   item_number?: string;
   hsn: string;
@@ -69,7 +71,9 @@ export function BillOnlyLinesTable(props: { lines: BillOnlyLine[]; interstate: b
                   {Number(l.billed_qty)} {l.unit_name} × {money(l.rate)}
                 </td>
                 <td>
-                  {onChange ? (
+                  {l.to_come ? (
+                    "Not Received"
+                  ) : onChange ? (
                     <Combobox
                       required
                       value={claim}
@@ -84,7 +88,7 @@ export function BillOnlyLinesTable(props: { lines: BillOnlyLine[]; interstate: b
                 </td>
                 <td className="num">
                   {onChange ? <input className="num-in" inputMode="decimal" value={l.qty} onChange={(e) => onChange(i, { qty: e.target.value })} aria-label="Quantity" /> : Number(l.qty)}
-                  {claim === "sent_back" && <span className="small">of {Number(l.left_qty)} left</span>}
+                  {claim === "sent_back" && <span className="small">of {Number(l.left_qty)} {l.to_come ? "not received" : "left"}</span>}
                 </td>
                 <td className="num">
                   {claim === "sent_back" ? (
