@@ -17,6 +17,7 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { MoPicks, type Pick, type PickLine } from "./MoPicks";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
+import { OperatorCopy } from "./OperatorCopy";
 
 /** Entry > Production > Manufacturing Order (Sidharth, 2026-11-23, preview 15d in mockups/planning):
  * what to make, how much, by when and with which BOM version (the item's ★ default to start with, or
@@ -156,8 +157,9 @@ const today = () => new Date().toLocaleDateString("en-CA");
 const versionLabel = (v: { version: number; name: string; is_default: boolean }) => `${v.is_default ? "★ " : ""}Version ${v.version}${v.name ? ` · ${v.name}` : ""}`;
 const pdf = (id: number, download = false) => openTab(`/api/v1/manufacturing-orders/${id}/pdf/${download ? "?download=1" : ""}`);
 const pickList = (id: number) => openTab(`/api/v1/manufacturing-orders/${id}/pick-list/`);
-const printItems = (id: number, picked: boolean) => [
+const printItems = (companyId: number, id: number, picked: boolean) => [
   { label: "Manufacturing Order (Batch Sheet)", onClick: () => pdf(id) },
+  { label: "Production Order (Operator Copy)", onClick: () => openTab(`${ordersBase(companyId)}?view=${id}&print=operator`) },
   ...(picked ? [{ label: "Material Pick List", onClick: () => pickList(id) }] : []),
   { label: "Download PDF", onClick: () => pdf(id, true) },
 ];
@@ -180,6 +182,7 @@ export function expiryOf(pkd: string, value: string, unit: string): string {
 
 export function ManufacturingOrdersPage({ companyId, session }: { companyId: number; session: SignedIn }) {
   const view = Number(hashParam("view"));
+  if (view > 0 && hashParam("print") === "operator") return <OperatorCopy id={view} />;
   if (view > 0) return <OrderView companyId={companyId} id={view} session={session} />;
   if (hashParam("form") === "new") return <OrderView companyId={companyId} id={0} session={session} />;
   return <OrderList companyId={companyId} session={session} />;
@@ -613,7 +616,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                 Close MO
               </button>
             )}
-            {o && <ActionsMenu label="Print" items={printItems(o.id, open)} />}
+            {o && <ActionsMenu label="Print" items={printItems(companyId, o.id, open)} />}
             {mayEdit && (
               <button type="button" className={draft ? "link" : undefined} disabled={busy} onClick={() => save(false)}>
                 Save

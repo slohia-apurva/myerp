@@ -367,7 +367,38 @@ def order_out(mo: MO, full: bool = True) -> dict:
             materials_out(mo.branch, mo.bom, mo.item, mo.qty, mo.unit_id, rows, mo, mo.customer)
         )
         _with_picks(mo, data["lines"])
+        data["pack_levels"] = pack_levels(mo.item)
+        data["company_name"] = mo.company.name
+        from buying.api import _letterhead
+
+        data["letterhead"] = _letterhead(mo.company)
     return data
+
+
+def pack_levels(item: Item) -> list[dict]:
+    """How the item is packed, from its units (Operator Copy, Sidharth 2026-12-12,
+    preview 10): each unit bigger than the stock unit, smallest first, with what
+    one of it holds ("Carton: 24 Packet")."""
+    rows = (
+        ItemUnit.objects.filter(item=item)
+        .exclude(unit_id=item.stock_unit_id)
+        .select_related("unit", "contains_unit")
+        .order_by("factor")
+    )
+    out = []
+    for u in rows:
+        if u.factor is None or u.factor <= 1:
+            continue
+        inner = u.contains_unit or item.stock_unit
+        out.append(
+            {
+                "unit_name": _short(u.unit),
+                "contains_qty": _plain(u.contains_qty if u.contains_qty else u.factor),
+                "contains_unit_name": _short(inner),
+                "stock_qty": _plain(u.factor),
+            }
+        )
+    return out
 
 
 def _with_picks(mo: MO, lines: list[dict]) -> None:

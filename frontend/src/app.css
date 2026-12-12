@@ -6964,3 +6964,136 @@ table.fin-statement tr.fin-profit td {
   background: #fffbeb;
 }
 
+/* The MO's "Production Order (Operator Copy)" (OperatorCopy.tsx, preview 10 in
+ * mockups/manufacturing): one A4 sheet for the floor, no rates or values. */
+.op-doc {
+  position: relative;
+  width: 210mm;
+  min-height: 297mm;
+  box-sizing: border-box;
+  margin: 0 auto 24px;
+  padding: 10mm 11mm 12mm;
+  background: #fff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18);
+  font-size: 9pt;
+  color: #111;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.op-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  border-bottom: 2px solid var(--green);
+  padding-bottom: 4pt;
+  margin-bottom: 4pt;
+}
+.op-top h1 {
+  font-size: 14pt;
+  margin: 0 0 2pt;
+  color: var(--green);
+}
+.op-code {
+  text-align: center;
+}
+.op-code b {
+  display: block;
+  font-size: 11pt;
+}
+.op-bar {
+  height: 30pt;
+  max-width: 160pt;
+}
+.op-doc h3 {
+  font-size: 10pt;
+  margin: 8pt 0 3pt;
+  padding-left: 5pt;
+  border-left: 3pt solid var(--green);
+  color: var(--green);
+}
+.op-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid #999;
+}
+.op-grid > div {
+  padding: 3pt 5pt;
+  border-right: 1px solid #ccc;
+  border-bottom: 1px solid #ccc;
+}
+.op-grid small {
+  display: block;
+  font-size: 7pt;
+  font-weight: 700;
+  color: var(--green);
+  text-transform: uppercase;
+}
+.op-span2 {
+  grid-column: span 2;
+}
+.op-big {
+  font-size: 11pt;
+  font-weight: 700;
+}
+.op-hl {
+  background: #fffbe6;
+  border-color: #c9a400;
+}
+.op-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.op-table th,
+.op-table td {
+  border: 1px solid #999;
+  padding: 2pt 4pt;
+  text-align: left;
+  vertical-align: top;
+}
+.op-table th {
+  background: #eef6ee;
+  font-size: 8pt;
+}
+.op-table .op-num {
+  text-align: right;
+}
+.op-table .op-blank {
+  height: 20px;
+}
+.op-small {
+  margin: 2pt 0 0;
+  font-size: 7.5pt;
+  color: #555;
+}
+.op-box {
+  display: inline-block;
+  width: 10pt;
+  height: 10pt;
+  border: 1px solid #333;
+}
+.op-sign {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18pt;
+  margin-top: 28pt;
+}
+.op-sign > div {
+  border-top: 1px solid #333;
+  padding-top: 3pt;
+  text-align: center;
+}
+.op-foot {
+  margin-top: 8pt;
+  font-size: 7pt;
+  color: #666;
+  text-align: center;
+}
+@media print {
+  body.printing-doc .op-doc {
+    margin: 0;
+    padding: 0;
+    width: auto;
+    min-height: 0;
+    box-shadow: none;
+  }
+}

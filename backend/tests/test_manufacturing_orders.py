@@ -141,6 +141,13 @@ def test_pack_details_and_the_expiry_date(owner, world):  # noqa: F811
     assert (mo["expiry_date"], mo["usp"], mo["usp_per_name"]) == (
         datetime.date(2028, 5, 23).isoformat(), "1.20", "kg",
     )  # fmt: skip
+    # The Operator Copy (preview 10) reads how the item is packed from its units.
+    full = call(owner, "get", f"manufacturing-orders/{mo['id']}/").json()
+    packs = full["pack_levels"]
+    levels = [(v["unit_name"], v["contains_qty"], v["contains_unit_name"]) for v in packs]
+    assert levels == [(full["unit_name"], "24", full["stock_unit_name"])]
+    assert full["letterhead"]["name"]
+    assert [ln["issued"] for ln in full["lines"]] == ["0"] * len(full["lines"])
     form = call(owner, "get", f"{url(w)}form/").json()
     tea = next(i for i in form["makes"] if i["id"] == w["tea"])
     assert [v["is_default"] for v in tea["versions"]] == [True, False]

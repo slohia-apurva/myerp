@@ -5259,6 +5259,19 @@ export const MANUAL: Chapter[] = [
           sorted by bin, with a tick box per row and "Picked By" and "Checked
           By".
         </p>
+        <p>
+          "Production Order (Operator Copy)" is one A4 sheet to hand to the
+          operators, with no rates or values: the order number as a barcode,
+          what to make and by when, the Pack Details to print on the pack, "How
+          To Pack" (what goes into one unit and how many units go into each
+          bigger packing, from the item's units), the BOM's Packing Notes as
+          numbered steps with "Done" and "By" boxes, the "Materials To Collect"
+          with how much is needed, how much was "Sent To Floor" by Material
+          Issues (less returns), what is "Still To Send" and the bins and
+          packages still to come from the pick list, and a "Daily Output
+          Log" and "Quality Checks" to fill in by hand. Each day's output is
+          then entered in MyERP as a Production Entry.
+        </p>
         <Note>
           "Close MO" ends an open order made short: what is still to make is no
           longer planned and the rest of its materials stop being reserved.
