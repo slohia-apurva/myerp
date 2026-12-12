@@ -80,7 +80,7 @@ function BillPicker(props: { companyId: number; selfId: number | null; line: Aga
 }
 
 /** The lines, editable: Against, Bill, what the bill is, Amount, Remove; "+ Add Another"; the total. */
-export function AgainstEditor(props: { companyId: number; selfId: number | null; taxable: number; rows: AgainstDraft[]; onChange: (rows: AgainstDraft[]) => void }) {
+export function AgainstEditor(props: { companyId: number; selfId: number | null; taxable: number; stockCost?: number; rows: AgainstDraft[]; onChange: (rows: AgainstDraft[]) => void }) {
   const { companyId, selfId, taxable, rows, onChange } = props;
   const change = (key: number, patch: Partial<AgainstDraft>) => onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const others = (key: number) => rows.filter((r) => r.key !== key).reduce((s, r) => s + num(r.amount), 0);
@@ -143,19 +143,29 @@ export function AgainstEditor(props: { companyId: number; selfId: number | null;
           {rows.length ? "+ Add Another" : "+ Add"}
         </button>
       </p>
-      <p className="small">
-        Pick the submitted Purchase Invoice or Sales Invoice this bill was spent for. One line takes the whole bill before GST; with several, give each its amount. The
-        amounts may come to less than the bill but not more. For tracking only: the entries, stock cost and GST do not change.
-      </p>
+      {props.stockCost ? (
+        <p className="small">
+          ₹{money(String(props.stockCost))} of this bill goes into the cost of goods (its charge items' "Add to Stock Cost"). Pick the submitted Purchase Invoice of the goods it
+          was spent for. One line takes all of it; with several, give each its amount, adding up to ₹{money(String(props.stockCost))}. The cost follows the goods: stock still
+          held is revalued, goods already used take their share into the ledger that booked the use.
+        </p>
+      ) : (
+        <p className="small">
+          Pick the submitted Purchase Invoice or Sales Invoice this bill was spent for. One line takes the whole bill before GST; with several, give each its amount. The
+          amounts may come to less than the bill but not more. For tracking only: the entries, stock cost and GST do not change.
+        </p>
+      )}
     </>
   );
 }
 
 /** On the draft form: the editor in its box. */
-export function AgainstFormBox(props: { companyId: number; selfId: number | null; taxable: number; rows: AgainstDraft[]; onChange: (rows: AgainstDraft[]) => void }) {
+export function AgainstFormBox(props: { companyId: number; selfId: number | null; taxable: number; stockCost?: number; rows: AgainstDraft[]; onChange: (rows: AgainstDraft[]) => void }) {
   const picked = props.rows.filter((r) => r.bill).length;
+  // A bill whose charges go into stock cost names the goods (2026-12-12, preview freight-into-cost/1).
+  const title = props.stockCost ? "Goods This Cost Is For" : "Expense Against";
   return (
-    <Fold title="Expense Against" open={props.rows.length > 0} summary={picked ? `${picked} ${picked === 1 ? "bill" : "bills"}` : "Optional"}>
+    <Fold title={title} open={props.rows.length > 0 || !!props.stockCost} summary={picked ? `${picked} ${picked === 1 ? "bill" : "bills"}` : props.stockCost ? "Required" : "Optional"}>
       <AgainstEditor {...props} />
     </Fold>
   );
@@ -166,6 +176,7 @@ export function AgainstViewBox<T>(props: {
   companyId: number;
   billId: number;
   taxable: string;
+  stockCost?: number;
   rows: AgainstRow[];
   canChange: boolean;
   onSaved: (bill: T) => void;
@@ -190,11 +201,11 @@ export function AgainstViewBox<T>(props: {
   };
   const summary = rows.length ? `₹${money(total)} against ${rows.length} ${rows.length === 1 ? "bill" : "bills"}` : "None";
   return (
-    <Fold title="Expense Against" open={rows.length > 0 || !!editing} summary={summary}>
+    <Fold title={props.stockCost ? "Goods This Cost Is For" : "Expense Against"} open={rows.length > 0 || !!editing} summary={summary}>
       <ErrorNote error={error} />
       {editing ? (
         <>
-          <AgainstEditor companyId={companyId} selfId={billId} taxable={num(props.taxable)} rows={editing} onChange={setEditing} />
+          <AgainstEditor companyId={companyId} selfId={billId} taxable={num(props.taxable)} stockCost={props.stockCost} rows={editing} onChange={setEditing} />
           <p className="against-buttons">
             <button type="button" disabled={busy} onClick={save}>
               Save
@@ -255,7 +266,14 @@ export function AgainstViewBox<T>(props: {
               </button>
             </p>
           )}
-          <p className="small">For tracking only: the entries, stock cost and GST do not change. Tags can be added or changed after Submit; each change shows in Activity.</p>
+          {props.stockCost ? (
+            <p className="small">
+              This bill's ₹{money(String(props.stockCost))} went into the cost of these goods (see "Where The Extra Cost Went"). Locked after Submit: to change, cancel the bill
+              and enter it again.
+            </p>
+          ) : (
+            <p className="small">For tracking only: the entries, stock cost and GST do not change. Tags can be added or changed after Submit; each change shows in Activity.</p>
+          )}
         </>
       )}
     </Fold>

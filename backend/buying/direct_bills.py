@@ -34,7 +34,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from audit import recorder
-from buying import epcg_licences, expense_against, reverse_charge, tds
+from buying import epcg_licences, expense_against, landed_cost, reverse_charge, tds
 from buying.api import CREATE, SUBMIT, VIEW, _check, _company, _plain
 from buying.invoices import (
     _due_rows,
@@ -61,7 +61,7 @@ from core.api import Signed
 from core.items import gst_rate_on
 from core.models import Branch, CreditTerm, Item, Ledger, Unit
 from fixed_assets.models import FixedAsset
-from posting import accounts, service
+from posting import accounts, recost, service
 from posting.service import GLLine, Voucher, money
 from tenancy.context import tenant_atomic
 
@@ -117,7 +117,9 @@ def line_out(ln: PurchaseInvoiceExpenseLine) -> dict:
         "name": ln.label,
         "what": (
             (
-                "Service item"
+                f"Stock cost · {ln.item.get_add_to_stock_display()}"
+                if landed_cost.loads(ln.item)
+                else "Service item"
                 if ln.item.item_type == Item.SERVICE
                 else "Goods to come"
                 if ln.item.maintain_stock
@@ -523,9 +525,15 @@ def _line_ledger(company, ln: PurchaseInvoiceExpenseLine) -> Ledger:
     return ln.ledger or accounts.expense_ledger(company, ln.item)
 
 
-def plan(inv: PurchaseInvoice, preview: bool = False) -> list[GLLine]:
+def plan(inv: PurchaseInvoice, preview: bool = False, effect=None) -> list[GLLine]:
+    """The bill's GL lines. Freight/CHA lines that go into stock cost
+    (buying/landed_cost.py) are followed to the goods into `effect` (a
+    posting.recost.Effect; a fresh one when not given) and booked as it says."""
     company = inv.company
     gl: list[GLLine] = []
+    if effect is None:
+        effect = recost.Effect()
+    landed_cost.follow(inv, effect, save=not preview)
     # Reverse charge GST that cannot be claimed back is a cost of each line.
     cost_gst = inv.reverse_charge and not inv.rcm_input_credit
     # GST on goods billed before they came is held until they are received
@@ -542,7 +550,14 @@ def plan(inv: PurchaseInvoice, preview: bool = False) -> list[GLLine]:
         name = ln.label if (ln.item_id or ln.asset_id) else ""
         why = " · ".join(x for x in (name, ln.description) if x)
         debit = ln.taxable + (ln.cgst + ln.sgst + ln.igst if cost_gst else ZERO)
+        if landed_cost.loads(ln.item):
+            # Its value before GST went into the goods' cost (`effect`, below).
+            debit -= ln.taxable
+            if not debit:
+                continue
+            led = ln.ledger or accounts.expense_ledger(company, ln.item)
         gl.append(GLLine(led, debit=debit, remarks=why))
+    gl += effect.lines()
     if not cost_gst:
         why = "Reverse charge: input credit" if inv.reverse_charge else ""
         ahead = [
@@ -660,7 +675,9 @@ def submit(inv: PurchaseInvoice, user) -> None:
             raise ValidationError(
                 {"lines": [f"Line {ln.position}: {ln.asset.number} is disabled."]}
             )
-        ln.booked_to = _line_ledger(inv.company, ln)
+        ln.booked_to = (
+            landed_cost.booked_to(inv) if landed_cost.loads(ln.item) else None
+        ) or _line_ledger(inv.company, ln)
         ln.save(update_fields=["booked_to"])
     inv.number = numbering.next_document_number(inv.company, KIND, inv.posting_date, inv.branch)
     if inv.reverse_charge and reverse_charge.needs_self_invoice(inv.supplier.party):
@@ -672,7 +689,9 @@ def submit(inv: PurchaseInvoice, user) -> None:
     inv.save(update_fields=["number", "posting_date", "self_invoice_no"])
     tds.refresh(inv)
     voucher = Voucher(inv.company, inv.branch, inv.posting_date, KIND, inv.pk, inv.number, user)
-    service.post(voucher, gl=plan(inv))
+    effect = recost.Effect()
+    service.post(voucher, gl=plan(inv, effect=effect), revalue=effect.revalue)
+    recost.finish(KIND, inv.pk, effect)
     billed_from_orders(inv, +1)
     inv.dues.all().delete()
     PurchaseInvoiceDue.objects.bulk_create(
@@ -770,6 +789,8 @@ class BillSetupView(APIView):
                     "gst_rate": _plain(rate) if rate is not None else None,
                     "booked_to_name": booked.name if booked else "",
                     "reverse_charge": i.get_reverse_charge_display() if i.reverse_charge else "",
+                    # Freight/CHA into the goods' cost (2026-12-12): "By Value" etc., or "".
+                    "stock_cost": i.get_add_to_stock_display() if landed_cost.loads(i) else "",
                 }
             )
         ledgers = [

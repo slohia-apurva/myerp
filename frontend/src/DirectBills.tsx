@@ -93,7 +93,7 @@ type Setup = {
   branches: { id: number; name: string; state_code: string; is_active: boolean }[];
 };
 type Lists = {
-  items: { id: number; name: string; service: boolean; hsn: string; unit: number; unit_name: string; gst_rate: string | null; booked_to_name: string; reverse_charge?: string }[];
+  items: { id: number; name: string; service: boolean; hsn: string; unit: number; unit_name: string; gst_rate: string | null; booked_to_name: string; reverse_charge?: string; stock_cost?: string }[];
   ledgers: { id: number; name: string }[];
   units: { id: number; name: string }[];
   assets?: { id: number; name: string; booked_to_name: string }[];
@@ -260,8 +260,17 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
     const [kind, id] = r.pick.split(":");
     if (kind === "ledger") return lists?.ledgers.find((l) => String(l.id) === id)?.name ?? "";
     if (kind === "asset") return lists?.assets?.find((x) => String(x.id) === id)?.booked_to_name ?? "";
-    if (kind === "item") return lists?.items.find((x) => String(x.id) === id)?.booked_to_name || "Set its Expense Account";
+    if (kind === "item") {
+      const it = lists?.items.find((x) => String(x.id) === id);
+      // Freight/CHA into the goods' cost (2026-12-12): the item's "Add to Stock Cost" decides.
+      if (it?.stock_cost) return `Stock cost · ${it.stock_cost} (goods named below)`;
+      return it?.booked_to_name || "Set its Expense Account";
+    }
     return "";
+  };
+  const loadsStock = (r: Row) => {
+    const [kind, id] = r.pick.split(":");
+    return kind === "item" && !!lists?.items.find((x) => String(x.id) === id)?.stock_cost;
   };
 
   const tax = (taxable: number, rate: number) => {
@@ -274,6 +283,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
     return { taxable, ...t, amount: rcm ? taxable : r2(taxable + t.c + t.s + t.i) };
   });
   const taxable = r2(calc.reduce((s, x) => s + x.taxable, 0));
+  const stockCost = r2(calc.reduce((s, x, n) => s + (loadsStock(rows[n]) ? x.taxable : 0), 0));
   const cgst = r2(calc.reduce((s, x) => s + x.c, 0));
   const sgst = r2(calc.reduce((s, x) => s + x.s, 0));
   const igst = r2(calc.reduce((s, x) => s + x.i, 0));
@@ -638,7 +648,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
               </button>
             </p>
           </Fold>
-          <AgainstFormBox companyId={companyId} selfId={draftId} taxable={taxable} rows={against} onChange={setAgainst} />
+          <AgainstFormBox companyId={companyId} selfId={draftId} taxable={taxable} stockCost={stockCost} rows={against} onChange={setAgainst} />
           {fc ? (
             <Fold title="Totals" open summary={`${currency} ${money(String(ours))}${num(xr) ? ` = ₹${money(String(r2(ours * num(xr))))} at ${Number(xr)}` : ""}`}>
               <ImportTotals currency={currency} total={ours} rate={xr} rupees={num(xr) ? r2(ours * num(xr)) : ""} />

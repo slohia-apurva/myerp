@@ -84,6 +84,7 @@ type Invoice = {
   rate_lines?: RateLine[];
   expense_lines?: DirectLine[];
   against?: AgainstRow[];
+  stock_cost?: string;
   later?: { id: number; number: string; kind: string; total: string }[];
   number: string;
   status: string;
@@ -1468,7 +1469,8 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
               billId={inv.id}
               taxable={inv.taxable_total}
               rows={inv.against ?? []}
-              canChange={inv.status !== "cancelled" && can("create")}
+              stockCost={Number(inv.stock_cost ?? 0)}
+              canChange={inv.status === "draft" || (inv.status === "submitted" && !Number(inv.stock_cost ?? 0)) ? can("create") : false}
               onSaved={(done) => {
                 setInv(done);
                 announceSaved("purchase_invoice_saved", { id: done.id, name: done.number || "Draft" });
@@ -1493,7 +1495,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
           )}
           <TransitInsuranceView rows={inv.insurance ?? []} />
           {!supp && !direct && <StockEntries companyId={companyId} kind="purchase_invoice" id={inv.id} stamp={inv.status} />}
-          {!direct && <CostFollowed companyId={companyId} kind="purchase_invoice" id={inv.id} stamp={inv.status} />}
+          <CostFollowed companyId={companyId} kind="purchase_invoice" id={inv.id} stamp={inv.status} />
           <Connections companyId={companyId} kind="purchase_invoice" id={inv.id} stamp={inv.status} create={inv.status === "submitted" && !supp && !direct ? { debit_note: () => openTab(`#/companies/${companyId}/debit-notes?form=new&invoice=${inv.id}`), supplementary_bill: () => openTab(`${base(companyId)}?form=new&supplementary=${inv.id}`) } : undefined} />
         </div>
         <DocSide type="purchase_invoice" id={inv.id} onChange={() => setFiles((n) => n + 1)}>
