@@ -2113,6 +2113,9 @@ class GstApiCall(models.Model):
         ("bank_verify", "Bank account check"),
         ("csi_otp", "Challan download OTP"),
         ("csi_download", "Challan download"),
+        ("traces_login", "TRACES login saved"),
+        ("form131_job", "Form 131 request"),
+        ("form131_status", "Form 131 check"),
     ]
 
     company = models.ForeignKey(

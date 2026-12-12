@@ -261,6 +261,7 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
             ["Reverse Charge Register", `#/companies/${id}/reverse-charge-register`, !!props.purchase],
             ["TDS Register", `#/companies/${id}/tds-register`, !!props.purchase],
             ["Lower TDS Certificates", `#/companies/${id}/tds-certificates`, !!props.purchase],
+            ["Form 131 Certificates", `#/companies/${id}/form-131`, !!props.purchase],
           ],
         ],
         // A blank link is shown greyed, as coming next.

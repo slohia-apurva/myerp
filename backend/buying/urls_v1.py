@@ -16,6 +16,7 @@ from buying import (
     direct_bills,
     epcg_licences,
     expense_against,
+    form131,
     goods_due,
     gstr2b,
     invoice_pdf,
@@ -657,6 +658,24 @@ urlpatterns = [
         tds_challans.ChallanForgetView.as_view(),
         name="tds-challan-unmatch",
     ),
+    path("companies/<int:pk>/form-131/", form131.Form131ListView.as_view(), name="form-131"),
+    path(
+        "companies/<int:pk>/form-131/login/",
+        form131.TracesLoginView.as_view(),
+        name="form-131-login",
+    ),
+    path("companies/<int:pk>/form-131/ask/", form131.Form131AskView.as_view(), name="form-131-ask"),
+    path(
+        "companies/<int:pk>/form-131/check/",
+        form131.Form131CheckView.as_view(),
+        name="form-131-check",
+    ),
+    path(
+        "companies/<int:pk>/form-131/mail/",
+        form131.Form131MailView.as_view(),
+        name="form-131-mail",
+    ),
+    path("form-131/<int:pk>/pdf/", form131.Form131PdfView.as_view(), name="form-131-pdf"),
     path(
         "companies/<int:pk>/stock-check/",
         planning.StockCheckView.as_view(),

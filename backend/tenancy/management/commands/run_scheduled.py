@@ -35,6 +35,7 @@ class Command(BaseCommand):
             bills_of_entry,
             complaints,
             epcg_licences,
+            form131,
             planning,
             reverse_charge,
             tds_certificates,
@@ -112,6 +113,15 @@ class Command(BaseCommand):
                 else:
                     if certs:
                         self.stdout.write(f"{tenant.slug}: {certs} TDS certificate reminder(s)")
+                try:
+                    with tenant_atomic():
+                        jobs = form131.run_jobs(now)
+                except Exception:
+                    failed += 1
+                    log.exception("Form 131 jobs failed: %s", tenant.slug)
+                else:
+                    if jobs:
+                        self.stdout.write(f"{tenant.slug}: {jobs} Form 131 job(s) done")
                 try:
                     with tenant_atomic():
                         due = tds_payments.remind(now)
