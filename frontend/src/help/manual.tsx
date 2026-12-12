@@ -7444,6 +7444,57 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "form-131",
+    title: "Form 131 certificates",
+    summary:
+      "Get each supplier's quarterly TDS certificate (Form 131, earlier Form 16A) from TRACES, check it against the books, and email it.",
+    body: (
+      <>
+        <p>
+          After each quarter's TDS return is processed (about two weeks after
+          filing), TRACES makes one TDS certificate per supplier: Form 131,
+          earlier called Form 16A. Open "Reports" › "Purchase" › "Form 131
+          Certificates" and pick the "Quarter" (from tax year 2026-27).
+        </p>
+        <ul>
+          <li>
+            Once, the Owner clicks "Save TRACES Login" and types the TRACES
+            password for the company's TAN. It goes to Sandbox, which keeps it
+            and signs in to TRACES for you; MyERP does not keep the password.
+            "Change TRACES Login" replaces it.
+          </li>
+          <li>
+            "Get From TRACES" asks for the quarter's certificates. TRACES takes
+            from a few minutes to some hours: "From TRACES" shows how it
+            stands, "Check Now" asks again, the page is checked every hour, and
+            a bell tells you when they are in.
+          </li>
+          <li>
+            "Suppliers" lists each supplier with TDS in the quarter: "TDS In
+            Our Books ₹" (as the TDS Register has it, by PAN) beside "TDS On
+            Certificate ₹" (read from the PDF; "See PDF" when it cannot be
+            read). A difference shows in amber, usually a challan not matched
+            or a return still to be corrected. "Form 131 PDF" opens the
+            certificate. A supplier missing from TRACES shows "Not on TRACES".
+          </li>
+          <li>
+            Tick suppliers ("Tick Not Yet Emailed" ticks those not mailed yet)
+            and click "Email Ticked Suppliers": each gets one mail from the
+            company's mail account, to its first email (accounts contacts
+            first), a copy to you, with its certificate attached. A ticked
+            supplier whose certificate differs from the books stops the mail
+            until you untick it or click "Email Anyway". "Emailed" shows the
+            date and address.
+          </li>
+        </ul>
+        <Note>
+          Sandbox charges for each request to TRACES. The quarterly TDS return
+          (Form 140, earlier 26Q) itself is filed outside MyERP for now.
+        </Note>
+      </>
+    ),
+  },
+  {
     id: "sales-orders",
     title: "Sales orders",
     summary:

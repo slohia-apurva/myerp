@@ -107,6 +107,7 @@ const AdvanceLicencesPage = lazy(() => import("./AdvanceLicences").then((m) => (
 const EpcgLicencesPage = lazy(() => import("./EpcgLicences").then((m) => ({ default: m.EpcgLicencesPage })));
 const BillsOfEntryPage = lazy(() => import("./BillsOfEntry").then((m) => ({ default: m.BillsOfEntryPage })));
 const PaymentsPage = lazy(() => import("./Payments").then((m) => ({ default: m.PaymentsPage })));
+const Form131Page = lazy(() => import("./Form131").then((m) => ({ default: m.Form131Page })));
 const TdsPaymentsPage = lazy(() => import("./TdsPayments").then((m) => ({ default: m.TdsPaymentsPage })));
 const TdsAdjustmentsPage = lazy(() => import("./TdsAdjustments").then((m) => ({ default: m.TdsAdjustmentsPage })));
 const TdsCheckPage = lazy(() => import("./TdsCheck").then((m) => ({ default: m.TdsCheckPage })));
@@ -115,7 +116,7 @@ const SupplierReplyPage = lazy(() => import("./SupplierReply").then((m) => ({ de
 
 type Page = "home" | "users" | "roles" | "companies" | "credit-terms" | "price-lists" | "terms" | "mail-templates" | "reminder-schedule" | "units" | "item-groups" | "brands" | "sales-people" | "contacts" | "batches" | "items" | "boms" | "hsn" | "reset" | "bill-reading" | "gst-portal" | "group-companies" | "migration" | "request-addition" | "countries" | "pin-codes" | "help" | "bins" | "report-schedules";
 /** The screens under "Reports" in the top menu. */
-const REPORTS = ["stock-summary", "stock-ledger", "batch-cost", "item-setup-check", "customer-item-stock", "customer-item-summary", "trial-balance", "ledger-statement", "balance-sheet", "profit-and-loss", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "tds-certificates", "item-purchase-analysis", "supplier-purchase-summary", "rate-variance", "purchase-price-history", "order-receipt-bill-match", "supplier-performance", "supplier-complaints-analysis", "purchase-returns-debit-notes", "goods-due-reorder", "payment-due-cash-outflow", "purchase-mis", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
+const REPORTS = ["stock-summary", "stock-ledger", "batch-cost", "item-setup-check", "customer-item-stock", "customer-item-summary", "trial-balance", "ledger-statement", "balance-sheet", "profit-and-loss", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "tds-certificates", "form-131", "item-purchase-analysis", "supplier-purchase-summary", "rate-variance", "purchase-price-history", "order-receipt-bill-match", "supplier-performance", "supplier-complaints-analysis", "purchase-returns-debit-notes", "goods-due-reorder", "payment-due-cash-outflow", "purchase-mis", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
 type Route = { page: Page; id?: number; sub?: string; subId?: number; topic?: string };
 
 function routeFromHash(): Route {
@@ -325,6 +326,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <PurchasePriceHistoryPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "item-purchase-analysis" && canSeePurchase ? (
             <ItemPurchaseAnalysisPage key={id} companyId={id} />
+          ) : page === "companies" && id && sub === "form-131" && (canSeePurchase || canSeeBooks) ? (
+            <Form131Page key={id} companyId={id} session={session} />
           ) : page === "companies" && id && sub === "tds-certificates" && canSeePurchase ? (
             <TdsCertificatesReportPage key={id} companyId={id} />
           ) : page === "companies" && id && sub === "tds-register" && canSeePurchase ? (

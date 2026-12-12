@@ -2423,3 +2423,76 @@ class TdsChallan(models.Model):
 
     def __str__(self) -> str:
         return f"{self.bsr_code} {self.challan_date:%d%m%Y} {self.challan_serial}"
+
+
+class TracesLogin(models.Model):
+    """That the company's TRACES login is saved with Sandbox, which keeps the
+    password (MyERP never stores it) and signs in to TRACES for the certificate
+    jobs (Sidharth, 2026-12-12, preview mockups/tds-payments/1 part C)."""
+
+    company = models.OneToOneField(Company, on_delete=models.CASCADE, related_name="traces_login")
+    tan = models.CharField(max_length=10)
+    saved_at = models.DateTimeField(auto_now=True)
+    saved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True
+    )
+
+    def __str__(self) -> str:
+        return f"TRACES login {self.tan}"
+
+
+class CertificateJob(models.Model):
+    """One request to TRACES (through Sandbox) for a quarter's Form 131
+    certificates. Waits while TRACES makes them; checked every hour."""
+
+    WAITING = ("created", "queued", "in_progress")
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="certificate_jobs")
+    quarter_start = models.DateField()
+    job_id = models.CharField(max_length=60)
+    status = models.CharField(max_length=20, default="created")
+    message = models.CharField(max_length=300, blank=True)
+    made_at = models.DateTimeField(auto_now_add=True)
+    made_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True
+    )
+    checked_at = models.DateTimeField(null=True, blank=True)
+    taken_in = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-made_at"]
+
+    def __str__(self) -> str:
+        return f"Form 131 {self.quarter_start:%m-%Y} {self.status}"
+
+
+class Form131(models.Model):
+    """One supplier's Form 131 (earlier Form 16A) for a quarter, as TRACES made
+    it, and when it was emailed to the supplier."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="form131s")
+    quarter_start = models.DateField()
+    pan = models.CharField(max_length=10)
+    supplier = models.ForeignKey(
+        Ledger, on_delete=models.SET_NULL, null=True, blank=True, related_name="form131s"
+    )
+    job = models.ForeignKey(CertificateJob, on_delete=models.SET_NULL, null=True, related_name="+")
+    file_name = models.CharField(max_length=120)
+    pdf = models.BinaryField()
+    amount = models.DecimalField(**MONEY, null=True, blank=True)
+    received_at = models.DateTimeField(auto_now_add=True)
+    mailed_at = models.DateTimeField(null=True, blank=True)
+    mailed_to = models.CharField(max_length=300, blank=True)
+    mailed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, related_name="+", null=True
+    )
+
+    class Meta:
+        ordering = ["quarter_start", "pan"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "quarter_start", "pan"], name="form131_once_a_quarter"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Form 131 {self.pan} {self.quarter_start:%m-%Y}"

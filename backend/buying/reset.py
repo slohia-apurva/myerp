@@ -105,6 +105,20 @@ def _tds_challans(company):
     return rows, files
 
 
+def _form131(company):
+    from buying.models import CertificateJob, Form131
+
+    rows, jobs = Form131.objects.all(), CertificateJob.objects.all()
+    if company:
+        rows, jobs = rows.filter(company=company), jobs.filter(company=company)
+    return rows, jobs
+
+
+register_entries(
+    "Form 131 certificates",
+    lambda c: _form131(c)[0].count(),
+    lambda c: [q.delete() for q in _form131(c)],
+)
 register_entries(
     "Downloaded TDS challans",
     lambda c: _tds_challans(c)[0].count(),
