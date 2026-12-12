@@ -185,7 +185,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
   const count = (n: number) => `${n.toLocaleString("en-IN")} ${n === 1 ? "line" : "lines"}`;
   const filtered = (item: MenuItem): MenuItem =>
     !typed
-      ? { ...item, disabled: true, title: "Type in a column search first" }
+      ? { ...item, disabled: true, detail: "type a search first", title: "Type in a column search first" }
       : shown.length === 0
         ? { ...item, disabled: true, detail: count(0), title: "Nothing matches the column searches" }
         : { ...item, detail: count(shown.length) };
@@ -203,8 +203,8 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
     filtered({ label: "Print Filtered", onClick: printFiltered.items[0].onClick }),
     { label: "Download PDF All", onClick: printAll.items[1].onClick, detail: count(all.length) },
     filtered({ label: "Download PDF Filtered", onClick: printFiltered.items[1].onClick }),
-    { label: "Export All to Excel", onClick: excel(all, scope, "stock-summary"), detail: count(all.length) },
-    filtered({ label: "Export Filtered to Excel", onClick: excel(shown, filteredScope, "stock-summary-filtered") }),
+    { label: "Export All", onClick: excel(all, scope, "stock-summary"), detail: count(all.length) },
+    filtered({ label: "Export Filtered", onClick: excel(shown, filteredScope, "stock-summary-filtered") }),
   ];
 
   return (

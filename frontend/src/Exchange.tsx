@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { FormEvent, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { api, download, upload, type SignedIn } from "./api";
 import { Section } from "./Brand";
@@ -56,7 +56,7 @@ export function useExchange(props: {
     }
   };
 
-  // "Export Filtered to Excel" (Sidharth 2026-12-02): only the rows the column searches find,
+  // "Export Filtered" (Sidharth 2026-12-02): only the rows the column searches find,
   // over all pages, as the same file as "Export All", so it imports straight back.
   const shownRows = () =>
     Array.from(document.querySelectorAll<HTMLTableRowElement>("section.page tbody tr[data-id]")).filter((tr) => !tr.hidden);
@@ -78,22 +78,22 @@ export function useExchange(props: {
     }
   };
   const filteredItem: MenuItem = {
-    label: "Export Filtered to Excel",
+    label: "Export Filtered",
     onClick: exportFiltered,
     live: () => {
       if (!props.filter && !document.querySelector("section.page tr.col-search"))
-        return { disabled: true, title: "This list has no column searches: use Export All to Excel" };
+        return { disabled: true, title: "This list has no column searches: use Export All" };
       const now = filterNow();
-      if (!now.active) return { disabled: true, title: "Type in a column search first" };
+      if (!now.active) return { disabled: true, detail: "type a search first", title: "Type in a column search first" };
       if (now.count === 0) return { disabled: true, detail: `0 ${props.noun}`, title: "Nothing matches the column searches" };
       return { detail: `${now.count.toLocaleString("en-IN")} ${props.noun}` };
     },
   };
 
   const buttons = screen.menu([
-    ...(canImport ? [{ label: "Import from Excel…", onClick: () => setOpen(true) }] : []),
-    { label: "Export All to Excel", href: `${base}${query({ as: "xlsx" })}` },
+    { label: "Export All", href: `${base}${query({ as: "xlsx" })}` },
     filteredItem,
+    ...(canImport ? [{ label: "Import from Excel…", onClick: () => setOpen(true) }] : []),
     ...(props.printScreen
       ? screen.items
       : [
@@ -292,10 +292,99 @@ export type MenuItem = {
   detail?: string;
   /** Worked out each time the menu opens (what the screen shows now). */
   live?: () => Partial<Omit<MenuItem, "live" | "label">>;
+  /** Which part of the "Actions" list it sits in; worked out from the label when left out. */
+  group?: MenuGroup;
 };
 
+/** The parts of every "Actions ▾" list, always in this order (Sidharth, 2026-12-12). */
+export type MenuGroup = "print" | "excel" | "email" | "list";
+const GROUPS: { key: MenuGroup; title: string }[] = [
+  { key: "print", title: "Print" },
+  { key: "excel", title: "Excel" },
+  { key: "email", title: "Email" },
+  { key: "list", title: "This List" },
+];
+
+function groupOf(item: MenuItem): MenuGroup {
+  if (item.group) return item.group;
+  const l = item.label;
+  if (/mail/i.test(l)) return "email";
+  if (/excel|import|export|blank sheet|csv/i.test(l)) return "excel";
+  if (/print|pdf|summary with|statement/i.test(l)) return "print";
+  return "list";
+}
+
+const ICON_PATHS: Record<string, ReactNode> = {
+  print: (
+    <>
+      <path d="M6 9V3h12v6" />
+      <rect x="3" y="9" width="18" height="8" rx="2" />
+      <rect x="6" y="14" width="12" height="7" />
+    </>
+  ),
+  pdf: (
+    <>
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+      <path d="M14 3v6h6M12 12v6M9 15l3 3 3-3" />
+    </>
+  ),
+  report: (
+    <>
+      <path d="M8 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-2" />
+      <rect x="8" y="2" width="8" height="4" rx="1" />
+      <path d="M8 12h8M8 16h5" />
+    </>
+  ),
+  export: <path d="M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />,
+  import: <path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />,
+  mail: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 7l9 6 9-6" />
+    </>
+  ),
+  columns: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16M15 4v16" />
+    </>
+  ),
+  setting: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1" />
+    </>
+  ),
+};
+
+function iconOf(item: MenuItem, group: MenuGroup): ReactNode {
+  const l = item.label;
+  const name =
+    group === "email"
+      ? "mail"
+      : group === "excel"
+        ? /import/i.test(l)
+          ? "import"
+          : "export"
+        : group === "print"
+          ? /pdf/i.test(l)
+            ? "pdf"
+            : /^print( all| filtered)?$/i.test(l)
+              ? "print"
+              : "report"
+          : /column/i.test(l)
+            ? "columns"
+            : "setting";
+  return (
+    <svg className="actions-icon" viewBox="0 0 24 24" aria-hidden="true">
+      {ICON_PATHS[name]}
+    </svg>
+  );
+}
+
 /** One "Actions" button whose list holds a screen's Import, Export, Print
- * and PDF. The same button on every screen. Entry screens use the same
+ * and PDF. The same button on every screen. Its lines sort themselves into
+ * the groups Print, Excel, Email and This List, each with a heading and an icon. Entry screens use the same
  * dropdown as "Print ▾" and "Create ▾" (`label`, `main` for the solid
  * button, `disabled`, and a `note` under the list). */
 export function ActionsMenu({
@@ -314,6 +403,8 @@ export function ActionsMenu({
   note?: string;
 }) {
   const [open, setOpen] = useState(false);
+  // Only the screen's "Actions" list is grouped; "Print ▾" and "Create ▾" on entries stay a short plain list.
+  const grouped = label === "Actions";
   const box = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   // The list opens under the button, lined up with its right edge; where that would run past
@@ -373,35 +464,47 @@ export function ActionsMenu({
       </button>
       {open && (
         <div className="actions-panel" role="menu" ref={panel}>
-          {items.map((line) => {
-            const item = line.live ? { ...line, ...line.live() } : line;
-            const text = item.detail ? (
-              <>
-                {item.label} <span className="actions-detail">{item.detail}</span>
-              </>
-            ) : (
-              item.label
-            );
-            return item.href ? (
-              <a key={item.label} role="menuitem" href={item.href} download onClick={() => setOpen(false)}>
-                {text}
-              </a>
-            ) : (
-              <button
-                key={item.label}
-                type="button"
-                role="menuitem"
-                disabled={item.disabled}
-                title={item.title}
-                onClick={() => {
-                  setOpen(false);
-                  item.onClick?.();
-                }}
-              >
-                {text}
-              </button>
-            );
-          })}
+          {(grouped
+            ? GROUPS.map((g) => ({ g, lines: items.filter((line) => groupOf(line) === g.key) })).filter((part) => part.lines.length)
+            : [{ g: null, lines: items }]
+          ).map(({ g, lines }, at) => (
+            <Fragment key={g?.key ?? "all"}>
+              {g && (
+                <div className={`actions-group${at ? " divided" : ""}`} role="presentation">
+                  {g.title}
+                </div>
+              )}
+              {lines.map((line) => {
+                const item = line.live ? { ...line, ...line.live() } : line;
+                const text = (
+                  <>
+                    {g && iconOf(item, g.key)}
+                    {item.label}
+                    {item.detail && <span className="actions-detail">{item.detail}</span>}
+                  </>
+                );
+                return item.href ? (
+                  <a key={item.label} role="menuitem" href={item.href} download onClick={() => setOpen(false)}>
+                    {text}
+                  </a>
+                ) : (
+                  <button
+                    key={item.label}
+                    type="button"
+                    role="menuitem"
+                    disabled={item.disabled}
+                    title={item.title}
+                    onClick={() => {
+                      setOpen(false);
+                      item.onClick?.();
+                    }}
+                  >
+                    {text}
+                  </button>
+                );
+              })}
+            </Fragment>
+          ))}
           {note && <span className="actions-note">{note}</span>}
         </div>
       )}
@@ -674,7 +777,7 @@ function SteppedImport(props: ImportProps) {
           <p className="small">{props.help}</p>
         ) : (
           <p className="small">
-            Start from "Export All to Excel", change what you need in Excel, and import the same file. MyERP finds each
+            Start from "Export All", change what you need in Excel, and import the same file. MyERP finds each
             row's record by its ID (or, for items, customers, suppliers and BOMs, by its code when the ID is empty)
             and changes it; a row with neither is a new one, as in the{" "}
             <a href={props.template} download>
@@ -838,7 +941,7 @@ function OneGoImport(props: ImportProps) {
           <p className="small">{props.help}</p>
         ) : (
         <p className="small">
-          Start from "Export All to Excel", change what you need in Excel, and import the same file. MyERP finds each
+          Start from "Export All", change what you need in Excel, and import the same file. MyERP finds each
           row's record by its ID (or, for items, customers, suppliers and BOMs, by its code when the ID is empty)
           and changes it; a row with neither is a new one, as in the{" "}
           <a href={props.template} download>

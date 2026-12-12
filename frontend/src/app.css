@@ -1707,7 +1707,7 @@ form.card .address-card {
   }
 }
 
-/* The "Actions" button on list screens: Import, Export, Print, PDF. */
+/* The "Actions" button on list screens: Import, Export, Print, PDF, grouped under headings. */
 .actions-menu {
   position: relative;
   display: inline-flex;
@@ -1755,6 +1755,36 @@ form.card .address-card {
 .actions-panel button:disabled {
   color: #9aa5b1;
   cursor: default;
+}
+.actions-panel a,
+.actions-panel button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.actions-group {
+  padding: 8px 16px 3px;
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 700;
+}
+.actions-group.divided {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 12px;
+}
+.actions-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: var(--green);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.actions-panel button:disabled .actions-icon {
+  stroke: #b8c1ca;
 }
 .actions-detail {
   margin-left: auto;
