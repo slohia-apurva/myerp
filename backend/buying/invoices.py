@@ -316,7 +316,11 @@ def _invoice_out(inv: PurchaseInvoice, lines: bool = True) -> dict:
             from buying.expense_against import rows_out
 
             data["expense_lines"] = lines_of(inv)
+            from buying.landed_cost import stock_cost
+
             data["against"] = rows_out(inv)
+            # Freight/CHA into the goods' cost (buying/landed_cost.py): its tags lock at Submit.
+            data["stock_cost"] = stock_cost(inv)
         data["later"] = [
             {"id": x.pk, "number": x.number, "kind": "supplementary", "total": x.total}
             for x in inv.supplementaries.filter(status=PurchaseInvoice.SUBMITTED)
@@ -990,6 +994,15 @@ def _cancel(inv: PurchaseInvoice, user, reason: str) -> None:
     if notes := invoice_debited(inv):
         raise ValidationError(
             {"detail": f"Debit note {notes} is against this bill; cancel it first."}
+        )
+    from buying.landed_cost import loaded_on
+
+    if loaded := loaded_on(inv):
+        raise ValidationError(
+            {
+                "detail": f"Bill {', '.join(loaded)} added its cost to this bill's goods; "
+                "cancel it first."
+            }
         )
     extra = inv.supplementaries.filter(status=PurchaseInvoice.SUBMITTED).values_list(
         "number", flat=True

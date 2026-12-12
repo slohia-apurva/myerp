@@ -106,10 +106,22 @@ def set_rows(inv: PurchaseInvoice, rows: list[dict]) -> None:
         )
     if inv.status == PurchaseInvoice.CANCELLED:
         raise ValidationError({"against": ["This bill is cancelled."]})
+    from buying import landed_cost
+
+    if inv.status == PurchaseInvoice.SUBMITTED and landed_cost.loading_lines(inv):
+        raise ValidationError(
+            {
+                "against": [
+                    "This bill's cost was added to the goods named here. To change them, "
+                    "cancel the bill and enter it again."
+                ]
+            }
+        )
     made, seen = [], set()
     for n, row in enumerate(rows, start=1):
         kind = row["kind"]
         bill = _target(inv.company, kind, row["bill"], inv)
+        landed_cost.check_target(inv, kind, bill)
         if (kind, bill.pk) in seen:
             raise ValidationError({"against": [f"{bill.number} is picked twice."]})
         seen.add((kind, bill.pk))
@@ -118,7 +130,7 @@ def set_rows(inv: PurchaseInvoice, rows: list[dict]) -> None:
             if len(rows) > 1:
                 words = f"Line {n}: give the amount for {bill.number}."
                 raise ValidationError({"against": [words]})
-            amount = inv.taxable_total
+            amount = landed_cost.stock_cost(inv) or inv.taxable_total
         if amount <= 0:
             raise ValidationError(
                 {"against": ["Add the bill's lines first: there is no amount to track yet."]}

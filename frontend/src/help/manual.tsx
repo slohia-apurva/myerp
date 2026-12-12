@@ -6128,6 +6128,27 @@ export const MANUAL: Chapter[] = [
             invoice number ("Party Invoice No", "Supplier Invoice No").
           </li>
           <li>
+            <b>Freight and CHA bills into stock cost.</b> A transporter's or
+            clearing agent's bill can be added to the cost of the goods it was
+            spent for. The charge item decides, never the bill: a service with
+            "Purchase Charge" ticked and "Add to Stock Cost" set to "By Value"
+            or "By Quantity" goes into the goods' cost; "No" goes to its
+            expense account as before. On such a bill the box is called "Goods
+            This Cost Is For" and is required: pick the submitted Purchase
+            Invoice of the goods (an import bill too). One line takes all the
+            stock-cost lines' value before GST; with several, give each its
+            amount, adding up to it. Inside each goods bill the amount is
+            shared over its goods by value or by quantity (the charge item's
+            setting) and follows the goods to where they are now: stock still
+            held is revalued, goods already used, sold or delivered take their
+            share into the ledger that booked the use, shown in "Where The Extra
+            Cost Went" after Submit. GST, TDS and reverse charge stay as usual.
+            After Submit the goods named are locked: to change them, cancel the
+            bill and enter it again. A goods bill cannot be cancelled while such
+            a bill is on it, and goods billed before they came must be received
+            first.
+          </li>
+          <li>
             <b>Reverse charge.</b> For some services the supplier's bill has no
             GST and we pay it to the government ourselves: goods transport (GTA),
             advocates' and legal fees, security services from a non-company, and
