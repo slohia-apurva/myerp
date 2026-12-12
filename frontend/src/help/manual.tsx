@@ -9814,7 +9814,7 @@ export const MANUAL: Chapter[] = [
     id: "accounts-reports",
     title: "Accounts reports",
     summary:
-      "The Trial Balance of every ledger under its groups, and the Ledger Statement of one ledger with each entry.",
+      "The Balance Sheet in the Schedule III form, the Trial Balance of every ledger under its groups, and the Ledger Statement of one ledger with each entry.",
     body: (
       <>
         <p>
@@ -9823,6 +9823,59 @@ export const MANUAL: Chapter[] = [
           entry is in them. Anyone whose role may see accounts can open them.
           Each has the "Actions ▾" button with "Print" and "Download PDF".
         </p>
+        <h3>Balance Sheet</h3>
+        <ul>
+          <li>
+            The Balance Sheet in the Schedule III form: "I. Capital and
+            Liabilities" and "II. Assets", each with its headings ("(1) Capital
+            Account", "(2) Non-current Liabilities" …) and lines ("(a) Long-term
+            Borrowings", "(b) Trade Payables" …), the "Note No." of each line and
+            a "TOTAL". A company (not a firm or LLP) reads "Shareholders' Funds"
+            instead of "Capital Account". Lines with nothing on either date are
+            left out, and the letters follow the lines shown.
+          </li>
+          <li>
+            "As On" is the date of the balance sheet (today to start with).
+            "Compare With" puts the same day a year before beside it ("Year
+            Before"), or nothing ("None"); there is no second column for a date
+            before the company's "Books Beginning From". "Amounts In" shows the
+            figures in Rupees, Thousands, Lakhs or Crores, on the screen and in
+            the print. A minus shows in brackets and nil as "-".
+          </li>
+          <li>
+            Each line is made from the ledger groups it stands for (Masters ›
+            Accounts › Ledger Groups): "Trade Payables" is Sundry Creditors,
+            "Cash and Bank Balances" is Cash-in-Hand, Bank Accounts and Other
+            Bank Balances, and a group you added sits on its parent's line. The
+            "Capital Account" lines are the groups under Capital Account. The
+            profit not yet moved to capital has its own lines: "Profit & Loss
+            Account (this year, not yet transferred)", from the first day of
+            the financial year to As On, and "Profit & Loss Account (earlier
+            years)".
+          </li>
+          <li>
+            Click a line's arrow, its name or its amount to see the ledger
+            groups and ledgers behind it under the line; tick "Show Ledgers
+            Under Each Line" to open them all. Click the "Note No." to see the
+            note in the "Note" box at the right. A ledger opens its Ledger
+            Statement from the start of the year to As On.
+          </li>
+          <li>
+            The "Checks" box at the right says whether assets equal capital and
+            liabilities (if not, the opening balances entered on the ledgers do
+            not add up), the profit this year and of earlier years, and warns
+            when Suspense A/c or Branch / Divisions holds a balance.
+          </li>
+          <li>
+            "Actions ▾" › "Print" or "Download PDF" makes the classic boxed
+            print a chartered accountant signs: the company's name, LLPIN or
+            CIN and address, "Balance Sheet as at …", Particulars, Note No. and
+            the amounts, "Notes on Accounts 1 to n", "Prepared from the books
+            on …" and the signature block ("Designated Partner" for an LLP,
+            "Director" for a company). Every note follows on the next pages,
+            with its groups underlined and the ledgers under them.
+          </li>
+        </ul>
         <h3>Trial Balance</h3>
         <ul>
           <li>
