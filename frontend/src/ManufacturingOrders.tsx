@@ -16,7 +16,7 @@ import { Pager } from "./Pager";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { MoPicks, type Pick, type PickLine } from "./MoPicks";
 import { useKept } from "./Keep";
-import { Connections } from "./Connections";
+import { Connections, draftOr, useSavedDrafts } from "./Connections";
 
 /** Entry > Production > Manufacturing Order (Sidharth, 2026-11-23, preview 15d in mockups/planning):
  * what to make, how much, by when and with which BOM version (the item's ★ default to start with, or
@@ -160,10 +160,6 @@ const printItems = (id: number, picked: boolean) => [
   { label: "Manufacturing Order (Batch Sheet)", onClick: () => pdf(id) },
   ...(picked ? [{ label: "Material Pick List", onClick: () => pickList(id) }] : []),
   { label: "Download PDF", onClick: () => pdf(id, true) },
-];
-const NEXT_DOCS = [
-  { label: "Material Issue (coming later)", disabled: true },
-  { label: "Production Entry (coming later)", disabled: true },
 ];
 
 /** The Pkd Date plus the Best Before period, the day before it ends (as the server works it out). */
@@ -458,6 +454,15 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const draft = status === "draft";
   const open = status === "not_started" || status === "in_process";
   const mayEdit = (draft || open) && can(session, "create");
+  // "Create ▾": a Material Issue (each day or trip) and a Material Return, or the draft already saved.
+  const drafts = useSavedDrafts(companyId, "manufacturing_order", o?.id, status);
+  const nextDocs = o
+    ? [
+        draftOr(companyId, drafts, "material_issue", { label: "Material Issue", disabled: !open || !can(session, "create"), onClick: () => openTab(`#/companies/${companyId}/material-issues?form=new&mo=${o.id}`) }),
+        draftOr(companyId, drafts, "material_return", { label: "Material Return", disabled: !open || !can(session, "create"), onClick: () => openTab(`#/companies/${companyId}/material-returns?form=new&mo=${o.id}`) }),
+        { label: "Production Entry (coming next)", disabled: true },
+      ]
+    : [];
   const refreshSetup = useCallback(() => api<Setup>(`v1/companies/${companyId}/manufacturing-orders/form/?search=1`).then(setSetup, (err) => setError(err)), [companyId]);
   // People come from the server as the person types (usePeopleSearch), never all at once.
   const { people, onType: findPeople } = usePeopleSearch("", [fields.supervisor]);
@@ -619,7 +624,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                 Submit
               </button>
             )}
-            {o && !draft && status !== "cancelled" && <ActionsMenu label="Create" main items={NEXT_DOCS} />}
+            {o && !draft && status !== "cancelled" && <ActionsMenu label="Create" main items={nextDocs} />}
           </>
         }
       />

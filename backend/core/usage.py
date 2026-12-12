@@ -29,7 +29,7 @@ def _models():
         PurchaseReturn,
         TdsAdjustment,
     )
-    from manufacturing.models import ManufacturingOrder
+    from manufacturing.models import ManufacturingOrder, MaterialIssue, MaterialReturn
     from selling.models import CreditNote, DeliveryNote, PickList, SalesInvoice, SalesOrder
     from stock.models import (
         CustomerStock,
@@ -70,7 +70,13 @@ def _models():
                 (StockAdjustment, "submitted_at", submitted),
             ],
         ),
-        ("Manufacturing Orders", [(ManufacturingOrder, "submitted_at", submitted)]),
+        (
+            "Manufacturing Orders, Material Issues and Returns",
+            [
+                (m, "submitted_at", submitted)
+                for m in (ManufacturingOrder, MaterialIssue, MaterialReturn)
+            ],
+        ),
     ]
 
 

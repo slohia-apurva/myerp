@@ -14,3 +14,25 @@ def _order(request, pk: int) -> attachments.Found:
 
 
 attachments.register("manufacturing_order", _order, "Manufacturing Order")
+
+
+def _issue(request, pk: int) -> attachments.Found:
+    from manufacturing.issues import _issue as find
+    from manufacturing.issues import may
+
+    if not may(request.user, "view"):
+        raise attachments.NotFound("No such material issue.")
+    return attachments.Found(find(request, pk), may(request.user, "create"))
+
+
+def _return(request, pk: int) -> attachments.Found:
+    from manufacturing.issues import _return as find
+    from manufacturing.issues import may
+
+    if not may(request.user, "view"):
+        raise attachments.NotFound("No such material return.")
+    return attachments.Found(find(request, pk), may(request.user, "create"))
+
+
+attachments.register("material_issue", _issue, "Material Issue")
+attachments.register("material_return", _return, "Material Return")
