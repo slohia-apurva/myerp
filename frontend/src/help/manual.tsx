@@ -7350,6 +7350,67 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "tds-payments",
+    title: "TDS payments",
+    summary:
+      "Pay the TDS deducted in a month to the government, and keep each section's challan with it.",
+    body: (
+      <>
+        <p>
+          TDS deducted on bills in a month is paid to the government by the
+          7th of the next month (30 April for March). Open "Entry" › "Accounts"
+          › "TDS Payment" and click "New TDS Payment".
+        </p>
+        <ul>
+          <li>
+            "TDS Of" is the month the TDS was deducted in (last month to start
+            with). "Sections" lists each section with TDS that month:
+            "Deducted ₹" comes from that section's "TDS Payable" ledger (bills,
+            debit notes and TDS Adjustments dated in the month), so it always
+            matches the books; "Paid Earlier ₹" is what other TDS payments for
+            the month paid; "Left ₹" is the rest. Every section with something
+            left is ticked, with "Pay Now ₹" at what is left; untick a section
+            or type less to pay part of it. More than is left is refused.
+          </li>
+          <li>
+            "Paid From" is the bank. "Interest ₹" is for paying late, if any,
+            and is booked to the "Interest on Late TDS" ledger.
+          </li>
+          <li>
+            "For the Income Tax Portal" shows what to type when making the
+            challan: the TAN, "Major Head" (0020 when the company is a company,
+            0021 for an LLP or firm), "Minor Head" 200, and each section's
+            "Payment Code" and amount. The challan is made on the income tax
+            portal under "e-Pay Tax" and paid by net banking or NEFT; no system
+            can make or pay it for you.
+          </li>
+          <li>
+            "Save" keeps a draft and shows "Ledger Posting". Only the Owner can
+            "Submit": it gives the number and posts "TDS Payable" of each
+            section on the debit side (and the interest), and the bank on the
+            credit side.
+          </li>
+          <li>
+            Once the bank has paid, open the payment and click "Set Challan":
+            type each section's "BSR Code" (7 digits), "Challan Date" and
+            "Serial No" from the bank's receipt, then "Save Challan". This posts
+            nothing. The payment then shows "Challan In"; the list's "Challan
+            Not Filled In" view shows the ones still to do. Attach the challan
+            receipt in "Attachments".
+          </li>
+          <li>
+            "Cancel payment" (the Owner, once submitted) asks why and reverses
+            the entries; the TDS shows as left to pay again.
+          </li>
+          <li>
+            On the 3rd of each month a bell tells the Owner and the accountants
+            of last month's TDS still unpaid, by section.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
     id: "sales-orders",
     title: "Sales orders",
     summary:

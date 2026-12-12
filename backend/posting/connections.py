@@ -33,6 +33,7 @@ SEE = {
     "supplier_complaint": ("purchase.view",),
     "tds_adjustment": ("accounts.view",),
     "payment": ("accounts.view",),
+    "tds_payment": ("accounts.view",),
     "sales_order": ("sales.view",),
     "pick_list": ("sales.view", "stock.view"),
     "delivery_note": ("sales.view", "stock.view"),
@@ -69,6 +70,7 @@ SHORT = {
     "supplier_complaint": "Complaint",
     "tds_adjustment": "TDS Adjustment",
     "payment": "Payment",
+    "tds_payment": "TDS Payment",
     "sales_order": "SO",
     "pick_list": "Pick List",
     "delivery_note": "DN",
@@ -585,6 +587,7 @@ def _models():
         PurchaseReturn,
         SupplierComplaint,
         TdsAdjustment,
+        TdsPayment,
     )
     from manufacturing.models import ManufacturingOrder
     from selling.models import (
@@ -608,6 +611,7 @@ def _models():
         "debit_note": (DebitNote, _dn_buy),
         "tds_adjustment": (TdsAdjustment, _tdsa),
         "payment": (Payment, _pv),
+        "tds_payment": (TdsPayment, lambda p: ([], [])),
         "sales_order": (SalesOrder, _so),
         "pick_list": (PickList, _pick),
         "delivery_note": (DeliveryNote, _dn_sell),

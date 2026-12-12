@@ -81,6 +81,18 @@ def _payments(company):
 
 
 register_entries("Payments", lambda c: _payments(c).count(), lambda c: _payments(c).delete())
+
+
+def _tds_payments(company):
+    from buying.models import TdsPayment
+
+    rows = TdsPayment.objects.all()
+    return rows.filter(company=company) if company else rows
+
+
+register_entries(
+    "TDS payments", lambda c: _tds_payments(c).count(), lambda c: _tds_payments(c).delete()
+)
 register_entries(
     "TDS adjustments",
     lambda c: _tds_adjustments(c).count(),

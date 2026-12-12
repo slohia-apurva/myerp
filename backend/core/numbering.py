@@ -91,6 +91,7 @@ DOCUMENT_TYPES = [
     ("supplier_complaint", "Supplier complaint", "SC", False),
     ("tds_adjustment", "TDS adjustment", "TDSA", False),
     ("payment", "Payment", "PAY", False),
+    ("tds_payment", "TDS payment", "TDSP", False),
     ("receipt", "Receipt", "RCT", False),
     ("journal", "Journal voucher", "JV", False),
     ("contra", "Contra voucher", "CV", False),

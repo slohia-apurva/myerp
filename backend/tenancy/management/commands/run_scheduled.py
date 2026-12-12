@@ -38,6 +38,7 @@ class Command(BaseCommand):
             planning,
             reverse_charge,
             tds_certificates,
+            tds_payments,
         )
         from buying.models import ReminderSchedule
         from core import party_verification, report_schedules
@@ -111,6 +112,15 @@ class Command(BaseCommand):
                 else:
                     if certs:
                         self.stdout.write(f"{tenant.slug}: {certs} TDS certificate reminder(s)")
+                try:
+                    with tenant_atomic():
+                        due = tds_payments.remind(now)
+                except Exception:
+                    failed += 1
+                    log.exception("TDS payment reminders failed: %s", tenant.slug)
+                else:
+                    if due:
+                        self.stdout.write(f"{tenant.slug}: {due} TDS payment reminder(s)")
                 try:
                     with tenant_atomic():
                         licences = advance_licences.remind(now)

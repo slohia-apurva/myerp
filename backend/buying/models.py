@@ -2303,3 +2303,64 @@ class AdvanceReceipt(models.Model):
 
     def __str__(self) -> str:
         return f"{self.receipt_line_id} <- {self.bill_line_id}: {self.qty}"
+
+
+class TdsPayment(models.Model):
+    """TDS paid to the government for a month (Sidharth, 2026-12-12, preview
+    mockups/tds-payments/1, "ok for tds"): Dr TDS Payable per section, Cr the
+    bank. The challan is made and paid on the income tax portal (e-Pay Tax);
+    its BSR code, date and serial number are filled in later, typed or from
+    the downloaded challans (buying/tds_payments.py). Submit and Cancel are the
+    Owner's, as for payments."""
+
+    DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
+    STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="tds_payments")
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="tds_payments")
+    number = models.CharField(max_length=30, blank=True)
+    month = models.DateField()  # the first of the month the TDS was deducted in
+    pay_date = models.DateField()
+    paid_from = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="tds_payments")
+    interest = models.DecimalField(**MONEY, default=Decimal("0"))
+    total = models.DecimalField(**MONEY, default=Decimal("0"))
+    narration = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-month", "-pay_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                "company", "number", condition=~models.Q(number=""), name="tdsp_number_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number or f"Draft TDS payment {self.pk}"
+
+
+class TdsPaymentLine(models.Model):
+    """One section paid, with its challan (filled in once paid)."""
+
+    payment = models.ForeignKey(TdsPayment, on_delete=models.CASCADE, related_name="lines")
+    position = models.PositiveSmallIntegerField()
+    section = models.CharField(max_length=12)
+    amount = models.DecimalField(**MONEY, validators=[MinValueValidator(Decimal("0.01"))])
+    bsr_code = models.CharField(max_length=7, blank=True)
+    challan_date = models.DateField(null=True, blank=True)
+    challan_serial = models.CharField(max_length=5, blank=True)
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.section}: {self.amount}"

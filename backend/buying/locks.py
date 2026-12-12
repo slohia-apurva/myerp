@@ -127,3 +127,14 @@ def _payments(**where) -> str:
 locks.register("ledger", lambda ledger: _payments(supplier=ledger))
 locks.register("ledger", lambda ledger: _payments(paid_from=ledger))
 locks.register("branch", lambda branch: _payments(branch=branch))
+
+
+def _tds_payments(**where) -> str:
+    from buying.models import TdsPayment
+
+    rows = TdsPayment.objects.filter(**where).exclude(status=TdsPayment.DRAFT)
+    return locks._count(rows.distinct(), "TDS payment")
+
+
+locks.register("ledger", lambda ledger: _tds_payments(paid_from=ledger))
+locks.register("branch", lambda branch: _tds_payments(branch=branch))

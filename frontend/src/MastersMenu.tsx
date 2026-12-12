@@ -588,6 +588,9 @@ export function EntryMenu(props: { active: boolean; company: Company; orders: bo
                 <a role="menuitem" href={`#/companies/${id}/tds-adjustments`} onClick={() => setOpen(false)}>
                   TDS Adjustment
                 </a>
+                <a role="menuitem" href={`#/companies/${id}/tds-payments`} onClick={() => setOpen(false)}>
+                  TDS Payment
+                </a>
               </div>
             </div>
           )}
