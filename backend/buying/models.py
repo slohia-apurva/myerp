@@ -2157,6 +2157,7 @@ class Payment(models.Model):
         ("upi", "UPI"),
         ("cheque", "Cheque"),
         ("cash", "Cash"),
+        ("swift", "Wire Transfer (SWIFT)"),
     ]
 
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="payments")
@@ -2181,6 +2182,17 @@ class Payment(models.Model):
     # preview advances-forex/1): `total` is what the bank pays, bills less this.
     advance_used = models.DecimalField(**MONEY, default=Decimal("0"))
     total = models.DecimalField(**MONEY, default=Decimal("0"))
+    # A supplier with a foreign currency ledger is paid in it (2026-12-12,
+    # preview advances-forex/1): each bill at its own booked rate, the bank at
+    # `exchange_rate` (rupees per unit, from the bank's debit advice); the
+    # difference is "Exchange Gain or Loss" (`exchange_difference`, + a loss).
+    # `total` stays the rupees the bank pays, bank charges included.
+    currency = models.CharField(max_length=3, default="INR")
+    exchange_rate = models.DecimalField(max_digits=18, decimal_places=9, null=True, blank=True)
+    fc_on_account = models.DecimalField(**MONEY, default=Decimal("0"))
+    fc_total = models.DecimalField(**MONEY, default=Decimal("0"))  # paid now, in the currency
+    bank_charges = models.DecimalField(**MONEY, default=Decimal("0"))
+    exchange_difference = models.DecimalField(**MONEY, default=Decimal("0"))
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     cancel_reason = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(
@@ -2220,6 +2232,9 @@ class PaymentAdvanceUse(models.Model):
     position = models.PositiveSmallIntegerField()
     advance = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="advance_uses")
     amount = models.DecimalField(**MONEY, validators=[MinValueValidator(Decimal("0.01"))])
+    # In a foreign currency: the amount used in it; `amount` is its rupees at
+    # the advance's own rate.
+    fc_amount = models.DecimalField(**MONEY, null=True, blank=True)
 
     class Meta:
         ordering = ["position"]
@@ -2249,6 +2264,10 @@ class PaymentLine(models.Model):
         related_name="payment_lines",
     )
     amount = models.DecimalField(**MONEY)
+    # In a foreign currency: what is paid in it, and the bill's own booked rate
+    # that gives `amount` in rupees.
+    fc_amount = models.DecimalField(**MONEY, null=True, blank=True)
+    rate = models.DecimalField(max_digits=18, decimal_places=9, null=True, blank=True)
 
     class Meta:
         ordering = ["position"]

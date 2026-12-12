@@ -26,7 +26,7 @@ import { StatementMail } from "./Payables";
  * "Make Payment" on Accounts Payable makes one draft per supplier (MakePaymentPopup). Served by buying/payments.py. */
 
 type Account = { id: number; holder_name: string; account_number: string; ifsc: string; bank_name: string; branch: string; is_main: boolean; verified: boolean; label: string };
-type Supplier = { id: number; name: string; is_active: boolean; vendor_number: string; pan: string; bank_accounts: Account[] };
+type Supplier = { id: number; name: string; is_active: boolean; vendor_number: string; pan: string; currency?: string; bank_accounts: Account[] };
 type Setup = { suppliers: Supplier[]; paid_from?: { id: number; name: string; cash: boolean; balance: string }[]; modes?: { value: string; label: string }[] };
 type OpenBill = {
   key: string;
@@ -44,11 +44,15 @@ type OpenBill = {
   paid: string;
   paid_note: string;
   balance: string;
+  // A foreign currency bill (2026-12-12): what is left in it, at its booked rate.
+  currency?: string;
+  rate?: string | null;
+  fc_balance?: string | null;
   in_draft: { id: number; date: string }[];
 };
 /** An earlier "On Account" advance that can settle bills (2026-12-12, preview advances-forex/1). */
 type OpenAdvance = { advance: number; number: string; date: string; paid: string; used_earlier: string; left: string; in_draft: { id: number; date: string }[] };
-type UsedAdvance = { advance: number; number: string; date: string; paid: string; amount: string };
+type UsedAdvance = { advance: number; number: string; date: string; paid: string; amount: string; fc_amount?: string | null };
 type Bills = { bills: OpenBill[]; advances?: OpenAdvance[]; total_due: string; overdue: string; advance: string; credit_term: string; pan: string };
 type Line = {
   key: string;
@@ -65,6 +69,8 @@ type Line = {
   paid_earlier: string;
   paid_note: string;
   pay_now: string;
+  fc_pay_now?: string | null;
+  rate?: string | null;
   still_due: string;
 };
 type Payment = {
@@ -91,6 +97,12 @@ type Payment = {
   set_off_only?: boolean;
   advances?: UsedAdvance[];
   total: string;
+  currency?: string;
+  exchange_rate?: string | null;
+  fc_on_account?: string;
+  fc_total?: string;
+  bank_charges?: string;
+  exchange_difference?: string;
   cancel_reason: string;
   created_by_name: string;
   submitted_at: string | null;
@@ -330,6 +342,7 @@ function PaidTable({ lines, onAccount, advances = [] }: { lines: Line[]; onAccou
               </td>
               <td className="num">
                 <b>{money(l.pay_now)}</b>
+                {l.fc_pay_now && <div className="small">{`${l.fc_pay_now} at ${Number(l.rate)}`}</div>}
               </td>
               <td className="num">{money(l.still_due)}</td>
             </tr>
@@ -410,11 +423,17 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
   const [reference, setReference] = useState(p?.reference ?? "");
   const [chequeDate, setChequeDate] = useState(p?.cheque_date ?? "");
   const [narration, setNarration] = useState(p?.narration ?? "");
-  const [onAccount, setOnAccount] = useState(Number(p?.on_account ?? 0) ? String(p?.on_account) : "");
+  const [onAccount, setOnAccount] = useState(() => {
+    const v = p && p.currency && p.currency !== "INR" ? p.fc_on_account : p?.on_account;
+    return Number(v ?? 0) ? String(v) : "";
+  });
+  // A foreign currency supplier (2026-12-12): the bank's rate and charges, from its advice.
+  const [bankRate, setBankRate] = useState(p?.exchange_rate ? String(Number(p.exchange_rate)) : "");
+  const [charges, setCharges] = useState(Number(p?.bank_charges ?? 0) ? String(p?.bank_charges) : "");
   // The ticked bills, by key ("pi-12", "ob-3"), with their Pay Now.
-  const [pay, setPay] = useState<Record<string, string>>(() => Object.fromEntries((p?.lines ?? []).map((l) => [l.key, l.pay_now])));
+  const [pay, setPay] = useState<Record<string, string>>(() => Object.fromEntries((p?.lines ?? []).map((l) => [l.key, l.fc_pay_now ?? l.pay_now])));
   // Earlier advances used on the ticked bills; "?setoff=<payment>" from Accounts Payable ticks one.
-  const [use, setUse] = useState<Record<string, string>>(() => Object.fromEntries((p?.advances ?? []).map((a) => [String(a.advance), a.amount])));
+  const [use, setUse] = useState<Record<string, string>>(() => Object.fromEntries((p?.advances ?? []).map((a) => [String(a.advance), a.fc_amount ?? a.amount])));
   const [setOff, setSetOff] = useState(() => (p ? "" : hashParam("setoff") ?? ""));
   const [bills, setBills] = useState<Bills | null>(null);
   const [draftId, setDraftId] = useState<number | null>(p?.id ?? null);
@@ -427,6 +446,9 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
   const accounts = chosen?.bank_accounts ?? [];
   const picked = accounts.find((a) => String(a.id) === account) ?? null;
   const from = setup?.paid_from?.find((x) => String(x.id) === paidFrom) ?? null;
+  const cur = chosen?.currency ?? p?.currency ?? "INR";
+  const fc = cur !== "INR";
+  const owed = (b: OpenBill) => (fc && b.fc_balance ? b.fc_balance : b.balance);
 
   // The supplier's open bills, as on the date.
   useEffect(() => {
@@ -443,7 +465,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
     const next: Record<string, string> = {};
     for (const b of bills.bills) {
       if (left <= 0) break;
-      const take = Math.min(left, Number(b.balance));
+      const take = Math.min(left, Number(owed(b)));
       next[b.key] = take.toFixed(2);
       left -= take;
     }
@@ -463,7 +485,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
   const tick = (b: OpenBill, on: boolean) =>
     setPay((prev) => {
       const next = { ...prev };
-      if (on) next[b.key] = b.balance;
+      if (on) next[b.key] = owed(b);
       else delete next[b.key];
       return next;
     });
@@ -471,8 +493,10 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
   const usedTotal = useMemo(() => Object.values(use).reduce((n, v) => n + Number(v || 0), 0), [use]);
   const toPay = billsTotal + Number(onAccount || 0);
   // What the bank pays: the bills less the advances used. 0 with an advance = a set-off only.
-  const total = Math.round((toPay - usedTotal) * 100) / 100;
-  const setOffOnly = total === 0 && usedTotal > 0;
+  const cashFc = Math.round((toPay - usedTotal) * 100) / 100;
+  // What the bank pays in rupees: in a foreign currency at the bank rate, with its charges.
+  const total = fc ? Math.round((cashFc * Number(bankRate || 0) + Number(charges || 0)) * 100) / 100 : cashFc;
+  const setOffOnly = cashFc === 0 && usedTotal > 0 && !Number(charges || 0);
   const useAdvance = (a: OpenAdvance, on: boolean) =>
     setUse((prev) => {
       const next = { ...prev };
@@ -504,6 +528,8 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
       on_account: onAccount || "0",
       lines,
       advances: Object.entries(use).map(([k, v]) => ({ advance: Number(k), amount: v || "0" })),
+      exchange_rate: fc && bankRate ? bankRate : null,
+      bank_charges: fc ? charges || "0" : "0",
       submit,
     };
     try {
@@ -534,7 +560,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
     e.preventDefault();
     save(false);
   };
-  const ready = !!supplier && !!paidFrom && (total > 0 || setOffOnly);
+  const ready = !!supplier && !!paidFrom && (cashFc > 0 || setOffOnly);
   return (
     <section className="page item-edit">
       <PageHeader
@@ -587,6 +613,20 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
                 <span className="req">Mode</span>
                 <Combobox required value={mode} onChange={setMode} options={setup?.modes ?? [{ value: "neft", label: "NEFT" }]} />
               </label>
+              {fc && (
+                <label>
+                  {`Bank Rate (₹ per ${cur})`}
+                  <input className="num" inputMode="decimal" value={bankRate} placeholder="from the bank's advice" onChange={(e) => setBankRate(e.target.value)} />
+                  <span className="small">Needed to Submit. Each bill keeps the rate it was booked at; the difference is exchange gain or loss.</span>
+                </label>
+              )}
+              {fc && (
+                <label>
+                  Bank Charges ₹
+                  <input className="num" inputMode="decimal" value={charges} placeholder="0.00" onChange={(e) => setCharges(e.target.value)} />
+                  <span className="small">As on the bank's advice, if any.</span>
+                </label>
+              )}
               <label>
                 <span className="req">Supplier</span>
                 <Combobox
@@ -635,10 +675,10 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
                       <th className="no-print">Use</th>
                       <th>Advance</th>
                       <th>Date</th>
-                      <th className="num">Paid ₹</th>
-                      <th className="num">Used Earlier ₹</th>
-                      <th className="num">Left ₹</th>
-                      <th className="num">Use Now ₹</th>
+                      <th className="num">Paid {fc ? cur : "₹"}</th>
+                      <th className="num">Used Earlier {fc ? cur : "₹"}</th>
+                      <th className="num">Left {fc ? cur : "₹"}</th>
+                      <th className="num">Use Now {fc ? cur : "₹"}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -700,7 +740,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
                       <th className="num">Debit Notes ₹</th>
                       <th className="num">Paid Earlier ₹</th>
                       <th className="num">Balance ₹</th>
-                      <th className="num">Pay Now ₹</th>
+                      <th className="num">Pay Now {fc ? cur : "₹"}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -747,7 +787,10 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
                             {amt(b.paid)}
                             {b.paid_note && <div className="small">{b.paid_note}</div>}
                           </td>
-                          <td className="num">{money(b.balance)}</td>
+                          <td className="num">
+                            {money(b.balance)}
+                            {fc && b.fc_balance && <div className="small">{`${cur} ${money(b.fc_balance)} at ${Number(b.rate)}`}</div>}
+                          </td>
                           <td className="num">
                             {on && (
                               <>
@@ -768,7 +811,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
                     <tr>
                       <td />
                       <td colSpan={9}>
-                        <b>On Account</b> <span className="small">paid over the ticked bills, kept as an advance to this supplier</span>
+                        <b>On Account{fc ? ` (${cur})` : ""}</b> <span className="small">paid over the ticked bills, kept as an advance to this supplier</span>
                       </td>
                       <td className="num">
                         <input className="num" inputMode="decimal" aria-label="On Account" value={onAccount} placeholder="0.00" onChange={(e) => setOnAccount(e.target.value)} />
@@ -781,12 +824,12 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
                       <td colSpan={8}>
                         {Object.keys(pay).length} {Object.keys(pay).length === 1 ? "bill" : "bills"} ticked
                       </td>
-                      <td className="num">{usedTotal ? "Bills Paid" : "Amount Paid"}</td>
+                      <td className="num">{usedTotal || fc ? `Bills Paid${fc ? ` ${cur}` : ""}` : "Amount Paid"}</td>
                       <td className="num">
-                        <b>{money(String(usedTotal ? toPay : total))}</b>
+                        <b>{money(String(usedTotal || fc ? toPay : total))}</b>
                       </td>
                     </tr>
-                    {usedTotal > 0 && (
+                    {(usedTotal > 0 || fc) && (
                       <>
                         <tr>
                           <td />
@@ -794,6 +837,16 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
                           <td className="num">Less Advances Used</td>
                           <td className="num">− {money(String(usedTotal))}</td>
                         </tr>
+                        {fc && (
+                          <tr>
+                            <td />
+                            <td colSpan={8} className="small">
+                              {Number(bankRate) ? `${cur} ${money(String(cashFc))} at ${Number(bankRate)}${Number(charges) ? ` + ₹${money(charges)} bank charges` : ""}` : "Type the Bank Rate"}
+                            </td>
+                            <td className="num">{`Paid ${cur} Now`}</td>
+                            <td className="num">{money(String(cashFc))}</td>
+                          </tr>
+                        )}
                         <tr>
                           <td />
                           <td colSpan={8}>{setOffOnly && <span className="pill on">Advance Set-Off: no money paid now</span>}</td>
@@ -1029,7 +1082,17 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
                   [p.mode === "cheque" ? "Cheque No" : "UTR", p.reference || (p.mode === "cash" ? "" : "Not yet in")],
                   ["Cheque Date", showDate(p.cheque_date)],
                   ["Pay To Account", acct ? `${acct.bank_name} · ${acct.account_number} · ${acct.ifsc}` : ""],
-                  ["Amount", `₹${money(p.total)}`],
+                  ["Amount", p.set_off_only ? "Advance Set-Off: no money paid" : `₹${money(p.total)}`],
+                  ...((p.currency && p.currency !== "INR"
+                    ? [
+                        [`Paid ${p.currency}`, `${money(p.fc_total ?? "0")}${p.exchange_rate ? ` at ₹${Number(p.exchange_rate)}` : ""}`],
+                        ["Bank Charges", Number(p.bank_charges) ? `₹${money(p.bank_charges ?? "0")}` : ""],
+                        [
+                          Number(p.exchange_difference) > 0 ? "Exchange Loss" : "Exchange Gain",
+                          Number(p.exchange_difference) ? `₹${money(String(Math.abs(Number(p.exchange_difference))))}` : "",
+                        ],
+                      ]
+                    : []) as [string, string][]),
                   ["Sent To Bank", p.bank_file_at ? `${showDate(p.bank_file_at)}${p.bank_file_by_name ? ` by ${p.bank_file_by_name}` : ""}` : ""],
                   ["Narration", p.narration],
                 ] as [string, string][]
