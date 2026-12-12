@@ -6,6 +6,12 @@ they were never in stock). Services and lines booked to a ledger or a fixed
 asset take no debit note. A line can't be claimed beyond what was billed less
 earlier debit notes.
 
+Goods kept in stock billed before they came (preview service-po/3 part 4,
+2026-12-12): a line takes only "Not Received" for what never came: Cr "Bills
+Received but Goods not Received" and the GST held for it ("Input GST on Goods
+not Received"); the order line counts it as no longer billed, so it can be
+closed or billed again.
+
 Posting: Dr the supplier (less TDS taken back); Cr the ledger the bill booked
 the line to (the item's Expense Account); Cr the input GST; Round Off.
 """
@@ -17,7 +23,7 @@ from decimal import Decimal
 from django.db.models import Sum
 from rest_framework.exceptions import ValidationError
 
-from buying import rates, tds
+from buying import tds
 from buying.api import _plain
 from buying.invoices import _gst, _side, system_ledger
 from buying.models import DebitNote, DebitNoteLine, PurchaseInvoice, PurchaseInvoiceExpenseLine
@@ -30,14 +36,19 @@ ZERO = Decimal("0")
 
 
 def can_debit(ln: PurchaseInvoiceExpenseLine) -> bool:
-    """Goods kept out of stock, booked to their item: services, ledger and
-    asset lines take no debit note."""
-    return (
-        ln.item_id is not None
-        and not ln.asset_id
-        and ln.item.item_type == Item.GOODS
-        and not ln.item.maintain_stock
-    )
+    """Goods booked to their item: services, ledger and asset lines take no
+    debit note."""
+    return ln.item_id is not None and not ln.asset_id and ln.item.item_type == Item.GOODS
+
+
+def to_come(ln: PurchaseInvoiceExpenseLine) -> bool:
+    """Goods kept in stock, billed before they came."""
+    return ln.item.maintain_stock
+
+
+def not_received_left(ln: PurchaseInvoiceExpenseLine, note: DebitNote | None = None) -> Decimal:
+    """Billed ahead and neither received nor debited yet."""
+    return ln.qty - ln.received_qty - sent_back(ln, note)
 
 
 def claimed(ln: PurchaseInvoiceExpenseLine, note: DebitNote | None = None) -> Decimal:
@@ -80,6 +91,12 @@ def draft_lines(inv: PurchaseInvoice) -> list[dict]:
         left_value = ln.taxable - claimed(ln)
         if left_value <= 0:
             continue
+        if to_come(ln):
+            left = not_received_left(ln)
+            if left <= 0:
+                continue
+            out.append({**_line_shape(ln, None, left, None), "qty": "0"})
+            continue
         out.append(_line_shape(ln, None, ln.qty - sent_back(ln), None))
     return out
 
@@ -101,12 +118,14 @@ def _line_shape(ln: PurchaseInvoiceExpenseLine, row, left_qty, new_rate) -> dict
         "rate": _plain(ln.rate),
         "new_rate": _plain(new_rate) if new_rate is not None else None,
         "gst_rate": _plain(ln.gst_rate),
+        # Billed before the goods came: only "Not Received" (2026-12-12).
+        "to_come": to_come(ln),
     }
 
 
 def line_out(row: DebitNoteLine, note: DebitNote) -> dict:
     ln = row.expense_line
-    left = ln.qty - sent_back(ln, note)
+    left = not_received_left(ln, note) if to_come(ln) else ln.qty - sent_back(ln, note)
     return {
         **_line_shape(ln, row, left, row.new_rate),
         "id": row.pk,
@@ -145,6 +164,12 @@ def checked_rows(inv: PurchaseInvoice, lines: list[dict], note: DebitNote) -> li
             )
             continue
         qty, new_rate = line["qty"], line.get("new_rate")
+        if to_come(ln) and new_rate is not None:
+            errors.append(
+                f"Line {n}: {ln.item.name} was billed before it came: only what was "
+                "not received can be debited."
+            )
+            continue
         if new_rate is not None and new_rate >= ln.rate:
             errors.append(
                 f"Line {n}: {ln.item.name}: the agreed rate must be below the bill's "
@@ -153,6 +178,14 @@ def checked_rows(inv: PurchaseInvoice, lines: list[dict], note: DebitNote) -> li
             continue
         if new_rate is None:
             back[ln.pk] = back.get(ln.pk, ZERO) + qty
+            if to_come(ln):
+                left_qty = not_received_left(ln, note)
+                if back[ln.pk] > left_qty:
+                    errors.append(
+                        f"Line {n}: only {_plain(left_qty)} of {ln.item.name} is billed and "
+                        "not received."
+                    )
+                    continue
             left_qty = ln.qty - sent_back(ln, note)
             if back[ln.pk] > left_qty:
                 errors.append(
@@ -210,15 +243,42 @@ def plan(note: DebitNote, preview: bool = False) -> list[GLLine]:
         *back,
     ]
     by_ledger: dict[int, list] = {}
+    held = {"cgst": ZERO, "sgst": ZERO, "igst": ZERO}
     for ln in lines:
         led = _line_ledger(note.company, ln.expense_line)
-        why = "rate lower" if ln.new_rate is not None else "sent back"
+        if to_come(ln.expense_line):
+            why = "not received"
+            for k in held:
+                held[k] += getattr(ln, k)
+        else:
+            why = "rate lower" if ln.new_rate is not None else "sent back"
         row = by_ledger.setdefault(led.pk, [led, ZERO, []])
         row[1] += ln.taxable
         row[2].append(f"{ln.item.name} {why}")
     for led, value, whys in by_ledger.values():
         gl.append(GLLine(led, credit=value, remarks="; ".join(dict.fromkeys(whys))[:300]))
-    gl += rates.gst_lines(note, rates.DOWN, preview)
+    # GST of goods never received was held, never claimed: it comes off there.
+    for code, total, field in (
+        (accounts.INPUT_CGST, note.cgst_total, "cgst"),
+        (accounts.INPUT_SGST, note.sgst_total, "sgst"),
+        (accounts.INPUT_IGST, note.igst_total, "igst"),
+    ):
+        if total - held[field]:
+            gl.append(
+                _side(
+                    system_ledger(note.company, code, preview),
+                    -(total - held[field]),
+                    "Input GST reversed",
+                )
+            )
+    if any(held.values()):
+        gl.append(
+            GLLine(
+                system_ledger(note.company, accounts.GST_GOODS_NOT_RECEIVED, preview),
+                credit=sum(held.values(), ZERO),
+                remarks="GST of goods not received",
+            )
+        )
     if note.round_off:
         gl.append(
             _side(system_ledger(note.company, accounts.ROUND_OFF, preview), -note.round_off, "")
@@ -238,3 +298,17 @@ def recheck(note: DebitNote) -> None:
         [{"expense_line": r.expense_line_id, "qty": r.qty, "new_rate": r.new_rate} for r in rows],
         note,
     )
+
+
+def order_follows(note: DebitNote, sign: int) -> None:
+    """Submit (+1) or Cancel (-1): goods billed ahead and debited as not
+    received are no longer billed on their order line."""
+    from buying.models import PurchaseOrderLine
+
+    for row in note.lines.select_related("expense_line__item").filter(new_rate__isnull=True):
+        bl = row.expense_line
+        if bl is None or not bl.order_line_id or not to_come(bl):
+            continue
+        ol = PurchaseOrderLine.objects.select_for_update().get(pk=bl.order_line_id)
+        ol.billed_ahead -= sign * row.qty
+        ol.save(update_fields=["billed_ahead"])

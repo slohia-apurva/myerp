@@ -933,7 +933,10 @@ def _ahead_parts(ln: GoodsReceiptLine, lock: bool = True) -> list[AdvanceReceipt
     for bl in rows:
         if left <= 0:
             break
-        free = bl.qty - bl.received_qty
+        from buying.bill_only_notes import sent_back
+
+        # Less what a debit note took back as never received (2026-12-12).
+        free = bl.qty - bl.received_qty - sent_back(bl)
         if free <= 0:
             continue
         if bl.unit_id and bl.unit_id != ln.unit_id:

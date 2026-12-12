@@ -869,6 +869,7 @@ def _submit(note: DebitNote, user) -> None:
             note.company, note.branch, note.note_date, KIND, note.pk, note.number, user
         )
         service.post(voucher, gl=gl)
+        bill_only_notes.order_follows(note, +1)
         _done(note, user)
         return
     if note.reason == RATE:
@@ -922,6 +923,8 @@ def _done(note: DebitNote, user) -> None:
 def _cancel(note: DebitNote, user, reason: str) -> None:
     if note.status == DebitNote.SUBMITTED:
         service.cancel(KIND, note.pk, user)
+        if note.reason == BILL_ONLY:
+            bill_only_notes.order_follows(note, -1)
         for ln in note.lines.select_related("invoice_line").filter(return_line__isnull=False):
             rl = GoodsReceiptLine.objects.select_for_update().get(
                 pk=ln.invoice_line.receipt_line_id
