@@ -25,7 +25,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.api import Signed, _company
-from core.models import Company, Ledger, LedgerGroup, fiscal_year_start
+from core.models import Company, ItemGroupAccount, Ledger, LedgerGroup, fiscal_year_start
 from posting.books import _see_books
 from posting.models import GLEntry
 
@@ -158,6 +158,7 @@ PL_INCOME = [("I", "revenue", "Revenue from Operations"), ("II", "other_income",
 PL_EXPENSES = [
     ("materials", "Cost of Materials Consumed"),
     ("stock_in_trade", "Purchases of Stock-in-Trade"),
+    ("changes_in_inventories", "Changes in Inventories of Stock-in-Trade"),
     ("employee_benefits", "Employee Benefits Expense"),
     ("finance_costs", "Finance Costs"),
     ("depreciation", "Depreciation and Amortisation Expense"),
@@ -318,8 +319,15 @@ def balance_sheet(company: Company, on: date, compare: date | None) -> dict:
         tot_a, tot_b = ZERO, (ZERO if before else None)
         for code, label, lines in heads:
             if code == "capital":
-                firm = company.entity_type in FIRMS or not company.entity_type
-                label = "Capital Account" if firm else "Shareholders' Funds"
+                # Partners' Funds for an LLP or firm (ICAI Guidance Note),
+                # Shareholders' Funds for a company (Schedule III).
+                kind = company.entity_type
+                if kind in FIRM_PARTNERS:
+                    label = "Partners' Funds"
+                elif kind in FIRMS or not kind:
+                    label = "Capital Account"
+                else:
+                    label = "Shareholders' Funds"
                 lines = [(key, name) for key, name, _ in chart.capital_lines] + [
                     (THIS_YEAR, "Profit & Loss Account (this year, not yet transferred)"),
                     (EARLIER, "Profit & Loss Account (earlier years)"),
@@ -467,17 +475,73 @@ def _signature(company: Company) -> dict:
     return {"for": f"For {company.name}", "signers": ["Authorised Signatory"]}
 
 
+# Purchases in the working of note "Cost of Materials Consumed": what these
+# vouchers put on (or took off) the stock ledgers in the period.
+PURCHASE_KINDS = (
+    "goods_receipt",
+    "purchase_invoice",
+    "bill_of_entry",
+    "purchase_return",
+    "debit_note",
+    "stock_recost",
+)
+FIRM_PARTNERS = (Company.LLP, Company.PARTNERSHIP)
+
+
+def _partners_pay(name: str) -> bool:
+    """A ledger for the partners' remuneration (salary): shown on its own line
+    in a firm's statement (ICAI Guidance Note for LLPs)."""
+    n = name.lower()
+    return "partner" in n and ("remuneration" in n or "salary" in n)
+
+
+def _flat(leds: list[Ledger], now: Column, before: Column | None) -> list[dict]:
+    rows = []
+    for led in leds:
+        a = now.ledger.get(led.pk, ZERO)
+        b = before.ledger.get(led.pk, ZERO) if before else None
+        if a or b:
+            rows.append(_row("ledger", led.pk, led.name, 0, a, b))
+    return rows
+
+
+def _text(name: str, a: Decimal, b: Decimal | None) -> dict:
+    return _row("text", None, name, 0, a, b)
+
+
 def profit_and_loss(
     company: Company, start: date, end: date, compare: tuple[date, date] | None
 ) -> dict:
-    """Income and expenses in a period, in the Schedule III form, with the same
-    period a year before beside it. The notes carry on from the Balance Sheet
-    as on To, as they print one after the other."""
+    """Income and expenses in a period in the official form (Sidharth chose
+    2026-12-12): Schedule III Division I for a company, the ICAI Guidance Note
+    form for an LLP or firm (Partners' Remuneration on its own line before
+    tax). The same period a year before sits beside it. The notes carry on from
+    the Balance Sheet as on To, as they print one after the other.
+
+    The books are perpetual, so the cost ledgers already hold what was used or
+    sold. The statement still shows the classic working from stock: "Cost of
+    Materials Consumed" = opening stock + purchases (+ other stock movements)
+    − closing stock, and for traded goods "Purchases of Stock-in-Trade" plus
+    "Changes in Inventories" (opening − closing). A stock ledger is traded
+    goods when its item group's cost ledger is under Purchase of Stock-in-Trade;
+    every other stock ledger (raw materials, packing, work in progress) counts
+    as materials. The total of expenses stays the total of the cost ledgers."""
     chart = Chart.of(company)
     ledgers = list(Ledger.objects.filter(company=company).order_by("name"))
     if compare is not None and compare[1] < company.books_start:
         compare = None
+    firm = company.entity_type in FIRM_PARTNERS
     pl = [led for led in ledgers if chart.pl_line_of.get(led.group_id)]
+
+    def key_of(led: Ledger) -> str:
+        base = chart.pl_line_of[led.group_id]
+        if base == "tax":
+            return "deferred_tax" if "deferred" in led.name.lower() else "current_tax"
+        if firm and chart.groups[led.group_id].nature == EXPENSE and _partners_pay(led.name):
+            return "partners"
+        return base
+
+    keys = {led.pk: key_of(led) for led in pl}
 
     def moves(a: date, b: date) -> Column:
         got = balances(company, b, a)
@@ -489,69 +553,212 @@ def profit_and_loss(
     sheet = balance_sheet(company, end, compare[1] if compare else None)
     first = len(sheet["notes"]) + 1
     notes: list[dict] = []
-    line_of = chart.pl_line_of
 
-    def total(col: Column | None, key: str, income: bool) -> Decimal | None:
+    def summed(col: Column | None, key: str, income: bool = False) -> Decimal | None:
         if col is None:
             return None
-        v = sum((col.ledger.get(led.pk, ZERO) for led in pl if line_of[led.group_id] == key), ZERO)
+        v = sum((col.ledger.get(led.pk, ZERO) for led in pl if keys[led.pk] == key), ZERO)
         return -v if income else v
 
-    def line(key: str, label: str, income: bool, letter: str) -> dict | None:
-        a, b = total(now, key, income), total(before, key, income)
+    # Stock: each stock ledger is materials or traded goods.
+    traded_cost = {
+        led.pk for led in ledgers if chart.pl_line_of.get(led.group_id) == "stock_in_trade"
+    }
+    stock_kind: dict[int, str] = {}
+    for stock_id, cost_id in ItemGroupAccount.objects.filter(company=company).values_list(
+        "stock_ledger", "cogs_ledger"
+    ):
+        if stock_id and cost_id in traded_cost:
+            stock_kind[stock_id] = "traded"
+    stock = {
+        led.pk: stock_kind.get(led.pk, "materials")
+        for led in ledgers
+        if chart.line_of[led.group_id] == "stock_in_hand"
+    }
+
+    def stock_figures(a: date, b: date) -> dict[str, dict[str, Decimal]]:
+        opening, closing = balances(company, a - timedelta(days=1)), balances(company, b)
+        bought: dict[int, Decimal] = defaultdict(lambda: ZERO)
+        for r in (
+            GLEntry.objects.filter(
+                company=company,
+                date__gte=a,
+                date__lte=b,
+                ledger_id__in=list(stock),
+                voucher_type__in=PURCHASE_KINDS,
+            )
+            .values("ledger")
+            .annotate(d=Sum("debit"), c=Sum("credit"))
+        ):
+            bought[r["ledger"]] += (r["d"] or ZERO) - (r["c"] or ZERO)
+        blank = {"opening": ZERO, "closing": ZERO, "purchases": ZERO}
+        out = {k: dict(blank) for k in ("materials", "traded")}
+        for pk, kind in stock.items():
+            out[kind]["opening"] += opening.get(pk, ZERO)
+            out[kind]["closing"] += closing.get(pk, ZERO)
+            out[kind]["purchases"] += bought.get(pk, ZERO)
+        return out
+
+    st_now = stock_figures(start, end)
+    st_before = stock_figures(*compare) if compare else None
+
+    def st(kind: str, what: str) -> tuple[Decimal, Decimal | None]:
+        return st_now[kind][what], (st_before[kind][what] if st_before else None)
+
+    def minus(x: Decimal | None) -> Decimal | None:
+        return None if x is None else -x
+
+    def working(kind: str, cost: tuple[Decimal, Decimal | None], with_stock: bool) -> list[dict]:
+        """The rows of the stock working; empty when there is no stock to show."""
+        op, cl, bought = st(kind, "opening"), st(kind, "closing"), st(kind, "purchases")
+        if not any(v for pair in (op, cl, bought) for v in pair):
+            return []
+        other_a = cost[0] - bought[0] - ((op[0] - cl[0]) if with_stock else ZERO)
+        other_b = None
+        if cost[1] is not None:
+            other_b = cost[1] - bought[1] - ((op[1] - cl[1]) if with_stock else ZERO)
+        name = "Materials" if kind == "materials" else "Stock-in-Trade"
+        rows = []
+        if with_stock:
+            rows.append(_text(f"Opening Stock of {name}", *op))
+        rows.append(_text("Add: Purchases" if with_stock else "Purchases", *bought))
+        if other_a or other_b:
+            rows.append(_text("Add: Other Stock Movements", other_a, other_b))
+        if with_stock:
+            rows.append(_text(f"Less: Closing Stock of {name}", -cl[0], minus(cl[1])))
+        return rows
+
+    def add_note(key: str, label: str, rows: list[dict], a, b) -> int:
+        number = first + len(notes)
+        notes.append({"number": number, "line": key, "title": label, "rows": rows} | _pair(a, b))
+        return number
+
+    def group_rows(key: str, income: bool) -> list[dict]:
+        kept = [led for led in ledgers if keys.get(led.pk, key) == key]
+        return _note_rows(chart, kept, key, income, now, before, chart.pl_line_of)
+
+    def make(key: str, label: str, a, b, rows: list[dict], letter: str = "") -> dict | None:
         if not a and not b:
             return None
-        number = first + len(notes)
-        rows = _note_rows(chart, ledgers, key, income, now, before, line_of)
-        notes.append({"number": number, "line": key, "title": label, "rows": rows} | _pair(a, b))
-        return {
-            "kind": "line",
-            "key": key,
-            "label": label,
-            "letter": letter,
-            "note": number,
-        } | _pair(a, b)
+        number = add_note(key, label, rows, a, b)
+        return {"kind": "line", "key": key, "label": label, "letter": letter, "note": number} | (
+            _pair(a, b)
+        )
 
-    def add(x: Decimal | None, y: Decimal | None) -> Decimal | None:
-        return None if x is None else x + (y or ZERO)
+    income_lines = []
+    for roman, key, label in PL_INCOME:
+        a, b = summed(now, key, True), summed(before, key, True)
+        row = make(key, label, a, b, group_rows(key, True), roman)
+        if row:
+            income_lines.append(row)
 
-    income_lines = [r for r in (line(k, n, True, roman) for roman, k, n in PL_INCOME) if r]
-    inc_a = sum((Decimal(r["now"]) for r in income_lines), ZERO)
-    inc_b = sum((Decimal(r["before"]) for r in income_lines), ZERO) if before else None
+    mat = summed(now, "materials"), summed(before, "materials")
+    sit = summed(now, "stock_in_trade"), summed(before, "stock_in_trade")
+    sit_open, sit_close = st("traded", "opening"), st("traded", "closing")
+    change = (
+        sit_open[0] - sit_close[0],
+        None if before is None else sit_open[1] - sit_close[1],
+    )
+    sit_bought = (sit[0] - change[0], None if before is None else sit[1] - change[1])
+    exp_figures: dict[str, tuple[Decimal, Decimal | None, list[dict]]] = {
+        "materials": (*mat, working("materials", mat, True) or group_rows("materials", False)),
+        "stock_in_trade": (
+            *sit_bought,
+            working("traded", sit_bought, False) or group_rows("stock_in_trade", False),
+        ),
+        "changes_in_inventories": (
+            *change,
+            [
+                _text("Opening Stock of Stock-in-Trade", *sit_open),
+                _text("Less: Closing Stock of Stock-in-Trade", -sit_close[0], minus(sit_close[1])),
+            ],
+        ),
+    }
     letters = iter(LETTERS)
     expense_lines = []
-    for key, name in PL_EXPENSES:
-        row = line(key, name, False, "")
+    for key, label in PL_EXPENSES:
+        if key in exp_figures:
+            a, b, rows = exp_figures[key]
+        else:
+            a, b, rows = summed(now, key), summed(before, key), group_rows(key, False)
+        row = make(key, label, a, b, rows)
         if row:
             expense_lines.append(row | {"letter": next(letters)})
-    exp_a = sum((Decimal(r["now"]) for r in expense_lines), ZERO)
-    exp_b = sum((Decimal(r["before"]) for r in expense_lines), ZERO) if before else None
-    pbt_a = inc_a - exp_a
-    pbt_b = None if before is None else inc_b - exp_b
-    tax = line("tax", "Current and Deferred Tax", False, "1")
-    tax_a = Decimal(tax["now"]) if tax else ZERO
-    tax_b = (Decimal(tax["before"]) if tax else ZERO) if before else None
+
+    def total_of(lines: list[dict], when: str) -> Decimal | None:
+        if when == "before" and before is None:
+            return None
+        return sum((Decimal(r[when]) for r in lines), ZERO)
+
+    inc_a, inc_b = total_of(income_lines, "now"), total_of(income_lines, "before")
+    exp_a, exp_b = total_of(expense_lines, "now"), total_of(expense_lines, "before")
+    first_a = inc_a - exp_a
+    first_b = None if before is None else inc_b - exp_b
+
+    partners = None
+    if firm:
+        pay = [led for led in pl if keys[led.pk] == "partners"]
+        partners = make(
+            "partners",
+            "Partners' Remuneration",
+            summed(now, "partners"),
+            summed(before, "partners"),
+            _flat(pay, now, before),
+        )
+    pay_a = Decimal(partners["now"]) if partners else ZERO
+    pay_b = (Decimal(partners["before"]) if partners else ZERO) if before else None
+    pbt_a = first_a - pay_a
+    pbt_b = None if before is None else first_b - pay_b
+
+    taxes = []
+    for n, (key, label) in enumerate(
+        (("current_tax", "Current Tax"), ("deferred_tax", "Deferred Tax")), start=1
+    ):
+        leds = [led for led in pl if keys[led.pk] == key]
+        row = make(key, label, summed(now, key), summed(before, key), _flat(leds, now, before))
+        if row:
+            taxes.append(row | {"letter": str(n)})
+    tax_a = total_of(taxes, "now")
+    tax_b = total_of(taxes, "before")
     profit_a = pbt_a - tax_a
     profit_b = None if before is None else pbt_b - tax_b
 
     # Checks: the profit is the one the Balance Sheet shows when the period is
     # the year so far; stock at the start and end from the books.
     year_start = fiscal_year_start(end, company.fiscal_year_start_month)
-    stock = [led.pk for led in ledgers if chart.line_of[led.group_id] == "stock_in_hand"]
-    at_end = balances(company, end)
-    at_start = balances(company, start - timedelta(days=1))
-    opening = sum((at_start.get(pk, ZERO) for pk in stock), ZERO)
-    closing = sum((at_end.get(pk, ZERO) for pk in stock), ZERO)
+    opening = st_now["materials"]["opening"] + st_now["traded"]["opening"]
+    closing = st_now["materials"]["closing"] + st_now["traded"]["closing"]
     revenue = next((Decimal(r["now"]) for r in income_lines if r["key"] == "revenue"), ZERO)
     goods = sum(
-        (Decimal(r["now"]) for r in expense_lines if r["key"] in ("materials", "stock_in_trade")),
+        (
+            Decimal(r["now"])
+            for r in expense_lines
+            if r["key"] in ("materials", "stock_in_trade", "changes_in_inventories")
+        ),
         ZERO,
     )
     sheet_profit = sheet["checks"]["profit_this_year"] if start == year_start else None
+    span = "Year" if sheet_profit is not None else "Period"
+    if firm:
+        steps = {
+            "before_partners": "V. Profit Before Partners' Remuneration and Tax (III − IV)",
+            "partners": "VI. Partners' Remuneration",
+            "before_tax": "VII. Profit Before Tax (V − VI)",
+            "tax": "VIII. Tax Expense",
+            "profit": f"IX. Profit for the {span} (VII − VIII)",
+        }
+    else:
+        steps = {
+            "before_tax": "V. Profit Before Tax (III − IV)",
+            "tax": "VI. Tax Expense",
+            "profit": f"VII. Profit for the {span} (V − VI)",
+        }
     return {
         "company_name": company.name,
         "registration": _registration(company),
         "signature": _signature(company),
+        "firm": firm,
+        "steps": steps,
         "from": start,
         "to": end,
         "compare_from": compare[0] if compare else None,
@@ -560,8 +767,10 @@ def profit_and_loss(
         "total_income": _pair(inc_a, inc_b),
         "expenses": expense_lines,
         "total_expenses": _pair(exp_a, exp_b),
+        "before_partners": _pair(first_a, first_b) if firm else None,
+        "partners": partners,
         "before_tax": _pair(pbt_a, pbt_b),
-        "tax": tax,
+        "taxes": taxes,
         "profit": _pair(profit_a, profit_b),
         "notes": notes,
         "first_note": first,

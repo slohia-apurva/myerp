@@ -324,6 +324,9 @@ def _signature_rows(c: _Classic, data: dict, cols: int, rows, style) -> None:
     ]
 
 
+_NIL = {"now": "0.00", "before": "0.00"}
+
+
 def profit_and_loss_story(data: dict, company, scale: str) -> list:
     from reportlab.lib import colors
     from reportlab.platypus import Table, TableStyle
@@ -380,13 +383,18 @@ def profit_and_loss_story(data: dict, company, scale: str) -> list:
     for r in data["expenses"]:
         line(f"&nbsp;&nbsp;({r['letter']}) {c.kit.t(r['label'])}", r["note"], r)
     subtotal("Total Expenses (IV)", data["total_expenses"])
-    line("<b>V. Profit Before Tax (III − IV)</b>", None, data["before_tax"], bold=True)
-    if data["tax"]:
-        plain("VI. Tax Expense", bold=True, underline=True)
-        t = data["tax"]
-        line(f"&nbsp;&nbsp;(1) {c.kit.t(t['label'])}", t["note"], t)
-    subtotal("VII. Profit for the Year (V − VI)", data["profit"], double=True)
-    if company.entity_type in (company.LLP, company.PARTNERSHIP):
+    steps = data["steps"]
+    if data["firm"]:
+        line(f"<b>{steps['before_partners']}</b>", None, data["before_partners"], bold=True)
+        p = data["partners"]
+        line(f"<b>{steps['partners']}</b>", p["note"] if p else None, p or _NIL, bold=True)
+    line(f"<b>{steps['before_tax']}</b>", None, data["before_tax"], bold=True)
+    if data["taxes"]:
+        plain(steps["tax"], bold=True, underline=True)
+        for t in data["taxes"]:
+            line(f"&nbsp;&nbsp;({t['letter']}) {c.kit.t(t['label'])}", t["note"], t)
+    subtotal(steps["profit"], data["profit"], double=True)
+    if data["firm"]:
         plain("Transferred to Partners' Current Capital Accounts in their profit sharing ratio")
     last = len(rows) - 1
     notes = data["notes"]

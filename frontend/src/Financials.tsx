@@ -328,8 +328,12 @@ type ProfitAndLoss = {
   total_income: Amounts;
   expenses: PlLine[];
   total_expenses: Amounts;
+  firm: boolean;
+  steps: { before_partners?: string; partners?: string; before_tax: string; tax: string; profit: string };
+  before_partners: Amounts | null;
+  partners: PlLine | null;
   before_tax: Amounts;
-  tax: PlLine | null;
+  taxes: PlLine[];
   profit: Amounts;
   notes: Note[];
   checks: {
@@ -459,6 +463,13 @@ export function ProfitAndLossPage({ companyId }: { companyId: number }) {
       {compared && <td className="num">{f(a.before)}</td>}
     </tr>
   );
+  const stepRow = (label: string, a: Amounts) => (
+    <tr className="fin-head" key={label}>
+      <td colSpan={2}>{label}</td>
+      <td className="num">{f(a.now)}</td>
+      {compared && <td className="num">{f(a.before)}</td>}
+    </tr>
+  );
   const period = (a: string | null, b: string | null) => `${dmy(a)} to ${dmy(b)}`;
 
   return (
@@ -518,20 +529,28 @@ export function ProfitAndLossPage({ companyId }: { companyId: number }) {
                 </tr>
                 {data.expenses.map((r) => lineRows(r, `(${r.letter})`, 10))}
                 {sumRow("Total Expenses (IV)", data.total_expenses)}
-                <tr className="fin-head">
-                  <td colSpan={2}>V. Profit Before Tax (III − IV)</td>
-                  <td className="num">{f(data.before_tax.now)}</td>
-                  {compared && <td className="num">{f(data.before_tax.before)}</td>}
-                </tr>
-                {data.tax && (
+                {data.firm && data.before_partners && stepRow(data.steps.before_partners ?? "", data.before_partners)}
+                {data.firm &&
+                  (data.partners ? (
+                    <Fragment key="partners">
+                      <tr className="fin-side">
+                        <td colSpan={cols}>{data.steps.partners?.toUpperCase()}</td>
+                      </tr>
+                      {lineRows(data.partners, "", 10)}
+                    </Fragment>
+                  ) : (
+                    stepRow(data.steps.partners ?? "", { now: "0.00", before: compared ? "0.00" : null })
+                  ))}
+                {stepRow(data.steps.before_tax, data.before_tax)}
+                {data.taxes.length > 0 && (
                   <>
                     <tr className="fin-side">
-                      <td colSpan={cols}>VI. TAX EXPENSE</td>
+                      <td colSpan={cols}>{data.steps.tax.toUpperCase()}</td>
                     </tr>
-                    {lineRows(data.tax, "(1)", 10)}
+                    {data.taxes.map((t) => lineRows(t, `(${t.letter})`, 10))}
                   </>
                 )}
-                {sumRow(`VII. Profit for the ${data.checks.balance_sheet_profit != null ? "Year" : "Period"} (V − VI)`, data.profit, true)}
+                {sumRow(data.steps.profit, data.profit, true)}
               </tbody>
             </table>
           )}
