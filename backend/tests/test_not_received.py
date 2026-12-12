@@ -87,13 +87,14 @@ def test_not_received_lines_are_billed_from_the_order(buyer, owner, office, alph
         assert o.status == PurchaseOrder.ORDERED and o.lines.get().received_qty == 0
 
 
-def test_an_order_with_nothing_unreceived_has_no_such_bill(buyer, world):
+def test_an_order_of_stock_goods_may_be_billed_before_they_come(buyer, world):
+    """Sidharth, 2026-12-11: goods kept in stock offer both "Goods Receipt" and
+    "Purchase Invoice" until one of them is done (tests/test_bill_before_goods.py)."""
     made = call(buyer, "post", f"companies/{world['company']}/purchase-orders/",
                 order(world, submit=True))  # fmt: skip
     po = made.json()
-    assert po["bill_not_received"] is False
-    refused = call(buyer, "post", f"purchase-orders/{po['id']}/bill-not-received/", {})
-    assert refused.status_code == 400
+    assert po["bill_not_received"] is True and po["receivable"] is True
+    assert po["lines"][0]["bill_only"] is False
 
 
 def test_services_on_an_order_are_billed_from_it_never_received(buyer, store, office, alpha):

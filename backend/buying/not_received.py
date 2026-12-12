@@ -34,14 +34,32 @@ def bill_only(item: Item) -> bool:
     )
 
 
+def ahead_left(ol: PurchaseOrderLine) -> Decimal:
+    """Goods kept in stock that a bill may still take before they come
+    (Sidharth, 2026-12-11, preview service-po/3): ordered, less received, less
+    billed ahead and not yet received. Rupee orders only (an import's bill
+    comes with its goods)."""
+    if bill_only(ol.item) or ol.closed_at or ol.order.currency != "INR":
+        return ZERO
+    return max(ol.qty - ol.received_qty - (ol.billed_ahead - ol.received_ahead), ZERO)
+
+
+def to_bill(ol: PurchaseOrderLine) -> Decimal:
+    """What a bill made from the order takes on this line."""
+    if bill_only(ol.item):
+        return ZERO if ol.closed_at else max(ol.qty - ol.received_qty, ZERO)
+    return ahead_left(ol)
+
+
 def pending(o: PurchaseOrder) -> list[PurchaseOrderLine]:
-    """The order's "Bill Only" lines still to be billed."""
+    """The order's lines a bill made from it takes: "Bill Only" lines still to
+    be billed, and goods kept in stock not yet received or billed."""
     if o.status not in (PurchaseOrder.ORDERED, PurchaseOrder.PART_RECEIVED):
         return []
     return [
         ol
-        for ol in o.lines.select_related("item", "unit").order_by("position")
-        if bill_only(ol.item) and not ol.closed_at and ol.received_qty < ol.qty
+        for ol in o.lines.select_related("item", "unit", "order").order_by("position")
+        if to_bill(ol) > 0
     ]
 
 
@@ -68,7 +86,7 @@ def make_bill(o: PurchaseOrder, user) -> PurchaseInvoice:
             "description": "",
             "hsn": "",
             "unit": ol.unit_id,
-            "qty": ol.qty - ol.received_qty,
+            "qty": to_bill(ol),
             "rate": ol.rate,
             "gst_rate": ol.gst_rate,
             "order_line": ol.pk,
@@ -89,11 +107,25 @@ def make_bill(o: PurchaseOrder, user) -> PurchaseInvoice:
     return inv
 
 
+def _received_unbilled(o: PurchaseOrder) -> bool:
+    from django.db.models import F
+
+    from buying.models import GoodsReceipt, GoodsReceiptLine
+
+    return GoodsReceiptLine.objects.filter(
+        order_line__order=o,
+        receipt__status=GoodsReceipt.SUBMITTED,
+        accepted_qty__gt=F("billed_qty") + F("returned_qty"),
+    ).exists()
+
+
 def order_out(o: PurchaseOrder) -> dict:
     draft = draft_bill(o)
     return {
         "bill_not_received": bool(pending(o)) and draft is None,
         "not_received_draft": draft.pk if draft else None,
+        # Goods received and not yet billed: "Purchase Invoice" from their receipts.
+        "received_unbilled": _received_unbilled(o),
         # Anything for a Goods Receipt: lines kept in stock still to come.
         "receivable": any(
             ol.item.maintain_stock and not ol.closed_at and ol.received_qty < ol.qty

@@ -5247,12 +5247,26 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             A submitted order has a "Create ▾" button for the documents that
-            follow from it: "Goods Receipt (goods received)" opens a new goods
+            follow from it. Goods kept in stock offer both "Goods Receipt" and
+            "Purchase Invoice", whichever is still to do: the goods can come
+            first or the supplier's bill can. "Goods Receipt" opens a new goods
             receipt for this order with its items filled in (see "Goods
-            receipts"); "Purchase Invoice (goods received)" opens a new purchase
-            invoice with everything received against the order and not yet
-            billed (see "Purchase invoices"). As goods are received the order's status
-            becomes "Part received", then "Received".
+            receipts"). After a receipt, "Purchase Invoice" opens a new purchase
+            invoice with everything received and not yet billed (see "Purchase
+            invoices"). Before any receipt, "Purchase Invoice" makes the bill
+            from the order: its lines read "Goods To Come from Purchase Order
+            …". Its "Submit" books the goods to "Bills Received but Goods not
+            Received" and keeps their GST in "Input GST on Goods not Received"
+            (GST credit is taken only once the goods arrive). The goods
+            receipt made later brings the goods into stock at the bill's rate,
+            clears that ledger and moves the GST to input GST; nothing more is
+            billed for them. A bill can't be cancelled once its goods are
+            received: cancel the receipt first. Bills before goods are for
+            rupee orders only (an import's bill comes with its goods), and
+            freight on such a bill is booked as an expense. When both kinds
+            are pending the menu says "Purchase Invoice (goods received)" and
+            "Purchase Invoice (from the order)". As goods are received the
+            order's status becomes "Part received", then "Received".
           </li>
           <li>
             Services (design work, testing, repairs) and goods never kept in
@@ -5260,16 +5274,16 @@ export const MANUAL: Chapter[] = [
             with "Maintain stock" off), show "Bill Only" on the order. The item
             decides this; nothing is ticked on the order. They never go on a
             goods receipt: a Goods Receipt from an order with only such lines
-            says "No items for receipt", and "Create ▾" shows "Goods Receipt"
-            greyed. When the supplier's bill comes, use "Create ▾" ›
-            "Purchase Invoice (Bill Only lines)": it makes a bill without goods
+            says "No items for receipt", and "Create ▾" has no "Goods
+            Receipt". When the supplier's bill comes, use "Create ▾" ›
+            "Purchase Invoice": it makes a bill without goods
             receipt for what is still to be billed, each line marked "Bill
             Only from Purchase Order …", booked to the item's Expense Account.
             Fill in the bill number, date and total and "Submit": the order
             counts those lines as billed, and its status follows them like any
             other line ("Close Line" works on them too). If a draft of that
-            bill exists the menu reads "Open Saved Draft: Purchase Invoice
-            (Bill Only lines)". Cancelling the bill puts the lines back to be
+            bill exists the menu reads "Open Saved Draft: Purchase
+            Invoice". Cancelling the bill puts the lines back to be
             billed. A Sales Order with goods never kept in stock puts them, in
             full, on the draft purchase order to the item's "Preferred
             Supplier" made on "Submit", and never orders them twice.

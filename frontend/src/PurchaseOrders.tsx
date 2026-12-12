@@ -126,6 +126,8 @@ export type PurchaseOrder = OrderInsurance & {
   bill_not_received?: boolean;
   /** Stock lines still to come: something for a Goods Receipt. */
   receivable?: boolean;
+  /** Goods received and not yet billed: a bill from their receipts. */
+  received_unbilled?: boolean;
   not_received_draft?: number | null;
   licences?: LicenceUse[];
   /** Goods Stay in Place: the group company's Sales Invoice that made it. */
@@ -1995,29 +1997,36 @@ function printMenu(companyId: number, id: number | null) {
 }
 
 /** "Create ▾" on a submitted order: the documents that follow from it. */
-const createFromOrder = (companyId: number, id: number, drafts: Record<string, SavedDraft>, order?: PurchaseOrder, onError?: (err: unknown) => void) => [
-  order?.receivable === false
-    ? { label: "Goods Receipt", disabled: true, title: "No items for receipt: this order's lines are Bill Only" }
-    : draftOr(companyId, drafts, "goods_receipt", { label: "Goods Receipt (goods received)", onClick: () => openTab(`#/companies/${companyId}/goods-receipts?form=new&order=${id}`) }),
-  ...(order?.receivable === false
-    ? []
-    : [draftOr(companyId, drafts, "purchase_invoice", { label: "Purchase Invoice (goods received)", onClick: () => openTab(`#/companies/${companyId}/purchase-invoices?form=new&order=${id}`) })]),
-  // Services and goods kept out of stock: a bill straight from the order (Sidharth, 2026-12-10, 2026-12-11).
-  ...(order?.not_received_draft
-    ? [{ label: "Open Saved Draft: Purchase Invoice (Bill Only lines)", onClick: () => openTab(`#/companies/${companyId}/purchase-invoices?view=${order.not_received_draft}`) }]
-    : order?.bill_not_received
-      ? [
-          {
-            label: "Purchase Invoice (Bill Only lines)",
-            title: "A bill without goods receipt for the services and goods not kept in stock",
-            onClick: () =>
-              api<{ invoice: number }>(`v1/purchase-orders/${id}/bill-not-received/`, {})
-                .then((made) => openTab(`#/companies/${companyId}/purchase-invoices?view=${made.invoice}`))
-                .catch((err) => onError?.(err)),
-          },
-        ]
+const createFromOrder = (companyId: number, id: number, drafts: Record<string, SavedDraft>, order?: PurchaseOrder, onError?: (err: unknown) => void) => {
+  // Sidharth, 2026-12-11: goods offer "Goods Receipt" and "Purchase Invoice", whichever is
+  // still to do; services and goods not kept in stock only "Purchase Invoice".
+  const fromReceipts = order ? !!order.received_unbilled : true;
+  const fromOrder = !!(order?.not_received_draft || order?.bill_not_received);
+  const both = fromReceipts && fromOrder;
+  return [
+    ...(order?.receivable === false
+      ? []
+      : [draftOr(companyId, drafts, "goods_receipt", { label: "Goods Receipt", onClick: () => openTab(`#/companies/${companyId}/goods-receipts?form=new&order=${id}`) })]),
+    ...(fromReceipts
+      ? [draftOr(companyId, drafts, "purchase_invoice", { label: both ? "Purchase Invoice (goods received)" : "Purchase Invoice", onClick: () => openTab(`#/companies/${companyId}/purchase-invoices?form=new&order=${id}`) })]
       : []),
-];
+    // A bill straight from the order: services, goods not kept in stock, and goods billed before they come.
+    ...(order?.not_received_draft
+      ? [{ label: `Open Saved Draft: Purchase Invoice${both ? " (from the order)" : ""}`, onClick: () => openTab(`#/companies/${companyId}/purchase-invoices?view=${order.not_received_draft}`) }]
+      : order?.bill_not_received
+        ? [
+            {
+              label: both ? "Purchase Invoice (from the order)" : "Purchase Invoice",
+              title: "A bill made from the order: services, goods not kept in stock, and goods billed before they come",
+              onClick: () =>
+                api<{ invoice: number }>(`v1/purchase-orders/${id}/bill-not-received/`, {})
+                  .then((made) => openTab(`#/companies/${companyId}/purchase-invoices?view=${made.invoice}`))
+                  .catch((err) => onError?.(err)),
+            },
+          ]
+        : []),
+  ];
+};
 
 // The order's own page (read only) ------------------------------------------------------
 

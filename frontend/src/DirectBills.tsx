@@ -98,7 +98,7 @@ type Lists = {
   units: { id: number; name: string }[];
   assets?: { id: number; name: string; booked_to_name: string }[];
 };
-type Row = { key: number; pick: string; description: string; hsn: string; unit: string; qty: string; rate: string; gst_rate: string; epcg?: string; epcgLabel?: string; epcgSaved?: string; orderLine?: number | null; orderNumber?: string };
+type Row = { key: number; toCome?: boolean; itemName?: string; pick: string; description: string; hsn: string; unit: string; qty: string; rate: string; gst_rate: string; epcg?: string; epcgLabel?: string; epcgSaved?: string; orderLine?: number | null; orderNumber?: string };
 type EpcgPick = { id: number; label: string; hint: string };
 
 const base = (companyId: number) => `#/companies/${companyId}/purchase-invoices`;
@@ -193,6 +193,9 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
           epcgSaved: l.epcg_duty_saved ?? "",
           orderLine: l.order_line ?? null,
           orderNumber: l.order_number ?? "",
+          // Goods kept in stock billed before they come (2026-12-11): tied to the order line.
+          toCome: l.what === "Goods to come",
+          itemName: l.name,
         }))
       : [blank()],
   );
@@ -566,10 +569,14 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                       <tr key={r.key}>
                         <td>{i + 1}</td>
                         <td className="po-item">
-                          <Combobox value={r.pick} onChange={(v) => pickLine(r.key, v)} options={options} ariaLabel="Item, ledger or fixed asset" placeholder="Type an item, ledger or asset…" />
+                          {r.toCome ? (
+                            <b>{r.itemName}</b>
+                          ) : (
+                            <Combobox value={r.pick} onChange={(v) => pickLine(r.key, v)} options={options} ariaLabel="Item, ledger or fixed asset" placeholder="Type an item, ledger or asset…" />
+                          )}
                           {r.orderLine && (
                             <span className="small">
-                              <span className="tag">Bill Only</span> from Purchase Order {r.orderNumber}
+                              <span className="tag">{r.toCome ? "Goods To Come" : "Bill Only"}</span> from Purchase Order {r.orderNumber}
                             </span>
                           )}
                         </td>

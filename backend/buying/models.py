@@ -225,6 +225,10 @@ class PurchaseOrderLine(models.Model):
     amount = models.DecimalField(**MONEY)
     # Filled by goods receipts, when they are built.
     received_qty = models.DecimalField(**QTY, default=Decimal("0"))
+    # Billed before the goods came (Sidharth, 2026-12-11, preview service-po/3):
+    # what submitted bills billed ahead, and how much of it has since been received.
+    billed_ahead = models.DecimalField(**QTY, default=Decimal("0"))
+    received_ahead = models.DecimalField(**QTY, default=Decimal("0"))
     # "Close Line" (Sidharth, 2026-11-15): the rest will not come. A closed line
     # has nothing pending; "Reopen Line" clears these.
     closed_at = models.DateTimeField(null=True, blank=True)
@@ -665,6 +669,9 @@ class PurchaseInvoiceExpenseLine(models.Model):
     sgst = models.DecimalField(**MONEY, default=Decimal("0"))
     igst = models.DecimalField(**MONEY, default=Decimal("0"))
     amount = models.DecimalField(**MONEY)
+    # Goods kept in stock billed before they came (2026-12-11): how much of the
+    # line goods receipts have taken since.
+    received_qty = models.DecimalField(**QTY, default=Decimal("0"))
     # A bill in the supplier's foreign currency (an imported fixed asset,
     # Sidharth 2026-12-07): rate and taxable above are these at the bill's
     # exchange rate.
@@ -2234,3 +2241,25 @@ class PaymentLine(models.Model):
 
     def __str__(self) -> str:
         return f"{self.invoice_id or self.opening_bill_id}: {self.amount}"
+
+
+class AdvanceReceipt(models.Model):
+    """Part of a goods receipt line taken against a bill made before the goods
+    came (Sidharth, 2026-12-11, preview service-po/3): its value clears "Bills
+    Received but Goods not Received" and its GST moves from "Input GST on Goods
+    not Received" to input GST. Kept so a cancel can put it back."""
+
+    receipt_line = models.ForeignKey(
+        GoodsReceiptLine, on_delete=models.CASCADE, related_name="advance_parts"
+    )
+    bill_line = models.ForeignKey(
+        PurchaseInvoiceExpenseLine, on_delete=models.PROTECT, related_name="advance_parts"
+    )
+    qty = models.DecimalField(**QTY)
+    value = models.DecimalField(**MONEY)
+    cgst = models.DecimalField(**MONEY, default=Decimal("0"))
+    sgst = models.DecimalField(**MONEY, default=Decimal("0"))
+    igst = models.DecimalField(**MONEY, default=Decimal("0"))
+
+    def __str__(self) -> str:
+        return f"{self.receipt_line_id} <- {self.bill_line_id}: {self.qty}"
