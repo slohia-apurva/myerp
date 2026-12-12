@@ -6723,3 +6723,48 @@ table.report.owner-depts .dept-late .pill {
   width: 100%;
   margin: 8px 0;
 }
+
+/* "Search LEI register" matches under an overseas party's name (Parties.tsx LeiSearch). */
+.lei-anchor {
+  position: relative;
+}
+.lei-pick {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  margin-top: 4px;
+  width: min(760px, 90vw);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(31, 41, 51, 0.12);
+  font-weight: 400;
+}
+.lei-pick-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: #fff;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 9px 14px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.lei-pick-row:hover:not(.none) {
+  background: var(--mint);
+}
+.lei-pick-row.none {
+  color: var(--mint-text);
+  border-bottom: 0;
+}
+.lei-pick-address {
+  display: block;
+  font-size: 13px;
+  color: #52606d;
+}
+.found-ok {
+  color: var(--green);
+}

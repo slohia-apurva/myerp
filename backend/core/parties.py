@@ -246,6 +246,7 @@ class PartySerializer(serializers.ModelSerializer):
             "forward_charge",
             "state_code",
             "country",
+            "tax_number",
             "credit_limit",
             "min_order_value",
             "credit_term",
@@ -480,6 +481,19 @@ def save_party(
                 f'This GSTIN is already on the customer or supplier "{clash.name}". '
                 'Pick it under "Existing customer or supplier" instead (a firm that is '
                 "both can have a customer ledger and a supplier ledger).",
+                clash,
+            )
+    if party.tax_number:
+        clash = (
+            Party.objects.filter(country__iexact=party.country, tax_number=party.tax_number)
+            .exclude(pk=party.pk)
+            .first()
+        )
+        if clash is not None:
+            _refuse_party(
+                "tax_number",
+                f'This tax number is already on the customer or supplier "{clash.name}". '
+                'Pick it under "Existing customer or supplier" instead.',
                 clash,
             )
     _number(ledger, party)
@@ -873,6 +887,7 @@ def party_extras() -> dict:
             read(lambda p: india.STATES.get(p.state_code) if p.state_code else None),
         ),
         "party_country": ("Country", read(lambda p: p.country)),
+        "party_tax_number": ("Tax number", read(lambda p: blank(p.tax_number))),
         "party_credit_term": (
             "Credit terms",
             read(lambda p: p.credit_term.name if p.credit_term_id else None),

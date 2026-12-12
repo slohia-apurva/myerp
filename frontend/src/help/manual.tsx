@@ -3636,6 +3636,34 @@ export const MANUAL: Chapter[] = [
           details by hand.
         </p>
         <p>
+          An overseas customer or supplier has no GSTIN. Choose "Overseas" as
+          the "GST type" and pick the "Country"; a "Tax Number" box appears
+          beside it, with a line under the heading saying which number to type
+          for that country. "Fetch details" checks the number in a free public
+          register and fills in the name and, when the party has no address yet,
+          one address for "Billing" and "Shipping". It says which register
+          answered and when. The registers are: the EU VAT check (VIES) for the
+          27 EU countries (Germany and Spain say only whether the number is
+          valid, so type the name and address yourself); HMRC for a UK VAT
+          number; the Brønnøysund Register for a Norwegian organisation number;
+          ABN Lookup for an Australian ABN (name, state and postcode, no
+          street); and the LEI register for a 20-character LEI from any country.
+          Other countries (the USA, the UAE and so on) have no free register:
+          the number is kept as you type it. A Chinese Unified Social Credit
+          Code is checked for typing mistakes on Save. No two parties of one
+          country can share a tax number.
+        </p>
+        <p>
+          Beside the "Name" of an overseas party, "Search LEI register" looks
+          for firms of the chosen country that hold an LEI and whose name
+          matches what you typed (at least 3 letters). Pick one to fill the
+          name, the address and, when the "Tax Number" is empty, the LEI. Most
+          smaller traders hold no LEI: then close the list and enter the details
+          by hand. If the UK or Australian check is not set up yet, or a
+          register is not answering, it says so and you enter the details by
+          hand.
+        </p>
+        <p>
           The "GST And Credit" section starts with the "GST" box. Under it, four
           smaller boxes sit two side by side (one under another on a phone):
           "Credit" ("Credit Limit", "Credit Terms", and for a customer "Minimum
@@ -3650,6 +3678,10 @@ export const MANUAL: Chapter[] = [
               "Registered (regular or composition), unregistered business, consumer, SEZ, or overseas. A registered party needs its GSTIN.",
             ],
             ["Country", "For an overseas party, in place of the state."],
+            [
+              "Tax Number",
+              'For an overseas party: its VAT number, ABN, organisation number, LEI, EIN or other tax number, as it gives it. "Fetch details" checks it where a free register exists.',
+            ],
             [
               "Credit limit",
               "This company's limit for the party. Leave blank for no limit.",

@@ -19,6 +19,7 @@ from core import (
     erpnext_parties,
     exchange,
     fiscal,
+    foreign_lookup,
     group_companies,
     gst_logins,
     gst_rates,
@@ -60,6 +61,8 @@ urlpatterns = [
     path("contacts/<int:pk>/", contacts.ContactDetailView.as_view(), name="contact"),
     path("contacts/<int:pk>/merge/", contacts.ContactMergeView.as_view(), name="contact-merge"),
     path("gstin-lookup/", gstin_lookup.GstinLookupView.as_view(), name="gstin_lookup"),
+    path("foreign-lookup/", foreign_lookup.ForeignLookupView.as_view(), name="foreign_lookup"),
+    path("lei-search/", foreign_lookup.LeiSearchView.as_view(), name="lei_search"),
     path("ifsc/<str:code>/", gstin_lookup.IfscView.as_view(), name="ifsc"),
     path(
         "companies/<int:pk>/bank-accounts/<int:account_id>/verify/",

@@ -7,7 +7,7 @@ import { FormEvent, KeyboardEvent, ReactNode, useCallback, useEffect, useMemo, u
 import { api, SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
 import { priceBody } from "./PriceLines";
-import { blankParty, GstinField, PartyFields, PartyNumber, PartySummary, type Party, type PartyTab } from "./Parties";
+import { blankParty, GstinField, LeiSearch, PartyFields, PartyNumber, PartySummary, type Party, type PartyTab } from "./Parties";
 import { longDate, money, useStates, type Company, type Group } from "./Companies";
 import { FormPage, hashParam, openTab, SidePanel, SideRows, useFoldTop } from "./Master";
 import { Chevron, LevelPicker, PageHeader } from "./Brand";
@@ -1087,9 +1087,23 @@ function LedgerForm(props: {
           )}
           <label>
             <span className="req">Name</span>
-            <Locked on={locked("name")}>
-              <input required autoFocus value={name} onChange={(e) => setName(e.target.value)} />
-            </Locked>
+            {isParty && party.gst_type === "overseas" ? (
+              <span className="inline lei-anchor">
+                <Locked on={locked("name")}>
+                  <input required autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+                </Locked>
+                <LeiSearch
+                  name={name}
+                  party={party}
+                  onChange={setParty}
+                  onName={(found) => !locked("name") && setName(found)}
+                />
+              </span>
+            ) : (
+              <Locked on={locked("name")}>
+                <input required autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+              </Locked>
+            )}
           </label>
           {props.multiCurrency && (
             <label>
@@ -1146,6 +1160,8 @@ function LedgerForm(props: {
           companyId={props.companyId}
           canEdit={!dis}
           extraTab={{ label: "Opening Balance", content: openingBody }}
+          // The name typed in a 'Create "…"' picker gives way to the register's.
+          onName={(found) => !locked("name") && (name.trim() === "" || name === props.startName) && setName(found)}
         />
       )}
       {isBank &&
