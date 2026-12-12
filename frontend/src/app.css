@@ -164,7 +164,7 @@ main.narrow {
   background: var(--mint);
   color: var(--deep-green);
 }
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   /* Full-width list under the top menu, so it never runs off the screen. */
   .topbar {
     position: relative;
@@ -247,7 +247,7 @@ main.narrow {
 .crumbs a:hover {
   color: var(--deep-green);
 }
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   .topbar {
     gap: 12px;
     padding: 0 16px;
@@ -270,7 +270,7 @@ main.narrow {
   margin-right: auto;
   box-sizing: border-box;
 }
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   .page > :not(.band) {
     width: calc(100% - 32px);
   }
@@ -630,7 +630,7 @@ ul.tree {
   align-self: center;
   white-space: nowrap;
 }
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   table {
     display: block;
     overflow-x: auto;
@@ -785,13 +785,13 @@ table.pick tbody tr.selected td:first-child {
   font-size: 14px;
   margin-top: 4px;
 }
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   .split-panel table.grid {
     display: block;
     overflow-x: auto;
   }
 }
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   .split,
   .split.editing {
     grid-template-columns: minmax(0, 1fr);
@@ -1087,7 +1087,7 @@ table.help-fields th {
 .help-cover {
   display: none;
 }
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   .help-layout {
     grid-template-columns: 1fr;
     gap: 16px;
@@ -1252,7 +1252,7 @@ ol.feed {
   background: #fde8e6;
   color: var(--red);
 }
-@media (max-width: 1100px) {
+@media screen and (max-width: 1100px) {
   /* Not enough room beside the page: the activity goes below it. */
   .with-activity {
     grid-template-columns: 1fr;
@@ -1781,7 +1781,7 @@ form.card .address-card {
   flex-direction: column;
   gap: 12px;
 }
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   .item-general {
     grid-template-columns: 1fr;
   }
@@ -1915,7 +1915,7 @@ fieldset.item-checks {
   grid-template-rows: none;
   grid-auto-flow: row;
 }
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   .item-fields,
   .item-cols {
     grid-template-columns: minmax(0, 1fr);
@@ -2023,7 +2023,7 @@ fieldset.item-checks {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 20px;
 }
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   .doc-form .doc-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2058,7 +2058,7 @@ fieldset.item-checks {
   gap: 10px;
   min-width: 0;
 }
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   .side-layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2414,7 +2414,7 @@ table.grid {
   max-height: calc(100vh - var(--stick-top, 0px) - 24px);
   overflow-y: auto;
 }
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   .side-col {
     position: static;
     max-height: none;
@@ -2639,7 +2639,7 @@ table thead tr.col-search-none > th {
   color: var(--slate);
   font-size: 14px;
 }
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   .menu-flyout {
     position: static;
     box-shadow: none;
@@ -2826,7 +2826,7 @@ td.nowrap {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px 24px;
 }
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   .address-cols {
     grid-template-columns: 1fr;
   }
@@ -2874,7 +2874,7 @@ td.nowrap {
   gap: 12px 24px;
   margin-bottom: 12px;
 }
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   .import-grid {
     grid-template-columns: 1fr;
   }
@@ -3527,7 +3527,7 @@ td.nowrap {
 .attach-image img {
   max-width: 100%;
 }
-@media (max-width: 700px) {
+@media screen and (max-width: 700px) {
   .attach-image {
     max-height: 60vh;
   }
@@ -4099,7 +4099,7 @@ label.attach-kind .combo * {
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 20px;
 }
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   .supplier-mail {
     grid-template-columns: 1fr;
   }
@@ -4250,7 +4250,7 @@ label.attach-kind .combo * {
   border-radius: 6px;
   font-weight: 600;
 }
-@media (max-width: 560px) {
+@media screen and (max-width: 560px) {
   .reply-page {
     margin: 12px auto;
     padding: 0 8px;
@@ -4405,7 +4405,7 @@ table.pick .col-search input {
 /* Phones (Sidharth, 2026-11-18): the top menu wraps onto more lines instead of
    pushing the page wider than the screen; the company picker gets a line of its
    own, then the bell, Help and Sign out. */
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   .topbar {
     min-height: 0;
     padding-top: 8px;
@@ -4758,7 +4758,7 @@ html,
 body {
   overflow-x: clip;
 }
-@media (max-width: 768px) {
+@media screen and (max-width: 768px) {
   :root {
     font-size: 13px;
   }
@@ -5128,7 +5128,7 @@ button.scan-pick {
    each line as a card of fields, three to a line, the item across the whole card (the
    line number is left out). The headings
    come from PhoneTables.ts (data-label). Nothing scrolls sideways. */
-@media (max-width: 768px) {
+@media screen and (max-width: 768px) {
   table.pick,
   table.pick > thead,
   table.pick > tbody,
@@ -5582,7 +5582,7 @@ table.side-lines .num {
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
-@media (max-width: 760px) {
+@media screen and (max-width: 760px) {
   .credit-boxes {
     grid-template-columns: 1fr;
   }
@@ -5888,7 +5888,7 @@ tr.total td {
   gap: 12px;
   align-items: end;
 }
-@media (max-width: 700px) {
+@media screen and (max-width: 700px) {
   .kyc-add {
     grid-template-columns: 1fr;
   }
@@ -5956,7 +5956,7 @@ td.share-cell {
 .perf-detail > * {
   min-width: 0;
 }
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   .perf-detail {
     grid-template-columns: 1fr;
   }
@@ -6181,7 +6181,7 @@ table.report tr.report-band.late td {
 .sched-bad {
   color: #b3261e;
 }
-@media (max-width: 768px) {
+@media screen and (max-width: 768px) {
   .schedule-cols {
     grid-template-columns: 1fr;
   }
