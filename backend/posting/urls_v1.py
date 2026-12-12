@@ -1,6 +1,16 @@
 from django.urls import path
 
-from posting import api, books, connections, ledger_pdf, owner_dashboard, reports, trace
+from posting import (
+    api,
+    books,
+    connections,
+    financials,
+    financials_pdf,
+    ledger_pdf,
+    owner_dashboard,
+    reports,
+    trace,
+)
 
 urlpatterns = [
     path(
@@ -46,6 +56,16 @@ urlpatterns = [
         "companies/<int:pk>/trial-balance/",
         books.TrialBalanceView.as_view(),
         name="trial-balance",
+    ),
+    path(
+        "companies/<int:pk>/balance-sheet/",
+        financials.BalanceSheetView.as_view(),
+        name="balance-sheet",
+    ),
+    path(
+        "companies/<int:pk>/balance-sheet/pdf/",
+        financials_pdf.BalanceSheetPdfView.as_view(),
+        name="balance-sheet-pdf",
     ),
     path(
         "companies/<int:pk>/ledger-statement/",
