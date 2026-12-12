@@ -207,6 +207,7 @@ def _register() -> None:
         SupplierComplaint,
         TdsAdjustment,
         TdsCertificate,
+        TdsPayment,
     )
     from core import india
     from core import modules as company_modules
@@ -809,6 +810,29 @@ def _register() -> None:
                         lambda a: "; ".join(
                             f"{ln.invoice.number} {_number(ln.amount)}"
                             for ln in a.lines.select_related("invoice")
+                        )
+                        or None,
+                    ),
+                },
+            ),
+            TdsPayment: Tracked(
+                "tds_payment",
+                "TDS payment",
+                by_company,
+                labels={
+                    "pay_date": "Date",
+                    "paid_from": "Paid from",
+                    "total": "Amount paid",
+                    "interest": "Interest",
+                },
+                extras={
+                    "tds_payment_status": ("Status", lambda p: p.get_status_display()),
+                    "sections": (
+                        "Sections and challans",
+                        lambda p: "; ".join(
+                            f"{ln.section} {_number(ln.amount)}"
+                            + (f" BSR {ln.bsr_code} #{ln.challan_serial}" if ln.bsr_code else "")
+                            for ln in p.lines.all()
                         )
                         or None,
                     ),

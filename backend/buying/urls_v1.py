@@ -50,6 +50,7 @@ from buying import (
     tds,
     tds_certificates,
     tds_check,
+    tds_payments,
     tds_register,
 )
 
@@ -599,6 +600,36 @@ urlpatterns = [
         "tds-adjustments/<int:pk>/ledger-posting/",
         tds_check.AdjustmentPostingView.as_view(),
         name="tds-adjustment-posting",
+    ),
+    path(
+        "companies/<int:pk>/tds-payments/",
+        tds_payments.TdsPaymentListView.as_view(),
+        name="tds-payments",
+    ),
+    path(
+        "companies/<int:pk>/tds-payments/due/",
+        tds_payments.TdsDueView.as_view(),
+        name="tds-payments-due",
+    ),
+    path(
+        "tds-payments/<int:pk>/",
+        tds_payments.TdsPaymentDetailView.as_view(),
+        name="tds-payment",
+    ),
+    path(
+        "tds-payments/<int:pk>/cancel/",
+        tds_payments.TdsPaymentCancelView.as_view(),
+        name="tds-payment-cancel",
+    ),
+    path(
+        "tds-payments/<int:pk>/challan/",
+        tds_payments.TdsPaymentChallanView.as_view(),
+        name="tds-payment-challan",
+    ),
+    path(
+        "tds-payments/<int:pk>/ledger-posting/",
+        tds_payments.TdsPaymentPostingView.as_view(),
+        name="tds-payment-posting",
     ),
     path(
         "companies/<int:pk>/stock-check/",

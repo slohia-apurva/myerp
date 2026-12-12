@@ -65,6 +65,19 @@ def _payment(request, pk: int) -> attachments.Found:
 attachments.register("payment", _payment, "Payment")
 
 
+def _tds_payment(request, pk: int) -> attachments.Found:
+    from buying.tds_payments import _payment as found
+
+    user = request.user
+    if not (user.is_owner or user.can("accounts.view")):
+        raise attachments.NotFound("No such TDS payment.")
+    # The paid challan may be added after Submit too.
+    return attachments.Found(found(request, pk), user.is_owner or user.can("accounts.create"))
+
+
+attachments.register("tds_payment", _tds_payment, "TDS Payment")
+
+
 def _bill_of_entry(request, pk: int) -> attachments.Found:
     from buying.bills_of_entry import _entry
 
