@@ -1459,6 +1459,11 @@ class Party(models.Model):
     # supply. Blank for overseas parties.
     state_code = models.CharField(max_length=2, blank=True, validators=[india.validate_state_code])
     country = models.CharField(max_length=60, default="India")
+    # An overseas party's own tax number (EU/UK VAT number, ABN, Norwegian
+    # organisation number, LEI, US EIN, Chinese USCC...), as the party gives it.
+    # "Fetch details" checks it in a free register where there is one
+    # (core.foreign_lookup). Blank for Indian parties, which have the GSTIN.
+    tax_number = models.CharField(max_length=40, blank=True)
     credit_term = models.ForeignKey(
         CreditTerm, null=True, blank=True, on_delete=models.PROTECT, related_name="parties"
     )
@@ -1509,6 +1514,12 @@ class Party(models.Model):
                 "gstin", condition=~models.Q(gstin=""), name="party_gstin_unique"
             ),
             models.UniqueConstraint(
+                "country",
+                "tax_number",
+                condition=~models.Q(tax_number=""),
+                name="party_tax_number_unique",
+            ),
+            models.UniqueConstraint(
                 "customer_number",
                 condition=~models.Q(customer_number=""),
                 name="party_customer_number_unique",
@@ -1527,13 +1538,22 @@ class Party(models.Model):
         self.gstin = self.gstin.strip().upper()
         self.pan = self.pan.strip().upper()
         self.country = self.country.strip() or "India"
+        self.tax_number = " ".join(self.tax_number.split()).upper()
         if self.gst_type == self.OVERSEAS:
             if self.country.lower() == "india":
                 raise ValidationError({"country": "Give the country of an overseas party."})
             if self.gstin:
                 raise ValidationError({"gstin": "An overseas party has no GSTIN."})
+            if self.tax_number and self.country.lower() == "china":
+                from core.foreign_lookup import validate_uscc
+
+                try:
+                    validate_uscc(self.tax_number)
+                except ValidationError as exc:
+                    raise ValidationError({"tax_number": exc.messages}) from exc
             self.state_code = ""
             return
+        self.tax_number = ""
         if self.country.lower() != "india":
             raise ValidationError(
                 {"country": "Choose Overseas as the GST type for a party abroad."}

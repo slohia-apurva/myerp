@@ -93,6 +93,8 @@ export type Party = {
   forward_charge?: boolean;
   state_code: string;
   country: string;
+  /** An overseas party's own tax number (VAT number, ABN, LEI, EIN, USCC…); blank for Indian ones. */
+  tax_number?: string;
   credit_limit: string;
   /** A customer's minimum order before GST, per company; a sales order below it is put On Hold. */
   min_order_value?: string;
@@ -150,6 +152,7 @@ export const blankParty = (stateCode: string): Party => ({
   pan: "",
   state_code: stateCode,
   country: "India",
+  tax_number: "",
   credit_limit: "",
   min_order_value: "",
   credit_term: null,
@@ -606,8 +609,11 @@ export function PartyFields({
   companyId,
   alsoIn,
   onAlsoIn,
+  onName,
 }: {
   value: Party;
+  /** The registered name found by "Fetch details" or "Search LEI register", to offer as the ledger's name. */
+  onName?: (name: string) => void;
   /** A supplier has a purchaser where a customer has a salesman. */
   supplier: boolean;
   companyId: number;
@@ -722,10 +728,13 @@ export function PartyFields({
       </div>
       <div className="row">
         {overseas ? (
-          <label>
-            Country
-            <CountryPicker required value={p.country} onChange={(country) => set({ country })} />
-          </label>
+          <>
+            <label>
+              Country
+              <CountryPicker required value={p.country} onChange={(country) => set({ country })} />
+            </label>
+            <ForeignTaxField party={p} onChange={onChange} onName={onName} />
+          </>
         ) : (
           <label>
             State (decides the place of supply)
@@ -1585,5 +1594,188 @@ export function GstinField(props: {
         </div>
       )}
     </div>
+  );
+}
+
+/** What "Fetch details" or "Search LEI register" found in a free overseas register (core/foreign_lookup.py). */
+export type ForeignDetails = {
+  number: string;
+  valid: boolean;
+  legal_name: string;
+  address: string;
+  city: string;
+  postcode: string;
+  status: string;
+  source: string;
+};
+
+const EU_COUNTRIES = [
+  "Austria", "Belgium", "Bulgaria", "Croatia", "Cyprus", "Czech Republic", "Czechia", "Denmark", "Estonia",
+  "Finland", "France", "Germany", "Greece", "Hungary", "Ireland", "Italy", "Latvia", "Lithuania", "Luxembourg",
+  "Malta", "Netherlands", "Poland", "Portugal", "Romania", "Slovakia", "Slovenia", "Spain", "Sweden",
+];
+
+/** Under the Tax Number: which number to type for the country, and where it is checked. */
+export function taxNumberHint(country: string): string {
+  if (EU_COUNTRIES.includes(country)) return "VAT number (EU check: VIES)";
+  const known: Record<string, string> = {
+    "United Kingdom": "VAT number, GB + 9 digits (UK check: HMRC)",
+    Norway: "Organisation number, 9 digits (Brønnøysund Register)",
+    Australia: "ABN, 11 digits (ABN Lookup)",
+    China: "Unified Social Credit Code, 18 characters (checked for typos)",
+    "United States": "EIN, as the party gives it",
+    "United Arab Emirates": "TRN, as the party gives it",
+  };
+  return known[country] ?? "As the party gives it; an LEI (20 characters) is checked in the LEI register";
+}
+
+/** The found address as the party's one billing and shipping address. */
+function foreignAddress(r: ForeignDetails, label: string, country: string): PartyAddress {
+  return {
+    label,
+    address: r.address,
+    pincode: r.postcode,
+    city: r.city,
+    state_code: "",
+    country,
+    gstin: "",
+    is_billing: true,
+    is_shipping: true,
+  };
+}
+
+/** Fill a party from what a register found: the address only when it has none yet. */
+function fillFrom(p: Party, r: ForeignDetails, label: string): { change: Partial<Party>; added: boolean } {
+  const added = !!r.address && p.addresses.length === 0;
+  return {
+    change: {
+      tax_number: r.number || p.tax_number,
+      ...(added ? { addresses: [foreignAddress(r, label, p.country)] } : {}),
+    },
+    added,
+  };
+}
+
+const titleCase = (name: string) =>
+  name === name.toUpperCase() ? name.toLowerCase().replace(/(^|[\s(.-])(\p{L})/gu, (m) => m.toUpperCase()) : name;
+
+/** An overseas party's Tax Number, with "Fetch details" from the free register of its country
+ * (EU VIES, HMRC, Brønnøysund, ABN Lookup, or GLEIF for an LEI). Everything stays editable. */
+export function ForeignTaxField(props: { party: Party; onChange: (p: Party) => void; onName?: (name: string) => void }) {
+  const { party: p } = props;
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const number = p.tax_number ?? "";
+  const fetchDetails = async () => {
+    setBusy(true);
+    setNote(null);
+    try {
+      const r = await api<ForeignDetails>(
+        `v1/foreign-lookup/?country=${encodeURIComponent(p.country)}&number=${encodeURIComponent(number)}`,
+      );
+      const name = titleCase(r.legal_name);
+      const { change, added } = fillFrom(p, r, name || p.country);
+      props.onChange({ ...p, ...change });
+      if (name) props.onName?.(name);
+      const when = new Date().toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" });
+      let text = r.legal_name ? `${r.legal_name} (${r.source}, checked ${when}).` : `The number is valid (${r.source}, checked ${when}).`;
+      if (!r.legal_name) text += " This register gives no name or address: enter them by hand.";
+      else text += added ? " The name and the address are filled in; change anything before Save." : " The name is filled in.";
+      if (r.status && r.status !== "Valid" && r.status !== "Active") text += ` Warning: ${r.status}.`;
+      setNote({ ok: true, text });
+    } catch (err) {
+      setNote({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div>
+      <label>
+        Tax Number
+        <span className="small">{taxNumberHint(p.country)}</span>
+        <span className="inline">
+          {/* Not locked when in use: parties already in use get their tax number added later. */}
+          <input
+            value={number}
+            maxLength={40}
+            onChange={(e) => {
+              setNote(null);
+              props.onChange({ ...p, tax_number: e.target.value.toUpperCase() });
+            }}
+          />
+          <button type="button" className="secondary" disabled={!number.trim() || !p.country || busy} onClick={fetchDetails}>
+            Fetch details
+          </button>
+        </span>
+      </label>
+      {note && (
+        <span className="small">
+          {note.ok ? <strong className="found-ok">Found and valid: </strong> : null}
+          {note.text}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** "Search LEI register" beside an overseas party's name: firms of its country that hold an
+ * LEI (GLEIF, free). Picking one fills the name, the LEI as Tax Number when it has none, and the address. */
+export function LeiSearch(props: { name: string; party: Party; onChange: (p: Party) => void; onName: (name: string) => void }) {
+  const { party: p } = props;
+  const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState<ForeignDetails[] | null>(null);
+  const [note, setNote] = useState("");
+  const search = async () => {
+    setBusy(true);
+    setNote("");
+    try {
+      const r = await api<{ results: ForeignDetails[] }>(
+        `v1/lei-search/?country=${encodeURIComponent(p.country)}&name=${encodeURIComponent(props.name)}`,
+      );
+      setFound(r.results);
+    } catch (err) {
+      setFound(null);
+      setNote((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pick = (r: ForeignDetails) => {
+    const name = titleCase(r.legal_name);
+    const { change } = fillFrom(p, { ...r, number: p.tax_number ? p.tax_number : r.number }, name);
+    props.onChange({ ...p, ...change });
+    props.onName(name);
+    setFound(null);
+    setNote(`Filled from the LEI register: ${r.legal_name}, LEI ${r.number}.`);
+  };
+  return (
+    <>
+      <button type="button" className="secondary" disabled={props.name.trim().length < 3 || !p.country || busy} onClick={search}>
+        Search LEI register
+      </button>
+      {found && (
+        <div className="lei-pick">
+          {found.map((r) => (
+            <button type="button" key={r.number} className="lei-pick-row" onClick={() => pick(r)}>
+              <strong>{r.legal_name}</strong>
+              <span className="small">
+                {" "}
+                LEI {r.number} · {r.status}
+              </span>
+              <span className="lei-pick-address">{r.address}</span>
+            </button>
+          ))}
+          <div className="lei-pick-row none">
+            {found.length === 0 ? `No firm of ${p.country} with an LEI matches this name. ` : "Not in the list? "}
+            Most smaller traders hold no LEI.{" "}
+            <button type="button" className="link" onClick={() => setFound(null)}>
+              Close this and enter the details by hand
+            </button>
+          </div>
+        </div>
+      )}
+      {note && <span className="small">{note}</span>}
+    </>
   );
 }
