@@ -33,8 +33,8 @@ type Letterhead = {
   fssai: string;
 };
 type Receipt = GoodsReceipt & { letterhead: Letterhead; supplier_place: Place & { name?: string }; branch_title?: string };
-export type PrintKind = "note" | "office" | "bins" | "labels" | "sheet" | "samples" | "samplesheet";
-export const PRINT_KINDS: PrintKind[] = ["note", "office", "bins", "labels", "sheet", "samples", "samplesheet"];
+export type PrintKind = "note" | "office" | "bins" | "labels" | "small" | "sheet" | "samples" | "samplesheet";
+export const PRINT_KINDS: PrintKind[] = ["note", "office", "bins", "labels", "small", "sheet", "samples", "samplesheet"];
 
 type PostingRow = { ledger_name: string; group_name: string; debit: string; credit: string; missing: boolean };
 type Posting = { posted: boolean; reversed: boolean; rows: PostingRow[]; note: string };
@@ -109,7 +109,7 @@ export function GrnPrint({ id, kind, only }: { id: number; kind: PrintKind; only
   }, []);
   useEffect(() => {
     if (!r || (kind === "office" && !postings)) return;
-    const what = { note: "Goods receipt note", office: "Goods receipt note (office copy)", bins: "Bin sheets", labels: "Bag labels", sheet: "Bag labels", samples: "Retention sample labels", samplesheet: "Retention sample labels" }[kind];
+    const what = { note: "Goods receipt note", office: "Goods receipt note (office copy)", bins: "Bin sheets", labels: "Bag labels", small: "Bag labels", sheet: "Bag labels", samples: "Retention sample labels", samplesheet: "Retention sample labels" }[kind];
     document.title = `${what} ${r.number || "draft"}`;
     // Sample labels are set up first (how many, size, which batches); printed with "Print Labels".
     if (kind === "samples" || kind === "samplesheet") return;
@@ -130,8 +130,8 @@ export function GrnPrint({ id, kind, only }: { id: number; kind: PrintKind; only
       <style>{PAGE_RULES[kind]}</style>
       <div className="po-print-bar no-print">
         <p>
-          {kind === "labels"
-            ? "Pick the label printer and paper size 100 × 50 mm in the print window."
+          {kind === "labels" || kind === "small"
+            ? `Pick the label printer and paper size ${kind === "small" ? "38 × 25" : "100 × 50"} mm in the print window.`
             : kind === "sheet"
               ? 'Load A4 label sheets (3 across, 8 down, 70 × 37 mm) and print at "Actual size".'
               : 'The print window opens by itself. To keep a PDF, pick "Save as PDF" as the printer.'}
@@ -151,18 +151,21 @@ export function GrnPrint({ id, kind, only }: { id: number; kind: PrintKind; only
         </>
       )}
       {kind === "bins" && <BinSheets r={r} />}
-      {kind === "labels" && <BagLabels co={r.letterhead.name} foot={`${dmy(r.receipt_date)} · GRN ${r.number}`} bags={bags} />}
+      {kind === "labels" && <BagLabels co={r.letterhead.name} foot={`${dmy(r.receipt_date)} · GRN ${r.number}`} bags={bags} vendor={r.supplier_name} />}
+      {kind === "small" && <SmallLabels bags={bags} vendor={r.supplier_name} />}
       {kind === "sheet" && <LabelSheets number={r.number} bags={bags} />}
     </>
   );
 }
 
+const SMALL_PAGE = `@page { size: 38mm 25mm; margin: 0; }`;
 const NOTE_PAGE = `@page { size: A4; margin: 12mm 11mm 14mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 600 8pt Inter, sans-serif; color: #14532d; } }`;
 const PAGE_RULES: Record<PrintKind, string> = {
   note: NOTE_PAGE,
   office: NOTE_PAGE,
   bins: `@page { size: A4; margin: 12mm 12mm 12mm; }`,
   labels: `@page { size: 100mm 50mm; margin: 0; }`,
+  small: SMALL_PAGE,
   sheet: `@page { size: A4; margin: 0; }`,
   samples: `@page { size: 100mm 50mm; margin: 0; }`,
   samplesheet: `@page { size: A4; margin: 0; }`,
@@ -581,7 +584,10 @@ function BinSheets({ r }: { r: Receipt }) {
 
 /** Bag labels printed from another entry (a Stock Receipt of a customer's goods): the same
  * labels, 100 × 50 mm or 24 to an A4 sheet, and the print window opens by itself. */
-export function BagLabelPrint({ sheet, co, foot, number, bags }: { sheet: boolean; co: string; foot: string; number: string; bags: PackageRow[] }) {
+/** Package labels: 100 × 50 mm (`sheet` false), A4 sheets of 24 (`sheet`), or the small 38 × 25 mm
+ * ones (`small`, Sidharth 2026-12-12). `vendor`: the supplier (or, on own production, the job
+ * work customer) named on each label. */
+export function BagLabelPrint({ sheet, small, co, foot, number, bags, vendor }: { sheet: boolean; small?: boolean; co: string; foot: string; number: string; bags: PackageRow[]; vendor?: string }) {
   useEffect(() => {
     document.body.classList.add("printing-doc");
     document.title = `Bag labels ${number}`;
@@ -593,9 +599,9 @@ export function BagLabelPrint({ sheet, co, foot, number, bags }: { sheet: boolea
   }, [number]);
   return (
     <>
-      <style>{PAGE_RULES[sheet ? "sheet" : "labels"]}</style>
+      <style>{small ? SMALL_PAGE : PAGE_RULES[sheet ? "sheet" : "labels"]}</style>
       <div className="po-print-bar no-print">
-        <p>{sheet ? 'Load A4 label sheets (3 across, 8 down, 70 × 37 mm) and print at "Actual size".' : "Pick the label printer and paper size 100 × 50 mm in the print window."}</p>
+        <p>{sheet ? 'Load A4 label sheets (3 across, 8 down, 70 × 37 mm) and print at "Actual size".' : `Pick the label printer and paper size ${small ? "38 × 25" : "100 × 50"} mm in the print window.`}</p>
         <button type="button" className="link" onClick={() => closeThisTab(() => history.back())}>
           Close
         </button>
@@ -603,12 +609,37 @@ export function BagLabelPrint({ sheet, co, foot, number, bags }: { sheet: boolea
           Print
         </button>
       </div>
-      {sheet ? <LabelSheets number={number} bags={bags} /> : <BagLabels co={co} foot={foot} bags={bags} />}
+      {small ? <SmallLabels bags={bags} vendor={vendor} /> : sheet ? <LabelSheets number={number} bags={bags} /> : <BagLabels co={co} foot={foot} bags={bags} vendor={vendor} />}
     </>
   );
 }
 
-function BagLabels({ co, foot, bags }: { co: string; foot: string; bags: PackageRow[] }) {
+/** 38 × 25 mm: the package number with its barcode, item code, batch and quantity, and the vendor. */
+function SmallLabels({ bags, vendor }: { bags: PackageRow[]; vendor?: string }) {
+  if (!bags.length) return <p className="page">This entry has no bags or boxes to label.</p>;
+  return (
+    <div className="bag-labels">
+      {bags.map((k) => (
+        <div key={k.id} className="small-label">
+          <div className="small-label-top">
+            <b>{k.number}</b>
+            <b>
+              {qty(k.qty)} {k.unit_name}
+            </b>
+          </div>
+          <Barcode className="small-label-bar" value={k.number} />
+          <div className="small-label-line">
+            <b>{k.item_number}</b>
+            {k.batch ? ` · ${k.batch}` : ""}
+          </div>
+          {vendor && <div className="small-label-line small-label-mut">{vendor}</div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BagLabels({ co, foot, bags, vendor }: { co: string; foot: string; bags: PackageRow[]; vendor?: string }) {
   if (!bags.length) return <p className="page">This entry has no bags or boxes to label.</p>;
   return (
     <div className="bag-labels">
@@ -639,6 +670,7 @@ function BagLabels({ co, foot, bags }: { co: string; foot: string; bags: Package
           )}
           {k.our_item_number && <div className="bag-label-held">Our Item {k.our_item_number}</div>}
           <div>{[k.batch && `Batch ${k.batch}`, k.expiry_date && `Exp ${dmy(k.expiry_date)}`].filter(Boolean).join(" · ")}</div>
+          {vendor && <div>{vendor}</div>}
           <div className="bag-label-mut">
             Bin {k.location_name} · {foot}
           </div>

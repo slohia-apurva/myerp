@@ -6869,3 +6869,47 @@ table.fin-statement tr.fin-profit td {
 .grid tr.warn-row td {
   background: #fffbeb;
 }
+
+/* Small package labels, 38 × 25 mm (Sidharth, 2026-12-12): number + barcode, item code, batch, qty, vendor. */
+.small-label {
+  box-sizing: border-box;
+  width: 38mm;
+  height: 25mm;
+  padding: 1.2mm 1.6mm;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #cbd2d9;
+  color: #000;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 6pt;
+  line-height: 1.2;
+}
+.small-label-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 7.5pt;
+}
+.small-label-bar {
+  display: block;
+  width: 34mm;
+  height: 7mm;
+  margin: 0.6mm 0;
+}
+.small-label-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.small-label-mut {
+  color: #3e4c59;
+  font-size: 5.5pt;
+}
+@media print {
+  body.printing-doc .small-label {
+    border: 0;
+    break-after: page;
+  }
+  body.printing-doc .small-label:last-child {
+    break-after: auto;
+  }
+}
