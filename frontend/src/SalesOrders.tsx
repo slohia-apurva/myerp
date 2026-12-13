@@ -165,6 +165,11 @@ type Shortage = {
   unit_name?: string;
   /** A draft manufacturing order made for it (Sidharth, 2026-12-08). */
   mo?: number;
+  /** Added to a draft manufacturing order already there (preview 9): its new total. */
+  joined?: boolean;
+  mo_qty?: string;
+  mo_unit_name?: string;
+  mo_orders?: number;
   /** A material of a manufacturing order made for the order: the item it goes into. */
   used_by?: string;
   level?: number;
@@ -1698,7 +1703,15 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                         </>
                       ) : n.action === "mo" && n.mo ? (
                         <>
-                          <a href={moHref(n.mo)}>draft Manufacturing Order</a> for {n.qty} {n.unit_name}
+                          {n.joined ? (
+                            <>
+                              short qty added to <a href={moHref(n.mo)}>draft Manufacturing Order</a> (now {n.mo_qty} {n.mo_unit_name} for {n.mo_orders} sales orders)
+                            </>
+                          ) : (
+                            <>
+                              <a href={moHref(n.mo)}>draft Manufacturing Order</a> for {n.qty} {n.unit_name}
+                            </>
+                          )}
                           {n.by && `, due ${showDate(n.by)}`}
                         </>
                       ) : n.action === "ask" && n.request ? (

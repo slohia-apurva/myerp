@@ -204,6 +204,33 @@ class ManufacturingOrder(models.Model):
         return self.number or f"Draft manufacturing order {self.pk}"
 
 
+class MoSalesOrder(models.Model):
+    """A sales order a manufacturing order makes for (Sidharth, 2026-12-12, preview 9):
+    one draft order grows with each sales order short of the same product at the same
+    branch (and customer, for job work) instead of a new order per sales order. `qty`
+    is what that sales order added, in the order's unit; 0 with `covered` when the order
+    was already big enough."""
+
+    order = models.ForeignKey(
+        "ManufacturingOrder", on_delete=models.CASCADE, related_name="for_sales"
+    )
+    sales_order = models.ForeignKey(
+        "selling.SalesOrder", on_delete=models.CASCADE, related_name="made_on_mos"
+    )
+    qty = models.DecimalField(**QTY, default=0)
+    covered = models.BooleanField(default=False)
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["added_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["order", "sales_order"], name="mo_sales_order_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.order} for {self.sales_order}"
+
+
 class ManufacturingOrderLine(models.Model):
     """One material for the whole order. `per_unit` is for one of the order's
     unit; `required` = per_unit x qty, plus the loss. A line from the BOM is

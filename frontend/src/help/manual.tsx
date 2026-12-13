@@ -5304,6 +5304,21 @@ export const MANUAL: Chapter[] = [
           Log" and "Quality Checks" to fill in by hand. Each day's output is
           then entered in MyERP as a Production Entry.
         </p>
+        <p>
+          One order for many sales orders: when a submitted Sales Order is
+          short of a product we make, MyERP first looks for a draft
+          Manufacturing Order of the same product at the same branch (and the
+          same customer, for job work). If there is one, the shortage is added
+          to it and its materials are worked out again for the new total,
+          instead of a new order being made; with two drafts, the oldest
+          grows. The order's "For Sales Orders" box lists each sales order with
+          the "Short Qty Added" (a sales order already covered by what the
+          order makes reads "Covered"). Cancelling a sales order, or "Remove"
+          on a draft, takes its quantity back off; a draft left with nothing
+          to make is deleted. Once the order is submitted its quantity is
+          fixed and the next sales order starts a new draft. Orders can still
+          be made by hand.
+        </p>
         <Note>
           "Close MO" ends an open order made short: what is still to make is no
           longer planned and the rest of its materials stop being reserved.

@@ -30,6 +30,10 @@ urlpatterns = [
     path("manufacturing-orders/<int:pk>/submit/", orders.OrderSubmitView.as_view()),
     path("manufacturing-orders/<int:pk>/cancel/", orders.OrderCancelView.as_view()),
     path("manufacturing-orders/<int:pk>/close/", orders.OrderCloseView.as_view()),
+    path(
+        "manufacturing-orders/<int:pk>/for-sales/<int:row>/remove/",
+        orders.OrderForSalesRemoveView.as_view(),
+    ),
     path("manufacturing-orders/<int:pk>/pdf/", orders.OrderPdfView.as_view()),
     path("manufacturing-orders/<int:pk>/picks/", picks.PicksView.as_view()),
     path("manufacturing-orders/<int:pk>/pick-again/", picks.PickAgainView.as_view()),

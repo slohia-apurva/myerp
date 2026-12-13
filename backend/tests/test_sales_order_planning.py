@@ -203,3 +203,76 @@ def test_goods_never_received_without_supplier_are_noted(seller, planned):  # no
     [note] = so["shortages"]
     assert note["action"] == "no_supplier"
     assert note["message"] == "The item has no Preferred Supplier."
+
+
+def _made_tea(w, owner):  # noqa: F811
+    with use_tenant(w["tenant"]):
+        ItemPlan.objects.filter(item_id=w["tea"]).delete()
+        Item.objects.filter(pk=w["tea"]).update(
+            default_request_type=Item.MANUFACTURE, min_order_qty=None, retention_sample_qty=10
+        )
+        Item.objects.filter(pk=w["loose"]).update(default_request_type=Item.PURCHASE)
+    made = call(owner, "post", "boms/", bom(w, "tea", [line(w["loose"], "2.4", w["kg"])]))
+    assert made.status_code == 201, made.json()
+
+
+def test_sales_orders_for_the_same_product_grow_one_draft_mo(seller, owner, planned):  # noqa: F811
+    """Sidharth, 2026-12-12 (preview 9): a second sales order short of the same
+    product adds to the draft order (no second Retention Sample), cancelling it takes
+    its quantity back off, and once the order is submitted the next one starts a new
+    draft."""
+    from manufacturing.models import MoSalesOrder
+
+    w = planned
+    _made_tea(w, owner)
+    first = submit(seller, w, "10")  # 240 Packets + 10 retention samples
+    second = submit(seller, w, "5")  # 120 more, 10 of them from the spare samples
+    note = second["shortages"][0]
+    assert (note["action"], note["joined"], note["mo_qty"], note["mo_orders"]) == (
+        "mo", True, "360", 2,
+    )  # fmt: skip
+    with use_tenant(w["tenant"]):
+        [mo] = ManufacturingOrder.objects.filter(item_id=w["tea"])
+        assert mo.qty == Decimal("360") and mo.sales_order_id == first["id"]
+        rows = list(MoSalesOrder.objects.filter(order=mo).values_list("sales_order", "qty"))
+        assert rows == [(first["id"], Decimal("250")), (second["id"], Decimal("110"))]
+        # Materials worked out again: 2.4 kg a carton of 24 Packets.
+        assert mo.lines.get().required == Decimal("36")
+    shown = call(owner, "get", f"manufacturing-orders/{mo.pk}/").json()
+    assert [r["number"] for r in shown["for_sales"]] == [first["number"], second["number"]]
+    cancel = call(owner, "post", f"sales-orders/{second['id']}/cancel/", {"reason": "Trial"})
+    assert cancel.status_code == 200, cancel.json()
+    with use_tenant(w["tenant"]):
+        mo.refresh_from_db()
+        assert mo.qty == Decimal("250") and mo.for_sales.count() == 1
+    # Removed by hand on the draft: nothing left to make, the draft goes.
+    [row] = shown["for_sales"][:1]
+    gone = call(owner, "post", f"manufacturing-orders/{mo.pk}/for-sales/{row['id']}/remove/", {})
+    assert gone.status_code == 200 and gone.json() == {"deleted": True}
+    # A submitted order is never grown: the next sales order makes a new draft.
+    third = submit(seller, w, "2")
+    with use_tenant(w["tenant"]):
+        mo = ManufacturingOrder.objects.get(pk=third["shortages"][0]["mo"])
+        ManufacturingOrder.objects.filter(pk=mo.pk).update(status="not_started")
+    fourth = submit(seller, w, "1")
+    assert fourth["shortages"][0]["mo"] != mo.pk and not fourth["shortages"][0].get("joined")
+
+
+def test_a_sales_order_covered_by_an_existing_mo_makes_none(seller, owner, planned):  # noqa: F811
+    """Sidharth, 2026-12-12: an order already making enough (here 1,000 with no sales
+    order) covers a sales order for 80: no new order, the sales order is listed on it."""
+    from tests.test_manufacturing_orders import order as mo_body
+
+    w = planned
+    _made_tea(w, owner)
+    body = mo_body(w, qty="1000", unit=w["pcs"])
+    mo = call(owner, "post", f"companies/{w['company']}/manufacturing-orders/", body)
+    assert mo.status_code == 201, mo.json()
+    so = submit(seller, w, "2")  # 48 Packets
+    assert not [n for n in so["shortages"] if n["action"] == "mo"]
+    with use_tenant(w["tenant"]):
+        assert ManufacturingOrder.objects.filter(item_id=w["tea"]).count() == 1
+    shown = call(owner, "get", f"manufacturing-orders/{mo.json()['id']}/").json()
+    assert [(r["number"], r["qty"], r["covered"]) for r in shown["for_sales"]] == [
+        (so["number"], "0", True)
+    ]
