@@ -18,6 +18,7 @@ import { usePriceLists } from "./PriceLists";
 import { PriceTable, rowFromServer, type PriceRow } from "./PriceLines";
 import { money, type Company, StateSelect, useStates, type State } from "./Companies";
 import { useReturns } from "./Refresh";
+import { checkListOptions, useCheckLists } from "./QualityCheckLists";
 
 /** Customer or supplier details kept beside a debtor or creditor ledger. */
 export type PartyAddress = {
@@ -117,6 +118,10 @@ export type Party = {
   preferred_transporter?: number | null;
   preferred_transporter_name?: string;
   no_auto_reminders?: boolean;
+  /** Supplier › Quality (Sidharth, 2026-12-12): checks added to everything checked it sends, until a date. Owner only. */
+  qc_extra_checks?: number | null;
+  qc_extra_checks_name?: string;
+  qc_extra_until?: string | null;
   addresses: PartyAddress[];
   contacts: PartyContact[];
   /** Suppliers' bank accounts; a supplier may be saved without any (listed as missing on Party Verification). */
@@ -606,12 +611,15 @@ export function PartyFields({
   tab,
   fold,
   canEdit,
+  owner,
   companyId,
   alsoIn,
   onAlsoIn,
   onName,
 }: {
   value: Party;
+  /** Only an Owner changes Supplier › Quality. */
+  owner?: boolean;
   /** The registered name found by "Fetch details" or "Search LEI register", to offer as the ledger's name. */
   onName?: (name: string) => void;
   /** A supplier has a purchaser where a customer has a salesman. */
@@ -658,6 +666,7 @@ export function PartyFields({
   const { transporters, onType: findTransporters } = useTransporterSearch(hasTransport ? companyId : null, [p.preferred_transporter], visits);
   const newTransporter = creatable("courier_account", `companies/${companyId}/couriers`, () => Promise.resolve());
   const set = (change: Partial<Party>) => onChange({ ...p, ...change });
+  const { lists: checkLists } = useCheckLists();
   const ctx = { tab, fold };
   const overseas = p.gst_type === "overseas";
   const registered = REGISTERED.includes(p.gst_type);
@@ -894,6 +903,32 @@ export function PartyFields({
                 under 194C then have no TDS; the TDS return shows code "T". Keep the declaration in "Documents".
               </span>
             </label>
+          </div>
+        )}
+        {supplier && (
+          <div className="panel-card">
+            <h4>Quality</h4>
+            <label>
+              Extra Checks
+              {owner ? (
+                <Combobox
+                  value={p.qc_extra_checks ? String(p.qc_extra_checks) : ""}
+                  empty="None"
+                  options={checkListOptions(checkLists, p.qc_extra_checks ? String(p.qc_extra_checks) : "")}
+                  onChange={(v) => set({ qc_extra_checks: v ? Number(v) : null, ...(v ? {} : { qc_extra_until: null }) })}
+                />
+              ) : (
+                <input readOnly value={p.qc_extra_checks_name || "None"} />
+              )}
+              <span className="small">Added to every item ticked "Quality Check on Receipt" from this supplier, e.g. a new supplier on trial. Only an Owner changes it.</span>
+            </label>
+            {!!p.qc_extra_checks && (
+              <label>
+                Until
+                <input type="date" readOnly={!owner} value={p.qc_extra_until ?? ""} onChange={(e) => set({ qc_extra_until: e.target.value || null })} />
+                <span className="small">Optional: the extra checks stop after this date.</span>
+              </label>
+            )}
           </div>
         )}
         {supplier && (
@@ -1308,6 +1343,9 @@ export function PartySummary({ party: p, states, supplier }: { party: Party; sta
       : []),
     ...(p.preferred_transporter_name ? ([["Preferred Transporter", p.preferred_transporter_name]] as [string, string][]) : []),
     ...(supplier && p.no_auto_reminders ? ([["Automatic Reminders", "Left out"]] as [string, string][]) : []),
+    ...(supplier && p.qc_extra_checks_name
+      ? ([["Extra Quality Checks", `${p.qc_extra_checks_name}${p.qc_extra_until ? ` until ${p.qc_extra_until.split("-").reverse().join("-")}` : ""}`]] as [string, string][])
+      : []),
   ];
   return (
     <>

@@ -103,6 +103,12 @@ class Company(models.Model):
     # time) each stock branch is checked and draft purchase orders are made for
     # what runs short (buying/planning.py, `manage.py run_scheduled`).
     daily_stock_check = models.BooleanField(default=False)
+    # Admin > Quality Settings (Sidharth, 2026-12-12, mockups/quality-receiving/1):
+    # the checks the store keeper answers on every goods receipt of this company
+    # (vehicle, seal, pests, wet cartons). Empty: none.
+    receipt_check_list = models.ForeignKey(
+        "QualityCheckList", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     daily_stock_check_hour = models.PositiveSmallIntegerField(default=7)
     # TDS on purchase of goods (194Q): for a buyer whose turnover last year was
     # above the limit (Rs 10 crore). Bills then deduct it on goods.
@@ -915,6 +921,11 @@ class ItemGroup(models.Model):
     )
     notes = models.CharField(max_length=200, blank=True)
     is_active = models.BooleanField(default=True)
+    # The checks of its items ticked "Quality check on receipt" that have no list of
+    # their own; a sub-group without one uses the group above it (core/quality.py).
+    qc_check_list = models.ForeignKey(
+        "QualityCheckList", null=True, blank=True, on_delete=models.PROTECT, related_name="groups"
+    )
 
     class Meta:
         ordering = ["name"]
@@ -1128,6 +1139,10 @@ class Item(models.Model):
     )
     batch_tracked = models.BooleanField(default=False)
     qc_required = models.BooleanField(default=False)
+    # Its own receiving checks; empty uses its item group's (core/quality.py).
+    qc_check_list = models.ForeignKey(
+        "QualityCheckList", null=True, blank=True, on_delete=models.PROTECT, related_name="items"
+    )
     # "Main Fulfilment": how a shortage of the item is filled (bought, made or
     # given by the customer); each branch line of Stock Planning starts from it.
     default_request_type = models.CharField(max_length=20, choices=REQUEST_TYPES, blank=True)
@@ -1464,6 +1479,12 @@ class Party(models.Model):
     # "Fetch details" checks it in a free register where there is one
     # (core.foreign_lookup). Blank for Indian parties, which have the GSTIN.
     tax_number = models.CharField(max_length=40, blank=True)
+    # Supplier > Quality (Sidharth, 2026-12-12): checks added to every checked item
+    # this supplier sends (a new supplier on trial, past complaints), until a date.
+    qc_extra_checks = models.ForeignKey(
+        "QualityCheckList", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    qc_extra_until = models.DateField(null=True, blank=True)
     credit_term = models.ForeignKey(
         CreditTerm, null=True, blank=True, on_delete=models.PROTECT, related_name="parties"
     )
@@ -2563,3 +2584,75 @@ class ReportMail(models.Model):
 
     def __str__(self) -> str:
         return f"{self.schedule} {self.at:%d-%m-%Y %H:%M} {self.status}"
+
+
+class QualityCheckList(models.Model):
+    """Masters > Quality Check Lists (Sidharth, 2026-12-12, mockups/quality-
+    receiving/1): a named list of checks made on goods received. An item ticked
+    "Quality check on receipt" uses its own list or its item group's; a supplier
+    may add extra checks; the company's "Receipt Checks" list is answered on every
+    goods receipt. One list for the whole group. Only an Owner adds or changes
+    one. Never deleted, only disabled."""
+
+    ROOT, ALL, FIXED, PERCENT = "root", "all", "fixed", "percent"
+    SAMPLES = [
+        (ROOT, "√n + 1 (n = packages received)"),
+        (ALL, "All packages"),
+        (FIXED, "A fixed number"),
+        (PERCENT, "A share of the packages (%)"),
+    ]
+
+    name = models.CharField(max_length=100)
+    sample_rule = models.CharField(max_length=8, choices=SAMPLES, default=ROOT)
+    # The number (FIXED) or per cent (PERCENT) of packages to open.
+    sample_value = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    # Who may submit the inspection; empty: anyone with Quality rights.
+    checked_by_role = models.ForeignKey(
+        "accounts.Role", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    notes = models.CharField(max_length=200, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(Lower("name"), name="quality_check_list_name_unique")
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class QualityCheck(models.Model):
+    """One check of a Quality Check List: how it is checked and what passes."""
+
+    PASS_FAIL, READING, CHOICE, DOCUMENT = "pass_fail", "reading", "choice", "document"
+    KINDS = [
+        (PASS_FAIL, "Pass / Fail"),
+        (READING, "Reading"),
+        (CHOICE, "Choice"),
+        (DOCUMENT, "Document"),
+    ]
+
+    check_list = models.ForeignKey(
+        QualityCheckList, on_delete=models.CASCADE, related_name="checks"
+    )
+    name = models.CharField(max_length=100)
+    kind = models.CharField(max_length=10, choices=KINDS, default=PASS_FAIL)
+    # How to check it, shown under the name ("Moisture meter, top and middle of bag").
+    description = models.CharField(max_length=200, blank=True)
+    # A reading passes from min to max, both included; either may be empty.
+    min_value = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+    max_value = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+    unit = models.CharField(max_length=20, blank=True)
+    # A choice check's answers, comma separated; the first one passes.
+    choices = models.CharField(max_length=300, blank=True)
+    each_package = models.BooleanField(default=False)
+    must_pass = models.BooleanField(default=False)
+    photo = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return self.name
