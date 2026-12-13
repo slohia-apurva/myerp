@@ -16,7 +16,7 @@ import { Pager } from "./Pager";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 import { PackagesBox, type PackageRow } from "./GoodsReceipts";
-import { BagLabelPrint } from "./GrnPrint";
+import { BAG_PRINT, BagLabelPrint, labelSize, type LabelSize } from "./GrnPrint";
 import { batchNumberOf, emptyPut, newKey, PutAwayEditor, PutAwayFolded, putsAmount, putsQty, q3, savedBatch, useBatches, type PutRow } from "./PutAway";
 
 /** Entry > Stock > Opening Stock: the stock each store holds on the day the books begin (Sidharth,
@@ -100,6 +100,7 @@ const printItems = (e: Entry, base: string, ticked: number[]) => {
   return [
     { label: "Opening Stock Sheet", onClick: () => pdf(e.id) },
     { label: "Bag Labels (label printer, 100 × 50 mm)", onClick: () => openTab(`${base}?view=${e.id}&print=labels${only}`), disabled: !bags.length, title: why },
+    { label: "Bag Labels (small label printer, 38 × 25 mm)", onClick: () => openTab(`${base}?view=${e.id}&print=small${only}`), disabled: !bags.length, title: why },
     { label: "Bag Labels (A4 sheet, 24 a page)", onClick: () => openTab(`${base}?view=${e.id}&print=sheet${only}`), disabled: !bags.length, title: why },
     { label: "Download PDF", onClick: () => pdf(e.id, true) },
   ];
@@ -112,13 +113,14 @@ const signed = (v: string) => {
 export function OpeningStockPage({ companyId, session }: { companyId: number; session: SignedIn }) {
   const view = Number(hashParam("view"));
   const print = hashParam("print");
-  if (view > 0 && (print === "labels" || print === "sheet")) return <Labels id={view} sheet={print === "sheet"} />;
+  const bagSize = labelSize(print, BAG_PRINT);
+  if (view > 0 && bagSize) return <Labels id={view} size={bagSize} />;
   if (view > 0) return <EntryView companyId={companyId} id={view} session={session} />;
   if (hashParam("form") === "new") return <EntryView companyId={companyId} id={0} session={session} />;
   return <EntryList companyId={companyId} session={session} />;
 }
 
-function Labels({ id, sheet }: { id: number; sheet: boolean }) {
+function Labels({ id, size }: { id: number; size: LabelSize }) {
   const [e, setE] = useState<Entry | null>(null);
   const [error, setError] = useState<unknown>("");
   useEffect(() => {
@@ -132,7 +134,7 @@ function Labels({ id, sheet }: { id: number; sheet: boolean }) {
     );
   const only = (hashParam("only") ?? "").split(",").map(Number).filter(Boolean);
   const bags = (e.packages ?? []).filter((k) => !only.length || only.includes(k.id));
-  return <BagLabelPrint sheet={sheet} co={e.company_name} foot={`Opening stock ${shortDate(e.entry_date)} · ${e.number}`} number={e.number} bags={bags} />;
+  return <BagLabelPrint size={size} co={e.company_name} foot={`Opening stock ${shortDate(e.entry_date)} · ${e.number}`} number={e.number} bags={bags} />;
 }
 
 /** Per stock ledger: the opening balance in the books against the opening stock entered. */

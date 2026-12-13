@@ -306,7 +306,7 @@ export function GoodsReceiptsPage({ companyId, session }: { companyId: number; s
 function printMenu(companyId: number, id: number | null, opts: { submitted?: boolean; bags?: number[] } = {}) {
   const open = (layout: PrintKind) => () => {
     if (!id) return;
-    const only = layout === "labels" || layout === "sheet" ? (opts.bags ?? []) : [];
+    const only = layout === "labels" || layout === "small" || layout === "sheet" ? (opts.bags ?? []) : [];
     openTab(`${base(companyId)}?print=${id}&layout=${layout}${only.length ? `&only=${only.join(",")}` : ""}`);
   };
   const noBags = opts.submitted ? undefined : "Bags get their numbers on Submit";
@@ -316,8 +316,10 @@ function printMenu(companyId: number, id: number | null, opts: { submitted?: boo
     { label: "Office Copy (with postings)", onClick: open("office") },
     { label: "Bin Sheets (A4)", onClick: open("bins") },
     { label: "Bag Labels (label printer, 100 × 50 mm)", onClick: open("labels"), disabled: !opts.submitted, title: noBags },
+    { label: "Bag Labels (small label printer, 38 × 25 mm)", onClick: open("small"), disabled: !opts.submitted, title: noBags },
     { label: "Bag Labels (A4 sheet, 24 per page)", onClick: open("sheet"), disabled: !opts.submitted, title: noBags },
     { label: "Retention Sample Labels (label printer, 100 × 50 mm)", onClick: open("samples"), disabled: !opts.submitted, title: noSubmit },
+    { label: "Retention Sample Labels (small label printer, 38 × 25 mm)", onClick: open("samplesmall"), disabled: !opts.submitted, title: noSubmit },
     { label: "Retention Sample Labels (A4 sheet, 24 per page)", onClick: open("samplesheet"), disabled: !opts.submitted, title: noSubmit },
     { label: "Download PDF", onClick: open("note") },
   ];
