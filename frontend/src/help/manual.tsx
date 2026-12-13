@@ -4590,7 +4590,8 @@ export const MANUAL: Chapter[] = [
         </ol>
         <p>
           "Print ▾" gives the "Receipt Slip" (what came, where it was put,
-          bags) and the "Bag Labels", on a label printer or an A4 sheet. The
+          bags) and the "Bag Labels", on a label printer (100 × 50 mm or the
+          small 38 × 25 mm, which names the customer) or an A4 sheet. The
           "Packages" box lists every bag; tick some to print only their
           labels.
           "Create ▾", "Stock Delivery (send goods back)" opens a delivery for
@@ -4850,9 +4851,9 @@ export const MANUAL: Chapter[] = [
         <p>
           After Submit the "Packages" box lists every bag with its number;
           tick some to print only those. "Print" then offers "Bag Labels
-          (label printer, 100 × 50 mm)", "Bag Labels (small, 38 × 25 mm)"
-          and "Bag Labels (A4 sheet, 24 a page)", the same labels as the
-          Goods Receipt.
+          (label printer, 100 × 50 mm)", "Bag Labels (small label printer, 38
+          × 25 mm)" and "Bag Labels (A4 sheet, 24 a page)", the same labels as
+          the Goods Receipt.
         </p>
         <h3>From an Excel sheet</h3>
         <p>
@@ -4880,7 +4881,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <h3>Print and cancel</h3>
         <p>
-          "Print" lists "Opening Stock Sheet", the two "Bag Labels" and
+          "Print" lists "Opening Stock Sheet", the three "Bag Labels" sizes and
           "Download PDF". "Cancel"
           (with a reason) sets a draft aside, or takes submitted stock out of
           the bins again and cancels its bag numbers; this is refused once any
@@ -4971,10 +4972,11 @@ export const MANUAL: Chapter[] = [
         <h3>Print and cancel</h3>
         <p>
           "Print" lists "Stock Adjustment Sheet", "Bag Labels (label printer, 100 × 50
-          mm)", "Bag Labels (small, 38 × 25 mm)", "Bag Labels (A4 sheet, 24 a
-          page)", "Retention Sample Labels
-          (label printer, 100 × 50 mm)", "Retention Sample Labels (A4 sheet, 24
-          per page)" and "Download PDF". Gained bags get their numbers on
+          mm)", "Bag Labels (small label printer, 38 × 25 mm)", "Bag Labels (A4
+          sheet, 24 a page)", "Retention Sample Labels (label printer, 100 × 50
+          mm)", "Retention Sample Labels (small label printer, 38 × 25 mm)",
+          "Retention Sample Labels (A4 sheet, 24 per page)" and "Download
+          PDF". The small labels here carry no supplier line. Gained bags get their numbers on
           Submit, and the "Packages" box lists them; tick some to reprint only
           their labels. Retention sample labels are for a new batch found: the
           same set-up box and label as on the Goods Receipt ("Samples Per
@@ -6033,18 +6035,22 @@ export const MANUAL: Chapter[] = [
             bin, date and receipt number.
           </li>
           <li>
-            "Bag Labels (small, 38 × 25 mm)": a small sticker with the bag
-            number and its barcode, the quantity, the item code, the batch and
-            the supplier's name.
+            "Bag Labels (small label printer, 38 × 25 mm)": a small sticker
+            for a small label printer, with the bag number as text and as a
+            barcode, the quantity, the item name, item code, batch, expiry,
+            "Bag n of m" and the supplier. Long names are cut short with "…".
+            The company, bin and receipt number are left out; scanning the
+            barcode still finds the bag.
           </li>
           <li>
             "Bag Labels (A4 sheet, 24 per page)": the same stickers, smaller,
             on A4 label sheets of 3 × 8.
           </li>
           <li>
-            "Retention Sample Labels (label printer, 100 × 50 mm)" and
-            "Retention Sample Labels (A4 sheet, 24 per page)": labels for the
-            samples kept back from each batch received. See below.
+            "Retention Sample Labels (label printer, 100 × 50 mm)", "Retention
+            Sample Labels (small label printer, 38 × 25 mm)" and "Retention
+            Sample Labels (A4 sheet, 24 per page)": labels for the samples
+            kept back from each batch received. See below.
           </li>
         </ul>
         <h3>Retention sample labels</h3>
@@ -6074,6 +6080,10 @@ export const MANUAL: Chapter[] = [
           GRN and PO numbers, "Sampled" date with a "By" line to sign, and
           "Retain Until". Its QR code opens the batch in MyERP. The A4 sheet
           labels carry the same details, smaller and without the QR code.
+          The small 38 × 25 mm label keeps "RETENTION SAMPLE" with "n of m",
+          the QR code, item code, batch in large print, expiry, "Sampled"
+          date, item name, supplier and "Retain Until"; pick paper size 38 × 25
+          mm in the print window.
           Nothing is saved: the labels can be printed again at any time.
         </p>
         <p>

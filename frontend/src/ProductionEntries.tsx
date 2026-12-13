@@ -17,7 +17,7 @@ import { LedgerPosting, MissingLedgersPopup, missingLedgersOf, type MissingLedge
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 import { PackagesBox, type PackageRow } from "./GoodsReceipts";
-import { BagLabelPrint } from "./GrnPrint";
+import { BAG_PRINT, BagLabelPrint, labelSize, type LabelSize } from "./GrnPrint";
 import { expiryOf } from "./ManufacturingOrders";
 
 /** Entry > Production > Production Entry (Sidharth, 2026-12-12, preview 6 in mockups/manufacturing).
@@ -158,7 +158,8 @@ const qtyOf = (r: Row) => (Number(r.packages) || 0) * (Number(r.package_qty) || 
 export function ProductionEntriesPage({ companyId, session }: { companyId: number; session: SignedIn }) {
   const view = Number(hashParam("view"));
   const print = hashParam("print");
-  if (view > 0 && (print === "labels" || print === "sheet" || print === "small")) return <Labels id={view} sheet={print === "sheet"} small={print === "small"} />;
+  const size = labelSize(print, BAG_PRINT);
+  if (view > 0 && size) return <Labels id={view} size={size} />;
   if (view > 0) return <EntryView key={view} companyId={companyId} id={view} session={session} />;
   if (hashParam("form") === "new") return <EntryView key="new" companyId={companyId} id={0} session={session} />;
   return <EntryList companyId={companyId} session={session} />;
@@ -293,7 +294,7 @@ function EntryList({ companyId, session }: { companyId: number; session: SignedI
 
 // Package labels ------------------------------------------------------------------------
 
-function Labels({ id, sheet, small }: { id: number; sheet: boolean; small: boolean }) {
+function Labels({ id, size }: { id: number; size: LabelSize }) {
   const [e, setE] = useState<Entry | null>(null);
   const [error, setError] = useState<unknown>("");
   useEffect(() => {
@@ -308,8 +309,8 @@ function Labels({ id, sheet, small }: { id: number; sheet: boolean; small: boole
   const only = (hashParam("only") ?? "").split(",").map(Number).filter(Boolean);
   const bags = (e.packages ?? []).filter((k) => !only.length || only.includes(k.id));
   // A job work order's labels name the customer; our own goods name no vendor.
-  const who = e.customer_name ? `For ${e.customer_name}` : undefined;
-  return <BagLabelPrint sheet={sheet} small={small} co={`${e.company_name} (${e.branch_name})`} foot={`Pkd ${shortDate(e.pkd_date)} · ${e.number}`} number={e.number} bags={bags} vendor={who} />;
+  const who = e.customer_name ? `Customer ${e.customer_name}` : "";
+  return <BagLabelPrint size={size} co={`${e.company_name} (${e.branch_name})`} foot={`Pkd ${shortDate(e.pkd_date)} · ${e.number}`} number={e.number} bags={bags} party={who} />;
 }
 
 // One entry ------------------------------------------------------------------------
@@ -464,7 +465,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
     ? [
         { label: "Production Sheet", onClick: () => pdf(e.id) },
         { label: "Package Labels (label printer, 100 × 50 mm)", onClick: () => labels(false), disabled: !packages.length, title: packages.length ? undefined : "Packages are numbered on Submit" },
-        { label: "Package Labels (small, 38 × 25 mm)", onClick: () => labels("small"), disabled: !packages.length, title: packages.length ? undefined : "Packages are numbered on Submit" },
+        { label: "Package Labels (small label printer, 38 × 25 mm)", onClick: () => labels("small"), disabled: !packages.length, title: packages.length ? undefined : "Packages are numbered on Submit" },
         { label: "Package Labels (A4 sheet, 24 a page)", onClick: () => labels(true), disabled: !packages.length, title: packages.length ? undefined : "Packages are numbered on Submit" },
         { label: "Download PDF", onClick: () => pdf(e.id, true) },
       ]

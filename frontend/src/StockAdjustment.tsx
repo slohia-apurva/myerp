@@ -17,7 +17,7 @@ import { Pager } from "./Pager";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 import { PackagesBox, type PackageRow } from "./GoodsReceipts";
-import { BagLabelPrint, RetentionSamplePrint, retainUntil, type SampleRow } from "./GrnPrint";
+import { BAG_PRINT, BagLabelPrint, labelSize, RetentionSamplePrint, retainUntil, SAMPLE_PRINT, type LabelSize, type SampleRow } from "./GrnPrint";
 
 /** Entry > Stock > Stock Adjustment: our own goods counted more ("Gain") or less ("Shortage") than
  * the books show (Sidharth, 2026-12-08, mockups/stock-adjustment/2). Each line is one batch in one
@@ -119,8 +119,10 @@ const net = (v: string | number) => {
 export function StockAdjustmentPage({ companyId, session }: { companyId: number; session: SignedIn }) {
   const view = Number(hashParam("view"));
   const print = hashParam("print");
-  if (view > 0 && (print === "labels" || print === "sheet" || print === "small")) return <Labels id={view} sheet={print === "sheet"} small={print === "small"} />;
-  if (view > 0 && (print === "samples" || print === "samplesheet")) return <Samples id={view} sheet={print === "samplesheet"} />;
+  const bagSize = labelSize(print, BAG_PRINT);
+  const sampleSize = labelSize(print, SAMPLE_PRINT);
+  if (view > 0 && bagSize) return <Labels id={view} size={bagSize} />;
+  if (view > 0 && sampleSize) return <Samples id={view} size={sampleSize} />;
   if (view > 0) return <EntryView companyId={companyId} id={view} session={session} />;
   if (hashParam("form") === "new") return <EntryView companyId={companyId} id={0} session={session} />;
   return <EntryList companyId={companyId} session={session} />;
@@ -259,7 +261,7 @@ function EntryList({ companyId, session }: { companyId: number; session: SignedI
 // Bag labels ---------------------------------------------------------------------------
 
 /** The Goods Receipt's bag labels for the bags this adjustment numbered; `only` = ticked bags. */
-function Labels({ id, sheet, small }: { id: number; sheet: boolean; small: boolean }) {
+function Labels({ id, size }: { id: number; size: LabelSize }) {
   const [e, setE] = useState<Entry | null>(null);
   const [error, setError] = useState<unknown>("");
   useEffect(() => {
@@ -273,7 +275,7 @@ function Labels({ id, sheet, small }: { id: number; sheet: boolean; small: boole
     );
   const only = (hashParam("only") ?? "").split(",").map(Number).filter(Boolean);
   const bags = (e.packages ?? []).filter((k) => !only.length || only.includes(k.id));
-  return <BagLabelPrint sheet={sheet} small={small} co={`${e.company_name ?? ""} (${e.branch_name})`} foot={`${shortDate(e.entry_date)} · ${e.number}`} number={e.number} bags={bags} />;
+  return <BagLabelPrint size={size} co={`${e.company_name ?? ""} (${e.branch_name})`} foot={`${shortDate(e.entry_date)} · ${e.number}`} number={e.number} bags={bags} />;
 }
 
 /** The batches this adjustment made (new batches found), one row per item and batch. */
@@ -291,7 +293,7 @@ export function newBatchRows(e: Entry, sampledOn: string): SampleRow[] {
 }
 
 /** The Goods Receipt's retention sample labels, for the new batches this adjustment made. */
-function Samples({ id, sheet }: { id: number; sheet: boolean }) {
+function Samples({ id, size }: { id: number; size: LabelSize }) {
   const [e, setE] = useState<Entry | null>(null);
   const [error, setError] = useState<unknown>("");
   useEffect(() => {
@@ -312,7 +314,7 @@ function Samples({ id, sheet }: { id: number; sheet: boolean }) {
     );
   return (
     <RetentionSamplePrint
-      sheet={sheet}
+      size={size}
       co={e.branch_title || e.company_name || ""}
       number={e.number}
       from={e.reason ? `Stock Adjustment · ${e.reason}` : "Stock Adjustment"}
@@ -597,19 +599,20 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
   const title = e?.number ? `Stock Adjustment ${e.number}` : e ? "Stock Adjustment (Draft)" : "New Stock Adjustment";
   const shownNet = mayEdit ? total : Number(e?.value ?? 0);
   const bagsMade = e?.packages ?? [];
-  const labels = (sheet: boolean | "small") => openTab(`${base}?view=${e?.id}&print=${sheet === "small" ? "small" : sheet ? "sheet" : "labels"}${ticked.length ? `&only=${ticked.join(",")}` : ""}`);
+  const labels = (size: LabelSize) => openTab(`${base}?view=${e?.id}&print=${BAG_PRINT[size]}${ticked.length ? `&only=${ticked.join(",")}` : ""}`);
   // Retention samples are kept of each NEW batch found, once Submit has made it (Sidharth, 2026-12-08).
   const newBatches = !!e && e.status === "submitted" && newBatchRows(e, "").length > 0;
   const noSamples = e?.status !== "submitted" ? "Labels print after Submit" : "Only for a new batch found";
-  const samples = (sheet: boolean) => openTab(`${base}?view=${e?.id}&print=${sheet ? "samplesheet" : "samples"}`);
+  const samples = (size: LabelSize) => openTab(`${base}?view=${e?.id}&print=${SAMPLE_PRINT[size]}`);
   const printItems = e
     ? [
         { label: "Stock Adjustment Sheet", onClick: () => pdf(e.id) },
-        { label: "Bag Labels (label printer, 100 × 50 mm)", onClick: () => labels(false), disabled: !bagsMade.length, title: bagsMade.length ? undefined : "Bags are numbered on Submit" },
-        { label: "Bag Labels (small, 38 × 25 mm)", onClick: () => labels("small"), disabled: !bagsMade.length, title: bagsMade.length ? undefined : "Bags are numbered on Submit" },
-        { label: "Bag Labels (A4 sheet, 24 a page)", onClick: () => labels(true), disabled: !bagsMade.length, title: bagsMade.length ? undefined : "Bags are numbered on Submit" },
-        { label: "Retention Sample Labels (label printer, 100 × 50 mm)", onClick: () => samples(false), disabled: !newBatches, title: newBatches ? undefined : noSamples },
-        { label: "Retention Sample Labels (A4 sheet, 24 per page)", onClick: () => samples(true), disabled: !newBatches, title: newBatches ? undefined : noSamples },
+        { label: "Bag Labels (label printer, 100 × 50 mm)", onClick: () => labels("big"), disabled: !bagsMade.length, title: bagsMade.length ? undefined : "Bags are numbered on Submit" },
+        { label: "Bag Labels (small label printer, 38 × 25 mm)", onClick: () => labels("small"), disabled: !bagsMade.length, title: bagsMade.length ? undefined : "Bags are numbered on Submit" },
+        { label: "Bag Labels (A4 sheet, 24 a page)", onClick: () => labels("sheet"), disabled: !bagsMade.length, title: bagsMade.length ? undefined : "Bags are numbered on Submit" },
+        { label: "Retention Sample Labels (label printer, 100 × 50 mm)", onClick: () => samples("big"), disabled: !newBatches, title: newBatches ? undefined : noSamples },
+        { label: "Retention Sample Labels (small label printer, 38 × 25 mm)", onClick: () => samples("small"), disabled: !newBatches, title: newBatches ? undefined : noSamples },
+        { label: "Retention Sample Labels (A4 sheet, 24 per page)", onClick: () => samples("sheet"), disabled: !newBatches, title: newBatches ? undefined : noSamples },
         { label: "Download PDF", onClick: () => pdf(e.id, true) },
       ]
     : [];

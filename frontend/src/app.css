@@ -4007,6 +4007,93 @@ label.attach-kind .combo * {
 .sample-label-foot b {
   font-size: 9pt;
 }
+/* 38 × 25 mm bag and retention sample labels for a small label printer (Sidharth, 2026-12-13,
+   preview mockups/small-labels/2). Every line is one line, cut short with "…". */
+.small-label {
+  box-sizing: border-box;
+  width: 38mm;
+  height: 25mm;
+  padding: 1.2mm 1.5mm;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #cbd2d9;
+  color: #000;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 6pt;
+  line-height: 1.15;
+}
+.small-label-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8.5pt;
+  font-weight: 800;
+}
+.small-label-bar {
+  display: block;
+  width: 35mm;
+  height: 5.2mm;
+  margin: 0.4mm 0 0.5mm;
+}
+.small-label-item,
+.small-label-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.small-label-item {
+  font-weight: 700;
+}
+.small-label-mut {
+  color: #333;
+  font-size: 5.5pt;
+}
+.small-label-held {
+  display: inline-block;
+  max-width: 100%;
+  border: 0.2mm solid #000;
+  padding: 0 1mm;
+  font-size: 5.5pt;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.small-sample-band {
+  display: flex;
+  justify-content: space-between;
+  margin: -1.2mm -1.5mm 0.6mm;
+  padding: 0.5mm 1.5mm;
+  background: #000;
+  color: #fff;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.small-sample-body {
+  display: flex;
+  gap: 1mm;
+}
+.small-sample-qr {
+  flex: none;
+  width: 11.5mm;
+  height: 11.5mm;
+  margin-left: -0.6mm;
+}
+.small-sample-facts {
+  min-width: 0;
+}
+.small-sample-batch {
+  font-size: 8.5pt;
+  font-weight: 800;
+  line-height: 1.05;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.small-sample-foot {
+  margin-top: 0.3mm;
+  padding-top: 0.2mm;
+  border-top: 0.2mm solid #000;
+}
 .sample-cell .label-cell-top {
   font-size: 8pt;
 }
@@ -4090,6 +4177,13 @@ label.attach-kind .combo * {
   }
   body.printing-doc .label-cell {
     outline: 0;
+  }
+  body.printing-doc .small-label {
+    border: 0;
+    break-after: page;
+  }
+  body.printing-doc .small-label:last-child {
+    break-after: auto;
   }
 }
 .grn-doc .po-band h1 {
@@ -6870,46 +6964,3 @@ table.fin-statement tr.fin-profit td {
   background: #fffbeb;
 }
 
-/* Small package labels, 38 × 25 mm (Sidharth, 2026-12-12): number + barcode, item code, batch, qty, vendor. */
-.small-label {
-  box-sizing: border-box;
-  width: 38mm;
-  height: 25mm;
-  padding: 1.2mm 1.6mm;
-  overflow: hidden;
-  background: #fff;
-  border: 1px solid #cbd2d9;
-  color: #000;
-  font-family: Inter, system-ui, sans-serif;
-  font-size: 6pt;
-  line-height: 1.2;
-}
-.small-label-top {
-  display: flex;
-  justify-content: space-between;
-  font-size: 7.5pt;
-}
-.small-label-bar {
-  display: block;
-  width: 34mm;
-  height: 7mm;
-  margin: 0.6mm 0;
-}
-.small-label-line {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.small-label-mut {
-  color: #3e4c59;
-  font-size: 5.5pt;
-}
-@media print {
-  body.printing-doc .small-label {
-    border: 0;
-    break-after: page;
-  }
-  body.printing-doc .small-label:last-child {
-    break-after: auto;
-  }
-}
