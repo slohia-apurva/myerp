@@ -63,13 +63,14 @@ function Spark({ values }: { values: (number | null)[] }) {
 function YearLines({ y }: { y: Years }) {
   const W = 900;
   const H = 230;
-  const left = 46;
   const pad = 24;
   const months = y.months;
   const n = y.years.length;
   const series = y.years.map((_, k) => months.map((m) => (m.values[k] === null ? null : Number(m.values[k]))));
   const peak = Math.max(1, ...series.flat().map((v) => v ?? 0));
   const top = niceTop(peak);
+  // Room for the widest axis figure, however large.
+  const left = Math.max(46, `${lakh(top)} L`.length * 6.5 + 10);
   const slot = (W - left - 20) / Math.max(months.length - 1, 1);
   const x = (i: number) => (months.length === 1 ? left + (W - left) / 2 : left + 10 + slot * i);
   const yy = (v: number) => pad + H - (v / top) * H;
@@ -128,10 +129,11 @@ function YearLines({ y }: { y: Years }) {
 function YearBars({ y, companyId }: { y: Years; companyId: number }) {
   const W = 460;
   const H = 190;
-  const left = 46;
   const pad = 22;
   const vals = y.years.map((r) => Number(r.net ?? 0));
   const top = niceTop(Math.max(1, ...vals));
+  // Room for the widest axis figure, however large.
+  const left = Math.max(46, `${crore(top)} Cr`.length * 6.5 + 10);
   const slot = (W - left - 6) / Math.max(vals.length, 1);
   const bw = Math.min(64, slot * 0.6);
   const yy = (v: number) => pad + H - (v / top) * H;

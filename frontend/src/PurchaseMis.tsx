@@ -141,11 +141,12 @@ function MonthLine({ s }: { s: Summary }) {
   const rows = s.months;
   const W = 900;
   const H = 230;
-  const left = 46;
   const pad = 24;
   const peak = Math.max(1, ...rows.flatMap((m) => [Number(m.value), Number(m.was ?? 0)]));
   const top = niceTop(peak);
-  const slot = (W - left - 20) / Math.max(rows.length - 1, 1);
+  // Room for the widest axis figure, however large.
+  const left = Math.max(46, `${tick(top, top)} L`.length * 6.5 + 10);
+  const slot = (W - left - 40) / Math.max(rows.length - 1, 1);
   const x = (i: number) => (rows.length === 1 ? left + (W - left) / 2 : left + 10 + slot * i);
   const y = (v: number) => pad + H - (v / top) * H;
   const line = (vals: (number | null)[]) =>
@@ -263,10 +264,11 @@ function Ranked({ rows, colour, empty }: { rows: Named[]; colour: string; empty:
 function Bars({ bars, legend, label }: { bars: { label: string; pieces: { v: number; c: string }[] }[]; legend?: { label: string; colour: string }[]; label: string }) {
   const W = 520;
   const H = 170;
-  const left = 44;
   const pad = 20;
   const peak = Math.max(1, ...bars.map((b) => b.pieces.reduce((t, p) => t + p.v, 0)));
   const top = niceTop(peak);
+  // Room for the widest axis figure, however large.
+  const left = Math.max(44, `${tick(top, top)} L`.length * 6.5 + 10);
   const slot = (W - left - 6) / Math.max(bars.length, 1);
   const bw = Math.min(54, slot * 0.66);
   const y = (v: number) => pad + H - (v / top) * H;

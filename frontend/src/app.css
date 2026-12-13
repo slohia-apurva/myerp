@@ -6380,6 +6380,28 @@ button.link.plain {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+/* Dashboard boxes (Sidharth, 2026-12-13): a table always fits its box. Names and notes wrap,
+   even a long word; numbers, dates and "n days late" stay on one line each. */
+.mis-box table.report {
+  width: 100%;
+}
+.mis-box table.report td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.mis-box table.report td:is(.num, .nowrap),
+.mis-box table.report td .nowrap {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+/* "Late" and "Receive": side by side, or one above the other in a narrow box. */
+.mis-box table.report td.home-actions {
+  text-align: right;
+  line-height: 2.2;
+}
+.mis-box table.report td.home-actions > button {
+  margin-left: 6px;
+}
 .mis-head {
   display: flex;
   justify-content: space-between;
@@ -6402,7 +6424,8 @@ button.link.plain {
 }
 .mis-donut table {
   flex: 1;
-  min-width: 180px;
+  /* Room for a group name beside "87% · 1,727 bags"; in a narrower box the list goes under the ring. */
+  min-width: 240px;
 }
 table.report.mis-legend i {
   display: inline-block;
@@ -6760,6 +6783,10 @@ details.fold.off > summary .fold-title::before {
 table.report.owner-depts td {
   white-space: normal;
   vertical-align: top;
+}
+table.report.owner-depts td:first-child {
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 table.report.owner-depts td.num {
   white-space: nowrap;

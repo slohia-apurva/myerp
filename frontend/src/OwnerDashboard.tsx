@@ -59,12 +59,14 @@ const GRADE: Record<string, string> = { A: "on", B: "warn", C: "solid-bad" };
 function TwoLines({ months }: { months: Home["months"] }) {
   const W = 420;
   const H = 150;
-  const left = 40;
   const pad = 20;
   const peak = Math.max(1, ...months.flatMap((m) => [Number(m.sold), Number(m.bought)]));
   const step = Math.pow(10, Math.floor(Math.log10(peak)));
   const top = Math.ceil(peak / step / 2) * step * 2 || 1;
-  const slot = (W - left) / Math.max(months.length, 1);
+  // Room on the left for the widest axis figure ("1,500.0 L") and on the right for the last bar's figure.
+  const left = Math.max(40, `${lakh(top)} L`.length * 6.5 + 8);
+  const right = 14;
+  const slot = (W - left - right) / Math.max(months.length, 1);
   const x = (i: number) => left + slot * i + slot / 2;
   const y = (v: number) => pad + H - (v / top) * H;
   const line = (key: "sold" | "bought") => months.map((m, i) => `${x(i)},${y(Number(m[key]))}`).join(" ");

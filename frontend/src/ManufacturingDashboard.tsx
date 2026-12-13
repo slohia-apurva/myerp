@@ -64,10 +64,11 @@ const num = (v: string) => Number(v).toLocaleString("en-IN");
 function WeekBars({ weeks }: { weeks: Home["weeks"] }) {
   const W = 420;
   const H = 140;
-  const left = 30;
   const pad = 20;
   const peak = Math.max(1, ...weeks.map((w) => w.count));
   const top = Math.ceil(peak / 2) * 2 || 2;
+  // Room for the widest axis figure, however large.
+  const left = Math.max(30, String(top).length * 6.5 + 10);
   const slot = (W - left) / weeks.length;
   const bw = Math.min(56, slot * 0.6);
   const y = (v: number) => pad + H - (v / top) * H;
