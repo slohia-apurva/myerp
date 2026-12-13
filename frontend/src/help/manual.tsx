@@ -2819,22 +2819,42 @@ export const MANUAL: Chapter[] = [
             too).
           </li>
           <li>
-            In "Result" pick "Pass Whole Batch" or "Reject Whole Batch", add
-            "Remarks" if needed, and click "Submit" ("Save" keeps it as a
-            draft).
+            In "Result" pick "Pass Whole Batch", "Pass, Reject Some Bags" or
+            "Reject Whole Batch", add "Remarks" if needed, and click "Submit"
+            ("Save" keeps it as a draft). With "Pass, Reject Some Bags", the
+            "Bags Rejected" list starts with the bags that failed a check made
+            on each package; click a bag to add or take it off. The line under
+            it shows what is released and what is held.
           </li>
         </ol>
         <ul>
           <li>Pass makes the batch "Released": it can be picked and issued.</li>
           <li>
-            Reject makes the batch "Rejected": it is held for good and the
-            Purchase role and Owners get a bell notice, so it can be sent back
-            with a Purchase Return.
+            "Pass, Reject Some Bags" releases the batch but holds the bags
+            ticked: they show "Rejected by quality" in red on the goods
+            receipt and the bin's contents, and no pick list, scan, issue or
+            transfer takes them.
           </li>
           <li>
-            A failed "Must Pass" check stops "Pass Whole Batch". Only an Owner
-            may then tick "Release Anyway" and give the reason; it is shown on
-            the inspection for good.
+            "Reject Whole Batch" makes the batch "Rejected": it is held for good.
+          </li>
+          <li>
+            With bags or the whole batch rejected, the Purchase role and Owners
+            get a bell notice, and Submit makes a draft Purchase Return of the
+            rejected goods (reason "Quality rejected"), shown in the "Sent
+            Back" box and under "Create ▾". Purchase checks it, adds the
+            transport details and submits it.
+          </li>
+          <li>
+            A failed "Must Pass" check stops the goods being released: with
+            "Pass, Reject Some Bags" every bag that failed it must be ticked.
+            Only an Owner may otherwise tick "Release Anyway" and give the
+            reason; it is shown on the inspection for good.
+          </li>
+          <li>
+            "Print ▾" has the "Inspection Report" (what came in, the bags
+            opened, every check with its answer, the result and signatures) to
+            send with the return or keep for audits, and "Download PDF".
           </li>
           <li>
             If the check list names a role in "Checked By (Role)", only that
@@ -2842,8 +2862,9 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Only an Owner can cancel an inspection ("Cancel", with the reason):
-            the batch goes back to "Quarantine" and the receipt can then be
-            cancelled too.
+            the batch goes back to "Quarantine", held bags are freed, its draft
+            Purchase Return is set aside, and the receipt can then be cancelled
+            too. A submitted Purchase Return must be cancelled first.
           </li>
         </ul>
       </>
@@ -5990,7 +6011,7 @@ export const MANUAL: Chapter[] = [
             Quality › Quality Inspection). People with the Quality role and
             Owners get a bell notice. The receipt's "Quality Inspections" box
             lists them with their result, and the list's "Quality" column says
-            "Waiting", "Passed" or "Failed". A receipt with a submitted
+            "Waiting", "Passed", "Part Rejected" or "Failed". A receipt with a submitted
             inspection cannot be cancelled until an Owner cancels the
             inspection.
           </li>

@@ -250,6 +250,8 @@ def scan_for_issue(mo: MO, code: str) -> dict:
         why = "is held for another order or pick list"
         if pk.location_id not in {x.pk for x in places(mo.branch, mo.materials_from)}:
             why = f"is not in {mo.materials_from or mo.branch} (it is in {pk.location.name})"
+        elif pk.quality_held:
+            why = "was rejected by a quality inspection"
         elif pk.batch_id and pk.batch.status in picking.HELD:
             why = f"is in batch {pk.batch.number}, which is {pk.batch.get_status_display()}"
         raise ValidationError({"detail": f"{pk.number} {why}. Not added."})

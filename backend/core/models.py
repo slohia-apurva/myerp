@@ -1327,6 +1327,9 @@ class Package(models.Model):
     qty = models.DecimalField(max_digits=18, decimal_places=6)  # in the stock unit
     left_qty = models.DecimalField(max_digits=18, decimal_places=6)
     status = models.CharField(max_length=10, choices=STATUSES, default=IN_STOCK)
+    # Rejected by a quality inspection while the rest of its batch passed: never
+    # picked, issued or moved; only a Purchase Return takes it (2026-12-12).
+    quality_held = models.BooleanField(default=False)
     # Where it came from, e.g. ("goods_receipt", 12); "n of m" on that entry.
     voucher_type = models.CharField(max_length=30)
     voucher_id = models.PositiveBigIntegerField()

@@ -1536,7 +1536,7 @@ export function PackagesBox({ rows, ticked, onTick }: { rows: PackageRow[]; tick
                 <td className="num">{qty(k.left_qty)}</td>
                 <td>{k.unit_name}</td>
                 <td>
-                  <span className={k.status === "in_stock" ? "pill on" : "pill"}>{k.status_label}</span>
+                  <span className={k.status === "in_stock" ? "pill on" : k.status === "quality_held" ? "pill bad" : "pill"}>{k.status_label}</span>
                 </td>
               </tr>
             ))}

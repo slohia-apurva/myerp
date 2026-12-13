@@ -244,7 +244,10 @@ class BinContentsView(APIView):
                         "batch_id": k.batch_id,
                         "left_qty": str(k.left_qty),
                         "unit_name": k.item.stock_unit.short_name,
-                        "status_label": k.get_status_display(),
+                        "status_label": "Rejected by quality"
+                        if k.quality_held
+                        else k.get_status_display(),
+                        "held": k.quality_held,
                         "voucher_number": k.voucher_number,
                     }
                     for k in bags

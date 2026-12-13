@@ -251,6 +251,7 @@ def _qi(qi):
     r = qi.receipt
     return PURCHASE_CHAIN, [
         ("Came From", [("purchase_order", _orders_of([r])), ("goods_receipt", [r])]),
+        ("Sent Back", [("purchase_return", qi.purchase_returns.all())]),
     ]
 
 
@@ -371,6 +372,7 @@ def _pr(r):
                 ("purchase_order", _orders_of([r.receipt])),
                 ("goods_receipt", [r.receipt]),
                 ("purchase_invoice", r.receipt.invoices.all()),
+                ("quality_inspection", [r.inspection] if r.inspection_id else []),
             ],
         ),
         ("Notes", [("debit_note", DebitNote.objects.filter(lines__return_line__ret=r))]),

@@ -369,7 +369,9 @@ def qc_state(r: GoodsReceipt) -> str:
         return ""
     if any(qi.status == QI.DRAFT for qi in rows):
         return "Waiting"
-    return "Failed" if any(qi.result == QI.REJECT for qi in rows) else "Passed"
+    if any(qi.result == QI.REJECT for qi in rows):
+        return "Failed"
+    return "Part Rejected" if any(qi.result == QI.SOME for qi in rows) else "Passed"
 
 
 # --- The inspection's own screen ---------------------------------------------
@@ -423,6 +425,17 @@ def inspection_out(qi: QualityInspection, full: bool = True) -> dict:
     }
     if full:
         out["sample"] = qi.sample
+        out["rejected"] = qi.rejected
+        out["failed_bags"] = failed_bags(qi)
+        out["purchase_returns"] = [
+            {
+                "id": r.pk,
+                "number": r.number,
+                "status": r.status,
+                "status_label": r.get_status_display(),
+            }
+            for r in qi.purchase_returns.all()
+        ]
         out["packages"] = _packages(qi)
         out["checks"] = [check_out(c) for c in qi.checks.all()]
         out["receipt_checks"] = [
@@ -466,6 +479,7 @@ class InspectionSerializer(serializers.Serializer):
     result = serializers.ChoiceField(
         choices=["", *dict(QI.RESULTS)], required=False, allow_blank=True
     )
+    rejected = serializers.ListField(child=serializers.IntegerField(), required=False)
     released_anyway = serializers.BooleanField(required=False)
     anyway_reason = serializers.CharField(required=False, allow_blank=True, max_length=200)
     checks = AnswerSerializer(many=True, required=False)
@@ -498,6 +512,11 @@ def _save(qi: QualityInspection, data: dict, user) -> None:
         qi.sample = picked
     if "result" in data:
         qi.result = data["result"]
+    if "rejected" in data:
+        ours = {p["id"] for p in _packages(qi)}
+        if any(pk not in ours for pk in data["rejected"]):
+            raise ValidationError({"rejected": ["Tick bags of this batch on this receipt."]})
+        qi.rejected = list(dict.fromkeys(data["rejected"]))
     if "released_anyway" in data:
         if data["released_anyway"] and not user.is_owner:
             raise PermissionDenied('Only an Owner can "Release Anyway".')
@@ -514,6 +533,24 @@ def _save(qi: QualityInspection, data: dict, user) -> None:
         c.save()
 
 
+def _fails_on_kept(c: QualityInspectionCheck, qi: QualityInspection) -> bool:
+    """Whether a failed check fails on goods being released: with some bags
+    rejected, a check on each package fails only if a failed bag is kept."""
+    if qi.result != QI.SOME or not c.each_package:
+        return True
+    bad = [pk for pk, ok in _package_results(c, qi.sample).items() if ok is False]
+    return any(pk not in qi.rejected for pk in bad)
+
+
+def failed_bags(qi: QualityInspection) -> list[int]:
+    """The bags opened that failed any check made on each package."""
+    out: list[int] = []
+    for c in qi.checks.all():
+        if c.each_package:
+            out += [pk for pk, ok in _package_results(c, qi.sample).items() if ok is False]
+    return list(dict.fromkeys(out))
+
+
 def problems(qi: QualityInspection, user) -> list[str]:
     """Why Submit cannot go ahead yet (empty: it may)."""
     out = []
@@ -521,7 +558,16 @@ def problems(qi: QualityInspection, user) -> list[str]:
         if not user.roles.filter(pk=qi.checked_by_role_id).exists():
             out.append(f"Only the role {qi.checked_by_role.name} submits this inspection.")
     if not qi.result:
-        out.append('Pick the result: "Pass Whole Batch" or "Reject Whole Batch".')
+        out.append(
+            'Pick the result: "Pass Whole Batch", "Pass, Reject Some Bags" or "Reject Whole Batch".'
+        )
+    if qi.result == QI.SOME:
+        if not qi.batch_id or not qi.package_count:
+            out.append('"Pass, Reject Some Bags" needs a batch received in numbered bags.')
+        elif not qi.rejected:
+            out.append('Tick the bags rejected in "Bags Rejected".')
+        elif len(qi.rejected) >= len(_packages(qi)):
+            out.append('Every bag is ticked: pick "Reject Whole Batch" instead.')
     has_photo = (
         attachments.files_of(KIND, qi.pk).exists()
         or attachments.files_of("goods_receipt", qi.receipt_id).exists()
@@ -537,19 +583,79 @@ def problems(qi: QualityInspection, user) -> list[str]:
                 out.append(f'"{c.name}" is not answered yet.')
         if c.photo and not has_photo:
             out.append(f'"{c.name}" needs a photo: add it in Attachments.')
-        if c.passed is False and c.must_pass:
+        if c.passed is False and c.must_pass and _fails_on_kept(c, qi):
             failed_must.append(c.name)
-    if qi.result == QI.PASS and failed_must:
+    if qi.result in (QI.PASS, QI.SOME) and failed_must:
         if not qi.released_anyway:
             out.append(
-                f"Must-pass check failed ({', '.join(failed_must)}): the batch cannot pass. "
-                'Reject it, or an Owner may tick "Release Anyway" with a reason.'
+                f"Must-pass check failed ({', '.join(failed_must)}) on goods being released. "
+                'Reject them, or an Owner may tick "Release Anyway" with a reason.'
             )
         elif not user.is_owner:
             out.append('Only an Owner can "Release Anyway".')
         elif not qi.anyway_reason:
             out.append('Give the reason for "Release Anyway".')
     return sorted(set(out), key=out.index)
+
+
+def _return_draft(qi: QualityInspection, user):
+    """A draft Purchase Return of what was rejected (the bags ticked, or the
+    whole batch as it lies in its bins now), reason "Quality rejected", for
+    Purchase to check and submit. None when nothing could be put on it."""
+    from buying import returns
+    from buying.models import PurchaseReturn
+
+    rl = qi.receipt_line
+    lines, room = [], returns.returnable(rl)
+    for place in returns._places(rl):
+        if place["batch"] != qi.batch_id:
+            continue
+        bags = [b for b in place["bags"] if qi.result == QI.REJECT or b["id"] in qi.rejected]
+        if bags:
+            for b in bags:
+                qty = min(Decimal(b["left"]), room)
+                if qty > 0:
+                    lines.append(
+                        {
+                            "receipt_line": rl.pk,
+                            "location": place["location"],
+                            "batch": qi.batch_id,
+                            "package": b["id"],
+                            "qty": qty,
+                        }
+                    )
+                    room -= qty
+        elif qi.result == QI.REJECT:
+            qty = min(Decimal(place["on_hand"]), room)
+            if qty > 0:
+                lines.append(
+                    {
+                        "receipt_line": rl.pk,
+                        "location": place["location"],
+                        "batch": qi.batch_id,
+                        "qty": qty,
+                    }
+                )
+                room -= qty
+    if not lines:
+        return None
+    r = PurchaseReturn(company=qi.company, created_by=user, inspection=qi)
+    try:
+        returns._save(
+            r,
+            {
+                "receipt": qi.receipt_id,
+                "return_date": qi.inspection_date,
+                "reason": "quality",
+                "transporter": qi.receipt.transporter_id,
+                "notes": f"Rejected by quality inspection {qi.number}."
+                + (f" {qi.remarks}" if qi.remarks else ""),
+                "lines": lines,
+            },
+        )
+    except ValidationError:
+        return None  # the receipt changed since: Purchase makes the return by hand
+    return r
 
 
 def _submit(qi: QualityInspection, user) -> None:
@@ -560,6 +666,8 @@ def _submit(qi: QualityInspection, user) -> None:
         raise ValidationError({"detail": found})
     if qi.result == QI.REJECT or not qi.released_anyway:
         qi.released_anyway, qi.anyway_reason = False, ""
+    if qi.result != QI.SOME:
+        qi.rejected = []
     qi.number = numbering.next_document_number(qi.company, KIND, qi.inspection_date, qi.branch)
     qi.status = QI.SUBMITTED
     qi.submitted_at = timezone.now()
@@ -567,18 +675,34 @@ def _submit(qi: QualityInspection, user) -> None:
     qi.save()
     if qi.batch_id:
         batch = Batch.objects.select_for_update().get(pk=qi.batch_id)
-        batch.status = Batch.RELEASED if qi.result == QI.PASS else Batch.REJECTED
+        batch.status = Batch.REJECTED if qi.result == QI.REJECT else Batch.RELEASED
         batch.save(update_fields=["status"])
-    if qi.result == QI.REJECT:
+    if qi.result == QI.SOME:
+        Package.objects.filter(pk__in=qi.rejected).update(quality_held=True)
+    if qi.result in (QI.SOME, QI.REJECT):
+        back = _return_draft(qi, user)
         failed = [c.name for c in qi.checks.all() if c.passed is False]
+        unit = qi.item.stock_unit.short_name
+        if qi.result == QI.SOME:
+            bags = list(Package.objects.filter(pk__in=qi.rejected).order_by("seq"))
+            what = (
+                f"{len(bags)} bags ({_plain(sum((b.left_qty for b in bags), ZERO))} {unit}) "
+                f"rejected: {', '.join(b.number for b in bags)}; the rest released."
+            )
+        else:
+            what = f"{_plain(qi.qty)} {unit} rejected."
         notify(
             people_with_roles(qi.company, "purchase", "owner"),
             qi.company,
             f"Quality rejected: {qi.item.name}{_batch_words(qi)}",
-            f"{qi.number} on {qi.receipt.number} from {qi.supplier.name}: "
-            f"{_plain(qi.qty)} {qi.item.stock_unit.short_name} rejected."
+            f"{qi.number} on {qi.receipt.number} from {qi.supplier.name}: {what}"
             + (f"\nFailed: {', '.join(failed)}" if failed else "")
-            + (f"\n{qi.remarks}" if qi.remarks else ""),
+            + (f"\n{qi.remarks}" if qi.remarks else "")
+            + (
+                "\nDraft Purchase Return made: check and submit it."
+                if back
+                else "\nMake the Purchase Return from the goods receipt."
+            ),
             f"#/companies/{qi.company_id}/quality-inspections?view={qi.pk}",
         )
 
@@ -586,10 +710,23 @@ def _submit(qi: QualityInspection, user) -> None:
 def _cancel(qi: QualityInspection, user, reason: str) -> None:
     if not user.is_owner:
         raise PermissionDenied("Only an Owner can cancel a quality inspection.")
+    from buying.models import PurchaseReturn
+
+    sent = qi.purchase_returns.filter(status=PurchaseReturn.SUBMITTED)
+    if sent.exists():
+        numbers = ", ".join(sent.values_list("number", flat=True))
+        raise ValidationError(
+            {"detail": f"Purchase Return {numbers} sent the rejected goods back; cancel it first."}
+        )
+    for r in qi.purchase_returns.filter(status=PurchaseReturn.DRAFT):
+        r.status, r.cancel_reason = PurchaseReturn.CANCELLED, f"{qi.number} cancelled"
+        r.save(update_fields=["status", "cancel_reason"])
     if qi.status == QI.SUBMITTED and qi.batch_id:
         batch = Batch.objects.select_for_update().get(pk=qi.batch_id)
         batch.status = Batch.QUARANTINE
         batch.save(update_fields=["status"])
+    if qi.status == QI.SUBMITTED and qi.rejected:
+        Package.objects.filter(pk__in=qi.rejected).update(quality_held=False)
     qi.status = QI.CANCELLED
     qi.cancel_reason = reason[:200]
     qi.save()
@@ -719,3 +856,145 @@ def _find(request, pk: int) -> attachments.Found:
 
 # The Attachments box (the supplier's certificate of analysis, lab report, photos of the
 # bags) is registered in buying/attachments.py, right after the Goods Receipt.
+
+
+# --- Print: the Inspection Report (A4) ----------------------------------------
+
+
+def _answer_text(c: dict, packages: dict[int, str]) -> str:
+    def one(v: str) -> str:
+        if c["kind"] == QualityCheck.PASS_FAIL:
+            return {PASS: "Pass", FAIL: "Fail"}.get(v, "")
+        if c["kind"] == QualityCheck.READING and v:
+            return f"{v} {c['unit']}".strip()
+        return v
+
+    if c.get("each_package"):
+        return "; ".join(
+            f"{packages.get(int(k), k)}: {one(v)}" for k, v in (c.get("readings") or {}).items()
+        )
+    if c["kind"] == QualityCheck.DOCUMENT:
+        return "File attached" if c["passed"] else ""
+    return one(c["reading"] if c["kind"] == QualityCheck.READING else c["answer"])
+
+
+def _limits_text(c: dict) -> str:
+    if c["kind"] == QualityCheck.READING:
+        parts = [
+            f"Min {_plain(c['min_value'])}" if c["min_value"] is not None else "",
+            f"Max {_plain(c['max_value'])}" if c["max_value"] is not None else "",
+        ]
+        return " ".join(x for x in [" · ".join(p for p in parts if p), c["unit"]] if x)
+    if c["kind"] == QualityCheck.CHOICE:
+        return " · ".join(c["choices"])
+    if c["kind"] == QualityCheck.PASS_FAIL:
+        return "Pass or Fail"
+    return "File attached"
+
+
+def report_sheets(data: dict) -> list[dict]:
+    """The Inspection Report's tables: what came in, the bags opened, every
+    check with its answer, the result and the signatures."""
+    unit = data["unit_name"]
+    packages = {p["id"]: p["number"] for p in data["packages"]}
+    rejected = [packages.get(pk, str(pk)) for pk in data["rejected"]]
+    verdict = {True: "Pass", False: "Fail", None: "Not done"}
+    sheets = [
+        {
+            "title": "What Came In",
+            "columns": ["Detail", "Value"],
+            "text": [0, 1],
+            "rows": [
+                ["Goods Receipt", f"{data['receipt_number']} of {data['receipt_date']:%d-%m-%Y}"],
+                ["Supplier", data["supplier_name"]],
+                ["Item", f"{data['item_name']} ({data['item_number']})"],
+                ["Batch", data["batch_number"] or "Not batch-tracked"],
+                ["Received", f"{data['qty']} {unit} in {data['package_count']} packages"],
+                ["Check List", data["check_list_name"]],
+                ["Inspection Date", f"{data['inspection_date']:%d-%m-%Y}"],
+                [
+                    "Packages Opened",
+                    ", ".join(packages.get(pk, str(pk)) for pk in data["sample"]) or "None",
+                ],
+            ],
+        },
+        {
+            "title": "Checks",
+            "columns": ["#", "Check", "Limits", "Answer", "Result", "Note"],
+            "text": [0, 1, 2, 3, 4, 5],
+            "rows": [
+                [
+                    str(c["position"]),
+                    c["name"] + (" (must pass)" if c["must_pass"] else ""),
+                    _limits_text(c),
+                    _answer_text(c, packages),
+                    verdict[c["passed"]],
+                    c["note"],
+                ]
+                for c in data["checks"]
+            ],
+        },
+    ]
+    if data["receipt_checks"]:
+        sheets.append(
+            {
+                "title": "Receipt Checks (on the Goods Receipt)",
+                "columns": ["Check", "Result", "Note"],
+                "text": [0, 1, 2],
+                "rows": [
+                    [c["name"], verdict[c["passed"]], c["note"]] for c in data["receipt_checks"]
+                ],
+            }
+        )
+    result = [["Result", data["result_label"] or "Not given yet"]]
+    if rejected:
+        result.append(["Bags Rejected", ", ".join(rejected)])
+    if data["remarks"]:
+        result.append(["Remarks", data["remarks"]])
+    if data["released_anyway"]:
+        result.append(["Released Anyway (Owner)", data["anyway_reason"]])
+    if data["status"] == QI.CANCELLED:
+        result.append(["Cancelled", data["cancel_reason"]])
+    sheets += [
+        {"title": "Result", "columns": ["Detail", "Value"], "text": [0, 1], "rows": result},
+        {
+            "title": "Signatures",
+            "columns": ["Inspected By", "Approved By"],
+            "text": [0, 1],
+            "rows": [[f"\n\n{data['submitted_by_name'] or data['created_by_name']}", "\n\n"]],
+        },
+    ]
+    return sheets
+
+
+class PdfView(APIView):
+    """GET: the Inspection Report; ?download=1 saves it instead of showing it."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        from core import printout
+
+        _check(request, "view")
+        qi = _inspection(request, pk)
+        data = _fresh(qi)
+        scope = " · ".join(
+            x
+            for x in [
+                qi.branch.name,
+                f"{data['item_name']}" + (f", batch {data['batch_number']}" if qi.batch_id else ""),
+                f"from {data['supplier_name']}",
+            ]
+            if x
+        )
+        response = printout.pdf_response(
+            f"Inspection Report {data['number'] or '(draft)'}",
+            scope,
+            report_sheets(data),
+            data["number"] or "inspection-report",
+        )
+        if request.query_params.get("download") != "1":
+            response["Content-Disposition"] = response["Content-Disposition"].replace(
+                "attachment", "inline"
+            )
+        return response
