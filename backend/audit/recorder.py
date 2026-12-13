@@ -245,7 +245,13 @@ def _register() -> None:
     from core.parties import party_extras
     from fixed_assets.models import FixedAsset
     from insurance.models import InsurancePolicy
-    from manufacturing.models import Bom, ManufacturingOrder, MaterialIssue, MaterialReturn
+    from manufacturing.models import (
+        Bom,
+        ManufacturingOrder,
+        MaterialIssue,
+        MaterialReturn,
+        ProductionEntry,
+    )
     from selling.models import (
         CreditNote,
         DeliveryNote,
@@ -1243,6 +1249,23 @@ def _register() -> None:
                             for r in e.rows.select_related(
                                 "item", "location", "batch", "package", "made_package"
                             )
+                        )
+                        or None,
+                    ),
+                },
+            ),
+            ProductionEntry: Tracked(
+                "production_entry",
+                "Production entry",
+                by_company,
+                labels={"order": "Manufacturing order", "made_by": "Made by"},
+                extras={
+                    "entry_status": ("Status", lambda e: e.get_status_display()),
+                    "puts": (
+                        "Goods",
+                        lambda e: "; ".join(
+                            f"{p.packages} x {p.package_qty} into {p.location}"
+                            for p in e.puts.select_related("location")
                         )
                         or None,
                     ),

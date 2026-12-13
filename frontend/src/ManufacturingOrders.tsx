@@ -460,7 +460,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
     ? [
         draftOr(companyId, drafts, "material_issue", { label: "Material Issue", disabled: !open || !can(session, "create"), onClick: () => openTab(`#/companies/${companyId}/material-issues?form=new&mo=${o.id}`) }),
         draftOr(companyId, drafts, "material_return", { label: "Material Return", disabled: !open || !can(session, "create"), onClick: () => openTab(`#/companies/${companyId}/material-returns?form=new&mo=${o.id}`) }),
-        { label: "Production Entry (coming next)", disabled: true },
+        draftOr(companyId, drafts, "production_entry", { label: "Production Entry", disabled: !open || !can(session, "create"), onClick: () => openTab(`#/companies/${companyId}/production-entries?form=new&mo=${o.id}`) }),
       ]
     : [];
   const refreshSetup = useCallback(() => api<Setup>(`v1/companies/${companyId}/manufacturing-orders/form/?search=1`).then(setSetup, (err) => setError(err)), [companyId]);

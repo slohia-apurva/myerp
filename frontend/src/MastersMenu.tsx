@@ -529,6 +529,9 @@ export function EntryMenu(props: { active: boolean; company: Company; orders: bo
                 <a role="menuitem" href={`#/companies/${id}/material-returns`} onClick={() => setOpen(false)}>
                   Material Return
                 </a>
+                <a role="menuitem" href={`#/companies/${id}/production-entries`} onClick={() => setOpen(false)}>
+                  Production Entry
+                </a>
               </div>
             </div>
           )}

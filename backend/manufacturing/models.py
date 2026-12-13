@@ -387,3 +387,122 @@ class MaterialReturnRow(models.Model):
 
     def __str__(self) -> str:
         return f"{self.item} {self.qty}"
+
+
+class ProductionEntry(models.Model):
+    """Finished goods made on a manufacturing order, one entry per day (Sidharth,
+    2026-12-12, preview 6, approved). Each entry has its own batch, Pkd and
+    Expiry dates; the goods go into bins as numbered packages. The materials it
+    takes are the BOM quantities for what was made (`uses`), at what they cost
+    when issued to the order; by-products come in at their BOM rate. "Complete
+    The Order" on the last entry closes the order: every batch of the order is
+    given one cost per unit (materials really used less by-products, over all
+    made), and the difference follows the goods (`closing`)."""
+
+    DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
+    STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
+    order = models.ForeignKey(ManufacturingOrder, on_delete=models.PROTECT, related_name="entries")
+    number = models.CharField(max_length=30, blank=True)  # given on Submit
+    entry_date = models.DateField()
+    made_by = models.ForeignKey(
+        SalesPerson, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    batch_no = models.CharField(max_length=60, blank=True)
+    batch = models.ForeignKey(
+        "core.Batch", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    pkd_date = models.DateField(null=True, blank=True)
+    expiry_date = models.DateField(null=True, blank=True)
+    qty = models.DecimalField(**QTY, default=0)  # made, in the item's stock unit
+    complete = models.BooleanField(default=False)  # "Complete The Order"
+    notes = models.TextField(blank=True)
+    value = models.DecimalField(**MONEY, default=0)  # the goods made, as posted
+    byproduct_value = models.DecimalField(**MONEY, default=0)
+    closing_value = models.DecimalField(**MONEY, default=0)  # the order closing's true-up
+    closing = models.JSONField(default=dict, blank=True)  # its tables, as posted
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-entry_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                "company",
+                "number",
+                condition=~models.Q(number=""),
+                name="production_entry_number_unique",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number or f"Draft production entry {self.pk}"
+
+
+class ProductionEntryPut(models.Model):
+    """Where the goods made go: `packages` × `package_qty` (stock unit) into a bin."""
+
+    entry = models.ForeignKey(ProductionEntry, on_delete=models.CASCADE, related_name="puts")
+    position = models.PositiveIntegerField()
+    location = models.ForeignKey(WarehouseLocation, on_delete=models.PROTECT, related_name="+")
+    packages = models.PositiveIntegerField()
+    package_type = models.CharField(max_length=10, choices=PACKAGE_TYPES)
+    package_qty = models.DecimalField(**QTY)
+    qty = models.DecimalField(**QTY)
+    cost = models.DecimalField(**MONEY, default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.qty} into {self.location}"
+
+
+class ProductionEntryUse(models.Model):
+    """A material the day's goods took: the BOM quantity for what was made, in
+    the item's stock unit, at the cost it went out to the order at."""
+
+    entry = models.ForeignKey(ProductionEntry, on_delete=models.CASCADE, related_name="uses")
+    position = models.PositiveIntegerField()
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    qty = models.DecimalField(**QTY)
+    rate = models.DecimalField(**QTY, default=0)
+    cost = models.DecimalField(**MONEY, default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.item} {self.qty}"
+
+
+class ProductionEntryByproduct(models.Model):
+    """A by-product or scrap of the day, from the BOM, into a bin as packages
+    like the goods, at the BOM's rate (stock unit)."""
+
+    entry = models.ForeignKey(ProductionEntry, on_delete=models.CASCADE, related_name="byproducts")
+    position = models.PositiveIntegerField()
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    location = models.ForeignKey(WarehouseLocation, on_delete=models.PROTECT, related_name="+")
+    packages = models.PositiveIntegerField()
+    package_type = models.CharField(max_length=10, choices=PACKAGE_TYPES)
+    package_qty = models.DecimalField(**QTY)
+    qty = models.DecimalField(**QTY)
+    rate = models.DecimalField(**QTY, default=0)
+    value = models.DecimalField(**MONEY, default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.item} {self.qty}"

@@ -5168,8 +5168,8 @@ export const MANUAL: Chapter[] = [
           or all orders. The order posts nothing in the books or the stock:
           the materials leave with a Material Issue (and what is not used
           comes back with a Material Return), both from "Create ▾" on the
-          submitted order; the goods come in with a Production Entry (coming
-          next).
+          submitted order; the goods come in with a Production Entry, one each
+          day, also from "Create ▾".
         </p>
         <p>
           The list shows 25 orders a page, newest first, with the page buttons
@@ -5353,6 +5353,65 @@ export const MANUAL: Chapter[] = [
           batch): Dr the stock ledger, Cr "Work in Progress". The order's
           "Issued" goes down by what came back. Only the Owner can cancel a
           submitted return, and not once a package it made has been used.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "production-entries",
+    title: "Production entry",
+    summary: "Finished goods made on a manufacturing order, one entry a day with its own batch; the last one closes the order with one cost per unit.",
+    body: (
+      <>
+        <p>
+          A Production Entry brings the goods made on a manufacturing order into
+          the store. On a long order make one each day: open the order and choose
+          "Create ▾", then "Production Entry". "Entry", then "Production", then
+          "Production Entry" lists them all with "Entry No", "Date",
+          "Manufacturing Order", "Batch No", "Made", "Made By", "Value ₹" and
+          "Status".
+        </p>
+        <p>
+          Each entry has its own "Batch No": the first takes the order's Batch
+          No, later ones are offered the next number (DG-2612-14, then
+          DG-2612-15); type over it if needed. "Pkd Date" is the production date
+          and "Expiry Date" follows from the order's Best Before; MRP and USP stay
+          the order's. Under "Goods Made" put the goods into bins as "Packages" ×
+          "Qty per Package" with their "Package Type"; each package gets its
+          number (PK-…) on Submit, and "Print" gives "Package Labels" for them
+          (100 × 50 mm, small 38 × 25 mm, or A4 sheets); on job work they name
+          the customer.
+          Making more than the order asked for is allowed (a gain).
+        </p>
+        <p>
+          "Materials Used" is filled in by the system: the BOM quantity for what
+          is made, loss included, at what each material cost the order (issued
+          less returned). It shows "Issued", "Returned", "Used Before (BOM)",
+          "Used Now (BOM)" and "Left On Floor". A material nothing of which was
+          issued to the order stops Submit: issue it first. "By-Products and
+          Scrap" from the BOM go into bins the same way, at the BOM's rate, and
+          lower the cost. Submit posts Dr the goods' stock ledger (and each
+          by-product's), Cr "Work in Progress". A customer's goods (job work) are
+          counted as quantity only, so job work goods carry only our own
+          materials' cost.
+        </p>
+        <p>
+          On the last day tick "Complete The Order". "Order Closing" then shows
+          each material's "Real Use" (what went out less what came back) against
+          what the days took at BOM, with "Extra use" or "Gain", and gives the
+          whole order ONE cost: the materials really used less all by-products,
+          over everything made. Every batch of the order is brought to that cost
+          per unit: what is still in stock is revalued, and what was already sold
+          or used goes to the ledger that booked it. Send back anything left on
+          the floor with a Material Return before this, as whatever is not
+          returned counts as used. On Submit the order becomes "Completed" and
+          its Work in Progress ends at nil.
+        </p>
+        <p>
+          Only the Owner can cancel a submitted entry, and not once its packages
+          have been used. Cancelling the entry that completed the order undoes
+          the closing and opens the order again; an earlier entry of a completed
+          order can only go after that one.
         </p>
       </>
     ),
@@ -6152,8 +6211,8 @@ export const MANUAL: Chapter[] = [
           <li>
             "Bag Labels (label printer, 100 × 50 mm)": one sticker per bag or
             box with the company, the bag number as text and as a barcode, the
-            quantity, "Bag n of m", item, batch, expiry, bin, date and receipt
-            number.
+            quantity, "Bag n of m", item, batch, expiry, the supplier's name,
+            bin, date and receipt number.
           </li>
           <li>
             "Bag Labels (small label printer, 38 × 25 mm)": a small sticker

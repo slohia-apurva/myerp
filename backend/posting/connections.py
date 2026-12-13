@@ -43,6 +43,7 @@ SEE = {
     "manufacturing_order": ("production.view",),
     "material_issue": ("production.view",),
     "material_return": ("production.view",),
+    "production_entry": ("production.view",),
     "stock_transfer": ("stock.view",),
     "stock_receipt": ("stock.view",),
     "material_request": ("sales.view",),
@@ -83,6 +84,7 @@ SHORT = {
     "manufacturing_order": "MO",
     "material_issue": "Issue",
     "material_return": "Return",
+    "production_entry": "Production",
     "stock_transfer": "Transfer",
     "expense_bill": "Expenses",
     "stock_receipt": "Stock Receipt",
@@ -567,7 +569,7 @@ def _mo(o):
             [
                 ("material_issue", o.issues.all()),
                 ("material_return", o.returns.all()),
-                ("later", "Production Entry", "not built yet: what was made will show here"),
+                ("production_entry", o.entries.all()),
             ],
         ),
     ]
@@ -611,7 +613,12 @@ def _models():
         TdsAdjustment,
         TdsPayment,
     )
-    from manufacturing.models import ManufacturingOrder, MaterialIssue, MaterialReturn
+    from manufacturing.models import (
+        ManufacturingOrder,
+        MaterialIssue,
+        MaterialReturn,
+        ProductionEntry,
+    )
     from selling.models import (
         CreditNote,
         DeliveryNote,
@@ -643,6 +650,7 @@ def _models():
         "manufacturing_order": (ManufacturingOrder, _mo),
         "material_issue": (MaterialIssue, _mi),
         "material_return": (MaterialReturn, _mi),
+        "production_entry": (ProductionEntry, _mi),
         "stock_transfer": (StockTransfer, _st),
     }
 

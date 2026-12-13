@@ -165,7 +165,7 @@ export function GrnPrint({ id, kind, only }: { id: number; kind: PrintKind; only
         </>
       )}
       {kind === "bins" && <BinSheets r={r} />}
-      {kind === "labels" && <BagLabels co={r.letterhead.name} foot={`${dmy(r.receipt_date)} · GRN ${r.number}`} bags={bags} />}
+      {kind === "labels" && <BagLabels co={r.letterhead.name} foot={`${dmy(r.receipt_date)} · GRN ${r.number}`} bags={bags} party={`Supplier ${r.supplier_name}`} />}
       {kind === "small" && <SmallBagLabels party={`Supplier ${r.supplier_name}`} bags={bags} />}
       {kind === "sheet" && <LabelSheets number={r.number} bags={bags} />}
     </>
@@ -621,12 +621,13 @@ export function BagLabelPrint({ size, co, foot, number, bags, party = "" }: { si
           Print
         </button>
       </div>
-      {size === "sheet" ? <LabelSheets number={number} bags={bags} /> : size === "small" ? <SmallBagLabels party={party} bags={bags} /> : <BagLabels co={co} foot={foot} bags={bags} />}
+      {size === "sheet" ? <LabelSheets number={number} bags={bags} /> : size === "small" ? <SmallBagLabels party={party} bags={bags} /> : <BagLabels co={co} foot={foot} bags={bags} party={party} />}
     </>
   );
 }
 
-function BagLabels({ co, foot, bags }: { co: string; foot: string; bags: PackageRow[] }) {
+/** `party` (Sidharth, 2026-12-12: the vendor on labels): "Supplier …" or "Customer …", left out when blank. */
+function BagLabels({ co, foot, bags, party = "" }: { co: string; foot: string; bags: PackageRow[]; party?: string }) {
   if (!bags.length) return <p className="page">This entry has no bags or boxes to label.</p>;
   return (
     <div className="bag-labels">
@@ -657,6 +658,7 @@ function BagLabels({ co, foot, bags }: { co: string; foot: string; bags: Package
           )}
           {k.our_item_number && <div className="bag-label-held">Our Item {k.our_item_number}</div>}
           <div>{[k.batch && `Batch ${k.batch}`, k.expiry_date && `Exp ${dmy(k.expiry_date)}`].filter(Boolean).join(" · ")}</div>
+          {party && <div>{party}</div>}
           <div className="bag-label-mut">
             Bin {k.location_name} · {foot}
           </div>

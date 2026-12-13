@@ -36,3 +36,15 @@ def _return(request, pk: int) -> attachments.Found:
 
 attachments.register("material_issue", _issue, "Material Issue")
 attachments.register("material_return", _return, "Material Return")
+
+
+def _production(request, pk: int) -> attachments.Found:
+    from manufacturing.issues import may
+    from manufacturing.production import _entry as find
+
+    if not may(request.user, "view"):
+        raise attachments.NotFound("No such production entry.")
+    return attachments.Found(find(request, pk), may(request.user, "create"))
+
+
+attachments.register("production_entry", _production, "Production Entry")
