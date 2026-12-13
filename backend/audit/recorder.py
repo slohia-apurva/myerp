@@ -436,16 +436,12 @@ def _register() -> None:
                 extras={
                     "counters": (
                         "Last numbers",
-                        lambda f: (
-                            "; ".join(
-                                f"{c.year.name}: {c.last}"
-                                for c in f.counters.select_related("year").order_by(
-                                    "year__start_date"
-                                )
-                                if c.last
-                            )
-                            or None
-                        ),
+                        lambda f: "; ".join(
+                            f"{c.year.name}: {c.last}"
+                            for c in f.counters.select_related("year").order_by("year__start_date")
+                            if c.last
+                        )
+                        or None,
                     )
                 },
             ),
@@ -461,12 +457,10 @@ def _register() -> None:
                 extras={
                     "periods": (
                         "Locked months",
-                        lambda y: (
-                            ", ".join(
-                                f"{p.start_date:%b %Y}" for p in y.periods.filter(is_locked=True)
-                            )
-                            or "None"
-                        ),
+                        lambda y: ", ".join(
+                            f"{p.start_date:%b %Y}" for p in y.periods.filter(is_locked=True)
+                        )
+                        or "None",
                     )
                 },
             ),
@@ -506,19 +500,13 @@ def _register() -> None:
                 extras={
                     "default_for": (
                         "Default for",
-                        lambda t: (
-                            ", ".join(
-                                c.name
-                                for c in Company.objects.filter(
-                                    **{
-                                        "purchase_terms"
-                                        if t.kind == "purchase"
-                                        else "sales_terms": t
-                                    }
-                                )
+                        lambda t: ", ".join(
+                            c.name
+                            for c in Company.objects.filter(
+                                **{"purchase_terms" if t.kind == "purchase" else "sales_terms": t}
                             )
-                            or None
-                        ),
+                        )
+                        or None,
                     )
                 },
             ),
@@ -537,24 +525,20 @@ def _register() -> None:
                 extras={
                     "materials": (
                         "Materials",
-                        lambda b: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
-                                + (f" + {_number(ln.loss_pct)}% loss" if ln.loss_pct else "")
-                                for ln in b.lines.all()
-                            )
-                            or None
-                        ),
+                        lambda b: "; ".join(
+                            f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
+                            + (f" + {_number(ln.loss_pct)}% loss" if ln.loss_pct else "")
+                            for ln in b.lines.all()
+                        )
+                        or None,
                     ),
                     "by_products": (
                         "By-products",
-                        lambda b: (
-                            "; ".join(
-                                f"{x.item} {_number(x.qty)} {x.unit.short_name}"
-                                for x in b.byproducts.all()
-                            )
-                            or None
-                        ),
+                        lambda b: "; ".join(
+                            f"{x.item} {_number(x.qty)} {x.unit.short_name}"
+                            for x in b.byproducts.all()
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -570,14 +554,12 @@ def _register() -> None:
                 extras={
                     "steps": (
                         "Steps",
-                        lambda r: (
-                            "; ".join(
-                                f"{st.days} days {'before' if st.before else 'after'}"
-                                + (f" ({st.template.name})" if st.template_id else "")
-                                for st in r.steps.all()
-                            )
-                            or None
-                        ),
+                        lambda r: "; ".join(
+                            f"{st.days} days {'before' if st.before else 'after'}"
+                            + (f" ({st.template.name})" if st.template_id else "")
+                            for st in r.steps.all()
+                        )
+                        or None,
                     ),
                 },
                 labels={
@@ -608,16 +590,14 @@ def _register() -> None:
                 extras={
                     "units": (
                         "Units",
-                        lambda i: (
-                            "; ".join(
-                                f"{u.unit} (stock unit)"
-                                if u.contains_unit_id is None
-                                else f"{u.unit} = {_number(u.contains_qty)} {u.contains_unit}"
-                                f" ({_number(u.factor)} {i.stock_unit})"
-                                for u in i.units.all()
-                            )
-                            or None
-                        ),
+                        lambda i: "; ".join(
+                            f"{u.unit} (stock unit)"
+                            if u.contains_unit_id is None
+                            else f"{u.unit} = {_number(u.contains_qty)} {u.contains_unit}"
+                            f" ({_number(u.factor)} {i.stock_unit})"
+                            for u in i.units.all()
+                        )
+                        or None,
                     ),
                     "gst_rates": (
                         "GST rates",
@@ -680,13 +660,11 @@ def _register() -> None:
                 extras={
                     "top_ups": (
                         "Top-ups",
-                        lambda p: (
-                            "; ".join(
-                                f"{t.date:%d-%m-%Y} {t.endorsement_no or 'top-up'} ₹{t.amount:,.2f}"
-                                for t in p.top_ups.all()
-                            )
-                            or None
-                        ),
+                        lambda p: "; ".join(
+                            f"{t.date:%d-%m-%Y} {t.endorsement_no or 'top-up'} ₹{t.amount:,.2f}"
+                            for t in p.top_ups.all()
+                        )
+                        or None,
                     )
                 },
             ),
@@ -715,13 +693,11 @@ def _register() -> None:
                     "receipt_status": ("Status", lambda r: r.get_status_display()),
                     "items": (
                         "Items",
-                        lambda r: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.accepted_qty)} {ln.unit.short_name}"
-                                for ln in r.lines.select_related("item", "unit")
-                            )
-                            or None
-                        ),
+                        lambda r: "; ".join(
+                            f"{ln.item} {_number(ln.accepted_qty)} {ln.unit.short_name}"
+                            for ln in r.lines.select_related("item", "unit")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -738,14 +714,12 @@ def _register() -> None:
                     "return_status": ("Status", lambda r: r.get_status_display()),
                     "items": (
                         "Items",
-                        lambda r: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
-                                + (f" from bag {ln.package.number}" if ln.package_id else "")
-                                for ln in r.lines.select_related("item", "unit", "package")
-                            )
-                            or None
-                        ),
+                        lambda r: "; ".join(
+                            f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
+                            + (f" from bag {ln.package.number}" if ln.package_id else "")
+                            for ln in r.lines.select_related("item", "unit", "package")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -762,13 +736,11 @@ def _register() -> None:
                     "note_status": ("Status", lambda n: n.get_status_display()),
                     "items": (
                         "Items",
-                        lambda n: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)} @ {_number(ln.rate)}"
-                                for ln in n.lines.select_related("item")
-                            )
-                            or None
-                        ),
+                        lambda n: "; ".join(
+                            f"{ln.item} {_number(ln.qty)} @ {_number(ln.rate)}"
+                            for ln in n.lines.select_related("item")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -790,14 +762,12 @@ def _register() -> None:
                     "boe_status": ("Status", lambda e: e.get_status_display()),
                     "duties": (
                         "Duties",
-                        lambda e: (
-                            "; ".join(
-                                f"{ln.item} BCD {_number(ln.bcd)} SWS {_number(ln.sws)} "
-                                f"IGST {_number(ln.igst)}"
-                                for ln in e.lines.select_related("item")
-                            )
-                            or None
-                        ),
+                        lambda e: "; ".join(
+                            f"{ln.item} BCD {_number(ln.bcd)} SWS {_number(ln.sws)} "
+                            f"IGST {_number(ln.igst)}"
+                            for ln in e.lines.select_related("item")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -814,20 +784,12 @@ def _register() -> None:
                     "qi_status": ("Status", lambda q: q.get_status_display()),
                     "qi_checks": (
                         "Checks",
-                        lambda q: (
-                            "; ".join(
-                                f"{c.name}: "
-                                + (
-                                    "Pass"
-                                    if c.passed
-                                    else "Fail"
-                                    if c.passed is False
-                                    else "Not done"
-                                )
-                                for c in q.checks.all()
-                            )
-                            or None
-                        ),
+                        lambda q: "; ".join(
+                            f"{c.name}: "
+                            + ("Pass" if c.passed else "Fail" if c.passed is False else "Not done")
+                            for c in q.checks.all()
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -850,13 +812,11 @@ def _register() -> None:
                     "complaint_status": ("Status", lambda c: c.get_status_display()),
                     "complaint_lines": (
                         "Items",
-                        lambda c: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)}: {ln.problem}"
-                                for ln in c.lines.select_related("item")
-                            )
-                            or None
-                        ),
+                        lambda c: "; ".join(
+                            f"{ln.item} {_number(ln.qty)}: {ln.problem}"
+                            for ln in c.lines.select_related("item")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -877,14 +837,12 @@ def _register() -> None:
                     "payment_status": ("Status", lambda p: p.get_status_display()),
                     "bills": (
                         "Bills",
-                        lambda p: (
-                            "; ".join(
-                                f"{ln.invoice.number if ln.invoice_id else ln.opening_bill.ref} "
-                                f"{_number(ln.amount)}"
-                                for ln in p.lines.select_related("invoice", "opening_bill")
-                            )
-                            or None
-                        ),
+                        lambda p: "; ".join(
+                            f"{ln.invoice.number if ln.invoice_id else ln.opening_bill.ref} "
+                            f"{_number(ln.amount)}"
+                            for ln in p.lines.select_related("invoice", "opening_bill")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -897,13 +855,11 @@ def _register() -> None:
                     "adjustment_status": ("Status", lambda a: a.get_status_display()),
                     "bills": (
                         "Bills",
-                        lambda a: (
-                            "; ".join(
-                                f"{ln.invoice.number} {_number(ln.amount)}"
-                                for ln in a.lines.select_related("invoice")
-                            )
-                            or None
-                        ),
+                        lambda a: "; ".join(
+                            f"{ln.invoice.number} {_number(ln.amount)}"
+                            for ln in a.lines.select_related("invoice")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -921,18 +877,12 @@ def _register() -> None:
                     "tds_payment_status": ("Status", lambda p: p.get_status_display()),
                     "sections": (
                         "Sections and challans",
-                        lambda p: (
-                            "; ".join(
-                                f"{ln.section} {_number(ln.amount)}"
-                                + (
-                                    f" BSR {ln.bsr_code} #{ln.challan_serial}"
-                                    if ln.bsr_code
-                                    else ""
-                                )
-                                for ln in p.lines.all()
-                            )
-                            or None
-                        ),
+                        lambda p: "; ".join(
+                            f"{ln.section} {_number(ln.amount)}"
+                            + (f" BSR {ln.bsr_code} #{ln.challan_serial}" if ln.bsr_code else "")
+                            for ln in p.lines.all()
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -950,13 +900,11 @@ def _register() -> None:
                     "expense_against": ("Expense against", _expense_against),
                     "items": (
                         "Items",
-                        lambda i: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)} @ {_number(ln.rate)}"
-                                for ln in i.lines.select_related("item")
-                            )
-                            or None
-                        ),
+                        lambda i: "; ".join(
+                            f"{ln.item} {_number(ln.qty)} @ {_number(ln.rate)}"
+                            for ln in i.lines.select_related("item")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -969,13 +917,10 @@ def _register() -> None:
                     "request_status": ("Status", lambda r: r.get_status_display()),
                     "request_lines": (
                         "Items",
-                        lambda r: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)}"
-                                for ln in r.lines.select_related("item")
-                            )
-                            or None
-                        ),
+                        lambda r: "; ".join(
+                            f"{ln.item} {_number(ln.qty)}" for ln in r.lines.select_related("item")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -996,35 +941,29 @@ def _register() -> None:
                     ),
                     "charges": (
                         "Charges",
-                        lambda o: (
-                            "; ".join(
-                                f"{c.item} {c.amount}"
-                                + (f" + GST {_number(c.gst_rate)}%" if c.gst_rate else "")
-                                for c in o.charges.select_related("item")
-                            )
-                            or None
-                        ),
+                        lambda o: "; ".join(
+                            f"{c.item} {c.amount}"
+                            + (f" + GST {_number(c.gst_rate)}%" if c.gst_rate else "")
+                            for c in o.charges.select_related("item")
+                        )
+                        or None,
                     ),
                     "mail_contacts": (
                         "Mail to",
-                        lambda o: (
-                            ", ".join(
-                                f"{c.name} <{c.email}>"
-                                for c in PartyContact.objects.filter(pk__in=o.mail_to)
-                            )
-                            or None
-                        ),
+                        lambda o: ", ".join(
+                            f"{c.name} <{c.email}>"
+                            for c in PartyContact.objects.filter(pk__in=o.mail_to)
+                        )
+                        or None,
                     ),
                     "items": (
                         "Items",
-                        lambda o: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
-                                f" at {_number(ln.rate)}"
-                                for ln in o.lines.select_related("item", "unit")
-                            )
-                            or None
-                        ),
+                        lambda o: "; ".join(
+                            f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
+                            f" at {_number(ln.rate)}"
+                            for ln in o.lines.select_related("item", "unit")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -1036,14 +975,12 @@ def _register() -> None:
                     "pick_status": ("Status", lambda p: p.get_status_display()),
                     "rows": (
                         "Picked from",
-                        lambda p: (
-                            "; ".join(
-                                f"{r.item} {_number(r.qty)} from {r.location}"
-                                + (f" batch {r.batch}" if r.batch_id else "")
-                                for r in p.lines.select_related("item", "location", "batch")
-                            )
-                            or None
-                        ),
+                        lambda p: "; ".join(
+                            f"{r.item} {_number(r.qty)} from {r.location}"
+                            + (f" batch {r.batch}" if r.batch_id else "")
+                            for r in p.lines.select_related("item", "location", "batch")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -1060,26 +997,22 @@ def _register() -> None:
                     ),
                     "items": (
                         "Items",
-                        lambda n: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
-                                for ln in n.lines.select_related("item", "unit")
-                            )
-                            or None
-                        ),
+                        lambda n: "; ".join(
+                            f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
+                            for ln in n.lines.select_related("item", "unit")
+                        )
+                        or None,
                     ),
                     "bins": (
                         "Sent from",
-                        lambda n: (
-                            "; ".join(
-                                f"{b.line.item} {_number(b.qty)} from {b.location}"
-                                + (f" batch {b.batch}" if b.batch_id else "")
-                                for b in DeliveryNoteBin.objects.filter(
-                                    line__note=n, qty__gt=0
-                                ).select_related("line__item", "location", "batch")
-                            )
-                            or None
-                        ),
+                        lambda n: "; ".join(
+                            f"{b.line.item} {_number(b.qty)} from {b.location}"
+                            + (f" batch {b.batch}" if b.batch_id else "")
+                            for b in DeliveryNoteBin.objects.filter(
+                                line__note=n, qty__gt=0
+                            ).select_related("line__item", "location", "batch")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -1096,26 +1029,22 @@ def _register() -> None:
                     "transfer_status": ("Status", lambda t: t.get_status_display()),
                     "items": (
                         "Items",
-                        lambda t: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
-                                for ln in t.lines.select_related("item", "unit")
-                            )
-                            or None
-                        ),
+                        lambda t: "; ".join(
+                            f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
+                            for ln in t.lines.select_related("item", "unit")
+                        )
+                        or None,
                     ),
                     "bins": (
                         "Sent from",
-                        lambda t: (
-                            "; ".join(
-                                f"{b.line.item} {_number(b.qty)} from {b.location}"
-                                + (f" batch {b.batch}" if b.batch_id else "")
-                                for b in StockTransferBin.objects.filter(
-                                    line__transfer=t
-                                ).select_related("line__item", "location", "batch")
-                            )
-                            or None
-                        ),
+                        lambda t: "; ".join(
+                            f"{b.line.item} {_number(b.qty)} from {b.location}"
+                            + (f" batch {b.batch}" if b.batch_id else "")
+                            for b in StockTransferBin.objects.filter(
+                                line__transfer=t
+                            ).select_related("line__item", "location", "batch")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -1134,45 +1063,37 @@ def _register() -> None:
                     "entry_status": ("Status", lambda e: e.get_status_display()),
                     "items": (
                         "Items",
-                        lambda e: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
-                                + (f" into {ln.location}" if ln.location_id else "")
-                                + (f" batch {ln.batch_number}" if ln.batch_number else "")
-                                + (
-                                    f", {ln.bags} × {ln.get_package_type_display()}"
-                                    if ln.bags
-                                    else ""
-                                )
-                                for ln in e.lines.select_related("item", "unit", "location")
-                            )
-                            or None
-                        ),
+                        lambda e: "; ".join(
+                            f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
+                            + (f" into {ln.location}" if ln.location_id else "")
+                            + (f" batch {ln.batch_number}" if ln.batch_number else "")
+                            + (f", {ln.bags} × {ln.get_package_type_display()}" if ln.bags else "")
+                            for ln in e.lines.select_related("item", "unit", "location")
+                        )
+                        or None,
                     ),
                     "bins": (
                         "Bins",
-                        lambda e: (
-                            "; ".join(
-                                f"{b.line.item} {_number(b.qty)} "
-                                + ("into " if e.kind == "receipt" else "from ")
-                                + str(b.location or "the area")
-                                + (
-                                    f" batch {b.batch or b.batch_number}"
-                                    if b.batch_id or b.batch_number
-                                    else ""
-                                )
-                                + (
-                                    f", {b.packages} × {b.get_package_type_display()} of "
-                                    f"{_number(b.package_qty)}"
-                                    if b.packages
-                                    else ""
-                                )
-                                for b in CustomerStockBin.objects.filter(
-                                    line__entry=e
-                                ).select_related("line__item", "location", "batch")
+                        lambda e: "; ".join(
+                            f"{b.line.item} {_number(b.qty)} "
+                            + ("into " if e.kind == "receipt" else "from ")
+                            + str(b.location or "the area")
+                            + (
+                                f" batch {b.batch or b.batch_number}"
+                                if b.batch_id or b.batch_number
+                                else ""
                             )
-                            or None
-                        ),
+                            + (
+                                f", {b.packages} × {b.get_package_type_display()} of "
+                                f"{_number(b.package_qty)}"
+                                if b.packages
+                                else ""
+                            )
+                            for b in CustomerStockBin.objects.filter(line__entry=e).select_related(
+                                "line__item", "location", "batch"
+                            )
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -1185,27 +1106,23 @@ def _register() -> None:
                     "entry_status": ("Status", lambda e: e.get_status_display()),
                     "items": (
                         "Items",
-                        lambda e: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
-                                + (f" to {ln.expense_ledger}" if ln.expense_ledger_id else "")
-                                for ln in e.lines.select_related("item", "unit", "expense_ledger")
-                            )
-                            or None
-                        ),
+                        lambda e: "; ".join(
+                            f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
+                            + (f" to {ln.expense_ledger}" if ln.expense_ledger_id else "")
+                            for ln in e.lines.select_related("item", "unit", "expense_ledger")
+                        )
+                        or None,
                     ),
                     "bins": (
                         "Taken from",
-                        lambda e: (
-                            "; ".join(
-                                f"{b.line.item} {_number(b.qty)} from {b.location}"
-                                + (f" batch {b.batch}" if b.batch_id else "")
-                                for b in OwnUseBin.objects.filter(line__entry=e).select_related(
-                                    "line__item", "location", "batch"
-                                )
+                        lambda e: "; ".join(
+                            f"{b.line.item} {_number(b.qty)} from {b.location}"
+                            + (f" batch {b.batch}" if b.batch_id else "")
+                            for b in OwnUseBin.objects.filter(line__entry=e).select_related(
+                                "line__item", "location", "batch"
                             )
-                            or None
-                        ),
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -1218,19 +1135,17 @@ def _register() -> None:
                     "entry_status": ("Status", lambda e: e.get_status_display()),
                     "items": (
                         "Lines",
-                        lambda e: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)} at {ln.location}"
-                                + (
-                                    f" batch {ln.batch or ln.batch_number}"
-                                    if ln.batch_id or ln.batch_number
-                                    else ""
-                                )
-                                + f" @ {_number(ln.rate)}"
-                                for ln in e.lines.select_related("item", "location", "batch")
+                        lambda e: "; ".join(
+                            f"{ln.item} {_number(ln.qty)} at {ln.location}"
+                            + (
+                                f" batch {ln.batch or ln.batch_number}"
+                                if ln.batch_id or ln.batch_number
+                                else ""
                             )
-                            or None
-                        ),
+                            + f" @ {_number(ln.rate)}"
+                            for ln in e.lines.select_related("item", "location", "batch")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -1243,29 +1158,27 @@ def _register() -> None:
                     "entry_status": ("Status", lambda e: e.get_status_display()),
                     "items": (
                         "Lines",
-                        lambda e: (
-                            "; ".join(
-                                f"{b.line.get_direction_display()} {b.line.item} {_number(b.qty)}"
-                                f" at {b.location}"
-                                + (
-                                    f" batch {b.batch or b.batch_number}"
-                                    if b.batch_id or b.batch_number
-                                    else ""
-                                )
-                                + (
-                                    f" ({b.packages} × {b.package_type} × {_number(b.package_qty)})"
-                                    if b.packages
-                                    else f" from {b.package}"
-                                    if b.package_id
-                                    else ""
-                                )
-                                + f" @ {_number(b.rate)}"
-                                for b in StockAdjustmentBin.objects.filter(line__entry=e)
-                                .select_related("line__item", "location", "batch", "package")
-                                .order_by("line__position", "id")
+                        lambda e: "; ".join(
+                            f"{b.line.get_direction_display()} {b.line.item} {_number(b.qty)}"
+                            f" at {b.location}"
+                            + (
+                                f" batch {b.batch or b.batch_number}"
+                                if b.batch_id or b.batch_number
+                                else ""
                             )
-                            or None
-                        ),
+                            + (
+                                f" ({b.packages} × {b.package_type} × {_number(b.package_qty)})"
+                                if b.packages
+                                else f" from {b.package}"
+                                if b.package_id
+                                else ""
+                            )
+                            + f" @ {_number(b.rate)}"
+                            for b in StockAdjustmentBin.objects.filter(line__entry=e)
+                            .select_related("line__item", "location", "batch", "package")
+                            .order_by("line__position", "id")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -1293,14 +1206,12 @@ def _register() -> None:
                     "order_status": ("Status", lambda m: m.get_status_display()),
                     "materials": (
                         "Materials",
-                        lambda m: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.required)} {ln.unit.short_name}"
-                                + ("" if ln.from_bom else " (added)")
-                                for ln in m.lines.select_related("item", "unit")
-                            )
-                            or None
-                        ),
+                        lambda m: "; ".join(
+                            f"{ln.item} {_number(ln.required)} {ln.unit.short_name}"
+                            + ("" if ln.from_bom else " (added)")
+                            for ln in m.lines.select_related("item", "unit")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -1313,17 +1224,13 @@ def _register() -> None:
                     "entry_status": ("Status", lambda e: e.get_status_display()),
                     "rows": (
                         "Packages",
-                        lambda e: (
-                            "; ".join(
-                                f"{r.package or 'Loose'} {r.item} {_number(r.qty)} from {r.location}"
-                                + (f" batch {r.batch}" if r.batch_id else "")
-                                + (" (extra)" if r.extra else "")
-                                for r in e.rows.select_related(
-                                    "item", "location", "batch", "package"
-                                )
-                            )
-                            or None
-                        ),
+                        lambda e: "; ".join(
+                            f"{r.package or 'Loose'} {r.item} {_number(r.qty)} from {r.location}"
+                            + (f" batch {r.batch}" if r.batch_id else "")
+                            + (" (extra)" if r.extra else "")
+                            for r in e.rows.select_related("item", "location", "batch", "package")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -1336,17 +1243,15 @@ def _register() -> None:
                     "entry_status": ("Status", lambda e: e.get_status_display()),
                     "rows": (
                         "Packages",
-                        lambda e: (
-                            "; ".join(
-                                f"{r.package or r.made_package or 'New package'} {r.item} "
-                                f"{_number(r.qty)} into {r.location}"
-                                + (f" batch {r.batch}" if r.batch_id else "")
-                                for r in e.rows.select_related(
-                                    "item", "location", "batch", "package", "made_package"
-                                )
+                        lambda e: "; ".join(
+                            f"{r.package or r.made_package or 'New package'} {r.item} "
+                            f"{_number(r.qty)} into {r.location}"
+                            + (f" batch {r.batch}" if r.batch_id else "")
+                            for r in e.rows.select_related(
+                                "item", "location", "batch", "package", "made_package"
                             )
-                            or None
-                        ),
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -1359,13 +1264,11 @@ def _register() -> None:
                     "entry_status": ("Status", lambda e: e.get_status_display()),
                     "puts": (
                         "Goods",
-                        lambda e: (
-                            "; ".join(
-                                f"{p.packages} x {p.package_qty} into {p.location}"
-                                for p in e.puts.select_related("location")
-                            )
-                            or None
-                        ),
+                        lambda e: "; ".join(
+                            f"{p.packages} x {p.package_qty} into {p.location}"
+                            for p in e.puts.select_related("location")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -1393,32 +1296,26 @@ def _register() -> None:
                     "invoice_status": ("Status", lambda i: i.get_status_display()),
                     "notes_billed": (
                         "Delivery notes",
-                        lambda i: (
-                            ", ".join(
-                                n.number for n in i.delivery_notes.order_by("note_date", "number")
-                            )
-                            or None
-                        ),
+                        lambda i: ", ".join(
+                            n.number for n in i.delivery_notes.order_by("note_date", "number")
+                        )
+                        or None,
                     ),
                     "items": (
                         "Items",
-                        lambda i: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
-                                f" at {_number(ln.rate)}"
-                                for ln in i.lines.select_related("item", "unit")
-                            )
-                            or None
-                        ),
+                        lambda i: "; ".join(
+                            f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
+                            f" at {_number(ln.rate)}"
+                            for ln in i.lines.select_related("item", "unit")
+                        )
+                        or None,
                     ),
                     "charge_rows": (
                         "Charges",
-                        lambda i: (
-                            "; ".join(
-                                f"{c.item} {c.amount}" for c in i.charges.select_related("item")
-                            )
-                            or None
-                        ),
+                        lambda i: "; ".join(
+                            f"{c.item} {c.amount}" for c in i.charges.select_related("item")
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -1440,20 +1337,18 @@ def _register() -> None:
                     "note_status": ("Status", lambda n: n.get_status_display()),
                     "items": (
                         "Items",
-                        lambda n: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
-                                + (f" less {_number(ln.rate)}" if n.kind == "rate" else "")
-                                + (f" into {ln.location}" if ln.location_id else "")
-                                + "".join(
-                                    f", bag {b.package.number} {_number(b.qty)}"
-                                    for b in ln.bags.select_related("package")
-                                )
-                                for ln in n.lines.select_related("item", "unit", "location")
-                                if ln.qty and ln.taxable
+                        lambda n: "; ".join(
+                            f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
+                            + (f" less {_number(ln.rate)}" if n.kind == "rate" else "")
+                            + (f" into {ln.location}" if ln.location_id else "")
+                            + "".join(
+                                f", bag {b.package.number} {_number(b.qty)}"
+                                for b in ln.bags.select_related("package")
                             )
-                            or None
-                        ),
+                            for ln in n.lines.select_related("item", "unit", "location")
+                            if ln.qty and ln.taxable
+                        )
+                        or None,
                     ),
                 },
             ),
@@ -1467,19 +1362,17 @@ def _register() -> None:
                     "import_terms": ("Import details", _import_words),
                     "charges": (
                         "Charges",
-                        lambda o: (
-                            "; ".join(
-                                f"{c.item} {c.amount}"
-                                + (f" + GST {_number(c.gst_rate)}%" if c.gst_rate else "")
-                                + {
-                                    "no": " (not in stock cost)",
-                                    "qty": " (stock cost by quantity)",
-                                    "value": " (stock cost by value)",
-                                }.get(c.add_to_stock, "")
-                                for c in o.charges.select_related("item")
-                            )
-                            or None
-                        ),
+                        lambda o: "; ".join(
+                            f"{c.item} {c.amount}"
+                            + (f" + GST {_number(c.gst_rate)}%" if c.gst_rate else "")
+                            + {
+                                "no": " (not in stock cost)",
+                                "qty": " (stock cost by quantity)",
+                                "value": " (stock cost by value)",
+                            }.get(c.add_to_stock, "")
+                            for c in o.charges.select_related("item")
+                        )
+                        or None,
                     ),
                     "supplier_address_label": (
                         "Supplier address",
@@ -1487,35 +1380,29 @@ def _register() -> None:
                     ),
                     "mail_contacts": (
                         "Mail to",
-                        lambda o: (
-                            ", ".join(
-                                f"{c.name} <{c.email}>"
-                                for c in PartyContact.objects.filter(pk__in=o.mail_to)
-                            )
-                            or None
-                        ),
+                        lambda o: ", ".join(
+                            f"{c.name} <{c.email}>"
+                            for c in PartyContact.objects.filter(pk__in=o.mail_to)
+                        )
+                        or None,
                     ),
                     "whatsapp_contacts": (
                         "WhatsApp to",
-                        lambda o: (
-                            ", ".join(
-                                f"{c.name} ({c.phone})"
-                                for c in PartyContact.objects.filter(pk__in=o.whatsapp_to)
-                            )
-                            or None
-                        ),
+                        lambda o: ", ".join(
+                            f"{c.name} ({c.phone})"
+                            for c in PartyContact.objects.filter(pk__in=o.whatsapp_to)
+                        )
+                        or None,
                     ),
                     "items": (
                         "Items",
-                        lambda o: (
-                            "; ".join(
-                                f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
-                                f" at {_number(ln.rate)}"
-                                + (f" less {_number(ln.discount_pct)}%" if ln.discount_pct else "")
-                                for ln in o.lines.select_related("item", "unit")
-                            )
-                            or None
-                        ),
+                        lambda o: "; ".join(
+                            f"{ln.item} {_number(ln.qty)} {ln.unit.short_name}"
+                            f" at {_number(ln.rate)}"
+                            + (f" less {_number(ln.discount_pct)}%" if ln.discount_pct else "")
+                            for ln in o.lines.select_related("item", "unit")
+                        )
+                        or None,
                     ),
                 },
             ),
