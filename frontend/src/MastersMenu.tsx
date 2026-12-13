@@ -521,6 +521,12 @@ export function EntryMenu(props: { active: boolean; company: Company; orders: bo
                 <a role="menuitem" href={`#/companies/${id}/manufacturing-orders`} onClick={() => setOpen(false)}>
                   Manufacturing Order
                 </a>
+                <a role="menuitem" href={`#/companies/${id}/material-issues`} onClick={() => setOpen(false)}>
+                  Material Issue
+                </a>
+                <a role="menuitem" href={`#/companies/${id}/material-returns`} onClick={() => setOpen(false)}>
+                  Material Return
+                </a>
               </div>
             </div>
           )}

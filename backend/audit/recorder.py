@@ -236,7 +236,7 @@ def _register() -> None:
     from core.parties import party_extras
     from fixed_assets.models import FixedAsset
     from insurance.models import InsurancePolicy
-    from manufacturing.models import Bom, ManufacturingOrder
+    from manufacturing.models import Bom, ManufacturingOrder, MaterialIssue, MaterialReturn
     from selling.models import (
         CreditNote,
         DeliveryNote,
@@ -1161,6 +1161,46 @@ def _register() -> None:
                             f"{ln.item} {_number(ln.required)} {ln.unit.short_name}"
                             + ("" if ln.from_bom else " (added)")
                             for ln in m.lines.select_related("item", "unit")
+                        )
+                        or None,
+                    ),
+                },
+            ),
+            MaterialIssue: Tracked(
+                "material_issue",
+                "Material issue",
+                by_company,
+                labels={"order": "Manufacturing order", "issued_to": "Issued to"},
+                extras={
+                    "entry_status": ("Status", lambda e: e.get_status_display()),
+                    "rows": (
+                        "Packages",
+                        lambda e: "; ".join(
+                            f"{r.package or 'Loose'} {r.item} {_number(r.qty)} from {r.location}"
+                            + (f" batch {r.batch}" if r.batch_id else "")
+                            + (" (extra)" if r.extra else "")
+                            for r in e.rows.select_related("item", "location", "batch", "package")
+                        )
+                        or None,
+                    ),
+                },
+            ),
+            MaterialReturn: Tracked(
+                "material_return",
+                "Material return",
+                by_company,
+                labels={"order": "Manufacturing order", "returned_by": "Returned by"},
+                extras={
+                    "entry_status": ("Status", lambda e: e.get_status_display()),
+                    "rows": (
+                        "Packages",
+                        lambda e: "; ".join(
+                            f"{r.package or r.made_package or 'New package'} {r.item} "
+                            f"{_number(r.qty)} into {r.location}"
+                            + (f" batch {r.batch}" if r.batch_id else "")
+                            for r in e.rows.select_related(
+                                "item", "location", "batch", "package", "made_package"
+                            )
                         )
                         or None,
                     ),

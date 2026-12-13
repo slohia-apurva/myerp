@@ -11,7 +11,16 @@ from django.conf import settings
 from django.db import models
 from django.db.models.functions import Lower
 
-from core.models import Branch, Company, Item, Party, SalesPerson, Unit, WarehouseLocation
+from core.models import (
+    PACKAGE_TYPES,
+    Branch,
+    Company,
+    Item,
+    Party,
+    SalesPerson,
+    Unit,
+    WarehouseLocation,
+)
 
 QTY = {"max_digits": 18, "decimal_places": 6}
 MONEY = {"max_digits": 18, "decimal_places": 2}
@@ -233,3 +242,148 @@ class ManufacturingOrderPick(models.Model):
 
     def __str__(self) -> str:
         return f"{self.item} x {self.qty} from {self.location}"
+
+
+class MaterialIssue(models.Model):
+    """Materials going out to a Manufacturing Order (Sidharth, 2026-12-12,
+    preview mockups/manufacturing/4): one entry per day or trip; each package is
+    scanned (or its number typed) and checked against the order's picks. On
+    Submit the goods leave their bins at their batch's own cost into Work in
+    Progress; a customer's goods move as quantity only."""
+
+    DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
+    STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
+    order = models.ForeignKey(ManufacturingOrder, on_delete=models.PROTECT, related_name="issues")
+    number = models.CharField(max_length=30, blank=True)  # given on Submit
+    issue_date = models.DateField()
+    issued_to = models.ForeignKey(
+        SalesPerson, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    notes = models.TextField(blank=True)
+    value = models.DecimalField(**MONEY, default=0)
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-issue_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                "company",
+                "number",
+                condition=~models.Q(number=""),
+                name="material_issue_number_unique",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number or f"Draft material issue {self.pk}"
+
+
+class MaterialIssueRow(models.Model):
+    """One package (or loose stock) going out, in the item's stock unit.
+    `extra`: not on the order's picks, taken from free stock."""
+
+    issue = models.ForeignKey(MaterialIssue, on_delete=models.CASCADE, related_name="rows")
+    position = models.PositiveIntegerField()
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    location = models.ForeignKey(WarehouseLocation, on_delete=models.PROTECT, related_name="+")
+    batch = models.ForeignKey(
+        "core.Batch", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    package = models.ForeignKey(
+        "core.Package", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    qty = models.DecimalField(**QTY)
+    extra = models.BooleanField(default=False)
+    cost = models.DecimalField(**MONEY, default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.item} {self.qty}"
+
+
+class MaterialReturn(models.Model):
+    """Materials issued to a Manufacturing Order and not used, back into the
+    store (Sidharth, 2026-12-12, preview mockups/manufacturing/5). A package
+    comes back with what is left in it, keeps its number and goes to a bin;
+    loose goods go into a new package. Back at the cost they went out at."""
+
+    DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
+    STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
+    order = models.ForeignKey(ManufacturingOrder, on_delete=models.PROTECT, related_name="returns")
+    number = models.CharField(max_length=30, blank=True)  # given on Submit
+    return_date = models.DateField()
+    returned_by = models.ForeignKey(
+        SalesPerson, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    notes = models.TextField(blank=True)
+    value = models.DecimalField(**MONEY, default=0)
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-return_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                "company",
+                "number",
+                condition=~models.Q(number=""),
+                name="material_return_number_unique",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number or f"Draft material return {self.pk}"
+
+
+class MaterialReturnRow(models.Model):
+    """One package (or loose goods) coming back, in the item's stock unit, into
+    `location`. Loose goods name a `package_type` and get a new package
+    (`made_package`) on Submit."""
+
+    ret = models.ForeignKey(MaterialReturn, on_delete=models.CASCADE, related_name="rows")
+    position = models.PositiveIntegerField()
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    location = models.ForeignKey(WarehouseLocation, on_delete=models.PROTECT, related_name="+")
+    batch = models.ForeignKey(
+        "core.Batch", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    package = models.ForeignKey(
+        "core.Package", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    package_type = models.CharField(max_length=10, choices=PACKAGE_TYPES, blank=True)
+    made_package = models.ForeignKey(
+        "core.Package", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    qty = models.DecimalField(**QTY)
+    cost = models.DecimalField(**MONEY, default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.item} {self.qty}"

@@ -24,6 +24,7 @@ Where an issue's cost was booked, by voucher type (`route`):
                           Goods Sold once a submitted invoice billed it
   own_use                 the ledger the entry charged
   stock_adjustment        Stock Adjustment
+  material_issue          Work in Progress (the order's materials)
   stock_transfer          follows into the In Transit lot it made
   stock_transfer_receipt  follows into the bin's lot; a transit loss to
                           Stock Adjustment
@@ -191,6 +192,33 @@ def _own_use(move: StockMove) -> Route | None:
     return Route(led, f"Used on {move.voucher_no}", apply=apply)
 
 
+def _material_issue(move: StockMove) -> Route | None:
+    from manufacturing.models import MaterialIssueRow
+
+    r = (
+        MaterialIssueRow.objects.select_related("issue")
+        .filter(
+            issue_id=move.voucher_id,
+            item_id=move.item_id,
+            location_id=move.location_id,
+            batch_id=move.batch_id,
+            qty=-move.qty,
+        )
+        .first()
+    )
+    if r is None:
+        return None
+
+    def apply(value: Decimal) -> None:
+        r.cost += value
+        r.save(update_fields=["cost"])
+        r.issue.value += value
+        r.issue.save(update_fields=["value"])
+
+    wip = accounts.system_ledger(move.company, accounts.WIP)
+    return Route(wip, f"Issued to production on {move.voucher_no}", apply=apply)
+
+
 def _transfer_receipt(move: StockMove) -> Route:
     """An In Transit issue: what arrived follows into the bin's lot, a
     transit loss stays with Stock Adjustment."""
@@ -243,6 +271,8 @@ def _route(move: StockMove) -> Route | None:
         found = _delivery(move)
     elif kind == "own_use":
         found = _own_use(move)
+    elif kind == "material_issue":
+        found = _material_issue(move)
     elif kind == "stock_adjustment":
         found = Route(
             accounts.system_ledger(move.company, accounts.STOCK_ADJUSTMENT),

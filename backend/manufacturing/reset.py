@@ -2,7 +2,7 @@
 (BOMs are masters and stay)."""
 
 from core.data_reset import register_entries
-from manufacturing.models import ManufacturingOrder
+from manufacturing.models import ManufacturingOrder, MaterialIssue, MaterialReturn
 
 
 def _orders(company):
@@ -10,6 +10,19 @@ def _orders(company):
     return rows.filter(company=company) if company else rows
 
 
+def _issues(company):
+    rows = MaterialIssue.objects.all()
+    return rows.filter(company=company) if company else rows
+
+
+def _returns(company):
+    rows = MaterialReturn.objects.all()
+    return rows.filter(company=company) if company else rows
+
+
+# Returns and issues go before the orders they point at.
+register_entries("Material returns", lambda c: _returns(c).count(), lambda c: _returns(c).delete())
+register_entries("Material issues", lambda c: _issues(c).count(), lambda c: _issues(c).delete())
 register_entries(
     "Manufacturing orders", lambda c: _orders(c).count(), lambda c: _orders(c).delete()
 )
