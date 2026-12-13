@@ -25,6 +25,7 @@ import { useOnReturn, useReturns } from "./Refresh";
 import { usePeopleSearch } from "./SalesPeople";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts, type SavedDraft } from "./Connections";
+import { answersOf, ChecksTable, type CheckAnswer, type CheckRow } from "./QualityInspections";
 
 /** Entry > Purchase > Goods Receipt: what arrived against a supplier's purchase orders, and
  * which bins and batches it went into. Submit posts the stock (Dr Stock, Cr Goods Received
@@ -137,6 +138,11 @@ export type GoodsReceipt = {
   qc_batch_print: string;
   qc_by: number | null;
   qc_by_name: string;
+  /** Quality inspections of its batches: Waiting, Passed, Failed or "" (list; 2026-12-12). */
+  qc?: string;
+  /** The company's Receipt Checks as answered on this receipt (Admin › Quality Settings). */
+  receipt_checks?: CheckRow[];
+  inspections?: { id: number; number: string; status: string; status_label: string; result: string; result_label: string; item_name: string; batch_number: string }[];
   notes: string;
   stock_value: string;
   accepted_total: string;
@@ -183,6 +189,8 @@ type Setup = {
   can_cancel: boolean;
   can_create: boolean;
   today: string;
+  /** Admin › Quality Settings "Receipt Checks", unanswered, for a new receipt. */
+  receipt_checks?: CheckRow[];
 };
 type BatchRow = { id: number; number: string; mfg_date: string | null; expiry_date: string | null; status_label: string };
 
@@ -239,6 +247,8 @@ const pillClass = (status: string) => (status === "submitted" ? "pill on" : "pil
 
 /** "Create ▾" on a submitted receipt: the documents that follow from it. */
 const createFromReceipt = (companyId: number, id: number, drafts: Record<string, SavedDraft>, imported = false, billed = false) => [
+  // Made by Submit for batches held in Quarantine: only ever opened, never started here.
+  ...(drafts.quality_inspection ? [draftOr(companyId, drafts, "quality_inspection", { label: "Quality Inspection", onClick: () => undefined })] : []),
   ...(imported ? [draftOr(companyId, drafts, "bill_of_entry", { label: "Bill of Entry (customs duty)", onClick: () => openTab(`#/companies/${companyId}/bills-of-entry?form=new&receipt=${id}`) })] : []),
   draftOr(companyId, drafts, "purchase_invoice", { label: "Purchase Invoice (supplier's bill)", onClick: () => openTab(`#/companies/${companyId}/purchase-invoices?form=new&receipt=${id}`) }),
   draftOr(companyId, drafts, "purchase_return", { label: "Purchase Return (goods sent back)", onClick: () => openTab(`#/companies/${companyId}/purchase-returns?form=new&receipt=${id}`) }),
@@ -381,6 +391,7 @@ const COLUMNS: Column<GoodsReceipt>[] = [
     cell: (r) => (r.status === "submitted" ? money(r.stock_value) : ""),
   },
   { key: "status", label: "Status", standard: true, text: (r) => r.status_label, cell: (r) => <span className={pillClass(r.status)}>{r.status_label}</span> },
+  { key: "qc", label: "Quality", sort: false, text: (r) => r.qc ?? "", cell: (r) => (r.qc ? <span className={r.qc === "Passed" ? "pill on" : r.qc === "Failed" ? "pill bad" : "pill warn"}>{r.qc}</span> : "") },
 ];
 /** "Bills Pending": submitted receipts the supplier has still to bill, with how long they have
  * waited and what is pending (Sidharth, 2026-11-28, preview grn-pending-bills/2). */
@@ -691,6 +702,12 @@ function ReceiptForm(props: {
   const [qcPrint, setQcPrint] = useState(r?.qc_batch_print ?? "");
   const [qcBy, setQcBy] = useState(r?.qc_by ? String(r.qc_by) : "");
   const [notes, setNotes] = useState(r?.notes ?? "");
+  // Receipt Checks (Admin › Quality Settings): a saved draft keeps its own copy; a new one shows the company's.
+  const receiptChecks = r?.receipt_checks?.length ? r.receipt_checks : (setup?.receipt_checks ?? []);
+  const [checkAnswers, setCheckAnswers] = useState<CheckAnswer[]>(() => answersOf(r?.receipt_checks ?? []));
+  useEffect(() => {
+    if (receiptChecks.length && !checkAnswers.length) setCheckAnswers(answersOf(receiptChecks));
+  }, [receiptChecks, checkAnswers.length]);
   const [lines, setLines] = useState<LineDraft[]>(() =>
     (r?.lines ?? []).map((l) => ({
       key: nextKey++,
@@ -868,6 +885,7 @@ function ReceiptForm(props: {
       qc_cartons: qcCartons,
       qc_batch_print: qcPrint,
       qc_by: qcBy ? Number(qcBy) : null,
+      receipt_checks: checkAnswers,
       notes,
       lines: lines.map((l) => ({
         order_line: l.info.order_line,
@@ -1194,6 +1212,15 @@ function ReceiptForm(props: {
               </p>
             )}
           </Fold>
+          {receiptChecks.length > 0 && (
+            <Fold title="Receipt Checks" open summary={`${receiptChecks.length} checks on every receipt`}>
+              <ChecksTable checks={receiptChecks} answers={checkAnswers} onChange={setCheckAnswers} />
+              <p className="small">
+                Every check must be answered before Submit (a failed one is kept on record and does not stop the receipt). New batches of items marked "QC required" go into Quarantine and wait for a Quality Inspection.
+              </p>
+            </Fold>
+          )}
+          {!receiptChecks.length && (
           <Fold title="Quality Check" open={anyQc || !!(qcCartons || qcPrint)} summary={anyQc ? 'For items marked "QC required"' : "Optional"}>
             <div className="item-fields">
               <label>
@@ -1209,8 +1236,9 @@ function ReceiptForm(props: {
                 <Combobox value={qcBy} onChange={setQcBy} empty="Not given" options={peopleFor(qcBy)} onType={findPeople} create={newPerson} />
               </label>
             </div>
-            <p className="small">New batches of items marked "QC required" go into stock as "Quarantine" and can be released on the Batches screen.</p>
+            <p className="small">New batches of items marked "QC required" go into stock as "Quarantine" and wait for a Quality Inspection (Entry › Quality).</p>
           </Fold>
+          )}
           <Fold title="Notes" open={!!notes}>
             <label>
               Internal Note
@@ -1777,6 +1805,38 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
           </Fold>
           {!!r.charges?.length && <ChargesBox charges={r.charges} draft={r.status === "draft"} />}
           {!!r.packages?.length && <PackagesBox rows={r.packages} ticked={ticked} onTick={setTicked} />}
+          {!!r.receipt_checks?.length && (
+            <Fold title="Receipt Checks" open summary={`${r.receipt_checks.filter((c) => c.passed === false).length} failed`}>
+              <ChecksTable checks={r.receipt_checks} />
+            </Fold>
+          )}
+          {!!r.inspections?.length && (
+            <Fold title="Quality Inspections" open summary={r.qc ?? ""}>
+              <table className="grid">
+                <thead>
+                  <tr>
+                    <th>Inspection</th>
+                    <th>Item</th>
+                    <th>Batch</th>
+                    <th>Result</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.inspections.map((qi) => (
+                    <tr key={qi.id}>
+                      <td>
+                        <a href={`#/companies/${companyId}/quality-inspections?view=${qi.id}`}>{qi.number || "Waiting"}</a>
+                      </td>
+                      <td>{qi.item_name}</td>
+                      <td>{qi.batch_number}</td>
+                      <td>{qi.status === "draft" ? <span className="pill warn">Waiting</span> : <span className={qi.result === "reject" ? "pill bad" : "pill on"}>{qi.result_label}</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="small">Batches stay in Quarantine (not picked or issued) until their inspection passes them.</p>
+            </Fold>
+          )}
           {(r.qc_cartons || r.qc_batch_print || r.qc_by_name) && (
             <Fold title="Quality Check" open>
               <dl className="kv">

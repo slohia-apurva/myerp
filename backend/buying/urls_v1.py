@@ -19,6 +19,7 @@ from buying import (
     form131,
     goods_due,
     gstr2b,
+    inspections,
     invoice_pdf,
     invoices,
     item_analysis,
@@ -756,6 +757,27 @@ urlpatterns = [
     ),
     path(
         "bills-of-entry/<int:pk>/pdf/", bills_of_entry.PdfView.as_view(), name="bill-of-entry-pdf"
+    ),
+    # Quality inspections of goods received (buying/inspections.py).
+    path(
+        "companies/<int:pk>/quality-inspections/",
+        inspections.ListView.as_view(),
+        name="quality-inspections",
+    ),
+    path(
+        "quality-inspections/<int:pk>/",
+        inspections.DetailView.as_view(),
+        name="quality-inspection",
+    ),
+    path(
+        "quality-inspections/<int:pk>/submit/",
+        inspections.SubmitView.as_view(),
+        name="quality-inspection-submit",
+    ),
+    path(
+        "quality-inspections/<int:pk>/cancel/",
+        inspections.CancelView.as_view(),
+        name="quality-inspection-cancel",
     ),
     # Supplier complaints against purchase bills.
     path(
