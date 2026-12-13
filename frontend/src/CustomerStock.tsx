@@ -16,7 +16,7 @@ import { useEntryList } from "./EntryList";
 import { Pager } from "./Pager";
 import { PackagesBox, type PackageRow } from "./GoodsReceipts";
 import { batchNumberOf, emptyPut, newKey, PutAwayEditor, PutAwayFolded, putsQty, savedBatch, useBatches, type PutRow } from "./PutAway";
-import { BagLabelPrint } from "./GrnPrint";
+import { BAG_PRINT, BagLabelPrint, labelSize, type LabelSize } from "./GrnPrint";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 
@@ -197,13 +197,14 @@ const recordType = (kind: Kind) => (kind === "receipt" ? "stock_receipt" : "stoc
 export function CustomerStockPage({ companyId, session, kind }: { companyId: number; session: SignedIn; kind: Kind }) {
   const view = Number(hashParam("view"));
   const print = hashParam("print");
-  if (view > 0 && (print === "labels" || print === "sheet")) return <Labels id={view} sheet={print === "sheet"} />;
+  const bagSize = labelSize(print, BAG_PRINT);
+  if (view > 0 && bagSize) return <Labels id={view} size={bagSize} />;
   if (view > 0) return <EntryView companyId={companyId} id={view} session={session} kind={kind} />;
   if (hashParam("form") === "new") return <EntryView companyId={companyId} id={0} session={session} kind={kind} />;
   return <EntryList companyId={companyId} session={session} kind={kind} />;
 }
 
-function Labels({ id, sheet }: { id: number; sheet: boolean }) {
+function Labels({ id, size }: { id: number; size: LabelSize }) {
   const [e, setE] = useState<Entry | null>(null);
   const [error, setError] = useState<unknown>("");
   useEffect(() => {
@@ -217,7 +218,7 @@ function Labels({ id, sheet }: { id: number; sheet: boolean }) {
     );
   const only = (hashParam("only") ?? "").split(",").map(Number).filter(Boolean);
   const bags = (e.packages ?? []).filter((k) => !only.length || only.includes(k.id));
-  return <BagLabelPrint sheet={sheet} co={`${e.customer_name}'s goods · ${e.company_name}`} foot={`${shortDate(e.entry_date)} · ${e.number}`} number={e.number} bags={bags} />;
+  return <BagLabelPrint size={size} party={`Customer ${e.customer_name}`} co={`${e.customer_name}'s goods · ${e.company_name}`} foot={`${shortDate(e.entry_date)} · ${e.number}`} number={e.number} bags={bags} />;
 }
 
 function listColumns(kind: Kind): Column<Entry>[] {
@@ -639,6 +640,12 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
               {
                 label: "Bag Labels (label printer, 100 × 50 mm)",
                 onClick: () => openTab(`${base}?view=${e.id}&print=labels${ticked.length ? `&only=${ticked.join(",")}` : ""}`),
+                disabled: !bags.length,
+                title: bags.length ? undefined : "Bags are numbered on Submit",
+              },
+              {
+                label: "Bag Labels (small label printer, 38 × 25 mm)",
+                onClick: () => openTab(`${base}?view=${e.id}&print=small${ticked.length ? `&only=${ticked.join(",")}` : ""}`),
                 disabled: !bags.length,
                 title: bags.length ? undefined : "Bags are numbered on Submit",
               },

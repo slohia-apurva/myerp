@@ -16,6 +16,9 @@ import type { Place } from "./PurchaseOrders";
  * - "Bag Labels": one label per bag, 100 × 50 mm on a label printer or 24 to an A4 sheet;
  * - "Retention Sample Labels" (Sidharth, 2026-11-25): one label per retained sample of each
  *   batch received, same two sizes, set up in a box on the print page before printing.
+ * - Both also come 38 × 25 mm for a small label printer (Sidharth, 2026-12-13, preview
+ *   mockups/small-labels/2): bag no., barcode, qty, item, code, batch, expiry and supplier;
+ *   the sample label keeps its QR, batch, expiry, sampled and Retain Until dates.
  * Each opens in its own tab and brings up the browser's print window, which also saves a PDF. */
 
 type Letterhead = {
@@ -33,8 +36,21 @@ type Letterhead = {
   fssai: string;
 };
 type Receipt = GoodsReceipt & { letterhead: Letterhead; supplier_place: Place & { name?: string }; branch_title?: string };
-export type PrintKind = "note" | "office" | "bins" | "labels" | "sheet" | "samples" | "samplesheet";
-export const PRINT_KINDS: PrintKind[] = ["note", "office", "bins", "labels", "sheet", "samples", "samplesheet"];
+export type PrintKind = "note" | "office" | "bins" | "labels" | "small" | "sheet" | "samples" | "samplesmall" | "samplesheet";
+export const PRINT_KINDS: PrintKind[] = ["note", "office", "bins", "labels", "small", "sheet", "samples", "samplesmall", "samplesheet"];
+/** Label sizes: "big" 100 × 50 mm and "small" 38 × 25 mm on a label printer, "sheet" 24 to an A4 page. */
+export type LabelSize = "big" | "small" | "sheet";
+/** The `print=` value of an entry's bag and sample labels in each size. */
+export const BAG_PRINT = { big: "labels", small: "small", sheet: "sheet" } as const satisfies Record<LabelSize, PrintKind>;
+export const SAMPLE_PRINT = { big: "samples", small: "samplesmall", sheet: "samplesheet" } as const satisfies Record<LabelSize, PrintKind>;
+/** The label size a `print=` value asks for, or null when it is not one of `kinds`. */
+export const labelSize = (print: string | null | undefined, kinds: Record<LabelSize, PrintKind>): LabelSize | null =>
+  (Object.keys(kinds) as LabelSize[]).find((k) => kinds[k] === print) ?? null;
+const LABEL_HINT: Record<LabelSize, string> = {
+  big: "Pick the label printer and paper size 100 × 50 mm in the print window.",
+  small: "Pick the small label printer and paper size 38 × 25 mm in the print window.",
+  sheet: 'Load A4 label sheets (3 across, 8 down, 70 × 37 mm) and print at "Actual size".',
+};
 
 type PostingRow = { ledger_name: string; group_name: string; debit: string; credit: string; missing: boolean };
 type Posting = { posted: boolean; reversed: boolean; rows: PostingRow[]; note: string };
@@ -109,10 +125,10 @@ export function GrnPrint({ id, kind, only }: { id: number; kind: PrintKind; only
   }, []);
   useEffect(() => {
     if (!r || (kind === "office" && !postings)) return;
-    const what = { note: "Goods receipt note", office: "Goods receipt note (office copy)", bins: "Bin sheets", labels: "Bag labels", sheet: "Bag labels", samples: "Retention sample labels", samplesheet: "Retention sample labels" }[kind];
+    const what = { note: "Goods receipt note", office: "Goods receipt note (office copy)", bins: "Bin sheets", labels: "Bag labels", small: "Bag labels", sheet: "Bag labels", samples: "Retention sample labels", samplesmall: "Retention sample labels", samplesheet: "Retention sample labels" }[kind];
     document.title = `${what} ${r.number || "draft"}`;
     // Sample labels are set up first (how many, size, which batches); printed with "Print Labels".
-    if (kind === "samples" || kind === "samplesheet") return;
+    if (kind === "samples" || kind === "samplesmall" || kind === "samplesheet") return;
     // Give the QR pictures a moment to load before the print window opens.
     const t = setTimeout(() => window.print(), kind === "bins" ? 900 : 400);
     return () => clearTimeout(t);
@@ -124,17 +140,15 @@ export function GrnPrint({ id, kind, only }: { id: number; kind: PrintKind; only
       </section>
     );
   const bags = (r.packages ?? []).filter((k) => !only.length || only.includes(k.id));
-  if (kind === "samples" || kind === "samplesheet") return <SamplePrint r={r} sheet={kind === "samplesheet"} />;
+  const sampleSize = labelSize(kind, SAMPLE_PRINT);
+  if (sampleSize) return <SamplePrint r={r} size={sampleSize} />;
+  const bagSize = labelSize(kind, BAG_PRINT);
   return (
     <>
       <style>{PAGE_RULES[kind]}</style>
       <div className="po-print-bar no-print">
         <p>
-          {kind === "labels"
-            ? "Pick the label printer and paper size 100 × 50 mm in the print window."
-            : kind === "sheet"
-              ? 'Load A4 label sheets (3 across, 8 down, 70 × 37 mm) and print at "Actual size".'
-              : 'The print window opens by itself. To keep a PDF, pick "Save as PDF" as the printer.'}
+          {bagSize ? LABEL_HINT[bagSize] : 'The print window opens by itself. To keep a PDF, pick "Save as PDF" as the printer.'}
         </p>
         <button type="button" className="link" onClick={() => closeThisTab(() => history.back())}>
           Close
@@ -152,6 +166,7 @@ export function GrnPrint({ id, kind, only }: { id: number; kind: PrintKind; only
       )}
       {kind === "bins" && <BinSheets r={r} />}
       {kind === "labels" && <BagLabels co={r.letterhead.name} foot={`${dmy(r.receipt_date)} · GRN ${r.number}`} bags={bags} />}
+      {kind === "small" && <SmallBagLabels party={`Supplier ${r.supplier_name}`} bags={bags} />}
       {kind === "sheet" && <LabelSheets number={r.number} bags={bags} />}
     </>
   );
@@ -163,8 +178,10 @@ const PAGE_RULES: Record<PrintKind, string> = {
   office: NOTE_PAGE,
   bins: `@page { size: A4; margin: 12mm 12mm 12mm; }`,
   labels: `@page { size: 100mm 50mm; margin: 0; }`,
+  small: `@page { size: 38mm 25mm; margin: 0; }`,
   sheet: `@page { size: A4; margin: 0; }`,
   samples: `@page { size: 100mm 50mm; margin: 0; }`,
+  samplesmall: `@page { size: 38mm 25mm; margin: 0; }`,
   samplesheet: `@page { size: A4; margin: 0; }`,
 };
 
@@ -580,8 +597,9 @@ function BinSheets({ r }: { r: Receipt }) {
 // Bag labels -------------------------------------------------------------------------
 
 /** Bag labels printed from another entry (a Stock Receipt of a customer's goods): the same
- * labels, 100 × 50 mm or 24 to an A4 sheet, and the print window opens by itself. */
-export function BagLabelPrint({ sheet, co, foot, number, bags }: { sheet: boolean; co: string; foot: string; number: string; bags: PackageRow[] }) {
+ * labels, 100 × 50 mm, 38 × 25 mm or 24 to an A4 sheet, and the print window opens by itself.
+ * `party` is the small label's last line ("Supplier …", "Customer …"), left out when blank. */
+export function BagLabelPrint({ size, co, foot, number, bags, party = "" }: { size: LabelSize; co: string; foot: string; number: string; bags: PackageRow[]; party?: string }) {
   useEffect(() => {
     document.body.classList.add("printing-doc");
     document.title = `Bag labels ${number}`;
@@ -593,9 +611,9 @@ export function BagLabelPrint({ sheet, co, foot, number, bags }: { sheet: boolea
   }, [number]);
   return (
     <>
-      <style>{PAGE_RULES[sheet ? "sheet" : "labels"]}</style>
+      <style>{PAGE_RULES[BAG_PRINT[size]]}</style>
       <div className="po-print-bar no-print">
-        <p>{sheet ? 'Load A4 label sheets (3 across, 8 down, 70 × 37 mm) and print at "Actual size".' : "Pick the label printer and paper size 100 × 50 mm in the print window."}</p>
+        <p>{LABEL_HINT[size]}</p>
         <button type="button" className="link" onClick={() => closeThisTab(() => history.back())}>
           Close
         </button>
@@ -603,7 +621,7 @@ export function BagLabelPrint({ sheet, co, foot, number, bags }: { sheet: boolea
           Print
         </button>
       </div>
-      {sheet ? <LabelSheets number={number} bags={bags} /> : <BagLabels co={co} foot={foot} bags={bags} />}
+      {size === "sheet" ? <LabelSheets number={number} bags={bags} /> : size === "small" ? <SmallBagLabels party={party} bags={bags} /> : <BagLabels co={co} foot={foot} bags={bags} />}
     </>
   );
 }
@@ -642,6 +660,42 @@ function BagLabels({ co, foot, bags }: { co: string; foot: string; bags: Package
           <div className="bag-label-mut">
             Bin {k.location_name} · {foot}
           </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** 38 × 25 mm: what a person needs at the bag; the rest is one scan away. */
+function SmallBagLabels({ party, bags }: { party: string; bags: PackageRow[] }) {
+  if (!bags.length) return <p className="page">This entry has no bags or boxes to label.</p>;
+  return (
+    <div className="bag-labels">
+      {bags.map((k) => (
+        <div key={k.id} className="small-label">
+          <div className="small-label-top">
+            <b>{k.number}</b>
+            <b>
+              {qty(k.qty)} {k.unit_name}
+            </b>
+          </div>
+          <Barcode className="small-label-bar" value={k.number} />
+          <div className="small-label-item">{k.item_name}</div>
+          {k.customer_item_number && <div className="small-label-held">Cust. Item {k.customer_item_number}</div>}
+          {k.our_item_number && <div className="small-label-held">Our Item {k.our_item_number}</div>}
+          <div className="small-label-line">
+            {k.item_number}
+            {k.batch && (
+              <>
+                {" "}
+                · Batch <b>{k.batch}</b>
+              </>
+            )}
+          </div>
+          <div className="small-label-line small-label-mut">
+            Exp {dmy(k.expiry_date) || "—"} · {k.kind_label} {k.position} of {k.of_count}
+          </div>
+          {party && <div className="small-label-line small-label-mut">{party}</div>}
         </div>
       ))}
     </div>
@@ -711,10 +765,11 @@ export function sampleRows(r: GoodsReceipt, sampledOn: string): SampleRow[] {
  * where it went), the same address on every label printed from now on. */
 export const batchLink = (id: number) => `${window.location.origin}${window.location.pathname}#/batches/${id}/trace`;
 
-function SamplePrint({ r, sheet }: { r: Receipt; sheet: boolean }) {
+function SamplePrint({ r, size }: { r: Receipt; size: LabelSize }) {
   return (
     <RetentionSamplePrint
-      sheet={sheet}
+      size={size}
+      party={`Supplier ${r.supplier_name}`}
       co={r.branch_title || r.letterhead.name}
       number={r.number}
       from={r.supplier_name}
@@ -726,16 +781,18 @@ function SamplePrint({ r, sheet }: { r: Receipt; sheet: boolean }) {
 
 /** Retention sample labels, set up then printed: the same box and label for every entry
  * that brings in a batch (Goods Receipt, Stock Adjustment). `facts` are the label's lines
- * under Mfg / Exp; the A4 sheet shows `number` and `from`. */
+ * under Mfg / Exp; the A4 sheet shows `number` and `from`; the 38 × 25 mm label `party`. */
 export function RetentionSamplePrint({
-  sheet,
+  size,
+  party = "",
   co,
   number,
   from,
   start,
   facts,
 }: {
-  sheet: boolean;
+  size: LabelSize;
+  party?: string;
   co: string;
   number: string;
   from: string;
@@ -743,7 +800,7 @@ export function RetentionSamplePrint({
   facts: (x: SampleRow) => [string, string][];
 }) {
   const [count, setCount] = useState("2");
-  const [size, setSize] = useState("");
+  const [sampleSize, setSampleSize] = useState("");
   const [sampledOn, setSampledOn] = useState(todayIso);
   const [rows, setRows] = useState<SampleRow[]>(() => start(todayIso()));
   const change = (key: string, patch: Partial<SampleRow>) => setRows((all) => all.map((x) => (x.key === key ? { ...x, ...patch } : x)));
@@ -756,9 +813,9 @@ export function RetentionSamplePrint({
   const labels = rows.filter((x) => x.tick).flatMap((x) => Array.from({ length: n }, (_, i) => ({ row: x, position: i + 1 })));
   return (
     <>
-      <style>{PAGE_RULES[sheet ? "samplesheet" : "samples"]}</style>
+      <style>{PAGE_RULES[SAMPLE_PRINT[size]]}</style>
       <div className="po-print-bar no-print">
-        <p>{sheet ? 'Load A4 label sheets (3 across, 8 down, 70 × 37 mm) and print at "Actual size".' : "Pick the label printer and paper size 100 × 50 mm in the print window."}</p>
+        <p>{LABEL_HINT[size]}</p>
       </div>
       <div className="sample-setup no-print">
         <Section title="Retention Sample Labels">
@@ -769,7 +826,7 @@ export function RetentionSamplePrint({
             </label>
             <label>
               Sample Size
-              <input value={size} maxLength={20} placeholder="e.g. 250 g" onChange={(e) => setSize(e.target.value)} />
+              <input value={sampleSize} maxLength={20} placeholder="e.g. 250 g" onChange={(e) => setSampleSize(e.target.value)} />
             </label>
             <label>
               <span className="req">Sampled On</span>
@@ -819,8 +876,10 @@ export function RetentionSamplePrint({
       </div>
       {!labels.length ? (
         <p className="page no-print">Tick a batch and give the number of samples to see its labels.</p>
-      ) : sheet ? (
-        <SampleSheets number={number} from={from} size={size} sampledOn={sampledOn} labels={labels} n={n} />
+      ) : size === "sheet" ? (
+        <SampleSheets number={number} from={from} size={sampleSize} sampledOn={sampledOn} labels={labels} n={n} />
+      ) : size === "small" ? (
+        <SmallSampleLabels party={party} sampledOn={sampledOn} labels={labels} n={n} />
       ) : (
         <div className="bag-labels">
           {labels.map(({ row: x, position }) => (
@@ -832,7 +891,7 @@ export function RetentionSamplePrint({
                 </div>
                 <div className="sample-label-of">
                   Sample {position} of {n}
-                  {size && <div>{size}</div>}
+                  {sampleSize && <div>{sampleSize}</div>}
                 </div>
               </div>
               <div className="sample-label-body">
@@ -872,6 +931,41 @@ export function RetentionSamplePrint({
         </div>
       )}
     </>
+  );
+}
+
+/** 38 × 25 mm sample label: QR to the batch's trace page, code, batch, expiry, sampled and
+ * Retain Until dates, item name and supplier. */
+function SmallSampleLabels({ party, sampledOn, labels, n }: { party: string; sampledOn: string; labels: { row: SampleRow; position: number }[]; n: number }) {
+  return (
+    <div className="bag-labels">
+      {labels.map(({ row: x, position }) => (
+        <div key={`${x.key}|${position}`} className="small-label small-sample">
+          <div className="small-sample-band">
+            <b>RETENTION SAMPLE</b>
+            <b>
+              {position} of {n}
+            </b>
+          </div>
+          <div className="small-sample-body">
+            {x.batch && <img className="small-sample-qr" src={`/api/v1/qr/?text=${encodeURIComponent(batchLink(x.batch))}`} alt={`QR code for batch ${x.batch_number}`} />}
+            <div className="small-sample-facts">
+              <div className="small-label-line">
+                <b>{x.item_number}</b>
+              </div>
+              <div className="small-sample-batch">{x.batch_number || "No batch"}</div>
+              <div className="small-label-line">Exp {dmy(x.expiry) || "—"}</div>
+              <div className="small-label-line small-label-mut">Sampled {dmy(sampledOn)}</div>
+            </div>
+          </div>
+          <div className="small-label-item">{x.item_name}</div>
+          {party && <div className="small-label-line small-label-mut">{party}</div>}
+          <div className="small-sample-foot">
+            Retain Until <b>{dmy(x.retain)}</b>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
