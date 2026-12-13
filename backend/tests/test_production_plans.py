@@ -19,19 +19,21 @@ pytestmark = [pytest.mark.django_db(databases="__all__"), pytest.mark.usefixture
 def test_a_plan_adds_up_every_level_and_makes_the_orders(owner, planned):  # noqa: F811
     w = planned
     box = add_item(w, "Gift Box Outer", unit="pcs")
+    shipper = add_item(w, "CFC Shipper", unit="pcs")
     gift = add_item(w, "Diwali Gift Box", unit="pcs")
     with use_tenant(w["tenant"]):
         ItemPlan.objects.filter(item_id=w["tea"]).delete()
         maker = Ledger.objects.get(pk=w["maker"]).party
         Item.objects.filter(pk=w["tea"]).update(default_request_type=Item.MANUFACTURE)
         Item.objects.filter(pk=gift).update(default_request_type=Item.MANUFACTURE)
-        Item.objects.filter(pk__in=[w["loose"], box]).update(
+        Item.objects.filter(pk__in=[w["loose"], box, shipper]).update(
             default_request_type=Item.PURCHASE, preferred_supplier=maker, allow_purchase=True,
             min_order_qty=None,
         )  # fmt: skip
-        ItemGstRate.objects.create(item_id=box, valid_from=TODAY.replace(day=1), rate="18")
+        for i in (box, shipper):
+            ItemGstRate.objects.create(item_id=i, valid_from=TODAY.replace(day=1), rate="18")
     for body in (
-        bom(w, "tea", [line(w["loose"], "2.4", w["kg"])]),  # 0.1 kg a Packet
+        bom(w, "tea", [line(w["loose"], "2.4", w["kg"]), line(shipper, "1", w["pcs"])]),
         bom(w, gift, [line(w["tea"], "2", w["pcs"]), line(box, "1", w["pcs"])], unit="pcs"),
     ):
         made = call(owner, "post", "boms/", body)
@@ -65,7 +67,9 @@ def test_a_plan_adds_up_every_level_and_makes_the_orders(owner, planned):  # noq
     )  # fmt: skip
     assert [u["name"] for u in leaf["used_by"]] == ["Green Tea 100 g"]
     assert (mats["Gift Box Outer"]["needed"], mats["Gift Box Outer"]["shortage"]) == ("5", "5")
-    assert plan["to_make_count"] == 2 and plan["to_buy_count"] == 2
+    # One shipper a case of 24: 250 Packets need 10.42, so 11 whole shippers.
+    assert (mats["CFC Shipper"]["needed"], mats["CFC Shipper"]["shortage"]) == ("11", "11")
+    assert plan["to_make_count"] == 2 and plan["to_buy_count"] == 3
     # Nothing is held by the plan: the same report again.
     again = call(owner, "get", f"production-plans/{plan['id']}/").json()
     assert again["materials"] == plan["materials"]
@@ -74,7 +78,7 @@ def test_a_plan_adds_up_every_level_and_makes_the_orders(owner, planned):  # noq
     assert pos.status_code == 200, pos.json()
     with use_tenant(w["tenant"]):
         [po] = PurchaseOrder.objects.filter(pk__in=[o["id"] for o in pos.json()["made_pos"]])
-        assert po.status == "draft" and po.lines.count() == 2
+        assert po.status == "draft" and po.lines.count() == 3
     twice = call(owner, "post", f"production-plans/{plan['id']}/make/", {"what": "pos"})
     assert twice.status_code == 400
 
