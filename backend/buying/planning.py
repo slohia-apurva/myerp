@@ -472,6 +472,7 @@ def make_mo(so, item: Item, qty: Decimal, unit, user, today, why: str):
         "best_before_value": item.best_before_value,
         "best_before_unit": item.best_before_unit,
         "packing_notes": boms[0].packing_notes,
+        "cleaning_checklist": mfg.cleaning_for(so.company, boms[0]),
         "added": [],
     }
     mo = ManufacturingOrder(company=so.company, created_by=user)

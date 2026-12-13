@@ -114,7 +114,7 @@ class BomSerializer(serializers.ModelSerializer):
             "id", "number", "item", "item_name", "item_number", "version", "name",
             "is_default", "kind", "kind_label", "customer", "customer_name",
             "makes_qty", "makes_unit", "makes_unit_short", "valid_from", "notes", "packing_notes",
-            "status", "status_label", "is_active", "lines", "byproducts",
+            "cleaning_notes", "status", "status_label", "is_active", "lines", "byproducts",
             "material_count", "lock",
         ]  # fmt: skip
         # A job work BOM, and its customer, follow from its materials (Sidharth,
@@ -498,7 +498,8 @@ def save_bom(bom: Bom, data: dict, user=None) -> Bom:
         top = Bom.objects.filter(item=item).aggregate(m=Max("version"))["m"] or 0
         bom.version = top + 1
     for field in (
-        "makes_qty", "makes_unit", "valid_from", "notes", "packing_notes", "status", "is_active",
+        "makes_qty", "makes_unit", "valid_from", "notes", "packing_notes", "cleaning_notes",
+        "status", "is_active",
     ):  # fmt: skip
         if field in data:
             setattr(bom, field, data[field])
@@ -681,6 +682,7 @@ exchange.register(
             "is_default": "Default",
             "is_active": "Active",
             "packing_notes": "Packing Notes",
+            "cleaning_notes": "Cleaning Notes",
             "lines": "Materials",
             "lines.item": "Item",
             "lines.qty": "Qty",

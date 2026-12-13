@@ -17,6 +17,7 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { MoPicks, type Pick, type PickLine } from "./MoPicks";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
+import { OperatorCopy } from "./OperatorCopy";
 
 /** Entry > Production > Manufacturing Order (Sidharth, 2026-11-23, preview 15d in mockups/planning):
  * what to make, how much, by when and with which BOM version (the item's ★ default to start with, or
@@ -99,6 +100,8 @@ type Order = Materials & {
   best_before_unit: string;
   expiry_date: string | null;
   packing_notes: string;
+  cleaning_checklist: string;
+  cleaning_standard: string;
   cancel_reason: string;
   created_by_name: string;
   created_at: string;
@@ -107,7 +110,7 @@ type Order = Materials & {
   closed_at: string | null;
 };
 type Unit = { unit: number; name: string; whole_numbers: boolean; factor: string };
-type Version = { id: number; number: string; version: number; name: string; is_default: boolean; kind: string; customer: number | null; packing_notes: string };
+type Version = { id: number; number: string; version: number; name: string; is_default: boolean; kind: string; customer: number | null; packing_notes: string; cleaning_notes: string };
 type Make = {
   id: number;
   name: string;
@@ -131,6 +134,7 @@ type Setup = {
   customers: { id: number; name: string }[];
   units: { id: number; name: string }[];
   sales_orders: { id: number; number: string; customer_name: string }[];
+  cleaning_standard: string;
 };
 
 const VIEWS: [string, string][] = [
@@ -156,8 +160,9 @@ const today = () => new Date().toLocaleDateString("en-CA");
 const versionLabel = (v: { version: number; name: string; is_default: boolean }) => `${v.is_default ? "★ " : ""}Version ${v.version}${v.name ? ` · ${v.name}` : ""}`;
 const pdf = (id: number, download = false) => openTab(`/api/v1/manufacturing-orders/${id}/pdf/${download ? "?download=1" : ""}`);
 const pickList = (id: number) => openTab(`/api/v1/manufacturing-orders/${id}/pick-list/`);
-const printItems = (id: number, picked: boolean) => [
+const printItems = (companyId: number, id: number, picked: boolean) => [
   { label: "Manufacturing Order (Batch Sheet)", onClick: () => pdf(id) },
+  { label: "Production Order (Operator Copy)", onClick: () => openTab(`${ordersBase(companyId)}?view=${id}&print=operator`) },
   ...(picked ? [{ label: "Material Pick List", onClick: () => pickList(id) }] : []),
   { label: "Download PDF", onClick: () => pdf(id, true) },
 ];
@@ -180,6 +185,7 @@ export function expiryOf(pkd: string, value: string, unit: string): string {
 
 export function ManufacturingOrdersPage({ companyId, session }: { companyId: number; session: SignedIn }) {
   const view = Number(hashParam("view"));
+  if (view > 0 && hashParam("print") === "operator") return <OperatorCopy id={view} />;
   if (view > 0) return <OrderView companyId={companyId} id={view} session={session} />;
   if (hashParam("form") === "new") return <OrderView companyId={companyId} id={0} session={session} />;
   return <OrderList companyId={companyId} session={session} />;
@@ -369,6 +375,7 @@ type Fields = {
   best_before_unit: string;
   expiry_date: string;
   packing_notes: string;
+  cleaning_checklist: string;
 };
 type Added = { key: number; item: string; unit: string; per_unit: string; loss_pct: string };
 let nextKey = 1;
@@ -398,6 +405,7 @@ const blank = (): Fields => ({
   best_before_unit: "days",
   expiry_date: "",
   packing_notes: "",
+  cleaning_checklist: "",
 });
 const fieldsOf = (o: Order): Fields => ({
   branch: str(o.branch),
@@ -423,6 +431,7 @@ const fieldsOf = (o: Order): Fields => ({
   best_before_unit: o.best_before_unit || "days",
   expiry_date: str(o.expiry_date),
   packing_notes: o.packing_notes,
+  cleaning_checklist: o.cleaning_checklist,
 });
 const addedOf = (o: Order): Added[] =>
   o.lines.filter((l) => !l.from_bom).map((l) => ({ key: nextKey++, item: str(l.item), unit: str(l.unit), per_unit: l.per_unit, loss_pct: Number(l.loss_pct) ? l.loss_pct : "" }));
@@ -559,6 +568,8 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const jobWork = (version?.kind ?? o?.kind) === "job_work";
   const materialOf = (v: string) => materials.find((i) => String(i.id) === v);
   const unitOptions = (setup?.units ?? []).map((u) => ({ value: String(u.id), label: u.name }));
+  /** Pre-Production Cleaning for a new version (preview 10c): the company's checks, then the BOM's own. */
+  const cleaningFor = (v?: Version) => [setup?.cleaning_standard ?? "", v?.cleaning_notes ?? ""].map((x) => x.trim()).filter(Boolean).join("\n");
   const withExpiry = (next: Fields): Fields => (expiryTyped ? next : { ...next, expiry_date: expiryOf(next.pkd_date, next.best_before_value, next.best_before_unit) });
   const set = (patch: Partial<Fields>) => setFields(withExpiry({ ...fields, ...patch }));
   /** A new item: its units, its ★ version and its Pack Details from the item master. */
@@ -577,11 +588,12 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
       best_before_value: str(m?.best_before_value),
       best_before_unit: m?.best_before_unit || "days",
       packing_notes: v?.packing_notes ?? "",
+      cleaning_checklist: cleaningFor(v),
     });
   };
   const pickVersion = (value: string) => {
     const v = versions.find((x) => String(x.id) === value);
-    set({ bom: value, packing_notes: v?.packing_notes ?? "", customer: v?.kind === "job_work" ? str(v.customer) : "" });
+    set({ bom: value, packing_notes: v?.packing_notes ?? "", cleaning_checklist: cleaningFor(v), customer: v?.kind === "job_work" ? str(v.customer) : "" });
   };
   // Pkd Date follows the Start Date until it is changed by hand.
   const setStart = (value: string) => set({ start_date: value, pkd_date: fields.pkd_date === fields.start_date ? value : fields.pkd_date, due_date: fields.due_date < value ? value : fields.due_date });
@@ -613,7 +625,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                 Close MO
               </button>
             )}
-            {o && <ActionsMenu label="Print" items={printItems(o.id, open)} />}
+            {o && <ActionsMenu label="Print" items={printItems(companyId, o.id, open)} />}
             {mayEdit && (
               <button type="button" className={draft ? "link" : undefined} disabled={busy} onClick={() => save(false)}>
                 Save
@@ -836,6 +848,10 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                     Packing Notes
                     <textarea rows={2} value={fields.packing_notes} onChange={(ev) => set({ packing_notes: ev.target.value })} />
                   </label>
+                  <label className="wide">
+                    Pre-Production Cleaning
+                    <textarea rows={4} value={fields.cleaning_checklist} onChange={(ev) => set({ cleaning_checklist: ev.target.value })} placeholder="One check per line" />
+                  </label>
                 </div>
                 <p className="small">Copied from the item and the BOM version; changing them here does not change the item or the BOM. They print on the batch sheet.</p>
               </>
@@ -850,6 +866,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                     ["Best Before", o.best_before_value ? `${o.best_before_value} ${o.best_before_unit}` : ""],
                     ["Expiry Date", shortDate(o.expiry_date)],
                     ["Packing Notes", o.packing_notes],
+                    ["Pre-Production Cleaning", o.cleaning_checklist],
                   ]}
                 />
               )

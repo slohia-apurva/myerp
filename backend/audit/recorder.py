@@ -1198,6 +1198,7 @@ def _register() -> None:
                     "best_before_unit": "Best Before in",
                     "expiry_date": "Expiry Date",
                     "packing_notes": "Packing Notes",
+                    "cleaning_checklist": "Pre-Production Cleaning",
                     "materials_from": "Materials From",
                     "goods_to": "Goods Go To",
                 },

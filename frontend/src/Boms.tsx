@@ -69,6 +69,7 @@ export type Bom = {
   valid_from: string | null;
   notes: string;
   packing_notes: string;
+  cleaning_notes: string;
   status: string;
   status_label: string;
   is_active: boolean;
@@ -387,6 +388,7 @@ function BomView({ id, canEdit }: { id: number; canEdit: boolean }) {
                   ["Valid From", dmy(b.valid_from)],
                   ["Notes", b.notes],
                   ["Packing Notes", b.packing_notes],
+                  ["Cleaning Notes", b.cleaning_notes],
                 ] as [string, string][]
               )
                 .filter(([, v]) => v)
@@ -571,6 +573,7 @@ function BomForm(props: { title: string; bom: BomDetail | null; copyOf: BomDetai
   const [status, setStatus] = useState(b?.status ?? "active");
   const [notes, setNotes] = useState(from?.notes ?? "");
   const [packingNotes, setPackingNotes] = useState(from?.packing_notes ?? "");
+  const [cleaningNotes, setCleaningNotes] = useState(from?.cleaning_notes ?? "");
   const [makeDefault, setMakeDefault] = useState(false);
   const [disabled, setDisabled] = useState(b ? !b.is_active : false);
   const [lines, setLines] = useState<LineRow[]>(
@@ -621,6 +624,7 @@ function BomForm(props: { title: string; bom: BomDetail | null; copyOf: BomDetai
       status,
       notes,
       packing_notes: packingNotes,
+      cleaning_notes: cleaningNotes,
       lines: lines.filter((l) => l.item).map((l) => ({ item: Number(l.item), qty: l.qty || "0", unit: Number(l.unit) || null, loss_pct: l.loss_pct || "0" })),
       byproducts: byRows.filter((x) => x.item).map((x) => ({ item: Number(x.item), qty: x.qty || "0", unit: Number(x.unit) || null, kind: x.kind, rate: x.rate || "0" })),
     };
@@ -738,6 +742,11 @@ function BomForm(props: { title: string; bom: BomDetail | null; copyOf: BomDetai
             Packing Notes
             <textarea rows={2} value={packingNotes} onChange={(e) => setPackingNotes(e.target.value)} placeholder="e.g. Pouch 12 µ, 24 pouches a carton, carton taped twice" />
             <span className="small">Copied onto each Manufacturing Order, where they can be changed; they print on its batch sheet.</span>
+          </label>
+          <label className="wide">
+            Cleaning Notes
+            <textarea rows={2} value={cleaningNotes} onChange={(e) => setCleaningNotes(e.target.value)} placeholder="e.g. After flavoured tea: food-grade alcohol wipe of hopper and jaws" />
+            <span className="small">This product's own checks before production, one per line. They follow the company's Pre-Production Cleaning list on each Manufacturing Order.</span>
           </label>
         </div>
         {jobFor && chosen && !(chosen.item_type === "service" && chosen.delivery_hsn) && (

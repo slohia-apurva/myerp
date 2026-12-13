@@ -674,6 +674,10 @@ export const MANUAL: Chapter[] = [
               'Tick "Print a small Lord Ganesha image…" to print a small image at the top centre of the first page of every printout: purchase orders, reports and all other prints. "Use our own image…" puts your own PNG or JPG (up to 300 KB) in its place; "Use the standard image" brings the standard one back. The image is saved as soon as it is chosen. When editing a saved company, "Bank Account for Payment" picks one of the company\'s bank ledgers and "UPI ID" takes an ID like apurvam@hdfcbank: sales orders then print a "Payment Details" box with the bank, account number and IFSC, and a "Scan to pay" QR code that opens the customer\'s UPI app with the order total filled in.',
             ],
             [
+              "Production",
+              'Shown when editing a saved company that uses Production. "Pre-Production Cleaning" holds the checks before any production starts, one per line. Each new Manufacturing Order starts with them, followed by the BOM version\'s own "Cleaning Notes", and the "Production Order (Operator Copy)" prints them with "Done", "By" and "Time" boxes and a QC release.',
+            ],
+            [
               "Attachments",
               'Shown when editing a saved company. Under "Attachment Needed to Submit", tick each entry type (Purchase Order, Goods Receipt, Purchase Invoice) that must have at least one file in its "Attachments" box before it can be submitted. "Save" still keeps a draft without a file; "Submit" without one saves the draft and asks for the file. New entry types join the list unticked as they are built.',
             ],
@@ -1666,7 +1670,10 @@ export const MANUAL: Chapter[] = [
             item's units), "Valid From", "Status", "Notes" and
             "Packing Notes" (how to pack it: pouch, cartons, sealing). The
             Packing Notes are copied onto each Manufacturing Order, where they
-            can be changed, and print on its batch sheet.
+            can be changed, and print on its batch sheet. "Cleaning Notes" are
+            this product's own checks before production (for example after a
+            flavoured tea), one per line: each order lists them after the
+            company's "Pre-Production Cleaning" checks.
           </li>
           <li>
             Under "Materials" add each material with its "Qty" (for the
@@ -5219,7 +5226,9 @@ export const MANUAL: Chapter[] = [
           <li>
             "Pack Details" are copied from the item ("MRP (₹)", "USP (₹)" with
             "USP Per", "Batch No", "Best Before") and from the BOM version
-            ("Packing Notes"). Change them here for this order; the item and
+            ("Packing Notes"). "Pre-Production Cleaning" starts as the
+            company's checks plus the BOM version's "Cleaning Notes", one per
+            line. Change them here for this order; the item and
             the BOM stay as they are. "Pkd Date" starts as the Start Date.
             "Expiry Date" is worked out as the Pkd Date plus the Best Before,
             the day before the period ends (packed 24/11/2026, 18 months:
@@ -5279,6 +5288,21 @@ export const MANUAL: Chapter[] = [
           and on a submitted order the "Material Pick List" for the store,
           sorted by bin, with a tick box per row and "Picked By" and "Checked
           By".
+        </p>
+        <p>
+          "Production Order (Operator Copy)" is one A4 sheet to hand to the
+          operators, with no rates or values: the order number as a barcode,
+          what to make and by when, the Pack Details to print on the pack, "How
+          To Pack" (what goes into one unit and how many units go into each
+          bigger packing, from the item's units), the "Pre-Production
+          Cleaning" checks with "Done", "By" and "Time" boxes, "Line cleared
+          by" and "QC release to start", the BOM's Packing Notes as
+          numbered steps with "Done" and "By" boxes, the "Materials To Collect"
+          with how much is needed, how much was "Sent To Floor" by Material
+          Issues (less returns), what is "Still To Send" and the bins and
+          packages still to come from the pick list, and a "Daily Output
+          Log" and "Quality Checks" to fill in by hand. Each day's output is
+          then entered in MyERP as a Production Entry.
         </p>
         <Note>
           "Close MO" ends an open order made short: what is still to make is no

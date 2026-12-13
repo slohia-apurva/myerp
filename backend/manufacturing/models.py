@@ -48,6 +48,9 @@ class Bom(models.Model):
     notes = models.CharField(max_length=200, blank=True)
     # How to pack it (Sidharth, 2026-11-23): copied onto each Manufacturing Order.
     packing_notes = models.TextField(blank=True)
+    # This product's own checks before production (Sidharth, 2026-12-12, preview 10c), added to
+    # the company's Pre-Production Cleaning list on each Manufacturing Order.
+    cleaning_notes = models.TextField(blank=True)
     status = models.CharField(max_length=8, choices=STATUSES, default=ACTIVE)
     is_active = models.BooleanField(default=True)  # cleared by the "Disabled" tick
     created_by = models.ForeignKey(
@@ -173,6 +176,9 @@ class ManufacturingOrder(models.Model):
     best_before_unit = models.CharField(max_length=6, choices=Item.PERIODS, default=DAYS)
     expiry_date = models.DateField(null=True, blank=True)
     packing_notes = models.TextField(blank=True)
+    # Pre-Production Cleaning: the company's list and the BOM version's Cleaning Notes, one check
+    # per line, changeable on the order (preview 10c).
+    cleaning_checklist = models.TextField(blank=True)
     made_qty = models.DecimalField(**QTY, default=0)  # in the order's unit, by Production Entries
     status = models.CharField(max_length=12, choices=STATUSES, default=DRAFT)
     cancel_reason = models.CharField(max_length=200, blank=True)

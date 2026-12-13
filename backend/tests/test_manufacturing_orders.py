@@ -141,6 +141,13 @@ def test_pack_details_and_the_expiry_date(owner, world):  # noqa: F811
     assert (mo["expiry_date"], mo["usp"], mo["usp_per_name"]) == (
         datetime.date(2028, 5, 23).isoformat(), "1.20", "kg",
     )  # fmt: skip
+    # The Operator Copy (preview 10) reads how the item is packed from its units.
+    full = call(owner, "get", f"manufacturing-orders/{mo['id']}/").json()
+    packs = full["pack_levels"]
+    levels = [(v["unit_name"], v["contains_qty"], v["contains_unit_name"]) for v in packs]
+    assert levels == [(full["unit_name"], "24", full["stock_unit_name"])]
+    assert full["letterhead"]["name"]
+    assert [ln["issued"] for ln in full["lines"]] == ["0"] * len(full["lines"])
     form = call(owner, "get", f"{url(w)}form/").json()
     tea = next(i for i in form["makes"] if i["id"] == w["tea"])
     assert [v["is_default"] for v in tea["versions"]] == [True, False]
@@ -203,3 +210,31 @@ def test_list_pages_searches_and_sorts_on_the_server(owner, world):  # noqa: F81
     name = mo["item_name"][:4]
     assert _page_ids(owner, url(w), item_name=name, bom=mo["bom_number"]) == [mo["id"]]
     assert _page_ids(owner, url(w), status="completed") == []
+
+
+def test_pre_production_cleaning_comes_from_the_company_and_the_bom(owner, world):  # noqa: F811
+    """Preview 10c (Sidharth, 2026-12-12): the company's checks, then the BOM version's
+    own Cleaning Notes, copied onto the order and changeable there."""
+    from core.models import Company
+    from manufacturing.orders import cleaning_for
+
+    w = world
+    with use_tenant(w["tenant"]):
+        Company.objects.filter(pk=w["company"]).update(
+            cleaning_checklist="Line emptied of the last product\nFloor swept"
+        )
+    lines = [line(w["loose"], "2.4", w["kg"])]
+    made = call(owner, "post", "boms/", bom(w, "tea", lines, cleaning_notes="Alcohol wipe of jaws"))
+    assert made.status_code == 201, made.json()
+    assert made.json()["cleaning_notes"] == "Alcohol wipe of jaws"
+    form = call(owner, "get", f"{url(w)}form/").json()
+    assert form["cleaning_standard"] == "Line emptied of the last product\nFloor swept"
+    tea = next(i for i in form["makes"] if i["id"] == w["tea"])
+    assert tea["versions"][0]["cleaning_notes"] == "Alcohol wipe of jaws"
+    with use_tenant(w["tenant"]):
+        version = Bom.objects.get(pk=made.json()["id"])
+        start = cleaning_for(Company.objects.get(pk=w["company"]), version)
+    assert start == "Line emptied of the last product\nFloor swept\nAlcohol wipe of jaws"
+    mo = call(owner, "post", url(w), order(w, cleaning_checklist=start + "\nNew gloves")).json()
+    assert mo["cleaning_checklist"].endswith("Alcohol wipe of jaws\nNew gloves")
+    assert mo["cleaning_standard"].startswith("Line emptied")

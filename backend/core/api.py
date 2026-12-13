@@ -160,6 +160,7 @@ class CompanySerializer(serializers.ModelSerializer):
             "payment_ledger",
             "payment_ledger_name",
             "upi_id",
+            "cleaning_checklist",
             "attachments_required",
             "attachment_types",
             "deduct_194q",
@@ -653,6 +654,7 @@ class CompanyDetailView(APIView):
             "print_ganesha",
             "payment_ledger",
             "upi_id",
+            "cleaning_checklist",
             "attachments_required",
             "deduct_194q",
         ]
