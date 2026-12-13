@@ -31,6 +31,7 @@ SEE = {
     "debit_note": ("purchase.view",),
     "bill_of_entry": ("purchase.view",),
     "supplier_complaint": ("purchase.view",),
+    "quality_inspection": ("quality.view", "purchase.view", "stock.view"),
     "tds_adjustment": ("accounts.view",),
     "payment": ("accounts.view",),
     "tds_payment": ("accounts.view",),
@@ -70,6 +71,7 @@ SHORT = {
     "debit_note": "Debit Note",
     "bill_of_entry": "Bill of Entry",
     "supplier_complaint": "Complaint",
+    "quality_inspection": "QC",
     "tds_adjustment": "TDS Adjustment",
     "payment": "Payment",
     "tds_payment": "TDS Payment",
@@ -111,6 +113,7 @@ def _date(obj):
         "pay_date",
         "boe_date",
         "complaint_date",
+        "inspection_date",
         "request_date",
         "transfer_date",
         "entry_date",
@@ -129,6 +132,10 @@ def _note(kind: str, obj) -> str:
         return " · ".join(b for b in (obj.supplier.name, _what(obj)) if b)
     if kind == "supplier_complaint":
         return " · ".join(b for b in (obj.complaint_type, rupees(obj.value_affected)) if b)
+    if kind == "quality_inspection":
+        batch = f"batch {obj.batch.number}" if obj.batch_id else ""
+        result = obj.get_result_display() if obj.result else ""
+        return " · ".join(b for b in (obj.item.name, batch, result) if b)
     bits = []
     if kind == "credit_note":
         bits.append(obj.get_kind_display())
@@ -236,6 +243,14 @@ def _grn(r):
         ("Billed", [("bill_of_entry", r.bills_of_entry.all()), ("purchase_invoice", invoices)]),
         ("Returns and Notes", [("purchase_return", returns), ("debit_note", notes)]),
         ("Complaints", [("supplier_complaint", _complaints_of(invoices))]),
+        ("Quality Checks", [("quality_inspection", r.inspections.all())]),
+    ]
+
+
+def _qi(qi):
+    r = qi.receipt
+    return PURCHASE_CHAIN, [
+        ("Came From", [("purchase_order", _orders_of([r])), ("goods_receipt", [r])]),
     ]
 
 
@@ -591,6 +606,7 @@ def _models():
         PurchaseInvoice,
         PurchaseOrder,
         PurchaseReturn,
+        QualityInspection,
         SupplierComplaint,
         TdsAdjustment,
         TdsPayment,
@@ -609,6 +625,7 @@ def _models():
     return {
         "material_request": (MaterialRequest, _mr),
         "supplier_complaint": (SupplierComplaint, _sc),
+        "quality_inspection": (QualityInspection, _qi),
         "bill_of_entry": (BillOfEntry, _boe),
         "purchase_order": (PurchaseOrder, _po),
         "goods_receipt": (GoodsReceipt, _grn),

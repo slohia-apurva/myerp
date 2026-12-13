@@ -1,6 +1,6 @@
 """Purchase orders and goods receipts keep files in the Attachments box."""
 
-from buying import debit_notes, invoices, receipts, returns, tds_check
+from buying import debit_notes, inspections, invoices, receipts, returns, tds_check
 from buying.api import _order
 from core import attachments
 
@@ -37,6 +37,7 @@ def _debit_note(request, pk: int) -> attachments.Found:
 
 attachments.register("purchase_order", _purchase_order, "Purchase Order")
 attachments.register("goods_receipt", _goods_receipt, "Goods Receipt")
+attachments.register(inspections.KIND, inspections._find, "Quality Inspection")
 attachments.register("purchase_invoice", _purchase_invoice, "Purchase Invoice")
 attachments.register("purchase_return", _purchase_return, "Purchase Return")
 attachments.register("debit_note", _debit_note, "Debit Note")

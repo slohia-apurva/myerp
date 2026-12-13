@@ -89,6 +89,7 @@ DOCUMENT_TYPES = [
     ("purchase_return", "Purchase return", "PR", False),
     ("bill_of_entry", "Bill of entry (customs)", "BOE", False),
     ("supplier_complaint", "Supplier complaint", "SC", False),
+    ("quality_inspection", "Quality inspection", "QI", False),
     ("tds_adjustment", "TDS adjustment", "TDSA", False),
     ("payment", "Payment", "PAY", False),
     ("tds_payment", "TDS payment", "TDSP", False),

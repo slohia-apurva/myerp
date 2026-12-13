@@ -2779,6 +2779,77 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "quality-inspections",
+    title: "Quality inspection",
+    summary:
+      "Checking a batch held in Quarantine after a goods receipt, then passing or rejecting it.",
+    body: (
+      <>
+        <p>
+          A submitted goods receipt makes one waiting inspection for every new
+          batch of an item ticked "Quality Check on Receipt" (see "Quality
+          check lists" for which list is used). Until the inspection is
+          submitted the batch is "Quarantine": it is in stock but never picked,
+          issued or sold. No stock or ledger entry is made by an inspection.
+        </p>
+        <h3>Inspect a batch</h3>
+        <ol>
+          <li>
+            Click "Entry" in the top menu, then "Quality", then "Quality
+            Inspection". The "Waiting" view lists the batches still to check,
+            oldest first; double-click one (or click its bell notice, or the
+            link in the goods receipt's "Quality Inspections" box).
+          </li>
+          <li>
+            "What Came In" shows the goods receipt, supplier, item, batch and
+            quantity, the "Check List" used (the item's, or its item group's,
+            plus the supplier's "Extra Checks") and who checks it. Set the
+            "Inspection Date" if it is not today.
+          </li>
+          <li>
+            "Packages To Open" marks the bags to open and sample, spread over
+            the batch (√n + 1 unless the list says otherwise). Click a bag to
+            add or take it off.
+          </li>
+          <li>
+            In "Checks", answer each check. A check marked "Each Package" gets
+            one answer per bag opened. The "Result" column shows "Pass", "Fail"
+            or "Not Done" as you type. Add the certificate of analysis, lab
+            report or photos in "Attachments" (files on the goods receipt count
+            too).
+          </li>
+          <li>
+            In "Result" pick "Pass Whole Batch" or "Reject Whole Batch", add
+            "Remarks" if needed, and click "Submit" ("Save" keeps it as a
+            draft).
+          </li>
+        </ol>
+        <ul>
+          <li>Pass makes the batch "Released": it can be picked and issued.</li>
+          <li>
+            Reject makes the batch "Rejected": it is held for good and the
+            Purchase role and Owners get a bell notice, so it can be sent back
+            with a Purchase Return.
+          </li>
+          <li>
+            A failed "Must Pass" check stops "Pass Whole Batch". Only an Owner
+            may then tick "Release Anyway" and give the reason; it is shown on
+            the inspection for good.
+          </li>
+          <li>
+            If the check list names a role in "Checked By (Role)", only that
+            role (or an Owner) can submit.
+          </li>
+          <li>
+            Only an Owner can cancel an inspection ("Cancel", with the reason):
+            the batch goes back to "Quarantine" and the receipt can then be
+            cancelled too.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
     id: "brands",
     title: "Brands",
     summary:
@@ -5913,13 +5984,30 @@ export const MANUAL: Chapter[] = [
             cancelled receipt keeps its bags, marked "Cancelled".
           </li>
           <li>
-            New batches of items marked "QC required" start as "Quarantine";
-            release them on the Batches screen once checked. The "Quality
-            Check" box records the carton (CFC) condition, whether the batch
-            code printed on the packs matches, and who checked ("Checked By",
-            from the same "Stores" people).
+            Makes a "Quality Inspection" for every new batch of an item ticked
+            "Quality Check on Receipt": the batch starts as "Quarantine" and is
+            not picked or issued until the inspection passes it (Entry ›
+            Quality › Quality Inspection). People with the Quality role and
+            Owners get a bell notice. The receipt's "Quality Inspections" box
+            lists them with their result, and the list's "Quality" column says
+            "Waiting", "Passed" or "Failed". A receipt with a submitted
+            inspection cannot be cancelled until an Owner cancels the
+            inspection.
           </li>
         </ul>
+        <h3>Receipt Checks</h3>
+        <p>
+          When the company has "Receipt Checks" (Admin › Quality Settings), the
+          form shows them in a "Receipt Checks" box: answer each one while
+          unloading ("Pass" or "Fail", a reading or a pick, with a "Note" if
+          needed); a "Document" check passes once its file is in
+          "Attachments". The "Result" column shows "Pass", "Fail" or "Not
+          Done" as you answer. Submit needs every check answered; a failed
+          check does not stop the receipt but stays on record and is shown on
+          each inspection of its batches. A company without Receipt Checks
+          keeps the older "Quality Check" box (carton condition, batch code
+          print, "Checked By").
+        </p>
         <h3>Ledger Posting</h3>
         <p>
           Once a receipt is saved, its "Ledger Posting" box shows the book

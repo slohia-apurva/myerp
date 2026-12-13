@@ -2496,3 +2496,126 @@ class Form131(models.Model):
 
     def __str__(self) -> str:
         return f"Form 131 {self.pan} {self.quarter_start:%m-%Y}"
+
+
+class QualityCheckFields(models.Model):
+    """A check copied from a Quality Check List (core.QualityCheck) onto an
+    entry, so a later change of the list leaves the entry as it was, and its
+    answer."""
+
+    position = models.PositiveSmallIntegerField()
+    name = models.CharField(max_length=100)
+    kind = models.CharField(max_length=10)
+    description = models.CharField(max_length=200, blank=True)
+    min_value = models.DecimalField(**QTY, null=True, blank=True)
+    max_value = models.DecimalField(**QTY, null=True, blank=True)
+    unit = models.CharField(max_length=20, blank=True)
+    choices = models.CharField(max_length=300, blank=True)
+    must_pass = models.BooleanField(default=False)
+    photo = models.BooleanField(default=False)
+    # The answer: Pass / Fail, a reading, a choice; `passed` is worked out on save.
+    passed = models.BooleanField(null=True, blank=True)
+    reading = models.DecimalField(**QTY, null=True, blank=True)
+    answer = models.CharField(max_length=100, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        abstract = True
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class GoodsReceiptCheck(QualityCheckFields):
+    """One of the company's "Receipt Checks" (Admin > Quality Settings), answered
+    on a goods receipt while unloading (Sidharth, 2026-12-12, mockups/quality-
+    receiving/2): vehicle clean, seal intact, no pests, cartons dry."""
+
+    receipt = models.ForeignKey(
+        GoodsReceipt, on_delete=models.CASCADE, related_name="receipt_checks"
+    )
+
+    class Meta(QualityCheckFields.Meta):
+        pass
+
+
+class QualityInspection(models.Model):
+    """Entry > Quality > Quality Inspection (Sidharth, 2026-12-12, mockups/
+    quality-receiving/3): the checks on one batch received on a goods receipt,
+    for an item ticked "Quality check on receipt". Made as a draft when the
+    receipt is submitted; its checks are copied from the item's list (else its
+    group's) and the supplier's extra checks. Submit passes the batch (Released)
+    or rejects it (Rejected). Moves no stock and posts nothing."""
+
+    DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
+    STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
+    PASS, REJECT = "pass", "reject"
+    RESULTS = [(PASS, "Pass Whole Batch"), (REJECT, "Reject Whole Batch")]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
+    number = models.CharField(max_length=30, blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    receipt = models.ForeignKey(GoodsReceipt, on_delete=models.PROTECT, related_name="inspections")
+    receipt_line = models.ForeignKey(
+        GoodsReceiptLine, on_delete=models.PROTECT, related_name="inspections"
+    )
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    # None for an item that keeps no batches: the result is recorded, nothing is held.
+    batch = models.ForeignKey(
+        "core.Batch", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    supplier = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="+")
+    # In the item's stock unit, and the packages it came in.
+    qty = models.DecimalField(**QTY, default=Decimal("0"))
+    package_count = models.PositiveIntegerField(default=0)
+    # The packages picked to open (core.Package ids).
+    sample = models.JSONField(default=list, blank=True)
+    check_list_name = models.CharField(max_length=210, blank=True)
+    # Who may submit (the list's "Checked By (Role)"); empty: anyone with Quality rights.
+    checked_by_role = models.ForeignKey(
+        "accounts.Role", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    inspection_date = models.DateField()
+    result = models.CharField(max_length=8, choices=RESULTS, blank=True)
+    remarks = models.CharField(max_length=300, blank=True)
+    # An Owner released it though a "must pass" check failed, and why.
+    released_anyway = models.BooleanField(default=False)
+    anyway_reason = models.CharField(max_length=200, blank=True)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-inspection_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                "company", "number", condition=~models.Q(number=""), name="qi_number_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number or f"Draft quality inspection {self.pk}"
+
+
+class QualityInspectionCheck(QualityCheckFields):
+    """One check of an inspection. A check made on each package opened keeps one
+    reading or Pass / Fail per package in `readings` ({package id: value})."""
+
+    inspection = models.ForeignKey(
+        QualityInspection, on_delete=models.CASCADE, related_name="checks"
+    )
+    # Where it came from: the item's (or group's) list, or the supplier's extras.
+    source = models.CharField(max_length=110, blank=True)
+    each_package = models.BooleanField(default=False)
+    readings = models.JSONField(default=dict, blank=True)
+
+    class Meta(QualityCheckFields.Meta):
+        pass
