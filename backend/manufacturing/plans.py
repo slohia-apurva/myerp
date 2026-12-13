@@ -20,7 +20,7 @@ bought shortages (one per preferred supplier), so the usual approval still happe
 from __future__ import annotations
 
 from collections import defaultdict
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 
 from django.db.models import Q
 from django.utils import timezone
@@ -168,6 +168,9 @@ def _materials(plan: ProductionPlan, needs: dict[int, dict]) -> list[dict]:
     rows = []
     for item_id, x in needs.items():
         item = x["item"]
+        # A whole shipper or box for a part of one; others to three decimals.
+        step = Decimal("1") if _whole(item) else Decimal("0.001")
+        x["qty"] = (x["qty"] / step).to_integral_value(ROUND_CEILING) * step
         stock, keep = have.get(item_id, ZERO), held.get(item_id, ZERO)
         free = max(stock - keep, ZERO)
         on_way = coming.get(item_id, ZERO)
@@ -197,7 +200,10 @@ def _materials(plan: ProductionPlan, needs: dict[int, dict]) -> list[dict]:
                 "shortage": _plain(short),
                 "unit_name": _short(item.stock_unit),
                 "state": state,
-                "used_by": [{"name": n, "qty": _plain(q)} for n, q in sorted(x["uses"].items())],
+                "used_by": [
+                    {"name": n, "qty": _plain(q.quantize(Decimal("0.001")))}
+                    for n, q in sorted(x["uses"].items())
+                ],
                 "supplier_name": item.preferred_supplier.name if item.preferred_supplier_id else "",
             }
         )
