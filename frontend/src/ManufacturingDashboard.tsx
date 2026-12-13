@@ -64,10 +64,11 @@ const num = (v: string) => Number(v).toLocaleString("en-IN");
 function WeekBars({ weeks }: { weeks: Home["weeks"] }) {
   const W = 420;
   const H = 140;
-  const left = 30;
   const pad = 20;
   const peak = Math.max(1, ...weeks.map((w) => w.count));
   const top = Math.ceil(peak / 2) * 2 || 2;
+  // Room for the widest axis figure, however large.
+  const left = Math.max(30, String(top).length * 6.5 + 10);
   const slot = (W - left) / weeks.length;
   const bw = Math.min(56, slot * 0.6);
   const y = (v: number) => pad + H - (v / top) * H;
@@ -221,10 +222,8 @@ export function ManufacturingDashboard({ session, companyId, tabs }: { session: 
                 <table className="report">
                   <thead>
                     <tr>
-                      <th>Order</th>
-                      <th>Item</th>
+                      <th>Order · Item · For</th>
                       <th className="num">Qty</th>
-                      <th>For</th>
                       <th>Due</th>
                       <th>Status</th>
                     </tr>
@@ -232,14 +231,14 @@ export function ManufacturingDashboard({ session, companyId, tabs }: { session: 
                   <tbody>
                     {data.orders.map((o) => (
                       <tr key={o.id}>
-                        <td className="nowrap">
-                          <Go href={`${base}/manufacturing-orders?view=${o.id}`}>{o.number}</Go>
+                        <td>
+                          <Go className="nowrap" href={`${base}/manufacturing-orders?view=${o.id}`}>{o.number}</Go>
+                          <div>{o.item}</div>
+                          {o.for && <div className="small">{o.for}</div>}
                         </td>
-                        <td>{o.item}</td>
                         <td className="num nowrap">
                           {num(o.qty)} {o.unit}
                         </td>
-                        <td className="small">{o.for}</td>
                         <td className="nowrap">
                           {dmy(o.due).slice(0, 5)}
                           <div className="small">{o.days < 0 ? `${plural(-o.days, "day", "days")} late` : o.days === 0 ? "today" : `in ${plural(o.days, "day", "days")}`}</div>

@@ -60,10 +60,11 @@ const OUT = "#c9a227";
 function BagBars({ days }: { days: BagDay[] }) {
   const W = 420;
   const H = 140;
-  const left = 30;
   const pad = 18;
   const peak = Math.max(1, ...days.flatMap((d) => [d.in, d.out]));
   const top = Math.ceil(peak / 5) * 5 || 5;
+  // Room for the widest axis figure, however large.
+  const left = Math.max(30, String(top).length * 6.5 + 10);
   const slot = (W - left) / Math.max(days.length, 1);
   const bw = Math.min(22, slot * 0.3);
   const y = (v: number) => pad + H - (v / top) * H;
@@ -226,9 +227,7 @@ export function WarehouseDashboard({ session, companyId, tabs }: { session: Sign
                 <table className="report">
                   <thead>
                     <tr>
-                      <th>Order</th>
-                      <th>Supplier</th>
-                      <th>Item</th>
+                      <th>Order · Supplier · Item</th>
                       <th className="num">Still to Come</th>
                       <th>Expected</th>
                       <th />
@@ -237,11 +236,11 @@ export function WarehouseDashboard({ session, companyId, tabs }: { session: Sign
                   <tbody>
                     {data.goods.map((g, i) => (
                       <tr key={`${g.order_id}-${i}`}>
-                        <td className="nowrap">
-                          <Go href={`${base}/purchase-orders?view=${g.order_id}`}>{g.number}</Go>
+                        <td>
+                          <Go className="nowrap" href={`${base}/purchase-orders?view=${g.order_id}`}>{g.number}</Go>
+                          <div className="home-party">{g.supplier}</div>
+                          <div className="home-item">{g.item}</div>
                         </td>
-                        <td>{g.supplier}</td>
-                        <td>{g.item}</td>
                         <td className="num nowrap">
                           {Number(g.pending).toLocaleString("en-IN")} {g.unit}
                         </td>
@@ -249,14 +248,13 @@ export function WarehouseDashboard({ session, companyId, tabs }: { session: Sign
                           {dmy(g.expected).slice(0, 5)}
                           <div className="small">{g.late ? `${plural(g.late, "day", "days")} late` : g.days === 0 ? "today" : g.days === 1 ? "tomorrow" : `in ${g.days} days`}</div>
                         </td>
-                        <td className="nowrap">
+                        <td className="home-actions">
                           {g.status === "late" && <span className="pill solid-bad">Late</span>}
                           {g.status === "today" && <span className="pill info">Today</span>}
                           {canReceive && (
                             <button
                               type="button"
                               className="secondary"
-                              style={{ marginLeft: 6 }}
                               title={g.draft ? "A draft is already saved: open it to finish and Submit" : undefined}
                               onClick={() => openTab(g.draft ? `${base}/goods-receipts?view=${g.draft}` : `${base}/goods-receipts?form=new&order=${g.order_id}`)}
                             >
@@ -299,8 +297,8 @@ export function WarehouseDashboard({ session, companyId, tabs }: { session: Sign
                         </td>
                         <td className="num">{p.lines}</td>
                         <td className="nowrap">
-                          {p.delivery ? dmy(p.delivery).slice(0, 5) : ""}{" "}
-                          <span className="small">{p.days === null ? "" : p.days < 0 ? `${plural(-p.days, "day", "days")} late` : p.days === 0 ? "today" : `in ${p.days} days`}</span>
+                          {p.delivery ? dmy(p.delivery).slice(0, 5) : ""}
+                          <div className="small">{p.days === null ? "" : p.days < 0 ? `${plural(-p.days, "day", "days")} late` : p.days === 0 ? "today" : `in ${p.days} days`}</div>
                         </td>
                         <td>
                           <span className={`pill ${p.status === "picked" ? "on" : "info"}`}>{p.status === "picked" ? "Picked" : "Open"}</span>
@@ -376,8 +374,7 @@ export function WarehouseDashboard({ session, companyId, tabs }: { session: Sign
                     <tr>
                       <th>Batch</th>
                       <th>Item</th>
-                      <th>Expiry</th>
-                      <th>Status</th>
+                      <th>Status · Expiry</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -387,9 +384,9 @@ export function WarehouseDashboard({ session, companyId, tabs }: { session: Sign
                           <Go href={`#/batches/${b.id}/trace`}>{b.number}</Go>
                         </td>
                         <td>{b.item}</td>
-                        <td className="nowrap">{b.expiry ? dmy(b.expiry) : ""}</td>
                         <td>
                           <span className={`pill ${b.kind === "bad" ? "solid-bad" : "warn"}`}>{b.label}</span>
+                          {b.expiry && <div className="small">{dmy(b.expiry)}</div>}
                         </td>
                       </tr>
                     ))}

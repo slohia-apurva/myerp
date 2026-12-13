@@ -88,12 +88,14 @@ export function Box({ title, link, href, children }: { title: string; link?: str
 export function MonthBars({ months, label = "Purchases by month" }: { months: { short: string; value: string; part: boolean }[]; label?: string }) {
   const W = 420;
   const H = 150;
-  const left = 40;
   const pad = 20;
   const peak = Math.max(1, ...months.map((m) => Number(m.value)));
   const step = Math.pow(10, Math.floor(Math.log10(peak)));
   const top = Math.ceil(peak / step / 2) * step * 2 || 1;
-  const slot = (W - left) / Math.max(months.length, 1);
+  // Room on the left for the widest axis figure ("1,500.0 L") and on the right for the last bar's figure.
+  const left = Math.max(40, `${lakh(top)} L`.length * 6.5 + 8);
+  const right = 14;
+  const slot = (W - left - right) / Math.max(months.length, 1);
   const bw = Math.min(64, slot * 0.6);
   const y = (v: number) => pad + H - (v / top) * H;
   return (
@@ -241,9 +243,7 @@ export function PurchaseDashboard({ session, companyId, tabs }: { session: Signe
                 <table className="report">
                   <thead>
                     <tr>
-                      <th>Order</th>
-                      <th>Supplier</th>
-                      <th>Item</th>
+                      <th>Order · Supplier · Item</th>
                       <th className="num">Still to Come</th>
                       <th>Expected</th>
                       <th />
@@ -252,11 +252,11 @@ export function PurchaseDashboard({ session, companyId, tabs }: { session: Signe
                   <tbody>
                     {data.goods.map((g, i) => (
                       <tr key={`${g.order_id}-${i}`}>
-                        <td className="nowrap">
-                          <Go href={`${base}/purchase-orders?view=${g.order_id}`}>{g.number}</Go>
+                        <td>
+                          <Go className="nowrap" href={`${base}/purchase-orders?view=${g.order_id}`}>{g.number}</Go>
+                          <div className="home-party">{g.supplier}</div>
+                          <div className="home-item">{g.item}</div>
                         </td>
-                        <td>{g.supplier}</td>
-                        <td>{g.item}</td>
                         <td className="num nowrap">
                           {Number(g.pending).toLocaleString("en-IN")} {g.unit}
                         </td>

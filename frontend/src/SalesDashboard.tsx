@@ -170,9 +170,7 @@ export function SalesDashboard({ session, companyId, tabs }: { session: SignedIn
                 <table className="report">
                   <thead>
                     <tr>
-                      <th>Order</th>
-                      <th>Customer</th>
-                      <th>Item</th>
+                      <th>Order · Customer · Item</th>
                       <th className="num">Still to Send</th>
                       <th>Delivery By</th>
                       <th />
@@ -181,11 +179,11 @@ export function SalesDashboard({ session, companyId, tabs }: { session: SignedIn
                   <tbody>
                     {data.orders.map((o, i) => (
                       <tr key={`${o.order_id}-${i}`}>
-                        <td className="nowrap">
-                          <Go href={`${base}/sales-orders?view=${o.order_id}`}>{o.number}</Go>
+                        <td>
+                          <Go className="nowrap" href={`${base}/sales-orders?view=${o.order_id}`}>{o.number}</Go>
+                          <div className="home-party">{o.customer}</div>
+                          <div className="home-item">{o.item}</div>
                         </td>
-                        <td>{o.customer}</td>
-                        <td>{o.item}</td>
                         <td className="num nowrap">
                           {Number(o.pending).toLocaleString("en-IN")} {o.unit}
                         </td>
@@ -249,8 +247,7 @@ export function SalesDashboard({ session, companyId, tabs }: { session: SignedIn
                 <table className="report">
                   <thead>
                     <tr>
-                      <th>Invoice</th>
-                      <th>Customer</th>
+                      <th>Invoice · Customer</th>
                       <th>Transporter</th>
                       <th>Status</th>
                     </tr>
@@ -258,8 +255,10 @@ export function SalesDashboard({ session, companyId, tabs }: { session: SignedIn
                   <tbody>
                     {data.shipments.map((s) => (
                       <tr key={`${s.awb}-${s.invoice}`}>
-                        <td className="nowrap">{s.invoice_id ? <Go href={`${base}/sales-invoices?view=${s.invoice_id}`}>{s.invoice}</Go> : s.invoice}</td>
-                        <td>{s.customer}</td>
+                        <td>
+                          {s.invoice_id ? <Go className="nowrap" href={`${base}/sales-invoices?view=${s.invoice_id}`}>{s.invoice}</Go> : <span className="nowrap">{s.invoice}</span>}
+                          <div className="home-party">{s.customer}</div>
+                        </td>
                         <td>
                           {s.transporter}
                           <div className="small">{s.awb}</div>
