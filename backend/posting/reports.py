@@ -51,6 +51,8 @@ PAGES = {
     "opening_stock": "opening-stock",
     "stock_adjustment": "stock-adjustments",
     "manufacturing_order": "manufacturing-orders",
+    "material_issue": "material-issues",
+    "material_return": "material-returns",
     "erpnext_entry": "erpnext-entries",
     "erpnext_entry_in": "erpnext-entries",
 }
@@ -81,6 +83,8 @@ NAMES = {
     "opening_stock": "Opening Stock",
     "stock_adjustment": "Stock Adjustment",
     "manufacturing_order": "Manufacturing Order",
+    "material_issue": "Material Issue",
+    "material_return": "Material Return",
     "erpnext_entry": "ERPNext Entry",
     "erpnext_entry_in": "ERPNext Entry (second branch)",
     "stock_recost": "Stock Re-cost",

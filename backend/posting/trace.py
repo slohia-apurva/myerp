@@ -207,6 +207,15 @@ def _transfers(ids):
     return out
 
 
+def _material_issues(ids):
+    from manufacturing.models import MaterialIssue
+
+    return {
+        e.pk: {"to": f"Production {e.order.number}", "orders": [], "bills": [], "note": e.notes}
+        for e in MaterialIssue.objects.filter(pk__in=ids).select_related("order")
+    }
+
+
 DESCRIBE = {
     "goods_receipt": _goods_receipts,
     "purchase_return": _purchase_returns,
@@ -218,6 +227,7 @@ DESCRIBE = {
     "opening_stock": _opening_stock,
     "stock_adjustment": _stock_adjustments,
     "stock_transfer": _transfers,
+    "material_issue": _material_issues,
 }
 
 
