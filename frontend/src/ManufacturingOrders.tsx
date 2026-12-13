@@ -102,6 +102,8 @@ type Order = Materials & {
   packing_notes: string;
   cleaning_checklist: string;
   cleaning_standard: string;
+  /** The sales orders it makes for (Sidharth, 2026-12-12, preview 9). */
+  for_sales?: ForSale[];
   cancel_reason: string;
   created_by_name: string;
   created_at: string;
@@ -109,6 +111,7 @@ type Order = Materials & {
   submitted_by_name: string;
   closed_at: string | null;
 };
+type ForSale = { id: number; sales_order: number; number: string; customer_name: string; order_date: string; delivery_date: string | null; qty: string; covered: boolean; added_at: string };
 type Unit = { unit: number; name: string; whole_numbers: boolean; factor: string };
 type Version = { id: number; number: string; version: number; name: string; is_default: boolean; kind: string; customer: number | null; packing_notes: string; cleaning_notes: string };
 type Make = {
@@ -520,6 +523,14 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
     }
     setBusy(false);
   };
+  /** Take a sales order off the draft: its quantity comes off too; nothing left deletes the draft. */
+  const removeSale = (r: ForSale) => {
+    if (!o) return;
+    setBusy(true);
+    api<Order | { deleted: true }>(`v1/manufacturing-orders/${o.id}/for-sales/${r.id}/remove/`, {})
+      .then((x) => ("deleted" in x ? openTab(ordersBase(companyId)) : take(x)), (err) => setError(err))
+      .finally(() => setBusy(false));
+  };
   const save = (submit: boolean) => {
     const num = (v: string) => (v.trim() === "" ? null : v.trim());
     const body = {
@@ -800,6 +811,60 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               )
             )}
           </Fold>
+          {o && (o.for_sales ?? []).length > 0 && (
+            <Fold title="For Sales Orders" open summary={`${o.for_sales!.length} sales order${o.for_sales!.length === 1 ? "" : "s"}`}>
+              <table className="grid">
+                <thead>
+                  <tr>
+                    <th>Sales Order</th>
+                    <th>Customer</th>
+                    <th>Order Date</th>
+                    <th>Delivery</th>
+                    <th className="num">Short Qty Added</th>
+                    <th>Added On</th>
+                    {draft && mayEdit && <th />}
+                  </tr>
+                </thead>
+                <tbody>
+                  {o.for_sales!.map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        <a href={`#/companies/${companyId}/sales-orders?view=${r.sales_order}`}>{r.number || "Draft"}</a>
+                      </td>
+                      <td>{r.customer_name}</td>
+                      <td>{shortDate(r.order_date)}</td>
+                      <td>{shortDate(r.delivery_date)}</td>
+                      <td className="num">{r.covered ? "Covered (nothing added)" : `${r.qty} ${o.unit_name}`}</td>
+                      <td>{new Date(r.added_at).toLocaleString("en-IN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
+                      {draft && mayEdit && (
+                        <td>
+                          <button type="button" className="link danger" disabled={busy} onClick={() => removeSale(r)}>
+                            Remove
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={4}>
+                      <b>Total for sales orders</b>
+                    </td>
+                    <td className="num">
+                      <b>
+                        {o.for_sales!.reduce((t, r) => t + Number(r.qty), 0).toLocaleString("en-IN", { maximumFractionDigits: 3 })} {o.unit_name}
+                      </b>
+                    </td>
+                    <td colSpan={draft && mayEdit ? 2 : 1} />
+                  </tr>
+                </tfoot>
+              </table>
+              <p className="small">
+                A sales order short of this product adds its shortage to this order while it is a draft. Cancelling a sales order, or "Remove", takes its quantity back off; once submitted, the quantity stays and the next sales order starts a new draft.
+              </p>
+            </Fold>
+          )}
           <Fold title="Pack Details" open summary={[fields.batch_no && `Batch ${fields.batch_no}`, fields.expiry_date && `Expiry ${shortDate(fields.expiry_date)}`].filter(Boolean).join(" · ")}>
             {mayEdit && draft ? (
               <>

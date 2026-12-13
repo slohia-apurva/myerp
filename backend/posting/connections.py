@@ -213,7 +213,7 @@ def _po(o):
     )
     invoices = PurchaseInvoice.objects.filter(receipts__in=receipts)
     return PURCHASE_CHAIN, [
-        ("Came From", [("sales_order", [o.sales_order] if o.sales_order_id else [])]),
+        ("Came From", [("sales_order", _sales_of(o))]),
         (
             "Received and Billed",
             [
@@ -463,7 +463,12 @@ def _so(o):
             "Made For It",
             [
                 ("purchase_order", o.purchase_orders.all()),
-                ("manufacturing_order", ManufacturingOrder.objects.filter(sales_order=o)),
+                (
+                    "manufacturing_order",
+                    ManufacturingOrder.objects.filter(
+                        Q(sales_order=o) | Q(for_sales__sales_order=o)
+                    ).distinct(),
+                ),
                 ("stock_transfer", o.stock_transfers.all()),
                 ("material_request", o.material_requests.all()),
             ],
@@ -560,6 +565,14 @@ def _requests_for(mo):
     from selling.models import MaterialRequest
 
     return MaterialRequest.objects.filter(lines__uses__contains=[{"mo": mo.pk}]).distinct()
+
+
+def _sales_of(o):
+    """The sales orders a manufacturing order makes for (preview 9), its own first."""
+    from selling.models import SalesOrder
+
+    ids = {o.sales_order_id, *o.for_sales.values_list("sales_order", flat=True)} - {None}
+    return SalesOrder.objects.filter(pk__in=ids).order_by("pk")
 
 
 def _mo(o):

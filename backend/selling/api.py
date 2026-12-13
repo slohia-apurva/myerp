@@ -1112,6 +1112,12 @@ class OrderCancelView(APIView):
             cancel(p, request.user, "The sales order was cancelled.")
         # Draft material requests to the customer are no longer needed.
         o.material_requests.filter(status="draft").delete()
+        # Its quantity comes off draft manufacturing orders made or grown for it
+        # (Sidharth, 2026-12-12, preview 9); a draft left with nothing is deleted.
+        from manufacturing.orders import take_back
+
+        for row in o.made_on_mos.select_related("order"):
+            take_back(row)
         return Response(_fresh(o))
 
 

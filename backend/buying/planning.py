@@ -444,16 +444,24 @@ def _mo_qty(item: Item, plan, need: Decimal, factors) -> tuple[Unit, Decimal]:
     return item.stock_unit, round_up(need, item.min_order_qty, whole)
 
 
-def make_mo(so, item: Item, qty: Decimal, unit, user, today, why: str):
+def make_mo(so, item: Item, qty: Decimal, unit, user, today, why: str, need=None):
     """A DRAFT manufacturing order for the order's shortage, with the item's
-    default BOM version and Pack Details, its materials from that version."""
+    default BOM version and Pack Details, its materials from that version. When a
+    draft for the same product, branch and (job work) customer is already there, the
+    shortage (`need`, stock unit, without a second Retention Sample) is added to it
+    instead (Sidharth, 2026-12-12, preview 9). Gives the order and whether it grew."""
     from manufacturing import orders as mfg
-    from manufacturing.models import ManufacturingOrder
+    from manufacturing.models import Bom, ManufacturingOrder, MoSalesOrder
 
     boms = mfg.versions(item)
     if not boms:
         raise ValidationError({"bom": [f"{item.name} has no active BOM."]})
     due = max(so.delivery_date or today, today)
+    customer = boms[0].customer if boms[0].kind == Bom.JOB_WORK else None
+    draft = mfg.draft_for(so.company, so.branch, item, customer)
+    if draft is not None:
+        mfg.grow(draft, so, mfg.in_order_unit(draft, qty if need is None else need), due)
+        return draft, True
     data = {
         "branch": so.branch_id,
         "order_date": today,
@@ -477,7 +485,30 @@ def make_mo(so, item: Item, qty: Decimal, unit, user, today, why: str):
     }
     mo = ManufacturingOrder(company=so.company, created_by=user)
     mfg._save(mo, data)
-    return mo
+    MoSalesOrder.objects.create(order=mo, sales_order=so, qty=mo.qty)
+    return mo, False
+
+
+def cover(so, branch, item: Item, expected: Decimal) -> None:
+    """A sales order that needs nothing new because a draft or open manufacturing order
+    already makes enough (Sidharth, 2026-12-12): listed on that order as covered."""
+    from manufacturing import orders as mfg
+    from manufacturing.models import ManufacturingOrder as MO
+    from manufacturing.models import MoSalesOrder
+
+    rows = mfg.incoming_lines(branch, [item.pk])
+    making = _in_stock_units(rows, _factors([item.pk])).get(item.pk, ZERO)
+    if making <= 0 or expected - making >= 0:
+        return  # stock alone is enough, or nothing is being made
+    mo = (
+        MO.objects.filter(branch=branch, item=item, status__in=[MO.DRAFT, *MO.OPEN])
+        .order_by("created_at", "pk")
+        .first()
+    )
+    if mo is not None:
+        MoSalesOrder.objects.get_or_create(
+            order=mo, sales_order=so, defaults={"qty": ZERO, "covered": True}
+        )
 
 
 def for_sales_order(so, user, today=None) -> list[dict]:
@@ -565,6 +596,8 @@ def for_sales_order(so, user, today=None) -> list[dict]:
             note["level"] = level
         notes.append(note)
         if expected >= floor:
+            if level == 0 and can_make and how == ItemPlan.MANUFACTURE:
+                cover(so, branch, item, expected)
             return
         target = floor
         if plan is not None and plan.order_up_to is not None:
@@ -605,15 +638,23 @@ def for_sales_order(so, user, today=None) -> list[dict]:
             note.update(qty=_plain(qty), unit_name=unit.short_name or unit.name)
             try:
                 with tenant_atomic():
-                    mo = make_mo(
+                    mo, joined = make_mo(
                         so, item, qty, unit, user, today,
                         f"Made on Submit of Sales Order {so.number} for its shortages."
                         + (f" Material for {used_by}." if used_by else ""),
+                        need=need,
                     )  # fmt: skip
             except ValidationError as exc:
                 note.update(action="make_failed", message=_said(exc.detail))
                 return
             note.update(action="mo", mo=mo.pk, by=mo.due_date.isoformat())
+            if joined:
+                note.update(
+                    joined=True,
+                    mo_qty=_plain(mo.qty),
+                    mo_unit_name=mo.unit.short_name or mo.unit.name,
+                    mo_orders=mo.for_sales.count(),
+                )
             # Its materials, now counted in Reserved, are checked in turn.
             for line in mo.lines.select_related(
                 "item__stock_unit", "item__preferred_supplier"

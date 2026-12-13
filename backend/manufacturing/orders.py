@@ -38,7 +38,7 @@ from core.companies import visible_companies
 from core.items import picked
 from core.models import Item, ItemUnit, Party, SalesPerson, Unit, WarehouseLocation
 from manufacturing.boms import CUSTOMER, factor, money, rate_of, source, source_text
-from manufacturing.models import Bom, ManufacturingOrder, ManufacturingOrderLine
+from manufacturing.models import Bom, ManufacturingOrder, ManufacturingOrderLine, MoSalesOrder
 from posting.models import StockMove
 from selling.models import SalesOrder
 from selling.stock import on_hand, places
@@ -369,12 +369,130 @@ def order_out(mo: MO, full: bool = True) -> dict:
             materials_out(mo.branch, mo.bom, mo.item, mo.qty, mo.unit_id, rows, mo, mo.customer)
         )
         _with_picks(mo, data["lines"])
+        data["for_sales"] = for_sales_out(mo)
         data["pack_levels"] = pack_levels(mo.item)
         data["company_name"] = mo.company.name
         from buying.api import _letterhead
 
         data["letterhead"] = _letterhead(mo.company)
     return data
+
+
+# One order for many sales orders (Sidharth, 2026-12-12, preview 9) ---------------------
+
+
+def data_of(mo: MO) -> dict:
+    """The order as its own Save would get it, to save it again with a new quantity."""
+    return {
+        "branch": mo.branch_id,
+        "order_date": mo.order_date,
+        "item": mo.item_id,
+        "qty": mo.qty,
+        "unit": mo.unit_id,
+        "bom": mo.bom_id,
+        "start_date": mo.start_date,
+        "due_date": mo.due_date,
+        "sales_order": mo.sales_order_id,
+        "materials_from": mo.materials_from_id,
+        "goods_to": mo.goods_to_id,
+        "supervisor": mo.supervisor_id,
+        "notes": mo.notes,
+        "mrp": mo.mrp,
+        "usp": mo.usp,
+        "usp_per": mo.usp_per_id,
+        "batch_no": mo.batch_no,
+        "pkd_date": mo.pkd_date,
+        "best_before_value": mo.best_before_value,
+        "best_before_unit": mo.best_before_unit,
+        "expiry_date": mo.expiry_date,
+        "packing_notes": mo.packing_notes,
+        "cleaning_checklist": mo.cleaning_checklist,
+        "added": [
+            {
+                "item": ln.item_id,
+                "unit": ln.unit_id,
+                "per_unit": ln.per_unit,
+                "loss_pct": ln.loss_pct,
+            }
+            for ln in mo.lines.filter(from_bom=False).order_by("position")
+        ],  # fmt: skip
+    }
+
+
+def draft_for(company, branch, item: Item, customer) -> MO | None:
+    """The draft a sales order's shortage joins: same product, branch and (job work)
+    customer; the oldest when there are two. A submitted order is never grown."""
+    return (
+        MO.objects.select_for_update(of=("self",))
+        .filter(company=company, branch=branch, item=item, customer=customer, status=MO.DRAFT)
+        .order_by("created_at", "pk")
+        .first()
+    )
+
+
+def in_order_unit(mo: MO, stock_qty: Decimal) -> Decimal:
+    """A stock-unit quantity in the order's unit, up to a whole unit where it counts whole."""
+    from buying.planning import round_up
+
+    f = factor(mo.item, mo.unit_id) or Decimal(1)
+    row = ItemUnit.objects.filter(item=mo.item, unit=mo.unit_id).first()
+    return round_up(stock_qty / f, None, row.whole_numbers if row is not None else True)
+
+
+def grow(mo: MO, so: SalesOrder, add: Decimal, due: datetime.date) -> None:
+    """Add a sales order's shortage (in the order's unit) to a draft: a bigger quantity,
+    its materials worked out again, the earliest due date, and a "For Sales Orders" row."""
+    data = data_of(mo)
+    data["qty"] = mo.qty + add
+    if due < data["due_date"]:
+        data["due_date"] = due
+        data["start_date"] = min(data["start_date"], due)
+    _save(mo, data)
+    row, made = MoSalesOrder.objects.get_or_create(order=mo, sales_order=so)
+    row.qty += add
+    row.covered = False
+    row.save()
+
+
+def take_back(row: MoSalesOrder) -> MO | None:
+    """A sales order no longer wanted on a draft (cancelled, or removed by hand): its
+    quantity comes off the order; a draft left with nothing to make is deleted. A
+    submitted order keeps its quantity and its row."""
+    mo = MO.objects.select_for_update(of=("self",)).get(pk=row.order_id)
+    if mo.status != MO.DRAFT:
+        return mo
+    left = mo.qty - row.qty
+    row.delete()
+    if mo.sales_order_id == row.sales_order_id:
+        nxt = mo.for_sales.order_by("added_at", "pk").first()
+        mo.sales_order_id = nxt.sales_order_id if nxt else None
+    if row.qty <= 0:
+        mo.save(update_fields=["sales_order"])
+        return mo
+    if left <= 0:
+        mo.delete()
+        return None
+    data = data_of(mo)
+    data["qty"] = left
+    _save(mo, data)
+    return mo
+
+
+def for_sales_out(mo: MO) -> list[dict]:
+    return [
+        {
+            "id": r.pk,
+            "sales_order": r.sales_order_id,
+            "number": r.sales_order.number,
+            "customer_name": r.sales_order.customer.name if r.sales_order.customer_id else "",
+            "order_date": r.sales_order.order_date,
+            "delivery_date": r.sales_order.delivery_date,
+            "qty": _plain(r.qty),
+            "covered": r.covered,
+            "added_at": r.added_at,
+        }
+        for r in mo.for_sales.select_related("sales_order__customer")
+    ]
 
 
 def cleaning_for(company, bom: Bom) -> str:
@@ -876,6 +994,26 @@ class OrderCloseView(APIView):
         mo.status, mo.closed_at = MO.CLOSED, timezone.now()
         mo.save()
         return Response(_fresh(mo))
+
+
+class OrderForSalesRemoveView(APIView):
+    """POST: take a sales order off a draft (preview 9): its quantity comes off too."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int, row: int):
+        _check(request, "create")
+        mo = _order(request, pk, lock=True)
+        if mo.status != MO.DRAFT:
+            raise ValidationError({"detail": "Only a draft order's sales orders can be removed."})
+        found = mo.for_sales.filter(pk=row).first()
+        if found is None:
+            raise NotFound("No such sales order on this order.")
+        left = take_back(found)
+        if left is None:
+            return Response({"deleted": True})
+        return Response(_fresh(left))
 
 
 class OrderMaterialsView(APIView):
