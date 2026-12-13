@@ -146,6 +146,7 @@ def test_a_company_can_need_a_file_before_submit(owner, buyer, world, alpha):  #
         "material_issue",
         "material_return",
         "production_entry",
+        "production_plan",
     ]
     wrong = call(owner, "patch", link, {"attachments_required": ["sales_return"]})
     assert wrong.status_code == 400 and "Unknown entry type" in str(wrong.json())

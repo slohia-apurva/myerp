@@ -30,6 +30,15 @@ def _entries(company):
     return rows.filter(company=company) if company else rows
 
 
+def _plans(company):
+    from manufacturing.models import ProductionPlan
+
+    rows = ProductionPlan.objects.all()
+    return rows.filter(company=company) if company else rows
+
+
+# Plans point at sales orders and BOMs only; they go first.
+register_entries("Production plans", lambda c: _plans(c).count(), lambda c: _plans(c).delete())
 register_entries(
     "Production entries", lambda c: _entries(c).count(), lambda c: _entries(c).delete()
 )

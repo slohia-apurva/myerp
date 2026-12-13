@@ -31,6 +31,7 @@ export function helpTopicFor(hash: string): string {
   if (sub === "material-issues") return "material-issues";
   if (sub === "material-returns") return "material-returns";
   if (sub === "production-entries") return "production-entries";
+  if (sub === "production-plans") return "production-plans";
   if (sub === "sales-orders") return "sales-orders";
   if (sub === "pick-lists") return "pick-lists";
   if (sub === "scan-picking") return "scan-picking";

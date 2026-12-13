@@ -24,7 +24,10 @@ function remember(id: number) {
 
 /** The company being worked in: the one on screen, else the last one
  * picked, else the first. Shown at the top right of every screen. */
-export function useCurrentCompany(routeCompany: number | undefined, canSeeMasters: boolean) {
+export function useCurrentCompany(
+  routeCompany: number | undefined,
+  canSeeMasters: boolean,
+) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [chosen, setChosen] = useState<number | null>(remembered);
   useEffect(() => {
@@ -51,7 +54,11 @@ export function useCurrentCompany(routeCompany: number | undefined, canSeeMaster
 }
 
 /** The company picker at the top right. */
-export function CompanyPicker(props: { companies: Company[]; company?: Company; onChoose: (id: number) => void }) {
+export function CompanyPicker(props: {
+  companies: Company[];
+  company?: Company;
+  onChoose: (id: number) => void;
+}) {
   if (!props.company) return null;
   if (props.companies.length < 2)
     return (
@@ -65,7 +72,10 @@ export function CompanyPicker(props: { companies: Company[]; company?: Company; 
       <Combobox
         value={String(props.company.id)}
         onChange={(v) => props.onChoose(Number(v))}
-        options={props.companies.map((c) => ({ value: String(c.id), label: c.name }))}
+        options={props.companies.map((c) => ({
+          value: String(c.id),
+          label: c.name,
+        }))}
       />
     </label>
   );
@@ -74,13 +84,22 @@ export function CompanyPicker(props: { companies: Company[]; company?: Company; 
 type MenuItem = [label: string, href: string, show: boolean];
 
 /** A dropdown in the top menu: a label and a list of links. */
-function DropMenu(props: { label: string; active: boolean; items: MenuItem[] }) {
+function DropMenu(props: {
+  label: string;
+  active: boolean;
+  items: MenuItem[];
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false);
+      if (
+        e instanceof KeyboardEvent
+          ? e.key === "Escape"
+          : !box.current?.contains(e.target as Node)
+      )
+        setOpen(false);
     };
     const shut = () => setOpen(false);
     document.addEventListener("mousedown", close);
@@ -95,7 +114,12 @@ function DropMenu(props: { label: string; active: boolean; items: MenuItem[] }) 
 
   return (
     <div className={`menu${props.active ? " active" : ""}`} ref={box}>
-      <button type="button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         {props.label} <span aria-hidden="true">▾</span>
       </button>
       {open && (
@@ -103,7 +127,12 @@ function DropMenu(props: { label: string; active: boolean; items: MenuItem[] }) 
           {props.items
             .filter(([, , show]) => show)
             .map(([label, href]) => (
-              <a key={label} role="menuitem" href={href} onClick={() => setOpen(false)}>
+              <a
+                key={label}
+                role="menuitem"
+                href={href}
+                onClick={() => setOpen(false)}
+              >
                 {label}
               </a>
             ))}
@@ -115,11 +144,17 @@ function DropMenu(props: { label: string; active: boolean; items: MenuItem[] }) 
 
 /** "Masters" in the top menu: the master lists. Company-wise masters open for
  * the company picked at the top right. */
-export function MastersMenu(props: { active: boolean; company?: Company; canSeeMasters: boolean; canSeePurchase?: boolean }) {
+export function MastersMenu(props: {
+  active: boolean;
+  company?: Company;
+  canSeeMasters: boolean;
+  canSeePurchase?: boolean;
+}) {
   const company = props.company;
   const see = props.canSeeMasters;
   const own = see && !!company; // company-wise masters need a company picked
-  const at = (path: string) => (company ? `#/companies/${company.id}/${path}` : "");
+  const at = (path: string) =>
+    company ? `#/companies/${company.id}/${path}` : "";
   // Grouped so the list stays short (Sidharth, 2026-11-28, preview mockups/masters-menu);
   // each group opens its own list to the right, as Reports and Entry do.
   const groups: [string, [string, string, boolean][]][] = [
@@ -131,7 +166,11 @@ export function MastersMenu(props: { active: boolean; company?: Company; canSeeM
         ["Contacts", "#/contacts", see],
         ["Party verification", at("party-verification"), own],
         ["Insurance policies", at("insurance"), own],
-        ["Fixed assets", at("fixed-assets"), own && !!company?.modules.includes("fixed_assets")],
+        [
+          "Fixed assets",
+          at("fixed-assets"),
+          own && !!company?.modules.includes("fixed_assets"),
+        ],
       ],
     ],
     [
@@ -159,7 +198,11 @@ export function MastersMenu(props: { active: boolean; company?: Company; canSeeM
       "People & Transport",
       [
         ["People", "#/sales-people", see],
-        ["Transporters", at("couriers"), see && !!company?.modules.includes("sales")],
+        [
+          "Transporters",
+          at("couriers"),
+          see && !!company?.modules.includes("sales"),
+        ],
       ],
     ],
     [
@@ -182,7 +225,11 @@ export function MastersMenu(props: { active: boolean; company?: Company; canSeeM
     [
       "ImExp",
       [
-        ["Advance Licences", at("advance-licences"), own && !!props.canSeePurchase],
+        [
+          "Advance Licences",
+          at("advance-licences"),
+          own && !!props.canSeePurchase,
+        ],
         ["EPCG Licences", at("epcg-licences"), own && !!props.canSeePurchase],
       ],
     ],
@@ -192,7 +239,14 @@ export function MastersMenu(props: { active: boolean; company?: Company; canSeeM
 
 /** "Reports" in the top menu (Sidharth, 2026-11-18): reports read straight from the
  * stock ledger and the books, for the company picked at the top right. */
-export function ReportsMenu(props: { active: boolean; company: Company; stock: boolean; books: boolean; purchase?: boolean; sales?: boolean }) {
+export function ReportsMenu(props: {
+  active: boolean;
+  company: Company;
+  stock: boolean;
+  books: boolean;
+  purchase?: boolean;
+  sales?: boolean;
+}) {
   const id = props.company.id;
   // Related reports sit in their own list to the right (Sidharth, 2026-11-27, preview
   // mockups/purchase-reports/4), as "Entry" does.
@@ -204,8 +258,16 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
         ["Stock Ledger", `#/companies/${id}/stock-ledger`, props.stock],
         ["Batch Cost", `#/companies/${id}/batch-cost`, props.stock],
         ["Item Setup Check", `#/companies/${id}/item-setup-check`, props.stock],
-        ["Customer Item Stock Report", `#/companies/${id}/customer-item-stock`, props.stock],
-        ["Customer Item Summary", `#/companies/${id}/customer-item-summary`, props.stock],
+        [
+          "Customer Item Stock Report",
+          `#/companies/${id}/customer-item-stock`,
+          props.stock,
+        ],
+        [
+          "Customer Item Summary",
+          `#/companies/${id}/customer-item-summary`,
+          props.stock,
+        ],
         // Opens Batches, where "Trace" on a batch opens its Batch Trace (Sidharth, 2026-11-26).
         ["Batch Traceability", "#/batches", props.stock],
       ],
@@ -218,69 +280,170 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
         [
           "Orders and Receipts",
           [
-            ["Pending Purchase Orders", `#/companies/${id}/pending-purchase-orders`, !!props.purchase],
-            ["Procurement Tracker", `#/companies/${id}/procurement-tracker`, !!props.purchase],
-            ["Goods Due and Reorder", `#/companies/${id}/goods-due-reorder`, !!props.purchase],
-            ["Order, Receipt and Bill Match", `#/companies/${id}/order-receipt-bill-match`, !!props.purchase],
+            [
+              "Pending Purchase Orders",
+              `#/companies/${id}/pending-purchase-orders`,
+              !!props.purchase,
+            ],
+            [
+              "Procurement Tracker",
+              `#/companies/${id}/procurement-tracker`,
+              !!props.purchase,
+            ],
+            [
+              "Goods Due and Reorder",
+              `#/companies/${id}/goods-due-reorder`,
+              !!props.purchase,
+            ],
+            [
+              "Order, Receipt and Bill Match",
+              `#/companies/${id}/order-receipt-bill-match`,
+              !!props.purchase,
+            ],
           ],
         ],
         [
           "Registers",
           [
-            ["Purchase Register", `#/companies/${id}/purchase-register`, !!props.purchase],
-            ["Purchase Returns and Debit Notes", `#/companies/${id}/purchase-returns-debit-notes`, !!props.purchase],
-            ["Expenses Against Bills", `#/companies/${id}/expenses-against-bills`, !!props.purchase],
+            [
+              "Purchase Register",
+              `#/companies/${id}/purchase-register`,
+              !!props.purchase,
+            ],
+            [
+              "Purchase Returns and Debit Notes",
+              `#/companies/${id}/purchase-returns-debit-notes`,
+              !!props.purchase,
+            ],
+            [
+              "Expenses Against Bills",
+              `#/companies/${id}/expenses-against-bills`,
+              !!props.purchase,
+            ],
           ],
         ],
         [
           "Item-wise",
           [
-            ["Item-wise Purchase Analysis", `#/companies/${id}/item-purchase-analysis`, !!props.purchase],
-            ["Purchase Price History", `#/companies/${id}/purchase-price-history`, !!props.purchase],
-            ["Rate Variance", `#/companies/${id}/rate-variance`, !!props.purchase],
+            [
+              "Item-wise Purchase Analysis",
+              `#/companies/${id}/item-purchase-analysis`,
+              !!props.purchase,
+            ],
+            [
+              "Purchase Price History",
+              `#/companies/${id}/purchase-price-history`,
+              !!props.purchase,
+            ],
+            [
+              "Rate Variance",
+              `#/companies/${id}/rate-variance`,
+              !!props.purchase,
+            ],
           ],
         ],
         [
           "Supplier-wise",
           [
-            ["Supplier-wise Purchase Summary", `#/companies/${id}/supplier-purchase-summary`, !!props.purchase],
-            ["Supplier Performance", `#/companies/${id}/supplier-performance`, !!props.purchase],
-            ["Supplier Complaints", `#/companies/${id}/supplier-complaints-analysis`, !!props.purchase],
+            [
+              "Supplier-wise Purchase Summary",
+              `#/companies/${id}/supplier-purchase-summary`,
+              !!props.purchase,
+            ],
+            [
+              "Supplier Performance",
+              `#/companies/${id}/supplier-performance`,
+              !!props.purchase,
+            ],
+            [
+              "Supplier Complaints",
+              `#/companies/${id}/supplier-complaints-analysis`,
+              !!props.purchase,
+            ],
           ],
         ],
         [
           "Payables",
           [
-            ["Accounts Payable", `#/companies/${id}/accounts-payable`, !!props.purchase],
-            ["Payment Due and Cash Outflow", `#/companies/${id}/payment-due-cash-outflow`, !!props.purchase],
+            [
+              "Accounts Payable",
+              `#/companies/${id}/accounts-payable`,
+              !!props.purchase,
+            ],
+            [
+              "Payment Due and Cash Outflow",
+              `#/companies/${id}/payment-due-cash-outflow`,
+              !!props.purchase,
+            ],
           ],
         ],
         [
           "GST and TDS",
           [
-            ["GSTR-2B Reconciliation", `#/companies/${id}/gstr-2b`, !!props.purchase],
-            ["Reverse Charge Register", `#/companies/${id}/reverse-charge-register`, !!props.purchase],
-            ["TDS Register", `#/companies/${id}/tds-register`, !!props.purchase],
-            ["Lower TDS Certificates", `#/companies/${id}/tds-certificates`, !!props.purchase],
-            ["Form 131 Certificates", `#/companies/${id}/form-131`, !!props.purchase],
+            [
+              "GSTR-2B Reconciliation",
+              `#/companies/${id}/gstr-2b`,
+              !!props.purchase,
+            ],
+            [
+              "Reverse Charge Register",
+              `#/companies/${id}/reverse-charge-register`,
+              !!props.purchase,
+            ],
+            [
+              "TDS Register",
+              `#/companies/${id}/tds-register`,
+              !!props.purchase,
+            ],
+            [
+              "Lower TDS Certificates",
+              `#/companies/${id}/tds-certificates`,
+              !!props.purchase,
+            ],
+            [
+              "Form 131 Certificates",
+              `#/companies/${id}/form-131`,
+              !!props.purchase,
+            ],
           ],
         ],
         // A blank link is shown greyed, as coming next.
-        ["MIS", [["Purchase MIS", `#/companies/${id}/purchase-mis`, !!props.purchase]]],
+        [
+          "MIS",
+          [
+            [
+              "Purchase MIS",
+              `#/companies/${id}/purchase-mis`,
+              !!props.purchase,
+            ],
+          ],
+        ],
       ],
     ],
     [
       "Sales",
       [
-        ["Accounts Receivable", `#/companies/${id}/accounts-receivable`, !!props.sales],
+        [
+          "Accounts Receivable",
+          `#/companies/${id}/accounts-receivable`,
+          !!props.sales,
+        ],
         // The same report, purchase and sales bills together (Reports › Purchase).
-        ["Expenses Against Bills", `#/companies/${id}/expenses-against-bills`, !!props.purchase],
+        [
+          "Expenses Against Bills",
+          `#/companies/${id}/expenses-against-bills`,
+          !!props.purchase,
+        ],
       ],
     ],
     [
       "Accounting",
       [
-        ["Profit and Loss Account", `#/companies/${id}/profit-and-loss`, props.books],
+        [
+          "Profit and Loss Account",
+          `#/companies/${id}/profit-and-loss`,
+          props.books,
+        ],
         ["Balance Sheet", `#/companies/${id}/balance-sheet`, props.books],
         ["Trial Balance", `#/companies/${id}/trial-balance`, props.books],
         ["Ledger Statement", `#/companies/${id}/ledger-statement`, props.books],
@@ -292,24 +455,36 @@ export function ReportsMenu(props: { active: boolean; company: Company; stock: b
 
 type MenuLink = [string, string, boolean];
 type MenuGroup = [string, (MenuLink | MenuGroup)[]];
-const isGroup = (x: MenuLink | MenuGroup): x is MenuGroup => Array.isArray(x[1]);
+const isGroup = (x: MenuLink | MenuGroup): x is MenuGroup =>
+  Array.isArray(x[1]);
 
 /** The links and groups the person may open; a group with none is left out. */
 function allowed(items: (MenuLink | MenuGroup)[]): (MenuLink | MenuGroup)[] {
-  return items.map((x) => (isGroup(x) ? ([x[0], allowed(x[1])] as MenuGroup) : x)).filter((x) => (isGroup(x) ? x[1].length > 0 : x[2]));
+  return items
+    .map((x) => (isGroup(x) ? ([x[0], allowed(x[1])] as MenuGroup) : x))
+    .filter((x) => (isGroup(x) ? x[1].length > 0 : x[2]));
 }
 
 /** A top-menu button whose list holds groups ("Stock ▸"); each opens its own list to the right
  * on hover, or on a click for touch screens, and a group may hold groups of its own
  * ("Purchase ▸ Item-wise ▸"). Groups with nothing the person may open are left out. */
-function SubMenus(props: { label: string; active: boolean; groups: MenuGroup[] }) {
+function SubMenus(props: {
+  label: string;
+  active: boolean;
+  groups: MenuGroup[];
+}) {
   const [open, setOpen] = useState(false);
   const [sub, setSub] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false);
+      if (
+        e instanceof KeyboardEvent
+          ? e.key === "Escape"
+          : !box.current?.contains(e.target as Node)
+      )
+        setOpen(false);
     };
     const shut = () => setOpen(false);
     document.addEventListener("mousedown", close);
@@ -339,7 +514,10 @@ function SubMenus(props: { label: string; active: boolean; groups: MenuGroup[] }
       {open && (
         <div className="menu-panel" role="menu">
           {groups.map(([name, links]) => (
-            <div key={name} className={`menu-sub${sub === name ? " open" : ""}`}>
+            <div
+              key={name}
+              className={`menu-sub${sub === name ? " open" : ""}`}
+            >
               <button
                 type="button"
                 aria-haspopup="true"
@@ -354,14 +532,31 @@ function SubMenus(props: { label: string; active: boolean; groups: MenuGroup[] }
               <div className="menu-flyout" role="menu" aria-label={name}>
                 {links.map((x) =>
                   isGroup(x) ? (
-                    <div key={x[0]} className={`menu-sub${inner === x[0] ? " open" : ""}`}>
-                      <button type="button" aria-haspopup="true" aria-expanded={inner === x[0]} onClick={() => setInner(inner === x[0] ? "" : x[0])}>
+                    <div
+                      key={x[0]}
+                      className={`menu-sub${inner === x[0] ? " open" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        aria-haspopup="true"
+                        aria-expanded={inner === x[0]}
+                        onClick={() => setInner(inner === x[0] ? "" : x[0])}
+                      >
                         {x[0]} <span aria-hidden="true">▸</span>
                       </button>
-                      <div className="menu-flyout" role="menu" aria-label={x[0]}>
+                      <div
+                        className="menu-flyout"
+                        role="menu"
+                        aria-label={x[0]}
+                      >
                         {(x[1] as MenuLink[]).map(([label, href]) =>
                           href ? (
-                            <a key={label} role="menuitem" href={href} onClick={() => setOpen(false)}>
+                            <a
+                              key={label}
+                              role="menuitem"
+                              href={href}
+                              onClick={() => setOpen(false)}
+                            >
                               {label}
                             </a>
                           ) : (
@@ -373,7 +568,12 @@ function SubMenus(props: { label: string; active: boolean; groups: MenuGroup[] }
                       </div>
                     </div>
                   ) : x[1] ? (
-                    <a key={x[0]} role="menuitem" href={x[1]} onClick={() => setOpen(false)}>
+                    <a
+                      key={x[0]}
+                      role="menuitem"
+                      href={x[1]}
+                      onClick={() => setOpen(false)}
+                    >
                       {x[0]}
                     </a>
                   ) : (
@@ -392,7 +592,14 @@ function SubMenus(props: { label: string; active: boolean; groups: MenuGroup[] }
 }
 
 /** "Admin" in the top menu, for Owners only: companies, users and roles. */
-export function AdminMenu(props: { active: boolean; canSeeMasters: boolean; canManageUsers: boolean; canMigrate: boolean; isOwner: boolean; ownerMenu?: boolean }) {
+export function AdminMenu(props: {
+  active: boolean;
+  canSeeMasters: boolean;
+  canManageUsers: boolean;
+  canMigrate: boolean;
+  isOwner: boolean;
+  ownerMenu?: boolean;
+}) {
   return (
     <DropMenu
       label="Admin"
@@ -417,14 +624,30 @@ export function AdminMenu(props: { active: boolean; canSeeMasters: boolean; canM
 /** "Entry" in the top menu: the entry screens, grouped. "Purchase ▸" opens its own list
  * to the right on hover (or on a click, for touch screens). Purchase
  * Invoice and Purchase Return are shown as coming next until they are built. */
-export function EntryMenu(props: { active: boolean; company: Company; orders: boolean; tds?: boolean; purchase?: boolean; sales?: boolean; stock?: boolean; production?: boolean; quality?: boolean; owner?: boolean }) {
+export function EntryMenu(props: {
+  active: boolean;
+  company: Company;
+  orders: boolean;
+  tds?: boolean;
+  purchase?: boolean;
+  sales?: boolean;
+  stock?: boolean;
+  production?: boolean;
+  quality?: boolean;
+  owner?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [sub, setSub] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false);
+      if (
+        e instanceof KeyboardEvent
+          ? e.key === "Escape"
+          : !box.current?.contains(e.target as Node)
+      )
+        setOpen(false);
     };
     const shut = () => setOpen(false);
     document.addEventListener("mousedown", close);
@@ -454,29 +677,62 @@ export function EntryMenu(props: { active: boolean; company: Company; orders: bo
         <div className="menu-panel" role="menu">
           {props.sales && (
             <div className={`menu-sub${sub === "sales" ? " open" : ""}`}>
-              <button type="button" aria-haspopup="true" aria-expanded={sub === "sales"} onClick={() => setSub(sub === "sales" ? "" : "sales")}>
+              <button
+                type="button"
+                aria-haspopup="true"
+                aria-expanded={sub === "sales"}
+                onClick={() => setSub(sub === "sales" ? "" : "sales")}
+              >
                 Sales <span aria-hidden="true">▸</span>
               </button>
               <div className="menu-flyout" role="menu" aria-label="Sales">
-                <a role="menuitem" href={`#/companies/${id}/sales-orders`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/sales-orders`}
+                  onClick={() => setOpen(false)}
+                >
                   Sales Order
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/pick-lists`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/pick-lists`}
+                  onClick={() => setOpen(false)}
+                >
                   Pick List
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/scan-picking`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/scan-picking`}
+                  onClick={() => setOpen(false)}
+                >
                   Scan Picking
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/delivery-notes`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/delivery-notes`}
+                  onClick={() => setOpen(false)}
+                >
                   Delivery Note
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/sales-invoices`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/sales-invoices`}
+                  onClick={() => setOpen(false)}
+                >
                   Sales Invoice
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/credit-notes`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/credit-notes`}
+                  onClick={() => setOpen(false)}
+                >
                   Credit Note
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/material-requests`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/material-requests`}
+                  onClick={() => setOpen(false)}
+                >
                   Material Request to Customer
                 </a>
               </div>
@@ -484,30 +740,59 @@ export function EntryMenu(props: { active: boolean; company: Company; orders: bo
           )}
           {props.stock && (
             <div className={`menu-sub${sub === "stock" ? " open" : ""}`}>
-              <button type="button" aria-haspopup="true" aria-expanded={sub === "stock"} onClick={() => setSub(sub === "stock" ? "" : "stock")}>
+              <button
+                type="button"
+                aria-haspopup="true"
+                aria-expanded={sub === "stock"}
+                onClick={() => setSub(sub === "stock" ? "" : "stock")}
+              >
                 Stock <span aria-hidden="true">▸</span>
               </button>
               <div className="menu-flyout" role="menu" aria-label="Stock">
-                <a role="menuitem" href={`#/companies/${id}/stock-transfers`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/stock-transfers`}
+                  onClick={() => setOpen(false)}
+                >
                   Stock Transfer
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/stock-receipts`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/stock-receipts`}
+                  onClick={() => setOpen(false)}
+                >
                   Stock Receipt
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/stock-deliveries`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/stock-deliveries`}
+                  onClick={() => setOpen(false)}
+                >
                   Stock Delivery
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/own-use`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/own-use`}
+                  onClick={() => setOpen(false)}
+                >
                   Own Use
                 </a>
                 {/* Owner only (Sidharth, 2026-12-01: critical entries with admin only). */}
                 {props.owner && (
-                  <a role="menuitem" href={`#/companies/${id}/opening-stock`} onClick={() => setOpen(false)}>
+                  <a
+                    role="menuitem"
+                    href={`#/companies/${id}/opening-stock`}
+                    onClick={() => setOpen(false)}
+                  >
                     Opening Stock
                   </a>
                 )}
                 {props.owner && (
-                  <a role="menuitem" href={`#/companies/${id}/stock-adjustments`} onClick={() => setOpen(false)}>
+                  <a
+                    role="menuitem"
+                    href={`#/companies/${id}/stock-adjustments`}
+                    onClick={() => setOpen(false)}
+                  >
                     Stock Adjustment
                   </a>
                 )}
@@ -516,32 +801,69 @@ export function EntryMenu(props: { active: boolean; company: Company; orders: bo
           )}
           {props.production && (
             <div className={`menu-sub${sub === "production" ? " open" : ""}`}>
-              <button type="button" aria-haspopup="true" aria-expanded={sub === "production"} onClick={() => setSub(sub === "production" ? "" : "production")}>
+              <button
+                type="button"
+                aria-haspopup="true"
+                aria-expanded={sub === "production"}
+                onClick={() => setSub(sub === "production" ? "" : "production")}
+              >
                 Production <span aria-hidden="true">▸</span>
               </button>
               <div className="menu-flyout" role="menu" aria-label="Production">
-                <a role="menuitem" href={`#/companies/${id}/manufacturing-orders`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/manufacturing-orders`}
+                  onClick={() => setOpen(false)}
+                >
                   Manufacturing Order
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/material-issues`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/material-issues`}
+                  onClick={() => setOpen(false)}
+                >
                   Material Issue
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/material-returns`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/material-returns`}
+                  onClick={() => setOpen(false)}
+                >
                   Material Return
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/production-entries`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/production-entries`}
+                  onClick={() => setOpen(false)}
+                >
                   Production Entry
+                </a>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/production-plans`}
+                  onClick={() => setOpen(false)}
+                >
+                  Production Plan
                 </a>
               </div>
             </div>
           )}
           {props.quality && (
             <div className={`menu-sub${sub === "quality" ? " open" : ""}`}>
-              <button type="button" aria-haspopup="true" aria-expanded={sub === "quality"} onClick={() => setSub(sub === "quality" ? "" : "quality")}>
+              <button
+                type="button"
+                aria-haspopup="true"
+                aria-expanded={sub === "quality"}
+                onClick={() => setSub(sub === "quality" ? "" : "quality")}
+              >
                 Quality <span aria-hidden="true">▸</span>
               </button>
               <div className="menu-flyout" role="menu" aria-label="Quality">
-                <a role="menuitem" href={`#/companies/${id}/quality-inspections`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/quality-inspections`}
+                  onClick={() => setOpen(false)}
+                >
                   Quality Inspection
                 </a>
               </div>
@@ -549,72 +871,135 @@ export function EntryMenu(props: { active: boolean; company: Company; orders: bo
           )}
           {props.purchase !== false && props.orders && (
             <div className={`menu-sub${sub === "planning" ? " open" : ""}`}>
-              <button type="button" aria-haspopup="true" aria-expanded={sub === "planning"} onClick={() => setSub(sub === "planning" ? "" : "planning")}>
+              <button
+                type="button"
+                aria-haspopup="true"
+                aria-expanded={sub === "planning"}
+                onClick={() => setSub(sub === "planning" ? "" : "planning")}
+              >
                 Planning <span aria-hidden="true">▸</span>
               </button>
               <div className="menu-flyout" role="menu" aria-label="Planning">
-                <a role="menuitem" href={`#/companies/${id}/stock-check`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/stock-check`}
+                  onClick={() => setOpen(false)}
+                >
                   Stock Check
                 </a>
               </div>
             </div>
           )}
           {props.purchase !== false && (
-          <div className={`menu-sub${sub === "purchase" ? " open" : ""}`}>
-            <button type="button" aria-haspopup="true" aria-expanded={sub === "purchase"} onClick={() => setSub(sub === "purchase" ? "" : "purchase")}>
-              Purchase <span aria-hidden="true">▸</span>
-            </button>
-            <div className="menu-flyout" role="menu" aria-label="Purchase">
-              {props.orders && (
-                <a role="menuitem" href={`#/companies/${id}/purchase-orders`} onClick={() => setOpen(false)}>
-                  Purchase Order
+            <div className={`menu-sub${sub === "purchase" ? " open" : ""}`}>
+              <button
+                type="button"
+                aria-haspopup="true"
+                aria-expanded={sub === "purchase"}
+                onClick={() => setSub(sub === "purchase" ? "" : "purchase")}
+              >
+                Purchase <span aria-hidden="true">▸</span>
+              </button>
+              <div className="menu-flyout" role="menu" aria-label="Purchase">
+                {props.orders && (
+                  <a
+                    role="menuitem"
+                    href={`#/companies/${id}/purchase-orders`}
+                    onClick={() => setOpen(false)}
+                  >
+                    Purchase Order
+                  </a>
+                )}
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/goods-receipts`}
+                  onClick={() => setOpen(false)}
+                >
+                  Goods Receipt
                 </a>
-              )}
-              <a role="menuitem" href={`#/companies/${id}/goods-receipts`} onClick={() => setOpen(false)}>
-                Goods Receipt
-              </a>
-              {props.orders && (
-                <a role="menuitem" href={`#/companies/${id}/purchase-invoices`} onClick={() => setOpen(false)}>
-                  Purchase Invoice
+                {props.orders && (
+                  <a
+                    role="menuitem"
+                    href={`#/companies/${id}/purchase-invoices`}
+                    onClick={() => setOpen(false)}
+                  >
+                    Purchase Invoice
+                  </a>
+                )}
+                {props.orders && (
+                  <a
+                    role="menuitem"
+                    href={`#/companies/${id}/bills-of-entry`}
+                    onClick={() => setOpen(false)}
+                  >
+                    Bill of Entry
+                  </a>
+                )}
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/purchase-returns`}
+                  onClick={() => setOpen(false)}
+                >
+                  Purchase Return
                 </a>
-              )}
-              {props.orders && (
-                <a role="menuitem" href={`#/companies/${id}/bills-of-entry`} onClick={() => setOpen(false)}>
-                  Bill of Entry
-                </a>
-              )}
-              <a role="menuitem" href={`#/companies/${id}/purchase-returns`} onClick={() => setOpen(false)}>
-                Purchase Return
-              </a>
-              {props.orders && (
-                <a role="menuitem" href={`#/companies/${id}/debit-notes`} onClick={() => setOpen(false)}>
-                  Debit Note
-                </a>
-              )}
-              {props.orders && (
-                <a role="menuitem" href={`#/companies/${id}/supplier-complaints`} onClick={() => setOpen(false)}>
-                  Supplier Complaints
-                </a>
-              )}
+                {props.orders && (
+                  <a
+                    role="menuitem"
+                    href={`#/companies/${id}/debit-notes`}
+                    onClick={() => setOpen(false)}
+                  >
+                    Debit Note
+                  </a>
+                )}
+                {props.orders && (
+                  <a
+                    role="menuitem"
+                    href={`#/companies/${id}/supplier-complaints`}
+                    onClick={() => setOpen(false)}
+                  >
+                    Supplier Complaints
+                  </a>
+                )}
+              </div>
             </div>
-          </div>
           )}
           {props.tds && (
             <div className={`menu-sub${sub === "accounts" ? " open" : ""}`}>
-              <button type="button" aria-haspopup="true" aria-expanded={sub === "accounts"} onClick={() => setSub(sub === "accounts" ? "" : "accounts")}>
+              <button
+                type="button"
+                aria-haspopup="true"
+                aria-expanded={sub === "accounts"}
+                onClick={() => setSub(sub === "accounts" ? "" : "accounts")}
+              >
                 Accounts <span aria-hidden="true">▸</span>
               </button>
               <div className="menu-flyout" role="menu" aria-label="Accounts">
-                <a role="menuitem" href={`#/companies/${id}/payments`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/payments`}
+                  onClick={() => setOpen(false)}
+                >
                   Payment
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/tds-check`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/tds-check`}
+                  onClick={() => setOpen(false)}
+                >
                   TDS Check
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/tds-adjustments`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/tds-adjustments`}
+                  onClick={() => setOpen(false)}
+                >
                   TDS Adjustment
                 </a>
-                <a role="menuitem" href={`#/companies/${id}/tds-payments`} onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={`#/companies/${id}/tds-payments`}
+                  onClick={() => setOpen(false)}
+                >
                   TDS Payment
                 </a>
               </div>

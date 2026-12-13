@@ -539,3 +539,59 @@ class ProductionEntryByproduct(models.Model):
 
     def __str__(self) -> str:
         return f"{self.item} {self.qty}"
+
+
+class ProductionPlan(models.Model):
+    """A project order's products in one entry (Sidharth, 2026-12-12, preview 8): what
+    all of them need together, at every level of their BOMs, against stock and open
+    orders. The plan holds and posts nothing; "Create ▾" makes draft manufacturing
+    orders and draft purchase orders from it, listed in `made`."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
+    number = models.CharField(max_length=40, blank=True)
+    name = models.CharField(max_length=120)
+    plan_date = models.DateField()
+    customer = models.ForeignKey(
+        "core.Ledger", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    sales_order = models.ForeignKey(
+        "selling.SalesOrder", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    needed_by = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    use_free_stock = models.BooleanField(default=True)
+    # What "Create ▾" made: {"mos": [ids], "pos": [ids]}.
+    made = models.JSONField(default=dict, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "number"],
+                condition=~models.Q(number=""),
+                name="production_plan_number_unique",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number or f"Production plan {self.pk}"
+
+
+class ProductionPlanLine(models.Model):
+    plan = models.ForeignKey(ProductionPlan, on_delete=models.CASCADE, related_name="lines")
+    position = models.PositiveIntegerField()
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    bom = models.ForeignKey(Bom, on_delete=models.PROTECT, related_name="+")
+    qty = models.DecimalField(**QTY)
+    unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+")
+    due_date = models.DateField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.plan} line {self.position}"
