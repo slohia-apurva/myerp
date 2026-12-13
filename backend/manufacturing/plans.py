@@ -317,6 +317,7 @@ def _save(p: ProductionPlan, data: dict) -> None:
         p.sales_order = SalesOrder.objects.filter(pk=data["sales_order"], company=company).first()
         if p.sales_order is None:
             raise ValidationError({"sales_order": ["Pick a sales order of this company."]})
+        p.customer = p.sales_order.customer
     p.needed_by = data.get("needed_by")
     p.notes = data.get("notes", "").strip()
     p.use_free_stock = data.get("use_free_stock", True)
