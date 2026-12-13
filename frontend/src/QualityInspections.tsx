@@ -11,7 +11,7 @@ import { ActionsMenu, usePrintMenu } from "./Exchange";
 import { Cells, ListHeads, type Column } from "./Columns";
 import { useEntryList } from "./EntryList";
 import { Pager } from "./Pager";
-import { Connections } from "./Connections";
+import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 
@@ -69,7 +69,7 @@ type Inspection = {
   package_count: number;
   check_list_name: string;
   checked_by_role_name: string;
-  result: "" | "pass" | "reject";
+  result: "" | "pass" | "some" | "reject";
   result_label: string;
   remarks: string;
   released_anyway: boolean;
@@ -80,6 +80,9 @@ type Inspection = {
   created_by_name: string;
   failed_count?: number;
   sample?: number[];
+  rejected?: number[];
+  failed_bags?: number[];
+  purchase_returns?: { id: number; number: string; status_label: string }[];
   packages?: Package[];
   checks?: CheckRow[];
   receipt_checks?: { name: string; passed: boolean | null; note: string }[];
@@ -93,17 +96,23 @@ const VIEWS: [string, string][] = [
 ];
 const RESULTS = [
   { value: "pass", label: "Pass Whole Batch" },
+  { value: "some", label: "Pass, Reject Some Bags" },
   { value: "reject", label: "Reject Whole Batch" },
 ];
 export const inspectionsBase = (companyId: number) => `#/companies/${companyId}/quality-inspections`;
 const CRUMB = "Entry › Quality › Quality Inspection";
 const shortDate = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 const at = (iso: string) => `${shortDate(iso)} at ${new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
+const pdf = (id: number, download = false) => openTab(`/api/v1/quality-inspections/${id}/pdf/${download ? "?download=1" : ""}`);
+const printItems = (id: number) => [
+  { label: "Inspection Report", onClick: () => pdf(id) },
+  { label: "Download PDF", onClick: () => pdf(id, true) },
+];
 const can = (session: SignedIn, action: string) => session.user.is_owner || session.permissions.includes(`quality.${action}`);
 const num = (v: string | null) => (v === null || v === "" ? "" : String(Number(v)));
 const pillOf = (q: Inspection) =>
-  q.status === "draft" ? "pill warn" : q.status === "cancelled" ? "pill" : q.result === "reject" ? "pill bad" : "pill on";
-const stateOf = (q: Inspection) => (q.status === "draft" ? "Waiting" : q.status === "cancelled" ? "Cancelled" : q.result === "reject" ? "Rejected" : q.released_anyway ? "Released Anyway" : "Passed");
+  q.status === "draft" ? "pill warn" : q.status === "cancelled" ? "pill" : q.result === "reject" ? "pill bad" : q.result === "some" ? "pill warn" : "pill on";
+const stateOf = (q: Inspection) => (q.status === "draft" ? "Waiting" : q.status === "cancelled" ? "Cancelled" : q.result === "reject" ? "Rejected" : q.result === "some" ? "Part Rejected" : q.released_anyway ? "Released Anyway" : "Passed");
 
 /** "Max 7 %", "Good · Fair · Poor", "File attached". */
 export function limitsText(c: CheckRow): string {
@@ -390,6 +399,7 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
   const [sample, setSample] = useState<number[]>([]);
   const [answers, setAnswers] = useState<CheckAnswer[]>([]);
   const [result, setResult] = useState("");
+  const [rejected, setRejected] = useState<number[]>([]);
   const [remarks, setRemarks] = useState("");
   const [anyway, setAnyway] = useState(false);
   const [anywayReason, setAnywayReason] = useState("");
@@ -403,6 +413,7 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
     setSample(x.sample ?? []);
     setAnswers(answersOf(x.checks ?? []));
     setResult(x.result);
+    setRejected(x.rejected ?? []);
     setRemarks(x.remarks);
     setAnyway(x.released_anyway);
     setAnywayReason(x.anyway_reason);
@@ -410,6 +421,7 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
   useEffect(() => {
     api<Inspection>(`v1/quality-inspections/${id}/`).then(take, (err) => setError(err));
   }, [id, take]);
+  const drafts = useSavedDrafts(companyId, "quality_inspection", q?.status === "submitted" ? q.id : null, q);
   const close = () =>
     closeThisTab(() => {
       window.location.hash = base;
@@ -427,7 +439,7 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
       done(
         await api<Inspection>(
           `v1/quality-inspections/${q.id}/`,
-          { inspection_date: date, sample, checks: answers, result, remarks, released_anyway: anyway, anyway_reason: anywayReason, submit },
+          { inspection_date: date, sample, checks: answers, result, rejected: result === "some" ? rejected : [], remarks, released_anyway: anyway, anyway_reason: anywayReason, submit },
           "PATCH",
         ),
       );
@@ -462,6 +474,10 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
   const opened = packages.filter((p) => sample.includes(p.id));
   const checks = q.checks ?? [];
   const failedMust = checks.filter((c) => c.must_pass && c.passed === false).map((c) => c.name);
+  const unit = q.unit_name;
+  const kept = packages.filter((p) => !rejected.includes(p.id));
+  const out = packages.filter((p) => rejected.includes(p.id));
+  const sum = (ps: Package[]) => num(String(ps.reduce((t, p) => t + Number(p.qty), 0)));
   const title = q.number ? `Quality Inspection ${q.number}` : "Quality Inspection (Waiting)";
   return (
     <section className="page">
@@ -479,7 +495,19 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
                 Cancel
               </button>
             )}
-            <ActionsMenu label="Print" items={[{ label: "Print", onClick: () => window.print() }]} />
+            <ActionsMenu label="Print" items={printItems(q.id)} />
+            {q.status === "submitted" && q.result !== "pass" && (
+              <ActionsMenu
+                label="Create"
+                main
+                items={[
+                  draftOr(companyId, drafts, "purchase_return", {
+                    label: "Purchase Return (rejected goods)",
+                    onClick: () => openTab(`#/companies/${companyId}/purchase-returns?form=new&receipt=${q.receipt}`),
+                  }),
+                ]}
+              />
+            )}
             {mayEdit && (
               <button type="button" className="link" disabled={busy} onClick={() => save(false)}>
                 Save
@@ -610,14 +638,42 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
               <div className="item-fields">
                 <label>
                   <span className="req">Result</span>
-                  <Combobox value={result} onChange={setResult} empty="Not given" options={RESULTS} />
-                  <span className="small">Pass releases the batch for picking and issue; Reject holds it and tells Purchase.</span>
+                  <Combobox
+                    value={result}
+                    onChange={(v) => {
+                      setResult(v);
+                      // Start from the bags that failed a check made on each package.
+                      if (v === "some" && !rejected.length) setRejected(q.failed_bags ?? []);
+                    }}
+                    empty="Not given"
+                    options={RESULTS.filter((r) => r.value !== "some" || (q.batch && packages.length > 1))}
+                  />
+                  <span className="small">Pass releases the batch for picking and issue; rejected goods are held, Purchase is told and a draft Purchase Return is made.</span>
                 </label>
+                {result === "some" && (
+                  <div className="wide">
+                    <b>Bags Rejected</b>
+                    <div className="row" style={{ flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                      {packages.map((p) => {
+                        const on = rejected.includes(p.id);
+                        return (
+                          <button key={p.id} type="button" className={on ? "link danger" : "link"} title={`${num(p.qty)} ${unit}`} onClick={() => setRejected(on ? rejected.filter((x) => x !== p.id) : [...rejected, p.id])}>
+                            {on ? "✕ " : ""}
+                            {p.number}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="small">
+                      Filled from the bags that failed; click a bag to add or take it off. Released: {kept.length} bags · {sum(kept)} {unit}. Rejected (held, not usable): {out.length} bags · {sum(out)} {unit}.
+                    </p>
+                  </div>
+                )}
                 <label className="wide">
                   Remarks
                   <input value={remarks} maxLength={300} onChange={(ev) => setRemarks(ev.target.value)} />
                 </label>
-                {owner && result === "pass" && failedMust.length > 0 && (
+                {owner && (result === "pass" || result === "some") && failedMust.length > 0 && (
                   <>
                     <label>
                       <span>
@@ -639,6 +695,7 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
                 {[
                   ["Result", q.result_label],
                   ["Remarks", q.remarks],
+                  ["Bags Rejected", out.length ? `${out.map((p) => p.number).join(", ")} (${sum(out)} ${unit}, held)` : ""],
                   ["Released Anyway", q.released_anyway ? `Yes: ${q.anyway_reason}` : ""],
                 ]
                   .filter(([, v]) => v)
@@ -651,6 +708,18 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
               </dl>
             )}
           </Fold>
+          {!!q.purchase_returns?.length && (
+            <Fold title="Sent Back" open summary={`${q.purchase_returns.length} purchase return`}>
+              <ul>
+                {q.purchase_returns.map((r) => (
+                  <li key={r.id}>
+                    <a href={`#/companies/${companyId}/purchase-returns?view=${r.id}`}>{r.number || "Draft Purchase Return"}</a> · {r.status_label}
+                  </li>
+                ))}
+              </ul>
+              <p className="small">Made by Submit with the rejected goods, reason "Quality rejected"; Purchase checks and submits it.</p>
+            </Fold>
+          )}
           <Connections companyId={companyId} kind="quality_inspection" id={q.id} stamp={q.status} />
         </div>
         <DocSide type="quality_inspection" id={q.id} onChange={() => setFiles((n) => n + 1)}>

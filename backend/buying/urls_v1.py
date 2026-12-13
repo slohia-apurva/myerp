@@ -779,6 +779,11 @@ urlpatterns = [
         inspections.CancelView.as_view(),
         name="quality-inspection-cancel",
     ),
+    path(
+        "quality-inspections/<int:pk>/pdf/",
+        inspections.PdfView.as_view(),
+        name="quality-inspection-pdf",
+    ),
     # Supplier complaints against purchase bills.
     path(
         "companies/<int:pk>/supplier-complaints/",

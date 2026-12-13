@@ -17,7 +17,7 @@ type Contents = {
   branch_name: string;
   company_name: string;
   stock: { location_name: string; item_name: string; item_number: string; batch: string; batch_id: number | null; expiry_date: string | null; batch_status: string; qty: string; unit_name: string }[];
-  packages: { number: string; kind_label: string; location_name: string; item_name: string; batch: string; batch_id: number | null; left_qty: string; unit_name: string; status_label: string; voucher_number: string }[];
+  packages: { number: string; kind_label: string; location_name: string; item_name: string; batch: string; batch_id: number | null; left_qty: string; unit_name: string; status_label: string; held?: boolean; voucher_number: string }[];
 };
 
 const dmy = (iso: string | null) => (iso ? iso.split("-").reverse().join("-") : "");
@@ -105,7 +105,7 @@ export function BinContentsPage({ id }: { id: number }) {
                     <td>{k.batch ? <BatchLink id={k.batch_id} number={k.batch} /> : "–"}</td>
                     <td className="num">{qty(k.left_qty)}</td>
                     <td>{k.unit_name}</td>
-                    <td>{k.status_label}</td>
+                    <td>{k.held ? <span className="pill bad">{k.status_label}</span> : k.status_label}</td>
                     <td>{k.voucher_number}</td>
                   </tr>
                 ))}

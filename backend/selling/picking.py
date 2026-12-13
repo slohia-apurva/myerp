@@ -5,7 +5,8 @@ The rule, approved with the previews:
   it, or the whole branch);
 - earliest expiry first, then oldest received (a batch with no expiry comes
   after those with one);
-- a batch held back (Quarantine or Rejected) is never picked;
+- a batch held back (Quarantine or Rejected) is never picked, nor a bag
+  rejected by a quality inspection (Package.quality_held);
 - stock already on an open or picked pick list, or picked for an open
   manufacturing order, is kept aside.
 
@@ -155,6 +156,10 @@ def spots(
         status__in=(Package.IN_STOCK, Package.PART_USED),
         left_qty__gt=0,
     ).exclude(pk__in=busy):
+        if pk.quality_held:  # rejected by a quality inspection: kept out entirely
+            key = (pk.location_id, pk.batch_id)
+            rest[key] = rest.get(key, ZERO) + pk.left_qty
+            continue
         bags.setdefault((pk.location_id, pk.batch_id), []).append(pk)
     out = []
     for r in rows:

@@ -187,3 +187,78 @@ def test_no_receipt_checks_and_unchecked_items_make_nothing(store, grn, alpha): 
     with use_tenant(alpha):
         assert Batch.objects.get(number="HT-26-118").status == "released"
         assert Company.objects.get(pk=grn["company"]).receipt_check_list is None
+
+
+# --- Part 3: some bags rejected, the draft return, the report ------------------
+
+
+def _free_here(alpha, g):
+    from decimal import Decimal
+
+    from core.models import Branch
+    from selling import picking
+
+    with use_tenant(alpha):
+        item = Item.objects.get(pk=g["tea"])
+        spots = picking.spots(item, Branch.objects.get(pk=g["branch"]))
+        return sum((s.free for s in spots), Decimal("0")), {
+            s.package.pk for s in spots if s.package
+        }
+
+
+def test_some_bags_rejected_are_held_and_go_on_a_draft_return(
+    store,  # noqa: F811
+    quality,
+    owner,  # noqa: F811
+    checked,
+    alpha,
+):
+    from core.models import Package
+
+    qi = _inspection(quality, _received(store, checked))
+    wet = ["5.8", "6.1", "5.9", "6.0", "9.4", "8.8"]
+    two = qi["sample"][4:]
+    call(quality, "patch", f"quality-inspections/{qi['id']}/", {"checks": _answers(qi, wet)})
+    got = call(quality, "get", f"quality-inspections/{qi['id']}/").json()
+    assert got["failed_bags"] == two
+    # A failed must-pass bag left in the released goods stops Submit.
+    body = {"result": "some", "rejected": two[:1], "submit": True}
+    refused = call(quality, "patch", f"quality-inspections/{qi['id']}/", body)
+    assert refused.status_code == 400 and "Must-pass" in str(refused.json())
+    body = {"result": "some", "rejected": two, "remarks": "Wet bags", "submit": True}
+    done = call(quality, "patch", f"quality-inspections/{qi['id']}/", body)
+    assert done.status_code == 200, done.json()
+    done = done.json()
+    assert done["batch_status"] == "released" and done["result_label"] == "Pass, Reject Some Bags"
+    (back,) = done["purchase_returns"]
+    assert back["status_label"] == "Draft"
+    ret = call(owner, "get", f"purchase-returns/{back['id']}/").json()
+    assert ret["reason"] == "quality"
+    assert sorted(ln["package"] for ln in ret["lines"]) == sorted(two)
+    assert sum(float(ln["qty"]) for ln in ret["lines"]) == 48
+    # The two bags are never offered for picking or issue; the rest are.
+    free, bags = _free_here(alpha, checked)
+    assert free == 552 and not set(two) & bags
+    rows = call(store, "get", url(checked) + "?page=1").json()["results"]
+    assert rows[0]["qc"] == "Part Rejected"
+    # An Owner cancelling the inspection frees the bags and sets the draft return aside.
+    back_out = call(owner, "post", f"quality-inspections/{qi['id']}/cancel/", {"reason": "Retest"})
+    assert back_out.status_code == 200, back_out.json()
+    with use_tenant(alpha):
+        assert not Package.objects.filter(pk__in=two, quality_held=True).exists()
+    assert call(owner, "get", f"purchase-returns/{back['id']}/").json()["status"] == "cancelled"
+
+
+def test_a_whole_rejected_batch_goes_on_a_return_and_prints(store, quality, owner, checked):  # noqa: F811
+    qi = _inspection(quality, _received(store, checked))
+    body = {
+        "checks": _answers(qi, ["9"] * 6),
+        "result": "reject",
+        "submit": True,
+    }
+    done = call(quality, "patch", f"quality-inspections/{qi['id']}/", body).json()
+    (back,) = done["purchase_returns"]
+    ret = call(owner, "get", f"purchase-returns/{back['id']}/").json()
+    assert len(ret["lines"]) == 25 and sum(float(ln["qty"]) for ln in ret["lines"]) == 600
+    pdf = quality.get(f"/api/v1/quality-inspections/{qi['id']}/pdf/", HTTP_HOST="alpha.localhost")
+    assert pdf.status_code == 200 and pdf["Content-Type"] == "application/pdf"

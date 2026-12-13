@@ -206,6 +206,8 @@ def _package(p: PickList, user, code: str, number: str) -> Response:
         )
     if pk.status in (Package.USED_UP, Package.CANCELLED):
         return _wrong(p, user, code, f"{number} is {pk.get_status_display().lower()}. Put it back.")
+    if pk.quality_held:
+        return _wrong(p, user, code, f"{number} was rejected by quality. Put it back.")
     waiting = [r for r in same_item if not c["rows"][r.pk]["done"]]
     if not waiting:
         return _wrong(

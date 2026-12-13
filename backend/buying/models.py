@@ -905,6 +905,14 @@ class PurchaseReturn(models.Model):
     supplier = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="purchase_returns")
     branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="purchase_returns")
     receipt = models.ForeignKey(GoodsReceipt, on_delete=models.PROTECT, related_name="returns")
+    # The quality inspection that rejected the goods, when it made this return's draft.
+    inspection = models.ForeignKey(
+        "buying.QualityInspection",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="purchase_returns",
+    )
     number = models.CharField(max_length=30, blank=True)
     return_date = models.DateField()
     reason = models.CharField(max_length=10, choices=REASONS, default="damaged")
@@ -2550,8 +2558,12 @@ class QualityInspection(models.Model):
 
     DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
     STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
-    PASS, REJECT = "pass", "reject"
-    RESULTS = [(PASS, "Pass Whole Batch"), (REJECT, "Reject Whole Batch")]
+    PASS, SOME, REJECT = "pass", "some", "reject"
+    RESULTS = [
+        (PASS, "Pass Whole Batch"),
+        (SOME, "Pass, Reject Some Bags"),
+        (REJECT, "Reject Whole Batch"),
+    ]
 
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
     branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
@@ -2580,6 +2592,8 @@ class QualityInspection(models.Model):
     inspection_date = models.DateField()
     result = models.CharField(max_length=8, choices=RESULTS, blank=True)
     remarks = models.CharField(max_length=300, blank=True)
+    # "Pass, Reject Some Bags": the bags rejected (core.Package ids), held on Submit.
+    rejected = models.JSONField(default=list, blank=True)
     # An Owner released it though a "must pass" check failed, and why.
     released_anyway = models.BooleanField(default=False)
     anyway_reason = models.CharField(max_length=200, blank=True)

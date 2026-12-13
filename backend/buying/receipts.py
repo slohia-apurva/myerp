@@ -1088,8 +1088,8 @@ def packages_of(r: GoodsReceipt) -> list[dict]:
                 "qty": k.qty,
                 "left_qty": k.left_qty,
                 "unit_name": now.stock_unit.short_name,
-                "status": k.status,
-                "status_label": k.get_status_display(),
+                "status": "quality_held" if k.quality_held else k.status,
+                "status_label": "Rejected by quality" if k.quality_held else k.get_status_display(),
                 "position": k.position,
                 "of_count": k.of_count,
             }
