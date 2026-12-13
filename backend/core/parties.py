@@ -11,6 +11,7 @@ another company already has; `also_in` adds the party's ledger to more
 companies.
 """
 
+from datetime import datetime
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -107,6 +108,8 @@ class PartyBankAccountSerializer(serializers.ModelSerializer):
     verified_at = serializers.DateTimeField(read_only=True)
     typed_name = serializers.CharField(read_only=True)
     name_differs = serializers.SerializerMethodField()
+    # From "Verify Account" on a line not saved yet (core.bank_verify).
+    verify_token = serializers.CharField(write_only=True, required=False, allow_blank=True)
 
     def get_name_differs(self, row) -> bool:
         return bool(row.verified_at) and not names_match(row.party.name, row.holder_name)
@@ -124,6 +127,7 @@ class PartyBankAccountSerializer(serializers.ModelSerializer):
             "verified_at",
             "typed_name",
             "name_differs",
+            "verify_token",
         ]
         # Empty takes the supplier's name.
         extra_kwargs = {"holder_name": {"allow_blank": True, "required": False}}
@@ -763,6 +767,14 @@ def save_bank_accounts(party: Party, accounts: list[dict]) -> None:
             # Verified: the bank's name stays, locked, until the number or IFSC changes.
             row.holder_name, row.typed_name = old.holder_name, old.typed_name
             row.verified_at, row.verified_by_id = old.verified_at, old.verified_by_id
+        elif a.get("verify_token"):
+            from core.bank_verify import read_check
+
+            check = read_check(a["verify_token"], row.ifsc, row.account_number)
+            if check is not None:
+                row.typed_name, row.holder_name = row.holder_name, check["name"]
+                row.verified_at = datetime.fromisoformat(check["at"])
+                row.verified_by_id = check["by"]
         if old is not None and old.bank_name:
             row.bank_name, row.branch = old.bank_name, old.branch
         else:

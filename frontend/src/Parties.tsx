@@ -50,8 +50,10 @@ export type PartyContact = {
 
 /** A supplier's bank account (Sidharth, 2026-12-08). Bank and branch come from the IFSC, never typed. */
 export type PartyBankAccount = {
-  /** Set once saved; "Verify Account" needs a saved account. */
+  /** Set once saved. */
   id?: number;
+  /** From "Verify Account" on a line not saved yet: the next Save keeps the check. */
+  verify_token?: string;
   holder_name: string;
   account_number: string;
   ifsc: string;
@@ -390,13 +392,25 @@ function BankAccounts(props: {
   const [checkError, setCheckError] = useState<Record<number, string>>({});
   // A changed number or IFSC is a new account: not verified, not saved.
   const unverify = (r: PartyBankAccount): Partial<PartyBankAccount> =>
-    r.verified_at ? { id: undefined, verified_at: null, name_differs: false, holder_name: r.typed_name || props.partyName } : { id: undefined };
+    r.verified_at
+      ? { id: undefined, verify_token: undefined, verified_at: null, name_differs: false, holder_name: r.typed_name || props.partyName }
+      : { id: undefined };
+  // "Verify Account" shows as soon as the IFSC has found its bank and the number is typed (Sidharth, 2026-12-13).
+  const canCheck = (r: PartyBankAccount, i: number) =>
+    props.canEdit && !!r.bank_name && r.account_number.length >= 6 && (confirm[i] === undefined || confirm[i] === r.account_number);
   const verify = (i: number) => {
     const r = rows[i];
-    if (!r.id) return;
     setChecking(i);
     setCheckError((e) => ({ ...e, [i]: "" }));
-    api<PartyBankAccount>(`v1/companies/${props.companyId}/bank-accounts/${r.id}/verify/`, {}, "POST").then(
+    const typed = r.holder_name || props.partyName;
+    (r.id
+      ? api<PartyBankAccount>(`v1/companies/${props.companyId}/bank-accounts/${r.id}/verify/`, {}, "POST")
+      : api<PartyBankAccount>(
+          `v1/companies/${props.companyId}/bank-accounts/verify/`,
+          { ifsc: r.ifsc, account_number: r.account_number, party_name: props.partyName },
+          "POST",
+        ).then((done) => ({ ...done, typed_name: typed }))
+    ).then(
       (done) => {
         setChecking(null);
         props.onChange(rows.map((x, j) => (j === i ? { ...x, ...done } : x)));
@@ -482,13 +496,14 @@ function BankAccounts(props: {
                         )}
                         {r.typed_name && r.typed_name !== r.holder_name && <div className="small">Was typed: {r.typed_name}</div>}
                       </>
-                    ) : r.id && props.canEdit ? (
+                    ) : canCheck(r, i) ? (
                       <button type="button" className="link" disabled={checking !== null} onClick={() => verify(i)}>
                         {checking === i ? "Checking…" : "Verify Account"}
                       </button>
                     ) : (
-                      <span className="small">{r.id ? "Not checked" : "Save, then verify"}</span>
+                      <span className="small">Not checked</span>
                     )}
+                    {r.verify_token && <div className="small">Save to keep the check</div>}
                     {checkError[i] && <div className="small error">{checkError[i]}</div>}
                   </td>
                   <td className="row-edit">
@@ -565,6 +580,23 @@ function BankAccounts(props: {
                           <input type="checkbox" checked={r.is_main} onChange={(e) => setRow(i, { is_main: e.target.checked })} />
                           Main
                         </label>
+                        {/* "Verify Account" here too, not only on the folded line (Sidharth, 2026-12-13). */}
+                        {r.verified_at ? (
+                          <>
+                            <span className="pill on">
+                              ✓ Verified {new Date(r.verified_at).toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit" })}
+                            </span>
+                            {r.name_differs && <span className="pill warn">Name differs</span>}
+                            {r.verify_token && <span className="small">Save to keep the check</span>}
+                          </>
+                        ) : canCheck(r, i) ? (
+                          <button type="button" className="link" disabled={checking !== null} onClick={() => verify(i)}>
+                            {checking === i ? "Checking…" : "Verify Account"}
+                          </button>
+                        ) : (
+                          <span className="small">Fill IFSC and account number to verify</span>
+                        )}
+                        {checkError[i] && <span className="small error">{checkError[i]}</span>}
                         <button
                           type="button"
                           className="link danger"

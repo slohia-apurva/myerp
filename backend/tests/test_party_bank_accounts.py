@@ -225,3 +225,30 @@ def test_the_sandbox_bank_call(monkeypatch, alpha):
         assert found["name_at_bank"] == "JOHN DOE"
         assert seen == {"method": "GET", "path": "/bank/HDFC0001234/accounts/50200012345678/verify"}
         assert GstApiCall.objects.filter(kind="bank_verify", ok=True).count() == 1
+
+
+def test_verify_account_before_the_save(accountant, company, monkeypatch):  # noqa: F811
+    """'Verify Account' works once IFSC and number are typed; the save keeps it
+    (Sidharth, 2026-12-13)."""
+    from core import gst_portal
+
+    answer = {"account_exists": True, "name_at_bank": "SHREE PACKAGING IND", "message": "ok"}
+    monkeypatch.setattr(gst_portal, "verify_bank_account", lambda ifsc, number, cid=None: answer)
+    body = {"ifsc": "HDFC0001234", "account_number": "50200012345678"}
+    body["party_name"] = "Shree Packaging"
+    done = call(accountant, "post", f"companies/{company}/bank-accounts/verify/", body)
+    assert done.status_code == 200, done.json()
+    check = done.json()
+    assert check["holder_name"] == "SHREE PACKAGING IND" and not check["name_differs"]
+    # A token for another account, or a forged one, verifies nothing.
+    other = {**SBI, "verify_token": check["verify_token"]}
+    forged = {**HDFC, "account_number": "50200012340000", "verify_token": "x:y:z"}
+    good = {**HDFC, "ifsc": "HDFC0001234", "verify_token": check["verify_token"]}
+    saved = _supplier(accountant, company, [good, other, forged])
+    rows = saved.json()["party"]["bank_accounts"]
+    assert rows[0]["holder_name"] == "SHREE PACKAGING IND"
+    assert rows[0]["typed_name"] == "Shree Packaging"
+    assert rows[0]["verified_at"] and "verify_token" not in rows[0]
+    assert rows[1]["verified_at"] is None and rows[2]["verified_at"] is None
+    bad = call(accountant, "post", f"companies/{company}/bank-accounts/verify/", {"ifsc": "x"})
+    assert bad.status_code == 400

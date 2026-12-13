@@ -66,6 +66,11 @@ urlpatterns = [
     path("lei-search/", foreign_lookup.LeiSearchView.as_view(), name="lei_search"),
     path("ifsc/<str:code>/", gstin_lookup.IfscView.as_view(), name="ifsc"),
     path(
+        "companies/<int:pk>/bank-accounts/verify/",
+        bank_verify.CheckBankAccountView.as_view(),
+        name="bank-account-check",
+    ),
+    path(
         "companies/<int:pk>/bank-accounts/<int:account_id>/verify/",
         bank_verify.VerifyBankAccountView.as_view(),
         name="bank-account-verify",
