@@ -34,6 +34,7 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
     "warehouse_location": {"kind": "kind", "parent": "the rack it stands on"},
     "number_format": {"prefix": "prefix", "width": "number of digits"},
     "batch": {"item": "item"},
+    "quality_check_list": {},  # inspections keep their own copy of the checks
     "brand": {},  # the name stays open; nothing else on a brand is a key
     "mail_template": {},  # nothing refers to a template; every field stays open
     "sales_person": {},  # name, ticks and contact stay open

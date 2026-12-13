@@ -39,6 +39,8 @@ const BatchesPage = lazy(() => import("./Batches").then((m) => ({ default: m.Bat
 const ReminderSchedulePage = lazy(() => import("./ReminderSchedule").then((m) => ({ default: m.ReminderSchedulePage })));
 const MailTemplatesPage = lazy(() => import("./MailTemplates").then((m) => ({ default: m.MailTemplatesPage })));
 const BrandsPage = lazy(() => import("./Brands").then((m) => ({ default: m.BrandsPage })));
+const QualityCheckListsPage = lazy(() => import("./QualityCheckLists").then((m) => ({ default: m.QualityCheckListsPage })));
+const QualitySettingsPage = lazy(() => import("./QualityCheckLists").then((m) => ({ default: m.QualitySettingsPage })));
 const ContactsPage = lazy(() => import("./Contacts").then((m) => ({ default: m.ContactsPage })));
 const SalesPeoplePage = lazy(() => import("./SalesPeople").then((m) => ({ default: m.SalesPeoplePage })));
 const ItemGroupsPage = lazy(() => import("./ItemGroups").then((m) => ({ default: m.ItemGroupsPage })));
@@ -116,7 +118,7 @@ const TdsCheckPage = lazy(() => import("./TdsCheck").then((m) => ({ default: m.T
 const ComplaintReplyPage = lazy(() => import("./ComplaintReply").then((m) => ({ default: m.ComplaintReplyPage })));
 const SupplierReplyPage = lazy(() => import("./SupplierReply").then((m) => ({ default: m.SupplierReplyPage })));
 
-type Page = "home" | "users" | "roles" | "companies" | "credit-terms" | "price-lists" | "terms" | "mail-templates" | "reminder-schedule" | "units" | "item-groups" | "brands" | "sales-people" | "contacts" | "batches" | "items" | "boms" | "hsn" | "reset" | "bill-reading" | "gst-portal" | "group-companies" | "migration" | "request-addition" | "countries" | "pin-codes" | "help" | "bins" | "report-schedules";
+type Page = "home" | "users" | "roles" | "companies" | "credit-terms" | "price-lists" | "terms" | "mail-templates" | "reminder-schedule" | "units" | "item-groups" | "brands" | "quality-check-lists" | "quality-settings" | "sales-people" | "contacts" | "batches" | "items" | "boms" | "hsn" | "reset" | "bill-reading" | "gst-portal" | "group-companies" | "migration" | "request-addition" | "countries" | "pin-codes" | "help" | "bins" | "report-schedules";
 /** The screens under "Reports" in the top menu. */
 const REPORTS = ["stock-summary", "stock-ledger", "batch-cost", "item-setup-check", "customer-item-stock", "customer-item-summary", "trial-balance", "ledger-statement", "balance-sheet", "profit-and-loss", "pending-purchase-orders", "procurement-tracker", "purchase-register", "expenses-against-bills", "gstr-2b", "tds-register", "tds-certificates", "form-131", "item-purchase-analysis", "supplier-purchase-summary", "rate-variance", "purchase-price-history", "order-receipt-bill-match", "supplier-performance", "supplier-complaints-analysis", "purchase-returns-debit-notes", "goods-due-reorder", "payment-due-cash-outflow", "purchase-mis", "reverse-charge-register", "accounts-payable", "accounts-receivable"];
 type Route = { page: Page; id?: number; sub?: string; subId?: number; topic?: string };
@@ -129,7 +131,7 @@ function routeFromHash(): Route {
   if (page === "bins" || page === "report-schedules") return { page, id: Number(id) || undefined };
   // The retention sample label QR opens #/batches/<id>/trace: keep that address.
   if (page === "batches" && sub === "trace") return { page: "batches", id: Number(id) || undefined, sub };
-  return { page: page === "users" || page === "roles" || page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "sales-people" || page === "contacts" || page === "batches" || page === "hsn" || page === "items" || page === "boms" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "group-companies" || page === "migration" || page === "request-addition" || page === "countries" || page === "pin-codes" ? page : "home" };
+  return { page: page === "users" || page === "roles" || page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "quality-check-lists" || page === "quality-settings" || page === "sales-people" || page === "contacts" || page === "batches" || page === "hsn" || page === "items" || page === "boms" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "group-companies" || page === "migration" || page === "request-addition" || page === "countries" || page === "pin-codes" ? page : "home" };
 }
 
 /** While a screen's own file is on its way: the page's empty band, so nothing jumps. */
@@ -248,7 +250,7 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
           {link("home", "Dashboard")}
           {canSeeMasters && (
             <MastersMenu
-              active={page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "sales-people" || page === "contacts" || page === "batches" || page === "items" || page === "boms" || (page === "companies" && (sub === "ledgers" || sub === "groups" || sub === "couriers" || sub === "insurance" || sub === "fixed-assets" || sub === "warehouses" || sub === "party-verification" || sub === "advance-licences" || sub === "epcg-licences"))}
+              active={page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "quality-check-lists" || page === "sales-people" || page === "contacts" || page === "batches" || page === "items" || page === "boms" || (page === "companies" && (sub === "ledgers" || sub === "groups" || sub === "couriers" || sub === "insurance" || sub === "fixed-assets" || sub === "warehouses" || sub === "party-verification" || sub === "advance-licences" || sub === "epcg-licences"))}
               company={current.company}
               canSeeMasters={canSeeMasters}
               canSeePurchase={canSeePurchase && !!current.company?.modules.includes("purchase")}
@@ -262,7 +264,7 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
           )}
           {(
             <AdminMenu
-              active={page === "report-schedules" || page === "users" || page === "roles" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "group-companies" || page === "migration" || (page === "companies" && !["ledgers", "groups", "couriers", "insurance", "fixed-assets", "warehouses", "party-verification", "sales-orders", "pick-lists", "scan-picking", "delivery-notes", "sales-invoices", "credit-notes", "material-requests", "purchase-orders", "goods-receipts", "purchase-invoices", "purchase-returns", "debit-notes", "bills-of-entry", "advance-licences", "epcg-licences", "supplier-complaints", "payments", "tds-adjustments", "tds-payments", "tds-check", "stock-check", "stock-transfers", "stock-receipts", "stock-deliveries", "own-use", "opening-stock", "stock-adjustments", "manufacturing-orders", "material-issues", "material-returns", ...REPORTS].includes(sub ?? ""))}
+              active={page === "report-schedules" || page === "users" || page === "roles" || page === "reset" || page === "bill-reading" || page === "quality-settings" || page === "gst-portal" || page === "group-companies" || page === "migration" || (page === "companies" && !["ledgers", "groups", "couriers", "insurance", "fixed-assets", "warehouses", "party-verification", "sales-orders", "pick-lists", "scan-picking", "delivery-notes", "sales-invoices", "credit-notes", "material-requests", "purchase-orders", "goods-receipts", "purchase-invoices", "purchase-returns", "debit-notes", "bills-of-entry", "advance-licences", "epcg-licences", "supplier-complaints", "payments", "tds-adjustments", "tds-payments", "tds-check", "stock-check", "stock-transfers", "stock-receipts", "stock-deliveries", "own-use", "opening-stock", "stock-adjustments", "manufacturing-orders", "material-issues", "material-returns", ...REPORTS].includes(sub ?? ""))}
               canSeeMasters={canSeeMasters}
               canManageUsers={canManageUsers}
               canMigrate={canMigrate}
@@ -464,6 +466,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <ReportSchedulesPage key={id ?? 0} id={id} />
           ) : page === "bill-reading" && session.user.is_owner ? (
             <BillReadingPage />
+          ) : page === "quality-settings" && session.user.is_owner ? (
+            <QualitySettingsPage />
           ) : page === "group-companies" && session.user.is_owner && current.company ? (
             <GroupCompaniesPage key={current.company.id} companyId={current.company.id} companyName={current.company.name} />
           ) : page === "gst-portal" && session.user.is_owner && current.company ? (
@@ -486,6 +490,8 @@ function Shell({ session, onSignOut }: { session: SignedIn; onSignOut: (s: Sessi
             <MailTemplatesPage session={session} />
           ) : page === "brands" && canSeeMasters ? (
             <BrandsPage session={session} />
+          ) : page === "quality-check-lists" && canSeeMasters ? (
+            <QualityCheckListsPage session={session} />
           ) : page === "sales-people" && canSeeMasters ? (
             <SalesPeoplePage session={session} />
           ) : page === "contacts" && canSeeMasters ? (

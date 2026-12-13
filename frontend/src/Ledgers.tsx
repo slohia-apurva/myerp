@@ -537,6 +537,7 @@ function LedgerFormTab(props: { companyId: number; form: string; session: Signed
       multiCurrency={detail.company.multi_currency}
       companyState={detail.company.state_code}
       readOnly={!canEdit}
+      owner={props.session.user.is_owner}
       onDone={(saved) => {
         if (saved) announceSaved("ledger_saved", saved);
         if (saved && adding && startName) {
@@ -661,6 +662,8 @@ function LedgerForm(props: {
   booksStart: string;
   multiCurrency: boolean;
   companyState: string;
+  /** Supplier › Quality (extra checks) is the Owner's. */
+  owner?: boolean;
   onDone: (saved?: { id: number; name: string; party?: number | null }) => void;
   onCancel: () => void;
   startName?: string;
@@ -709,7 +712,16 @@ function LedgerForm(props: {
   const [party, setParty] = useState<Party>(
     l?.party ??
       (c?.party
-        ? { ...c.party, id: undefined, name: undefined, companies: undefined, customer_number: "", vendor_number: "" }
+        ? {
+            ...c.party,
+            id: undefined,
+            name: undefined,
+            companies: undefined,
+            customer_number: "",
+            vendor_number: "",
+            // Quality settings are the Owner's: anyone else's duplicate starts without them.
+            ...(props.owner ? {} : { qc_extra_checks: null, qc_extra_until: null }),
+          }
         : blankParty(props.companyState)),
   );
   // A customer or supplier another company already has (decision 0020).
@@ -1159,6 +1171,7 @@ function LedgerForm(props: {
           onChange={setParty}
           companyId={props.companyId}
           canEdit={!dis}
+          owner={props.owner}
           extraTab={{ label: "Opening Balance", content: openingBody }}
           // The name typed in a 'Create "…"' picker gives way to the register's.
           onName={(found) => !locked("name") && (name.trim() === "" || name === props.startName) && setName(found)}

@@ -42,6 +42,7 @@ from core import (
     print_mark,
     printout,
     qr,
+    quality_api,
     report_schedules,
     sales_people,
     sharing,
@@ -362,6 +363,17 @@ urlpatterns = [
         name="sales-person",
     ),
     path("brands/<int:pk>/", brands.BrandDetailView.as_view(), name="brand"),
+    path(
+        "quality-check-lists/",
+        quality_api.CheckListListView.as_view(),
+        name="quality-check-lists",
+    ),
+    path(
+        "quality-check-lists/<int:pk>/",
+        quality_api.CheckListDetailView.as_view(),
+        name="quality-check-list",
+    ),
+    path("quality-settings/", quality_api.QualitySettingsView.as_view(), name="quality-settings"),
     path("item-groups/", item_groups.ItemGroupListView.as_view(), name="item-groups"),
     path(
         "item-groups/ledgers/",

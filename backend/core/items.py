@@ -34,7 +34,7 @@ from rest_framework.utils.encoders import JSONEncoder
 from rest_framework.views import APIView
 
 from audit import recorder
-from core import duplicates, erpnext, exchange
+from core import duplicates, erpnext, exchange, quality
 from core.api import EDIT, VIEW, Signed, _check
 from core.gst_rates import refuse_unlisted_rates
 from core.locks import lock_status, refuse_key_changes, refuse_move_outside_top, uses
@@ -49,6 +49,7 @@ from core.models import (
     ItemUnit,
     Party,
     PartyItemName,
+    QualityCheckList,
     Unit,
 )
 from core.numbering import follow_numbers, next_number
@@ -233,6 +234,12 @@ class ItemSerializer(serializers.ModelSerializer):
     stock_report_customer_name = serializers.CharField(
         source="stock_report_customer.name", read_only=True, default=None
     )
+    qc_check_list = serializers.PrimaryKeyRelatedField(
+        queryset=QualityCheckList.objects.all(), allow_null=True, required=False
+    )
+    qc_check_list_name = serializers.CharField(
+        source="qc_check_list.name", read_only=True, default=None
+    )
     plans = ItemPlanSerializer(many=True, required=False)
     units = ItemUnitSerializer(many=True, required=False)
     gst_rates = ItemGstRateSerializer(many=True, required=False)
@@ -281,6 +288,8 @@ class ItemSerializer(serializers.ModelSerializer):
             "stock_report_customer_name",
             "batch_tracked",
             "qc_required",
+            "qc_check_list",
+            "qc_check_list_name",
             "default_request_type",
             "maintain_stock",
             "allow_purchase",
@@ -532,6 +541,13 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
         _check_supplier(item, data["preferred_supplier"], item.preferred_supplier_id)
     if "stock_report_customer" in data:
         check_report_customer(data["stock_report_customer"], item.stock_report_customer_id)
+    quality.refuse_unless_owner(
+        item,
+        data,
+        {"qc_required": "Quality check on receipt", "qc_check_list": "Quality check list"},
+    )
+    if "qc_check_list" in data:
+        quality.check_pick("qc_check_list", data["qc_check_list"], item.qc_check_list_id)
     brand = data.get("brand")
     if brand is not None and not brand.is_active and brand.pk != item.brand_id:
         raise ValidationError({"brand": [f"{brand.name} is disabled."]})
@@ -569,6 +585,7 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
         "stock_report_customer",
         "batch_tracked",
         "qc_required",
+        "qc_check_list",
         "default_request_type",
         "maintain_stock",
         "allow_purchase",
@@ -1006,6 +1023,7 @@ def _queryset():
         "item_group",
         "brand",
         "usp_per",
+        "qc_check_list",
     ).prefetch_related(
         "units__unit",
         "units__contains_unit",
@@ -1057,6 +1075,8 @@ exchange.register(
             "customer": "Customer (for Customer Provided)",
             "customer_item": "Customer Provided Item (Bill and Hold)",
             "stock_report_customer": "Stock Report Customer",
+            "qc_required": "Quality check on receipt",
+            "qc_check_list": "Quality check list",
             "sales_description": "Sales description",
             "sales_unit": "Default sales unit",
             "purchase_description": "Purchase description",

@@ -1527,7 +1527,11 @@ export const MANUAL: Chapter[] = [
           <li>
             "Stock And Planning" has three boxes. In "Batches", tick "Track
             Batches" if you must follow batch numbers, and "Quality Check on
-            Receipt" if goods must be checked when they arrive. In "Planning",
+            Receipt" if goods must be checked when they arrive (new batches stay
+            in Quarantine until checked). With it ticked, "Check List" picks the
+            item's own quality check list; leave it empty to use its item
+            group's (see "Quality check lists"). Only an Owner can change these
+            two. In "Planning",
             fill in the "Minimum Order Qty" (suggested purchases and
             manufacturing orders are rounded up to it; in the item's default
             unit). Under "By Branch", click "Add branch" for each branch that
@@ -2694,6 +2698,87 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "quality-check-lists",
+    title: "Quality check lists",
+    summary:
+      "The checks made on goods received: which list applies to an item, a supplier's extra checks, and each company's Receipt Checks.",
+    body: (
+      <>
+        <p>
+          A quality check list is a named list of the checks made on goods
+          received, such as "Raw Tea Receiving" (moisture, foreign matter,
+          grade, liquor and aroma, certificate of analysis) or "Carton
+          Receiving" (print, shade, board GSM, size). The lists are shared by
+          every company in the group. Only an Owner adds or changes a list, or
+          says where one is used; everyone else can look.
+        </p>
+        <h3>Add a list</h3>
+        <ol>
+          <li>Click "Masters" in the top menu, then "Items & Stock", then "Quality check lists".</li>
+          <li>
+            Click "Add Check List". Give the "Name" and choose "Packages To
+            Open": "√n + 1" (25 bags received means 6 opened), "All packages",
+            "A fixed number" or "A share of the packages (%)". "Checked By
+            (Role)" says who may submit the inspection; leave it as "Anyone with
+            Quality rights" otherwise.
+          </li>
+          <li>
+            In "Checks", fill one line per check: the "Check" name (and, under
+            it, how to check it), and "How Checked": "Pass / Fail"; "Reading"
+            with a Min, a Max or both and its "Unit" (Moisture, Max 7, %);
+            "Choice" with its answers separated by commas, the first one being
+            the one that passes ("As ordered, One grade off, Wrong grade"); or
+            "Document", which needs a file attached (the supplier's certificate
+            of analysis).
+          </li>
+          <li>
+            Tick "Each Package" for a check made on every package opened (one
+            reading per bag), "Must Pass" for a check whose failure only an
+            Owner may overlook, with a reason, and "Photo" when a photo must be
+            taken. The arrows change the order; "Add Check" adds a line.
+          </li>
+          <li>Click "Save".</li>
+        </ol>
+        <h3>Where a list is used</h3>
+        <p>
+          Only the item's settings decide whether goods are checked; nobody
+          chooses on the receipt.
+        </p>
+        <ul>
+          <li>
+            Item: tick "Quality Check on Receipt" in the "Batches" box of "Stock
+            And Planning". Its "Check List" is the item's own; left empty, the
+            item group's list is used.
+          </li>
+          <li>
+            Item group: "Receiving Check List" in its "Quality" box, for its
+            items without a list of their own. A sub-group without one uses the
+            group above it.
+          </li>
+          <li>
+            Supplier: on the supplier's ledger, the "Quality" box in the "GST
+            And Credit" section has "Extra Checks": a list added to every checked item from
+            that supplier (a new supplier on trial, or one with past
+            complaints), with an optional "Until" date after which they stop.
+          </li>
+          <li>
+            Every receipt: click "Admin", then "Quality Settings", and pick each
+            company's "Receipt Checks", the checks the store keeper answers
+            while unloading (vehicle clean and dry, seal intact, no pests or
+            smell, cartons dry and not crushed).
+          </li>
+        </ul>
+        <p>
+          A list in use is never deleted: tick "Disabled" to stop offering it;
+          items and suppliers that have it keep it. The "Items" and "Item
+          Groups" columns show where each list is picked. To change many lists
+          at once, use "Actions" at the top of the screen (the checks get a
+          sheet of their own).
+        </p>
+      </>
+    ),
+  },
+  {
     id: "brands",
     title: "Brands",
     summary:
@@ -2888,6 +2973,11 @@ export const MANUAL: Chapter[] = [
           <li>
             To place a group elsewhere, change the "Under" box. A group cannot
             go under itself or a group below it.
+          </li>
+          <li>
+            An Owner may pick a "Receiving Check List" in the "Quality" box: its
+            items ticked "Quality Check on Receipt" that have no list of their
+            own are checked with it. A sub-group with none uses the group above it.
           </li>
           <li>Click "Save"; the tab closes and the group is selected in the list.</li>
         </ol>
@@ -3681,7 +3771,9 @@ export const MANUAL: Chapter[] = [
           "Credit" ("Credit Limit", "Credit Terms", and for a customer "Minimum
           Order Value"), "Prices And Terms" ("Price List", "Terms And
           Conditions"), "Purchaser And Transport" ("Salesman And Transport" for a
-          customer) and, for a supplier only, "TDS" ("Deductee Type"). Together they hold:
+          customer) and, for a supplier only, "TDS" ("Deductee Type") and
+          "Quality" ("Extra Checks" and "Until", which only an Owner changes;
+          see "Quality check lists"). Together they hold:
         </p>
         <Fields
           rows={[
