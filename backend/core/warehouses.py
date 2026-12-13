@@ -219,9 +219,11 @@ exchange.register(
         noun="rack, bin or area",
         serializer=LocationExchangeSerializer,
         # Areas, then racks, then bins, so a file can be loaded back in.
-        queryset=lambda ctx: _locations(ctx.company)
-        .annotate(step=Case(When(kind=L.AREA, then=0), When(kind=L.RACK, then=1), default=2))
-        .order_by("branch__name", "step", "name"),
+        queryset=lambda ctx: (
+            _locations(ctx.company)
+            .annotate(step=Case(When(kind=L.AREA, then=0), When(kind=L.RACK, then=1), default=2))
+            .order_by("branch__name", "step", "name")
+        ),
         save=_exchange_save,
         per_company=True,
         exclude=("bin_count", "purpose_label", "is_default"),

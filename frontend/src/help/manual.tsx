@@ -3986,9 +3986,11 @@ export const MANUAL: Chapter[] = [
           cheque under "Documents".
         </p>
         <p>
-          Once the supplier is saved, each account line shows "Verify Account"
-          under "Check", and an account opened with "Edit" shows it beside
-          "Main". Clicking it sends ₹1 to the account through the GST
+          As soon as the IFSC has found its bank and the account number is
+          typed (twice), the account shows "Verify Account", beside "Main"
+          while the line is open and under "Check" once folded; there is no
+          need to save first. A check made before saving says "Save to keep
+          the check" until you click "Save". Clicking it sends ₹1 to the account through the GST
           portal connection (each check is paid for, so it runs only when
           clicked) and brings back the name the bank holds for the account.
           That name replaces "Account Holder Name" and cannot be changed after;
