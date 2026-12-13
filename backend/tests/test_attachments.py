@@ -121,6 +121,7 @@ def test_a_company_can_need_a_file_before_submit(owner, buyer, world, alpha):  #
     assert [code for code, _ in shown["attachment_types"]] == [
         "purchase_order",
         "goods_receipt",
+        "quality_inspection",
         "purchase_invoice",
         "purchase_return",
         "debit_note",

@@ -210,6 +210,7 @@ def _register() -> None:
         PurchaseInvoice,
         PurchaseOrder,
         PurchaseReturn,
+        QualityInspection,
         ReminderSchedule,
         SupplierComplaint,
         TdsAdjustment,
@@ -765,6 +766,28 @@ def _register() -> None:
                             f"{ln.item} BCD {_number(ln.bcd)} SWS {_number(ln.sws)} "
                             f"IGST {_number(ln.igst)}"
                             for ln in e.lines.select_related("item")
+                        )
+                        or None,
+                    ),
+                },
+            ),
+            QualityInspection: Tracked(
+                "quality_inspection",
+                "Quality inspection",
+                by_company,
+                labels={
+                    "inspection_date": "Inspection date",
+                    "released_anyway": "Released anyway",
+                    "anyway_reason": "Reason for releasing anyway",
+                },
+                extras={
+                    "qi_status": ("Status", lambda q: q.get_status_display()),
+                    "qi_checks": (
+                        "Checks",
+                        lambda q: "; ".join(
+                            f"{c.name}: "
+                            + ("Pass" if c.passed else "Fail" if c.passed is False else "Not done")
+                            for c in q.checks.all()
                         )
                         or None,
                     ),

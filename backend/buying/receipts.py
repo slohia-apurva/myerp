@@ -22,6 +22,13 @@ from rest_framework.views import APIView
 from audit.models import AuditEntry
 from buying import challan_check
 from buying.api import _addresses_out, _company, _letterhead, branch_title, orders_insurance
+from buying.inspections import (
+    AnswerSerializer,
+    qc_state,
+    receipt_checks_save,
+    receipt_checks_template,
+    require_receipt_checks,
+)
 from buying.models import (
     AdvanceReceipt,
     GoodsReceipt,
@@ -261,12 +268,16 @@ def _receipt_out(r: GoodsReceipt, lines: bool = True) -> dict:
         "cancel_reason": r.cancel_reason,
         "submitted_at": r.submitted_at,
         "submitted_by_name": r.submitted_by.display_name if r.submitted_by_id else "",
+        "qc": qc_state(r),
         **_billing(r),
     }
     if lines:
+        from buying import inspections
         from selling.in_place import made_by
 
         out["made_by"] = made_by("goods_receipt", r)  # Goods Stay in Place
+        out["receipt_checks"] = inspections.receipt_checks_out(r)
+        out["inspections"] = inspections.receipt_inspections(r)
         out["lines"] = [_line_out(ln) for ln in r.lines.all()]
         out["packages"] = packages_of(r) if r.status != GoodsReceipt.DRAFT else []
         out["charges"] = receipt_charges(r)
@@ -365,6 +376,8 @@ class ReceiptSerializer(serializers.Serializer):
         choices=["", *dict(GoodsReceipt.PRINTS)], required=False, allow_blank=True
     )
     qc_by = serializers.IntegerField(required=False, allow_null=True)
+    # Receipt Checks answered while unloading (buying/inspections.py).
+    receipt_checks = AnswerSerializer(many=True, required=False)
     notes = serializers.CharField(required=False, allow_blank=True)
     lines = LineSerializer(many=True, required=False, default=list)
     submit = serializers.BooleanField(required=False, default=False)
@@ -456,6 +469,7 @@ def _save(r: GoodsReceipt, data: dict) -> None:
     r.qc_batch_print = data.get("qc_batch_print") or ""
     r.save()
     r.orders.set(orders)
+    receipt_checks_save(r, data.get("receipt_checks"))
 
     order_lines = {
         ol.pk: ol
@@ -787,6 +801,7 @@ def _submit(r: GoodsReceipt, user) -> None:
                 errors.append(f"{ln.item.name} does not keep batches.")
     if errors:
         raise ValidationError({"lines": sorted(set(errors), key=errors.index)})
+    require_receipt_checks(r)
     accounts.require_accounts(r.company, user, _numbered(r))
 
     r.number = numbering.next_document_number(r.company, KIND, r.receipt_date, r.branch)
@@ -902,6 +917,10 @@ def _submit(r: GoodsReceipt, user) -> None:
     for o in r.orders.all():
         order_status(o)
     _differences(r, user)
+    # Batches of items ticked "Quality check on receipt" wait for their inspection.
+    from buying.inspections import make_for_receipt
+
+    make_for_receipt(r, user)
     # Goods bought for a Bill and Hold sales order become the customer's at once.
     from selling.bill_and_hold import after_receipt
 
@@ -1100,6 +1119,9 @@ def _cancel(r: GoodsReceipt, user, reason: str) -> None:
         raise ValidationError(
             {"detail": f"Goods of this receipt went back on {returned}; cancel the return first."}
         )
+    from buying.inspections import before_receipt_cancel
+
+    before_receipt_cancel(r)
     if r.status == GoodsReceipt.SUBMITTED:
         service.cancel(KIND, r.pk, user)
         Package.objects.filter(voucher_type=KIND, voucher_id=r.pk).update(
@@ -1492,6 +1514,8 @@ class ReceiptSetupView(APIView):
                     .order_by("name")
                 ],
                 "package_types": PACKAGE_TYPES,
+                # The company's Receipt Checks (Admin > Quality Settings), for a new form.
+                "receipt_checks": receipt_checks_template(company),
                 "can_submit": can(request.user, SUBMIT),
                 "can_cancel": can(request.user, CANCEL),
                 "can_create": can(request.user, CREATE),

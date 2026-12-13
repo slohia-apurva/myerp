@@ -54,6 +54,13 @@ def _bills_of_entry(company):
     return rows.filter(company=company) if company else rows
 
 
+def _inspections(company):
+    from buying.models import QualityInspection
+
+    rows = QualityInspection.objects.all()
+    return rows.filter(company=company) if company else rows
+
+
 def _complaints(company):
     from buying.models import SupplierComplaint
 
@@ -140,6 +147,11 @@ def _delete_invoices(company) -> None:
 
 
 register_entries("Purchase invoices", lambda c: _invoices(c).count(), _delete_invoices)
+register_entries(
+    "Quality inspections",
+    lambda c: _inspections(c).count(),
+    lambda c: _inspections(c).delete(),
+)
 register_entries("Packages", lambda c: _packages(c).count(), lambda c: _packages(c).delete())
 register_entries("Goods receipts", lambda c: _receipts(c).count(), lambda c: _receipts(c).delete())
 register_entries("Purchase orders", lambda c: _orders(c).count(), lambda c: _orders(c).delete())
