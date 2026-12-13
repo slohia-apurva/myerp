@@ -181,8 +181,8 @@ export function SalesDashboard({ session, companyId, tabs }: { session: SignedIn
                       <tr key={`${o.order_id}-${i}`}>
                         <td>
                           <Go className="nowrap" href={`${base}/sales-orders?view=${o.order_id}`}>{o.number}</Go>
-                          <div>{o.customer}</div>
-                          <div>{o.item}</div>
+                          <div className="home-party">{o.customer}</div>
+                          <div className="home-item">{o.item}</div>
                         </td>
                         <td className="num nowrap">
                           {Number(o.pending).toLocaleString("en-IN")} {o.unit}
@@ -257,7 +257,7 @@ export function SalesDashboard({ session, companyId, tabs }: { session: SignedIn
                       <tr key={`${s.awb}-${s.invoice}`}>
                         <td>
                           {s.invoice_id ? <Go className="nowrap" href={`${base}/sales-invoices?view=${s.invoice_id}`}>{s.invoice}</Go> : <span className="nowrap">{s.invoice}</span>}
-                          <div>{s.customer}</div>
+                          <div className="home-party">{s.customer}</div>
                         </td>
                         <td>
                           {s.transporter}

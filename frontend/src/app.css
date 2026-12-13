@@ -6394,6 +6394,13 @@ button.link.plain {
   white-space: nowrap;
   overflow-wrap: normal;
 }
+/* Order, party and item one below the other (Sidharth, 2026-12-13): the party in bold, the item in grey. */
+.mis-box .home-party {
+  font-weight: 600;
+}
+.mis-box .home-item {
+  color: var(--slate);
+}
 /* "Late" and "Receive": side by side, or one above the other in a narrow box. */
 .mis-box table.report td.home-actions {
   text-align: right;

@@ -238,8 +238,8 @@ export function WarehouseDashboard({ session, companyId, tabs }: { session: Sign
                       <tr key={`${g.order_id}-${i}`}>
                         <td>
                           <Go className="nowrap" href={`${base}/purchase-orders?view=${g.order_id}`}>{g.number}</Go>
-                          <div>{g.supplier}</div>
-                          <div>{g.item}</div>
+                          <div className="home-party">{g.supplier}</div>
+                          <div className="home-item">{g.item}</div>
                         </td>
                         <td className="num nowrap">
                           {Number(g.pending).toLocaleString("en-IN")} {g.unit}
