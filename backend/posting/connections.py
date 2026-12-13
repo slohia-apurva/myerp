@@ -44,6 +44,7 @@ SEE = {
     "material_issue": ("production.view",),
     "material_return": ("production.view",),
     "production_entry": ("production.view",),
+    "production_plan": ("production.view",),
     "stock_transfer": ("stock.view",),
     "stock_receipt": ("stock.view",),
     "material_request": ("sales.view",),
@@ -85,6 +86,7 @@ SHORT = {
     "material_issue": "Issue",
     "material_return": "Return",
     "production_entry": "Production",
+    "production_plan": "Plan",
     "stock_transfer": "Transfer",
     "expense_bill": "Expenses",
     "stock_receipt": "Stock Receipt",
@@ -112,6 +114,7 @@ def _date(obj):
         "invoice_date",
         "adj_date",
         "issue_date",
+        "plan_date",
         "pay_date",
         "boe_date",
         "complaint_date",
@@ -575,6 +578,24 @@ def _sales_of(o):
     return SalesOrder.objects.filter(pk__in=ids).order_by("pk")
 
 
+def _pp(p):
+    """A production plan: the orders it made (preview 8)."""
+    from buying.models import PurchaseOrder
+    from manufacturing.models import ManufacturingOrder
+
+    return [], [
+        ("Came From", [("sales_order", [p.sales_order] if p.sales_order_id else [])]),
+        (
+            "Made From It",
+            [
+                ("manufacturing_order",
+                 ManufacturingOrder.objects.filter(pk__in=p.made.get("mos", []))),
+                ("purchase_order", PurchaseOrder.objects.filter(pk__in=p.made.get("pos", []))),
+            ],
+        ),
+    ]  # fmt: skip
+
+
 def _mo(o):
     return [], [
         ("Came From", [("sales_order", _sales_of(o))]),
@@ -633,6 +654,7 @@ def _models():
         MaterialIssue,
         MaterialReturn,
         ProductionEntry,
+        ProductionPlan,
     )
     from selling.models import (
         CreditNote,
@@ -666,6 +688,7 @@ def _models():
         "material_issue": (MaterialIssue, _mi),
         "material_return": (MaterialReturn, _mi),
         "production_entry": (ProductionEntry, _mi),
+        "production_plan": (ProductionPlan, _pp),
         "stock_transfer": (StockTransfer, _st),
     }
 

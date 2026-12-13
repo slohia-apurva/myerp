@@ -1,6 +1,6 @@
 from django.urls import path
 
-from manufacturing import boms, issues, manufacturing_dashboard, orders, picks, production
+from manufacturing import boms, issues, manufacturing_dashboard, orders, picks, plans, production
 
 urlpatterns = [
     path(
@@ -72,4 +72,9 @@ urlpatterns = [
     path("production-entries/<int:pk>/cancel/", production.CancelView.as_view()),
     path("production-entries/<int:pk>/ledger-posting/", production.PostingView.as_view()),
     path("production-entries/<int:pk>/pdf/", production.PdfView.as_view()),
+    path("companies/<int:pk>/production-plans/", plans.ListView.as_view(), name="production-plans"),
+    path("companies/<int:pk>/production-plans/load/", plans.LoadView.as_view()),
+    path("production-plans/<int:pk>/", plans.DetailView.as_view(), name="production-plan"),
+    path("production-plans/<int:pk>/make/", plans.MakeView.as_view()),
+    path("production-plans/<int:pk>/pdf/", plans.PdfView.as_view()),
 ]

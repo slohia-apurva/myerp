@@ -56,6 +56,7 @@ PAGES = {
     "material_return": "material-returns",
     "production_entry": "production-entries",
     "production_closing": "production-entries",
+    "production_plan": "production-plans",
     "erpnext_entry": "erpnext-entries",
     "erpnext_entry_in": "erpnext-entries",
 }
@@ -91,6 +92,7 @@ NAMES = {
     "material_return": "Material Return",
     "production_entry": "Production Entry",
     "production_closing": "Order Closing",
+    "production_plan": "Production Plan",
     "erpnext_entry": "ERPNext Entry",
     "erpnext_entry_in": "ERPNext Entry (second branch)",
     "stock_recost": "Stock Re-cost",
