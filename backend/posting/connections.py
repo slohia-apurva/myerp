@@ -213,7 +213,7 @@ def _po(o):
     )
     invoices = PurchaseInvoice.objects.filter(receipts__in=receipts)
     return PURCHASE_CHAIN, [
-        ("Came From", [("sales_order", _sales_of(o))]),
+        ("Came From", [("sales_order", [o.sales_order] if o.sales_order_id else [])]),
         (
             "Received and Billed",
             [
@@ -577,7 +577,7 @@ def _sales_of(o):
 
 def _mo(o):
     return [], [
-        ("Came From", [("sales_order", [o.sales_order] if o.sales_order_id else [])]),
+        ("Came From", [("sales_order", _sales_of(o))]),
         ("Customer's Goods", [("material_request", _requests_for(o))]),
         (
             "Made From It",
