@@ -3987,7 +3987,8 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           Once the supplier is saved, each account line shows "Verify Account"
-          under "Check". Clicking it sends ₹1 to the account through the GST
+          under "Check", and an account opened with "Edit" shows it beside
+          "Main". Clicking it sends ₹1 to the account through the GST
           portal connection (each check is paid for, so it runs only when
           clicked) and brings back the name the bank holds for the account.
           That name replaces "Account Holder Name" and cannot be changed after;

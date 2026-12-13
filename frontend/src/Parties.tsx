@@ -565,6 +565,17 @@ function BankAccounts(props: {
                           <input type="checkbox" checked={r.is_main} onChange={(e) => setRow(i, { is_main: e.target.checked })} />
                           Main
                         </label>
+                        {/* "Verify Account" here too, not only on the folded line (Sidharth, 2026-12-13). */}
+                        {r.verified_at ? (
+                          <span className="pill on">✓ Verified</span>
+                        ) : r.id && props.canEdit ? (
+                          <button type="button" className="link" disabled={checking !== null} onClick={() => verify(i)}>
+                            {checking === i ? "Checking…" : "Verify Account"}
+                          </button>
+                        ) : !r.id ? (
+                          <span className="small">Save, then "Verify Account"</span>
+                        ) : null}
+                        {checkError[i] && <span className="small error">{checkError[i]}</span>}
                         <button
                           type="button"
                           className="link danger"
