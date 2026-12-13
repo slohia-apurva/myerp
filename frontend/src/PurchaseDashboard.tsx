@@ -243,8 +243,7 @@ export function PurchaseDashboard({ session, companyId, tabs }: { session: Signe
                 <table className="report">
                   <thead>
                     <tr>
-                      <th>Order · Supplier</th>
-                      <th>Item</th>
+                      <th>Order · Supplier · Item</th>
                       <th className="num">Still to Come</th>
                       <th>Expected</th>
                       <th />
@@ -256,8 +255,8 @@ export function PurchaseDashboard({ session, companyId, tabs }: { session: Signe
                         <td>
                           <Go className="nowrap" href={`${base}/purchase-orders?view=${g.order_id}`}>{g.number}</Go>
                           <div>{g.supplier}</div>
+                          <div>{g.item}</div>
                         </td>
-                        <td>{g.item}</td>
                         <td className="num nowrap">
                           {Number(g.pending).toLocaleString("en-IN")} {g.unit}
                         </td>

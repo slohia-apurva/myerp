@@ -170,8 +170,7 @@ export function SalesDashboard({ session, companyId, tabs }: { session: SignedIn
                 <table className="report">
                   <thead>
                     <tr>
-                      <th>Order · Customer</th>
-                      <th>Item</th>
+                      <th>Order · Customer · Item</th>
                       <th className="num">Still to Send</th>
                       <th>Delivery By</th>
                       <th />
@@ -183,8 +182,8 @@ export function SalesDashboard({ session, companyId, tabs }: { session: SignedIn
                         <td>
                           <Go className="nowrap" href={`${base}/sales-orders?view=${o.order_id}`}>{o.number}</Go>
                           <div>{o.customer}</div>
+                          <div>{o.item}</div>
                         </td>
-                        <td>{o.item}</td>
                         <td className="num nowrap">
                           {Number(o.pending).toLocaleString("en-IN")} {o.unit}
                         </td>
