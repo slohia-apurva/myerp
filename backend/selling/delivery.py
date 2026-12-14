@@ -51,6 +51,7 @@ from selling.models import (
     DeliveryNoteBin,
     DeliveryNoteLine,
     PickList,
+    PickListLine,
     SalesInvoice,
     SalesOrder,
     SalesOrderLine,
@@ -142,6 +143,7 @@ def _line_out(ln: DeliveryNoteLine, note: DeliveryNote) -> dict:
         "sent_earlier": _plain(ol.delivered_qty - mine),
         "pending": _plain(picking.pending(ol) + mine),
         "picked": picking.plain(sum((b.picked for b in bins), ZERO) / factor),
+        "short_reason": ln.short_reason,
         "qty": _plain(ln.qty),
         "rate": _plain(ln.rate),
         "taxable": str(ln.taxable),
@@ -178,6 +180,11 @@ def note_out(n: DeliveryNote, lines: bool = True) -> dict:
         "pick_list": n.pick_list_id,
         "pick_list_number": n.pick_list.number,
         "pick_list_status": n.pick_list.get_status_display(),
+        # The picked list for what this note did not send (2026-12-14).
+        "balance_lists": [
+            {"id": p.pk, "number": p.number, "status": p.status}
+            for p in n.balance_lists.exclude(status=PickList.CANCELLED)
+        ],
         "branch": n.branch_id,
         "despatch_from": f"{n.branch.name} › {n.area.name}" if n.area_id else n.branch.name,
         "note_date": n.note_date,
@@ -367,6 +374,11 @@ class BinSerializer(serializers.Serializer):
     qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal("0"))
 
 
+class ReasonSerializer(serializers.Serializer):
+    line = serializers.IntegerField()
+    reason = serializers.CharField(max_length=200, allow_blank=True)
+
+
 class NoteSerializer(serializers.Serializer):
     note_date = serializers.DateField()
     transporter = serializers.IntegerField(required=False, allow_null=True)
@@ -381,6 +393,7 @@ class NoteSerializer(serializers.Serializer):
     )
     notes = serializers.CharField(required=False, allow_blank=True, default="")
     bins = BinSerializer(many=True, required=False)
+    reasons = ReasonSerializer(many=True, required=False)
     pallet_load = pallets.PalletSerializer(required=False)
     submit = serializers.BooleanField(required=False, default=False)
 
@@ -490,7 +503,12 @@ def _save(n: DeliveryNote, data: dict) -> None:
         for ln in lines.values():
             if ln.item.maintain_stock:  # a "Not Sent" line keeps its quantity
                 ln.qty = sent[ln.pk] / picking.factor(ln.order_line)
+    for row in data.get("reasons") or []:
+        if (ln := lines.get(row["line"])) is not None:
+            ln.short_reason = row["reason"].strip()
     for ln in lines.values():
+        if short_of(ln) <= 0:
+            ln.short_reason = ""  # sends all it picked: nothing to explain
         _price(ln, n.interstate)
         ln.save()
     _totals(n, list(lines.values()))
@@ -574,8 +592,99 @@ def problems(n: DeliveryNote) -> list[dict]:
                     f"{unit}. Another entry has taken stock from it since it was picked.",
                 }
             )
+    for ln in n.lines.select_related("item", "unit", "order_line__unit"):
+        if (short := short_of(ln)) > 0 and not ln.short_reason:
+            out.append(
+                {
+                    "line": ln.position,
+                    "text": f"Line {ln.position}, {ln.item.name}: sends "
+                    f"{_plain(ln.qty)} {_unit_name(ln.unit)} of the "
+                    f"{picking.plain(short / picking.factor(ln.order_line) + ln.qty)} picked. "
+                    'Choose "Why Not Sent"; the rest stays picked for the next note.',
+                }
+            )
     out += pallets.problems(n)
     return out
+
+
+def short_of(ln: DeliveryNoteLine) -> Decimal:
+    """What the line picked and does not send, in the item's stock unit (0 for a
+    "Not Sent" line, which is never picked)."""
+    if not ln.item.maintain_stock:
+        return ZERO
+    picked = sent = ZERO
+    for b in ln.bins.all():
+        picked += b.picked
+        sent += b.qty
+    return max(picked - sent, ZERO)
+
+
+def _balance(n: DeliveryNote, user) -> PickList | None:
+    """After Submit (Sidharth, 2026-12-14, preview mockups/so-pending/1): what was
+    picked and not sent gets a new pick list, already "Picked", holding the
+    same bins, batches and bags, so it shows as ready for its next delivery
+    note and nobody picks it again. Any other line still to go with no list
+    is picked when all is in stock, or the order waits for stock."""
+    o = SalesOrder.objects.get(pk=n.order_id)
+    if o.bill_and_hold or o.in_place or o.status not in SalesOrder.OPEN:
+        return None
+    rows: list[PickListLine] = []
+    for ln in n.lines.select_related("item", "order_line__unit").prefetch_related("bins__batch"):
+        short = short_of(ln)
+        if short <= 0:
+            continue
+        ol = SalesOrderLine.objects.get(pk=ln.order_line_id)
+        if ol.closed_at:
+            continue
+        left = min(short, picking.pending(ol) * picking.factor(ol))
+        for b in ln.bins.all():
+            if left <= 0:
+                break
+            spare = min(b.picked - b.qty, left)
+            if spare <= 0 or (b.batch and b.batch.status in picking.HELD):
+                continue
+            rows.append(
+                PickListLine(
+                    order_line=ol,
+                    position=ln.position,
+                    item=ln.item,
+                    location_id=b.location_id,
+                    batch_id=b.batch_id,
+                    package_id=b.package_id,
+                    qty=spare,
+                )
+            )
+            left -= spare
+    balance = None
+    if rows:
+        old = n.pick_list
+        balance = PickList.objects.create(
+            company=n.company,
+            order=o,
+            branch=old.branch,
+            area=old.area,
+            number=numbering.next_document_number(n.company, "pick_list", o.order_date, old.branch),
+            status=PickList.PICKED,
+            notes=f"Balance not sent on {n.number}.",
+            balance_of=n,
+            created_by=user,
+            submitted_at=timezone.now(),
+            submitted_by=user,
+        )
+        for r in rows:
+            r.pick_list = balance
+        PickListLine.objects.bulk_create(rows)
+        covered = {r.order_line_id for r in rows}
+        rest = [ln for ln in picking.stock_lines(o) if ln.pk not in covered]
+        if rest and not o.waiting_for_stock:
+            # Lines never picked wait for stock; they get their own list once
+            # the balance is sent (or "Make Pick List" by hand).
+            o.waiting_for_stock = True
+            o.save(update_fields=["waiting_for_stock"])
+        return balance
+    if not o.pick_lists.filter(status__in=PickList.HOLDING).exists():
+        picking.make_when_in_stock(o, user)
+    return balance
 
 
 def _numbered(n: DeliveryNote) -> list[tuple[int, object]]:
@@ -672,6 +781,7 @@ def _submit(n: DeliveryNote, user) -> None:
     n.pick_list.status = PickList.DELIVERED
     n.pick_list.save(update_fields=["status"])
     order_status(n.order)
+    _balance(n, user)
     if n.in_place:  # Goods Stay in Place: the draft invoice at once
         from selling.in_place import after_note
 
@@ -701,6 +811,24 @@ def _cancel(n: DeliveryNote, user, reason: str) -> None:
             {"detail": f"Cancel sales invoice {inv.number or '(draft)'} of this note first."}
         )
     if n.status == DeliveryNote.SUBMITTED:
+        balance = list(n.balance_lists.exclude(status=PickList.CANCELLED))
+        for p in balance:
+            if p.status == PickList.DELIVERED:
+                sent = p.delivery_notes.filter(status=DeliveryNote.SUBMITTED).first()
+                raise ValidationError(
+                    {
+                        "detail": f"The balance on pick list {p.number} has gone on delivery "
+                        f"note {sent.number if sent else ''}; cancel that note first."
+                    }
+                )
+        for p in balance:  # this note's own pick list holds those goods again
+            if live := p.delivery_notes.filter(status=DeliveryNote.DRAFT).first():
+                live.status = DeliveryNote.CANCELLED
+                live.cancel_reason = f"Delivery note {n.number} cancelled"
+                live.save(update_fields=["status", "cancel_reason"])
+            p.status = PickList.CANCELLED
+            p.cancel_reason = f"Delivery note {n.number} cancelled"
+            p.save(update_fields=["status", "cancel_reason"])
         if n.bill_and_hold:  # the customer's stock receipt goes first
             from selling.bill_and_hold import undo
 

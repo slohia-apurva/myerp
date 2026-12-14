@@ -6,7 +6,7 @@ import { StockEntries } from "./StockEntries";
 import { api, ApiError, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
 import { announceSaved, canAddMasters, closeThisTab, creatable, useCreated } from "./Create";
@@ -60,6 +60,8 @@ type Line = {
   sent_earlier: string;
   pending: string;
   picked: string;
+  /** "Why Not Sent" when the line sends less than was picked (2026-12-14). */
+  short_reason?: string;
   qty: string;
   rate: string;
   taxable: string;
@@ -83,6 +85,8 @@ type Note = {
   customer_po_date: string | null;
   pick_list: number;
   pick_list_number: string;
+  /** The picked list holding what this note did not send. */
+  balance_lists?: { id: number; number: string; status: string }[];
   pick_list_status: string;
   despatch_from: string;
   note_date: string;
@@ -318,6 +322,10 @@ function NoteList({ companyId }: { companyId: number }) {
 
 // One note ----------------------------------------------------------------------
 
+/** Reasons for sending less than was picked (Sidharth, 2026-12-14, preview mockups/so-pending/1). */
+const SHORT_REASONS = ["Truck Full", "Customer Asked Part Now", "Damaged at Packing"];
+const OTHER = "Other";
+
 type DraftBin = { key: number; line: number; spot: string; qty: string; picked: string };
 type Fields = {
   note_date: string;
@@ -356,6 +364,8 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
   // Transporters come from the server as the person types (useTransporterSearch), never all at once.
   const { transporters, onType: findTransporters } = useTransporterSearch(companyId, [fields?.transporter]);
   const [bins, setBins] = useState<DraftBin[]>([]);
+  const [reasons, setReasons] = useState<Record<number, string>>({});
+  const [others, setOthers] = useState<Record<number, boolean>>({});
   const [openLine, setOpenLine] = useState<number | null>(null);
   const [spots, setSpots] = useState<Record<number, Spot[]>>({});
   const [problems, setProblems] = useState<Problem[] | null>(null);
@@ -372,6 +382,8 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
     setNote(n);
     setFields(fieldsOf(n));
     setBins(binsOf(n));
+    setReasons(Object.fromEntries((n.lines ?? []).map((l) => [l.id, l.short_reason ?? ""])));
+    setOthers(Object.fromEntries((n.lines ?? []).map((l) => [l.id, !!l.short_reason && !SHORT_REASONS.includes(l.short_reason)])));
     setPalletRows(palletRowsOf(n.pallet_load));
     setPalletKg(n.pallet_load?.pallet_kg ?? "");
     setPalletDirty(false);
@@ -423,6 +435,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
             const [location, batch, pkg] = b.spot.split("-");
             return { line: b.line, location: Number(location), batch: batch ? Number(batch) : null, package: pkg ? Number(pkg) : null, qty: b.qty || "0" };
           }),
+        reasons: Object.entries(reasons).map(([line, why]) => ({ line: Number(line), reason: why })),
         pallet_load: palletBody(palletRows, palletKg),
         submit,
       };
@@ -460,6 +473,8 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
   const set = (patch: Partial<Fields>) => setFields({ ...fields, ...patch });
   const lines = note.lines ?? [];
   const sentOf = (l: Line) => (draft && !l.not_sent ? bins.filter((b) => b.line === l.id).reduce((s, b) => s + (Number(b.qty) || 0), 0) / Number(l.factor) : Number(l.qty));
+  /** What the line picked and does not send, in the line's unit. */
+  const shortOf = (l: Line) => (draft && !l.not_sent ? Math.max(Number(l.picked) - sentOf(l), 0) : 0);
   const taxableOf = (l: Line) => (draft ? sentOf(l) * Number(l.rate) : Number(l.taxable));
   const taxable = lines.reduce((s, l) => s + taxableOf(l), 0);
   const palletLines = lines.map((l) => ({ id: l.id, position: l.position, item_name: l.item_name, unit_name: l.unit_name, sent: sentOf(l) }));
@@ -541,6 +556,12 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                   {note.pick_list_number}
                 </a>
               </span>
+              {(note.balance_lists ?? []).map((b) => (
+                <span key={b.id} className="tag">
+                  Balance on Pick List{" "}
+                  <a href={`#/companies/${companyId}/pick-lists?view=${b.id}`}>{b.number}</a>
+                </span>
+              ))}
               <span className="tag">
                 Against{" "}
                 <a href={`#/companies/${companyId}/sales-orders?view=${note.order}`}>
@@ -723,6 +744,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                           <div className="small">{l.item_number && `${l.item_number} · `}HSN {l.hsn}</div>
                           {l.not_sent && <span className="tag" title="Billed with this note's invoice; kept by the supplier, so it is not picked and does not travel">Not Sent</span>}
                           <LineLicenceNote line={l} unitName={l.unit_name} />
+                          {!draft && l.short_reason && <div className="small">Not sent: {l.short_reason}</div>}
                         </td>
                         <td className="num">{l.ordered}</td>
                         <td className="num">{l.sent_earlier}</td>
@@ -746,6 +768,42 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                         </td>
                       </tr>,
                     ];
+                    const short = shortOf(l);
+                    if (short > 1e-9) {
+                      const why = reasons[l.id] ?? "";
+                      const other = others[l.id] ?? false;
+                      rows.push(
+                        <tr key={`${l.id}-why`} className="dn-bins">
+                          <td />
+                          <td colSpan={submitted ? 10 : 9}>
+                            <div className="item-fields">
+                              <label>
+                                <span className="req">
+                                  Why Not Sent ({plain(short)} {l.unit_name})
+                                </span>
+                                <Combobox
+                                  ariaLabel={`Why not sent, line ${l.position}`}
+                                  value={other ? OTHER : why}
+                                  placeholder="Choose a reason…"
+                                  options={[...SHORT_REASONS, OTHER].map((r) => ({ value: r, label: r }))}
+                                  onChange={(v) => {
+                                    if (!mayEdit) return;
+                                    setOthers((o) => ({ ...o, [l.id]: v === OTHER }));
+                                    setReasons((r) => ({ ...r, [l.id]: v === OTHER ? "" : v }));
+                                  }}
+                                />
+                              </label>
+                              {other && (
+                                <label>
+                                  <span className="req">Other Reason</span>
+                                  <input value={why} maxLength={200} disabled={!mayEdit} onChange={(e) => setReasons((r) => ({ ...r, [l.id]: e.target.value }))} />
+                                </label>
+                              )}
+                            </div>
+                          </td>
+                        </tr>,
+                      );
+                    }
                     if (isOpen)
                       rows.push(
                         <tr key={`${l.id}-bins`} className="dn-bins">
@@ -783,6 +841,21 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                 ? 'Open a line\'s bins to send less, or to send from another bin or batch that has the stock free. Rates come from the order; they print on the challan and go on to the sales invoice. "Save" keeps the changes.'
                 : "Rates come from the order; they print on the challan and go on to the sales invoice."}
             </p>
+            {draft && lines.some((l) => shortOf(l) > 1e-9) && (
+              <Section title="What Happens To What Is Not Sent">
+                <ul className="small">
+                  {lines
+                    .filter((l) => shortOf(l) > 1e-9)
+                    .map((l) => (
+                      <li key={l.id}>
+                        Line {l.position}, {l.item_name}: {plain(shortOf(l))} {l.unit_name} stay pending on order {note.order_number}.
+                      </li>
+                    ))}
+                  <li>On "Submit" a new pick list is made for it at once, already "Picked", holding the same bins, batches and bags. Nobody picks them again; it waits for its own delivery note.</li>
+                  <li>If the goods went back to the rack, use "Pick again" on that list. If the customer does not want the rest, use "Close Line" on the order instead.</li>
+                </ul>
+              </Section>
+            )}
           </Fold>
           {!nothingMoves && (
             <PalletLoadBox

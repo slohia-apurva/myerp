@@ -56,6 +56,8 @@ from core.terms import terms_for
 from posting.models import GLEntry
 from selling import closing, export_licences, stock
 from selling.models import (
+    DeliveryNote,
+    DeliveryNoteLine,
     PickList,
     SalesOrder,
     SalesOrderCharge,
@@ -159,6 +161,17 @@ def _line_out(ln: SalesOrderLine, held: dict[int, Decimal] | None = None) -> dic
         "closed_at": ln.closed_at.isoformat() if ln.closed_at else None,
         "closed_by_name": ln.closed_by.display_name if ln.closed_by_id else "",
         "close_reason": ln.close_reason,
+        # Why a delivery note sent less than was picked (Sidharth, 2026-12-14).
+        "not_sent_notes": [
+            f"Not sent on {number}: {reason}"
+            for number, reason in DeliveryNoteLine.objects.filter(
+                order_line=ln, note__status=DeliveryNote.SUBMITTED
+            )
+            .exclude(short_reason="")
+            .values_list("note__number", "short_reason")
+        ]
+        if ln.delivered_qty
+        else [],
         **export_licences.line_out(ln),
     }
     if held is not None and ln.item.maintain_stock:

@@ -264,6 +264,15 @@ class PickList(models.Model):
     status = models.CharField(max_length=10, choices=STATUSES, default=OPEN)
     notes = models.TextField(blank=True)
     cancel_reason = models.CharField(max_length=200, blank=True)
+    # The balance a delivery note did not send (Sidharth, 2026-12-14, preview
+    # mockups/so-pending/1): made already "Picked", holding the same bags.
+    balance_of = models.ForeignKey(
+        "DeliveryNote",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="balance_lists",
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -458,6 +467,9 @@ class DeliveryNoteLine(models.Model):
     igst = models.DecimalField(**MONEY, default=Decimal("0"))
     amount = models.DecimalField(**MONEY, default=Decimal("0"))
     cost = models.DecimalField(**MONEY, default=Decimal("0"))  # set on Submit
+    # "Why Not Sent" when the line sends less than was picked (Sidharth,
+    # 2026-12-14): needed to Submit; the rest gets a picked balance list.
+    short_reason = models.CharField(max_length=200, blank=True)
 
     class Meta:
         ordering = ["position", "id"]
