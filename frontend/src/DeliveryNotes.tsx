@@ -230,7 +230,7 @@ function NoteList({ companyId }: { companyId: number }) {
         sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "delivery note" : "delivery notes"} · made from a picked pick list ("Create ▾" on the order or the list)`}
         actions={printing.menu([...printing.items, columns.item])}
       />
-      {list.error && <p className="error">{list.error}</p>}
+      <ErrorNote error={list.error} />
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>

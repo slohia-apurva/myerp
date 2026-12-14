@@ -1,6 +1,6 @@
 import { Combobox } from "./Combobox";
 import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName } from "./Create";
-import { useOpenParam } from "./ErrorNote";
+import { useOpenParam, ErrorNote } from "./ErrorNote";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
@@ -546,7 +546,7 @@ export function QualitySettingsPage() {
           </tbody>
         </table>
         {note && <p className="small">{note}</p>}
-        {error && <p className="error">{error}</p>}
+        <ErrorNote error={error} />
       </Section>
     </section>
   );

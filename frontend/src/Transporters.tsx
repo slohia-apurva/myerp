@@ -5,7 +5,7 @@ import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { contactOf, ContactFields } from "./Companies";
 import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName } from "./Create";
-import { useOpenParam } from "./ErrorNote";
+import { useOpenParam, ErrorNote } from "./ErrorNote";
 import { exportSearch, useExchange } from "./Exchange";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
 import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
@@ -177,7 +177,7 @@ function AccountList(props: { companyId: number; canEdit: boolean; session: Sign
           </>
         }
       />
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {io.panel}
       {columns.panel}
       <div className="side-layout">

@@ -2,7 +2,7 @@ import { TdsSectionPicker } from "./Tds";
 import { HoldBanner, useHold } from "./HoldBanner";
 import { Combobox } from "./Combobox";
 import { announceCreated, announceSaved, closeThisTab, creatable, useCreated, useNewName, type Creatable } from "./Create";
-import { type FieldPlace, useOpenParam } from "./ErrorNote";
+import { type FieldPlace, useOpenParam, ErrorNote } from "./ErrorNote";
 import { FormEvent, KeyboardEvent, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { api, SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
@@ -322,7 +322,7 @@ function LedgerList(props: { companyId: number; groupId?: number; session: Signe
           </>
         }
       />
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {io.panel}
       <div className="side-layout">
         <div className="side-main">

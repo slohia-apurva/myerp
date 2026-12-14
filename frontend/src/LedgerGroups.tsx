@@ -312,7 +312,7 @@ function GroupFormTab(props: { companyId: number; form: string; detail: Detail |
   const missing = detail && form !== "new" && target === null;
   return (
     <section className="page item-edit">
-      {props.error && <p className="error">{props.error}</p>}
+      <ErrorNote error={props.error} />
       {missing && <p className="error">That group was not found.</p>}
       {detail && !missing && (
         <GroupForm

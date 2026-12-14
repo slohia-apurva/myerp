@@ -147,13 +147,15 @@ export const MANUAL: Chapter[] = [
           file.
         </p>
 
-        <h3>When "Save" is refused</h3>
+        <h3>When "Save" or "Submit" is refused</h3>
         <p>
-          If a master form cannot be saved (a required box is empty, a name is
-          already taken, a value is not allowed), a "Can't save yet" popup opens
-          over the form. It lists each problem on its own line: the "Field" and
-          the "Problem". Nothing has been saved, and everything you typed is
-          kept.
+          If a form cannot be saved or an entry cannot be submitted (a required
+          box is empty, a name is already taken, a line has no rate, there is
+          not enough stock), a popup opens over the form. Its heading names the
+          button you pressed: "Can't save yet", "Can't submit yet", "Can't
+          cancel stock adjustment yet" and so on. It lists each problem on its
+          own line: the "Field" (or, on an entry, the "Line") and the
+          "Problem". Everything you typed is kept.
         </p>
         <ul>
           <li>
@@ -162,16 +164,27 @@ export const MANUAL: Chapter[] = [
             puts the cursor in it, with a green outline for a moment.
           </li>
           <li>
+            "Go to line" (on vouchers, orders and stock entries, for a problem
+            that names its line, such as "Line 2: give the rate of … new
+            batch") opens the "Items" box if it is folded, scrolls to that line
+            and puts the cursor in it, with a green outline for a moment.
+          </li>
+          <li>
             "Open “…”" (for a name that is already taken) opens the record that
             has it.
           </li>
           <li>"Close", or the Esc key, just closes the popup.</li>
         </ul>
         <p>
-          The same message also stays in red at the bottom of the form until you
-          save again. The popup is the same on every master: items, customers
-          and suppliers, ledgers, brands, units, item groups, users, companies,
-          branches and the rest.
+          The same message also stays in red on the form until you try again.
+          The popup is the same on every screen: masters (items, customers and
+          suppliers, ledgers, brands, units, item groups, users, companies,
+          branches and the rest), every entry screen (orders, goods receipts,
+          bills, invoices, stock adjustments, opening stock, transfers,
+          material issues, production entries, payments and the rest) and the
+          other buttons that change something, such as "Cancel", "Make Payment"
+          or "Email Supplier". A list or report that cannot load shows its
+          message in red only, without a popup.
         </p>
 
         <h3>The "Actions" menu</h3>

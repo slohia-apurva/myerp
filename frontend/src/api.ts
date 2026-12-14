@@ -13,6 +13,8 @@ export class ApiError extends Error {
     readonly keptDraft?: number,
     /** The whole answer, for refusals a screen shows in its own way (LedgerPosting.tsx). */
     readonly data?: unknown,
+    /** The request's method: a refused change (POST, PATCH…) shows in the "Can't save yet" popup (ErrorNote.tsx). */
+    readonly method?: string,
   ) {
     super(message);
   }
@@ -70,7 +72,7 @@ export async function api<T>(path: string, body?: unknown, method?: Method): Pro
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data: unknown = res.status === 204 ? {} : await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(errorMessage(data, res.status), res.status, existingOf(data), keptDraftOf(data), data);
+  if (!res.ok) throw new ApiError(errorMessage(data, res.status), res.status, existingOf(data), keptDraftOf(data), data, verb);
   return data as T;
 }
 
@@ -93,7 +95,7 @@ export async function upload<T>(path: string, form: FormData): Promise<T> {
     body: form,
   });
   const data: unknown = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(errorMessage(data, res.status), res.status, existingOf(data));
+  if (!res.ok) throw new ApiError(errorMessage(data, res.status), res.status, existingOf(data), undefined, data, "POST");
   return data as T;
 }
 
@@ -107,7 +109,7 @@ export async function uploadForFile(path: string, form: FormData, filename: stri
   });
   if (!res.ok) {
     const data: unknown = await res.json().catch(() => ({}));
-    throw new ApiError(errorMessage(data, res.status), res.status, existingOf(data));
+    throw new ApiError(errorMessage(data, res.status), res.status, existingOf(data), undefined, data, "POST");
   }
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement("a");
@@ -127,7 +129,7 @@ export async function download(path: string, body: unknown, filename: string): P
   });
   if (!res.ok) {
     const data: unknown = await res.json().catch(() => ({}));
-    throw new ApiError(errorMessage(data, res.status), res.status, existingOf(data));
+    throw new ApiError(errorMessage(data, res.status), res.status, existingOf(data), undefined, data, "POST");
   }
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement("a");

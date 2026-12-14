@@ -3,6 +3,7 @@ import { api, type SignedIn, upload } from "./api";
 import { PageHeader, Section } from "./Brand";
 import type { Company } from "./Companies";
 import { openTab } from "./Master";
+import { ErrorNote } from "./ErrorNote";
 
 /**
  * Admin › Migration Tools (Sidharth, 2026-11-21): imports from the program a
@@ -282,7 +283,7 @@ function ErpnextItems(props: { onClose: () => void }) {
         </Section>
       )}
       {progress && <p className="small">{progress}</p>}
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       <div className="buttons">
         {ready ? (
           <button type="button" disabled={!!progress} onClick={() => run(true)}>
@@ -538,7 +539,7 @@ function ErpnextParties(props: { onClose: () => void }) {
         </Section>
       )}
       {progress && <p className="small">{progress}</p>}
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       <div className="buttons">
         {ready ? (
           <button type="button" disabled={!!progress} onClick={() => run(true)}>

@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
+import { ErrorNote } from "./ErrorNote";
 
 type Info = {
   allowed: boolean;
@@ -94,7 +95,7 @@ export function DataResetPage(_props: { session: SignedIn }) {
           confirm={confirm}
           setConfirm={setConfirm}
         />
-        {error && <p className="error">{error}</p>}
+        <ErrorNote error={error} />
         <div className="buttons">
           <button className="link danger" disabled={busy || !info.allowed || confirm.trim() !== target || !target}>
             Reset data
@@ -164,7 +165,7 @@ function TrialData({ companies }: { companies: { id: number; name: string }[] })
           </label>
         )}
         {note && <p>{note}</p>}
-        {error && <p className="error">{error}</p>}
+        <ErrorNote error={error} />
         <div className="buttons">
           {!loaded && (
             <button type="button" disabled={busy || !trial.allowed || !company} onClick={() => act("load")}>
