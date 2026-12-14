@@ -4723,10 +4723,14 @@ export const MANUAL: Chapter[] = [
         </ol>
         <p>
           The "Held Stock Statement" (also under "Print ▾" on such an invoice)
-          lists each lot of this customer's goods we still hold: "Received On",
-          the Stock Receipt and invoice, the item (theirs, with our code),
-          batch, what came, what is "Held Now" and "Days Held", with a total per
-          item. What has been used since is taken from the oldest lots first.
+          opens with "All Your Goods With Us": one line for every item of this
+          customer in our stock, both their Bill and Hold goods and the goods
+          they sent us themselves ("How It Came"), with the number of "Lots",
+          "Held Since" and the total "Held Now". Below it, "Lots Held" lists
+          each Bill and Hold lot we still hold: "Received On", the Stock Receipt
+          and invoice, the item (theirs, with our code), batch, what came, what
+          is "Held Now" and "Days Held". What has been used since is taken from
+          the oldest lots first.
         </p>
         <p>
           The Stock Receipt made this way shows "Made with Delivery Note …" and

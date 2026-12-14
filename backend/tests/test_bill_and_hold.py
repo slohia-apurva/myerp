@@ -302,6 +302,16 @@ def test_the_submitted_invoice_offers_the_held_goods_mail(owner, held, _secrets_
     assert "Your total held with us now: OHF Green Tea (customer's) 240" in draft["closing"]
     pdf = call(owner, "get", f"sales-invoices/{inv}/held-stock/")
     assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+    # One line per item of theirs with us above the lots (mockups/held-stock-totals/2).
+    from selling.held_mail import statement_sheets
+
+    with use_tenant(w["tenant"]):
+        goods, lots = statement_sheets(SalesInvoice.objects.get(pk=inv))
+    assert goods["title"] == "All Your Goods With Us" and lots["title"] == "Lots Held"
+    [item] = goods["rows"]
+    assert item[0].startswith("OHF Green Tea (customer's) IT-009001 (our ")
+    assert item[1:3] == ["Bill and Hold", "1"] and item[4].startswith("240 ")
+    assert lots["text"] == [4] and not any(r[3].startswith("Total") for r in lots["rows"])
 
     body = {
         "to": ["p@ohf.in"],

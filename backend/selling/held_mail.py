@@ -6,7 +6,8 @@ Nothing goes out until a person presses "Send"; until then the invoice shows
 
 The Held Stock Statement lists each lot that the customer's Bill and Hold
 stock receipts brought in and still lies with us: when it came, the invoice
-it was billed on, both item codes, batch, quantity and days held."""
+it was billed on, both item codes, batch, quantity and days held. Above them
+"All Your Goods With Us" totals every item of theirs we hold, one line each."""
 
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 
-from django.db.models import Sum
+from django.db.models import Min, Sum
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -170,10 +171,66 @@ def totals(lots: list[dict]) -> list[dict]:
     return list(by.values())
 
 
-def statement_pdf(inv: SalesInvoice) -> bytes:
-    from core import print_mark
+def goods_with_us(inv: SalesInvoice, lots: list[dict]) -> list[dict]:
+    """Every item of this customer in our stock at the invoice's company, one line
+    each (Sidharth, 2026-12-14, mockups/held-stock-totals/2): Bill and Hold goods
+    and the goods they sent us themselves, with how many lots (batches) are held,
+    since when, and the quantity now."""
+    moves = StockMove.objects.filter(company=inv.company, owner=inv.customer.party)
+    left = {
+        (r["item"], r["batch"]): r["q"]
+        for r in moves.values("item", "batch").annotate(q=Sum("qty"))
+        if r["q"] and r["q"] > 0
+    }
+    if not left:
+        return []
+    since: dict[tuple, date] = {}
+    for r in (
+        moves.filter(qty__gt=0, item__in={k[0] for k in left})
+        .values("item", "batch")
+        .annotate(first=Min("date"))
+    ):
+        since[(r["item"], r["batch"])] = r["first"]
+    billed = {lot["item"].pk for lot in lots}
+    items = {
+        i.pk: i
+        for i in Item.objects.filter(pk__in={k[0] for k in left}).select_related("stock_unit")
+    }
+    by: dict[int, dict] = {}
+    for (item_id, batch), q in left.items():
+        row = by.setdefault(
+            item_id,
+            {
+                "item": items[item_id],
+                "lots": 0,
+                "since": None,
+                "held": ZERO,
+                "billed": item_id in billed,
+            },
+        )
+        row["lots"] += 1
+        row["held"] += q
+        first = since.get((item_id, batch))
+        if first and (row["since"] is None or first < row["since"]):
+            row["since"] = first
+    return sorted(by.values(), key=lambda r: (r["item"].name.lower(), r["item"].item_number))
 
+
+def statement_sheets(inv: SalesInvoice) -> list[dict]:
+    """The statement's two tables: "All Your Goods With Us" (one line per item),
+    then "Lots Held" (each Bill and Hold lot still with us)."""
     lots = held_lots(inv)
+    goods = goods_with_us(inv, lots)
+    summary = [
+        [
+            _item_text(g["item"]),
+            "Bill and Hold" if g["billed"] else "Sent by you",
+            str(g["lots"]),
+            _dmy(g["since"]),
+            f"{_qty(g['held'])} {_unit(g['item'])}",
+        ]
+        for g in goods
+    ] or [["Nothing is held for you now.", "", "", "", ""]]
     rows = [
         [
             _dmy(lot["entry"].entry_date),
@@ -187,40 +244,43 @@ def statement_pdf(inv: SalesInvoice) -> bytes:
         ]
         for lot in lots
     ]
-    for t in totals(lots):
-        rows.append(
-            [
-                "",
-                "",
-                "",
-                f"Total {t['item'].name} {t['item'].item_number}",
-                "",
-                "",
-                f"{_qty(t['held'])} {_unit(t['item'])}",
-                "",
-            ]
+    sheets = [
+        {
+            "title": "All Your Goods With Us",
+            "columns": ["Item (yours, our code)", "How It Came", "Lots", "Held Since", "Held Now"],
+            "rows": summary,
+            "text": [2],
+        }
+    ]
+    if rows:
+        sheets.append(
+            {
+                "title": "Lots Held",
+                "columns": [
+                    "Received On",
+                    "Stock Receipt",
+                    "Invoice",
+                    "Item (yours, our code)",
+                    "Batch",
+                    "Received",
+                    "Held Now",
+                    "Days Held",
+                ],
+                "rows": rows,
+                "text": [4],  # batch numbers such as 1234 are not amounts
+            }
         )
-    if not rows:
-        rows = [["", "", "", "Nothing is held for you now.", "", "", "", ""]]
-    sheet = {
-        "title": "",
-        "columns": [
-            "Received On",
-            "Stock Receipt",
-            "Invoice",
-            "Item (yours, our code)",
-            "Batch",
-            "Received",
-            "Held Now",
-            "Days Held",
-        ],
-        "rows": rows,
-    }
+    return sheets
+
+
+def statement_pdf(inv: SalesInvoice) -> bytes:
+    from core import print_mark
+
     scope = (
         f"{inv.company.name} · held for {inv.customer.name} · as on {_dmy(timezone.localdate())}"
     )
     mark = print_mark.mark(print_mark.group_company())
-    return printout.pdf("Held Stock Statement", scope, [sheet], mark)
+    return printout.pdf("Held Stock Statement", scope, statement_sheets(inv), mark)
 
 
 def _files(inv: SalesInvoice, which: list[str]) -> list[tuple[str, bytes, str]]:
