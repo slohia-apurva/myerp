@@ -10,6 +10,7 @@ import { usePrintMenu, type MenuItem, type PrintSheet } from "./Exchange";
 import { openTab } from "./Master";
 import { useKept } from "./Keep";
 import { useScheduleEmail } from "./ReportSchedules";
+import { FoldAll } from "./FoldAll";
 
 /** Reports, read straight from the two ledgers (Sidharth, 2026-11-18, preview
  * mockups/reports/1-reports-preview.png). Stock: the Stock Summary (item ›
@@ -126,7 +127,8 @@ function group(item: number, lines: SummaryLine[]): ItemGroup {
 }
 
 /** Reports › Stock Summary: what is on hand on a day, one line per item with its totals; ▸ opens
- * the item's lines per batch and bin under it, and "Show Batches and Bins" opens every item
+ * the item's lines per batch and bin under it, and "Expand All" opens every item (it was the
+ * "Show Batches and Bins" tick until 2026-12-14; prints still follow it)
  * (Sidharth, 2026-12-14, previews mockups/stock-summary/7-stock-summary-drill-down-preview.png,
  * 8-…-print-preview.png, 9-…-excel-preview.png; it was one flat line per item, batch and bin
  * since 2026-11-18). The totals add up the lines shown. */
@@ -317,17 +319,6 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
             As On
             <input type="date" value={asOn} max="9999-12-31" onChange={(e) => setAsOn(e.target.value || today())} />
           </label>
-          <label className="report-tick">
-            <input
-              type="checkbox"
-              checked={withLines}
-              onChange={(e) => {
-                setWithLines(e.target.checked);
-                setOpened({});
-              }}
-            />{" "}
-            Show Batches and Bins
-          </label>
         </div>
         {item && (
           <p className="small">
@@ -339,6 +330,18 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
         )}
       </Section>
       <ErrorNote error={error} />
+      {data && (
+        <FoldAll
+          onExpand={() => {
+            setWithLines(true);
+            setOpened({});
+          }}
+          onCollapse={() => {
+            setWithLines(false);
+            setOpened({});
+          }}
+        />
+      )}
       {data && (
         <table className="report stock-summary" data-title="Stock Summary">
           <thead>
@@ -478,7 +481,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
       )}
       {data && data.lines.length > 0 && (
         <p className="small no-print">
-          Click ▸ or an item's quantity to see its batches and bins under it, or tick "Show Batches and Bins" to open every item. An item in one batch and bin shows them on its own line. Click an item number to open the item, a batch to trace it, an item's value for its Stock Ledger, and a quantity or value on a batch line for the Stock Ledger of that batch and bin. The totals add up the lines shown; the quantity total shows when they are all in one unit.
+          Click ▸ or an item's quantity to see its batches and bins under it, or "Expand All" to open every item ("Collapse All" folds them again; Print, PDF and Excel show the batches and bins after "Expand All"). An item in one batch and bin shows them on its own line. Click an item number to open the item, a batch to trace it, an item's value for its Stock Ledger, and a quantity or value on a batch line for the Stock Ledger of that batch and bin. The totals add up the lines shown; the quantity total shows when they are all in one unit.
         </p>
       )}
     </section>

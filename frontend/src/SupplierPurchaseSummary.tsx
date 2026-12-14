@@ -14,6 +14,7 @@ import { dmy, rupees } from "./Reports";
 import { useYearsSearch } from "./ItemPurchaseYears";
 import { SupplierYearsBody, supplierYearSheets, type SupplierYearsData } from "./SupplierPurchaseYears";
 import { YEAR_COMPARES, isYears } from "./YearColumns";
+import { FoldAll, useOpenRows } from "./FoldAll";
 
 /** Reports › Purchase › Supplier-wise Purchase Summary (Sidharth, 2026-12-02, preview
  * mockups/supplier-purchase-summary/1). */
@@ -169,7 +170,7 @@ export function SupplierPurchaseSummaryPage({ companyId }: { companyId: number }
   const [direct, setDirect] = useKept("SupplierSummary.direct", true);
   const [samePan, setSamePan] = useKept("SupplierSummary.samePan", false);
   const [page, setPage] = useKept("SupplierSummary.page", 1);
-  const [open, setOpen] = useState("");
+  const folds = useOpenRows();
   const [data, setData] = useState<Report | null>(null);
   const [yData, setYData] = useState<SupplierYearsData | null>(null);
   const [error, setError] = useState<unknown>("");
@@ -330,7 +331,7 @@ export function SupplierPurchaseSummaryPage({ companyId }: { companyId: number }
     (v: T) => {
       set(v);
       setPage(1);
-      setOpen("");
+      folds.none();
     };
   const cols = shown.length + 1;
   const t = data?.totals;
@@ -468,6 +469,7 @@ export function SupplierPurchaseSummaryPage({ companyId }: { companyId: number }
           </div>
         </div>
       )}
+      <FoldAll onExpand={() => folds.all((data?.results ?? []).map((r) => r.key))} onCollapse={folds.none} />
       <div className="report-scroll">
         <table className="report pick item-analysis" data-title={title}>
           <thead>
@@ -491,10 +493,10 @@ export function SupplierPurchaseSummaryPage({ companyId }: { companyId: number }
             )}
             {data?.results.map((r) => (
               <Fragment key={r.key}>
-                <tr className={open === r.key ? "open" : undefined}>
+                <tr className={folds.is(r.key) ? "open" : undefined}>
                   <td className="no-print">
-                    <button type="button" className="fold" aria-label={open === r.key ? "Hide the items" : "Show the items"} aria-expanded={open === r.key} onClick={() => setOpen(open === r.key ? "" : r.key)}>
-                      {open === r.key ? "▾" : "▸"}
+                    <button type="button" className="fold" aria-label={folds.is(r.key) ? "Hide the items" : "Show the items"} aria-expanded={folds.is(r.key)} onClick={() => folds.toggle(r.key)}>
+                      {folds.is(r.key) ? "▾" : "▸"}
                     </button>
                   </td>
                   {shown.map((c) => (
@@ -503,7 +505,7 @@ export function SupplierPurchaseSummaryPage({ companyId }: { companyId: number }
                     </td>
                   ))}
                 </tr>
-                {open === r.key && <Items url={`${base}?${filters}&items=${encodeURIComponent(r.key)}`} cols={cols} links={links(r)} />}
+                {folds.is(r.key) && <Items url={`${base}?${filters}&items=${encodeURIComponent(r.key)}`} cols={cols} links={links(r)} />}
               </Fragment>
             ))}
             {data && data.results.length > 0 && (

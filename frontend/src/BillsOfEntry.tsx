@@ -17,6 +17,7 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { CostFollowed, StockEntries } from "./StockEntries";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry › Purchase › Bill of Entry (Sidharth, 2026-12-04, previews mockups/bill-of-entry/1-2): the customs
  * bill of entry of an import goods receipt. Its duties (BCD, SWS, other) go onto the cost of the batches still
@@ -903,6 +904,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
               ))}
             </p>
           </div>
+          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Bill of Entry" open>
             <p className="small">
@@ -1329,6 +1331,7 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
               ))}
             </p>
           </div>
+          <FoldAllBoxes />
           {entry.status === "cancelled" && <p className="use-note">Cancelled: {entry.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

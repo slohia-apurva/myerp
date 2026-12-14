@@ -11,6 +11,7 @@ import { useKept } from "./Keep";
 import { Pager, type Paged } from "./Pager";
 import { excelItem, useServerSearch, type ReportColumn } from "./PurchaseReports";
 import { dmy, rupees } from "./Reports";
+import { FoldAll, useOpenRows } from "./FoldAll";
 
 /** Reports › Purchase › Goods Due and Reorder (Sidharth, 2026-12-05, preview
  * mockups/goods-due-reorder/1-2). */
@@ -205,7 +206,7 @@ export function GoodsDueReorderPage({ companyId }: { companyId: number }) {
   const [use, setUse] = useKept("GoodsDue.use", "90");
   const [show, setShow] = useKept("GoodsDue.show", "all");
   const [page, setPage] = useKept("GoodsDue.page", 1);
-  const [open, setOpen] = useState("");
+  const folds = useOpenRows();
   const [ticked, setTicked] = useState<Record<number, boolean>>({});
   const [made, setMade] = useState<{ id: number; supplier_name: string; lines: number }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -485,7 +486,7 @@ export function GoodsDueReorderPage({ companyId }: { companyId: number }) {
     (v: T) => {
       set(v);
       setPage(1);
-      setOpen("");
+      folds.none();
       setTicked({});
     };
 
@@ -627,6 +628,7 @@ export function GoodsDueReorderPage({ companyId }: { companyId: number }) {
           . Check and submit each one.
         </p>
       )}
+      {due && <FoldAll onExpand={() => folds.all(rows.map((r) => r.key))} onCollapse={folds.none} />}
       <div className="report-scroll">
         <table className="report pick item-analysis" data-title={title}>
           <thead>
@@ -669,11 +671,11 @@ export function GoodsDueReorderPage({ companyId }: { companyId: number }) {
                       </td>
                     </tr>
                   )}
-                  <tr className={open === r.key ? "open" : undefined}>
+                  <tr className={folds.is(r.key) ? "open" : undefined}>
                     <td className="no-print">
                       {due ? (
-                        <button type="button" className="fold" aria-label={open === r.key ? "Hide the trail" : "Show the trail"} aria-expanded={open === r.key} onClick={() => setOpen(open === r.key ? "" : r.key)}>
-                          {open === r.key ? "▾" : "▸"}
+                        <button type="button" className="fold" aria-label={folds.is(r.key) ? "Hide the trail" : "Show the trail"} aria-expanded={folds.is(r.key)} onClick={() => folds.toggle(r.key)}>
+                          {folds.is(r.key) ? "▾" : "▸"}
                         </button>
                       ) : (
                         <input
@@ -691,7 +693,7 @@ export function GoodsDueReorderPage({ companyId }: { companyId: number }) {
                       </td>
                     ))}
                   </tr>
-                  {due && open === r.key && <TrailRow url={`${base}?trail=${d.line_id}&use=${use}&as_on=${asOn}`} cols={cols} companyId={companyId} />}
+                  {due && folds.is(r.key) && <TrailRow url={`${base}?trail=${d.line_id}&use=${use}&as_on=${asOn}`} cols={cols} companyId={companyId} />}
                 </Fragment>
               );
             })}

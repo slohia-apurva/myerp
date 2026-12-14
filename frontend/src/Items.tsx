@@ -30,6 +30,7 @@ import { Connections } from "./Connections";
 import { ShareWith } from "./ShareWith";
 import { STOCK_COST } from "./StockCost";
 import { setupFixHref, type SetupFix } from "./SetupFix";
+import { FoldAll, FoldAllBoxes, useSectionsOpen } from "./FoldAll";
 
 /** Items: one catalogue for every company in the group, each item with its chain of units. */
 export type ItemUnit = {
@@ -901,6 +902,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
       {i && (
         <div className="side-layout">
           <div className="side-main">
+            <FoldAllBoxes />
             <Fold
               open
               title="General"
@@ -1236,14 +1238,13 @@ type ItemSection = "none" | (typeof ITEM_SECTIONS)[number];
  * saying why; it keeps whatever it holds and opens again once its tick or Main Fulfilment is set. */
 function ItemFold(props: {
   k: ItemSection;
-  tab: ItemSection;
-  setTab: (t: ItemSection) => void;
+  tab: { isOpen: (k: ItemSection) => boolean; toggle: (k: ItemSection) => void };
   folds: Record<string, [string, string]>;
   off?: string;
   children: React.ReactNode;
 }) {
   const [title, summary] = props.folds[props.k];
-  const open = props.tab === props.k && !props.off;
+  const open = props.tab.isOpen(props.k) && !props.off;
   const top = useFoldTop<HTMLDivElement>(open);
   if (props.off)
     return (
@@ -1256,7 +1257,7 @@ function ItemFold(props: {
     );
   return (
     <div ref={top} className={"fold" + (open ? " open" : "")}>
-      <button type="button" className="fold-head" aria-expanded={open} onClick={() => props.setTab(open ? "none" : props.k)}>
+      <button type="button" className="fold-head" aria-expanded={open} onClick={() => props.tab.toggle(props.k)}>
         <span className="fold-title">{title}</span>
         {!open && <span className="fold-summary">{summary}</span>}
       </button>
@@ -1480,6 +1481,7 @@ function ItemForm(props: {
     const asked = hashParam("section") as ItemSection | null;
     return asked && (ITEM_SECTIONS as readonly string[]).includes(asked) ? asked : "general";
   });
+  const sections = useSectionsOpen<ItemSection>(tab, setTab, "none");
 
   const used = new Set(rows.map((r) => r.unit));
   const offered = (current: string) =>
@@ -1739,8 +1741,9 @@ function ItemForm(props: {
         </p>
       </div>
 
+        <FoldAll className="fold-all-bar" onExpand={() => sections.expand([...ITEM_SECTIONS])} onCollapse={sections.collapse} />
         <InUseNote lock={it?.lock} />
-        <ItemFold k="general" tab={tab} setTab={setTab} folds={folds}>
+        <ItemFold k="general" tab={sections} folds={folds}>
         {true && (
         <Section>
           <p className="small"><span className="req-star">*</span> Required</p>
@@ -1870,7 +1873,7 @@ function ItemForm(props: {
         </Section>
         )}
         </ItemFold>
-        <ItemFold k="purchase" tab={tab} setTab={setTab} folds={folds} off={offWhy.purchase}>
+        <ItemFold k="purchase" tab={sections} folds={folds} off={offWhy.purchase}>
           <Section>
             <div className="item-fields">
               <div className="item-cols wide by-row">
@@ -2023,7 +2026,7 @@ function ItemForm(props: {
               )}
           </Section>
         </ItemFold>
-        <ItemFold k="sales" tab={tab} setTab={setTab} folds={folds} off={offWhy.sales}>
+        <ItemFold k="sales" tab={sections} folds={folds} off={offWhy.sales}>
           <Section>
             <div className="item-fields">
               <div className="item-cols wide">
@@ -2174,7 +2177,7 @@ function ItemForm(props: {
               )}
           </Section>
         </ItemFold>
-        <ItemFold k="manufacturing" tab={tab} setTab={setTab} folds={folds} off={offWhy.manufacturing}>
+        <ItemFold k="manufacturing" tab={sections} folds={folds} off={offWhy.manufacturing}>
           <Section title="Pack Details">
             <p className="small">Printed on the Work Order.</p>
             <div className="item-cols wide">
@@ -2220,7 +2223,7 @@ function ItemForm(props: {
           </Section>
           {it ? <ItemBoms item={it.id} canEdit /> : <p className="small">Save the item first; then make its Bill Of Materials.</p>}
         </ItemFold>
-        <ItemFold k="customer-provided" tab={tab} setTab={setTab} folds={folds} off={offWhy.cp}>
+        <ItemFold k="customer-provided" tab={sections} folds={folds} off={offWhy.cp}>
           <Section>
             <div className="item-fields">
               <div className="item-cols wide">
@@ -2240,7 +2243,7 @@ function ItemForm(props: {
             </div>
           </Section>
         </ItemFold>
-        <ItemFold k="gst" tab={tab} setTab={setTab} folds={folds}>
+        <ItemFold k="gst" tab={sections} folds={folds}>
         {true && (
           <Section>
             <p className="small">
@@ -2331,7 +2334,7 @@ function ItemForm(props: {
           </Section>
         )}
         </ItemFold>
-        <ItemFold k="stock" tab={tab} setTab={setTab} folds={folds} off={offWhy.stock}>
+        <ItemFold k="stock" tab={sections} folds={folds} off={offWhy.stock}>
           <Section title="Batches">
             <div className="item-switches">
               <label className="check">
@@ -2471,7 +2474,7 @@ function ItemForm(props: {
             )}
           </Section>
         </ItemFold>
-        <ItemFold k="units" tab={tab} setTab={setTab} folds={folds}>
+        <ItemFold k="units" tab={sections} folds={folds}>
         {true && (
         <Locked on={locked("units")}>
         <Section>
@@ -2648,7 +2651,7 @@ function ItemForm(props: {
         </Locked>
         )}
         </ItemFold>
-        <ItemFold k="accounts" tab={tab} setTab={setTab} folds={folds} off={offWhy.accounts}>
+        <ItemFold k="accounts" tab={sections} folds={folds} off={offWhy.accounts}>
             <Section>
               {!it || accounts === null ? (
                 <p className="small">Save the item first; then pick its Expense Account for each company here.</p>
@@ -2657,7 +2660,7 @@ function ItemForm(props: {
               )}
             </Section>
         </ItemFold>
-        <ItemFold k="connections" tab={tab} setTab={setTab} folds={folds}>
+        <ItemFold k="connections" tab={sections} folds={folds}>
         {true && (
           <Section>
             <p className="small">

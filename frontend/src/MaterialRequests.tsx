@@ -15,6 +15,7 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { People } from "./SupplierMail";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry › Sales › Material Requests (Sidharth, 2026-12-09, previews mockups/customer-material-request/1-5):
  * the customer's own goods (Customer Provided items) that job work for their sales order needs and we do
@@ -372,6 +373,7 @@ function RequestForm({ companyId, title, req }: { companyId: number; title: stri
               {req?.sales_order_number && <span className="tag">For Sales Order {req.sales_order_number}</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Request" open>
             <p className="small">
@@ -725,6 +727,7 @@ function RequestView({ companyId, id, can }: { companyId: number; id: number; ca
               {live && <span className="tag">{`${r.lines_received} of ${r.lines_count} received`}</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           <ErrorNote error={error} />
           {live && !r.mailed && box !== "mail" && <p className="use-note">Not mailed yet. Press "Email Customer" to send it.</p>}
           {r.mailed && <p className="use-note">{`${r.mailed.text} on ${showDate(r.mailed.at)} at ${timeOf(r.mailed.at)} by ${r.mailed.by}.`}</p>}

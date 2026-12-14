@@ -26,6 +26,7 @@ import { usePeopleSearch } from "./SalesPeople";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts, type SavedDraft } from "./Connections";
 import { answersOf, ChecksTable, type CheckAnswer, type CheckRow } from "./QualityInspections";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Purchase > Goods Receipt: what arrived against a supplier's purchase orders, and
  * which bins and batches it went into. Submit posts the stock (Dr Stock, Cr Goods Received
@@ -1016,6 +1017,7 @@ function ReceiptForm(props: {
               {orders.length > 0 && <span className="tag">Against {pending.filter((o) => orders.includes(o.id)).map((o) => o.number).join(", ") || r?.order_numbers.join(", ")}</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           {draftId && <BillCheckBox invoiceId={draftId} path={`v1/goods-receipts/${draftId}/challan-check/`} words={CHALLAN_WORDS} stamp={`${files}-${saves}`} canSeen={!!setup?.can_submit} />}
           <HoldBanner companyId={companyId} {...hold} entry="goods receipt" />
           <ErrorNote error={error} />
@@ -1660,6 +1662,7 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
               {r.order_numbers.length > 0 && <span className="tag">Against {r.order_numbers.join(", ")}</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           {r.status === "cancelled" && <p className="use-note">Cancelled: {r.cancel_reason}</p>}
           {r.status === "submitted" && (r.bill_and_hold ?? []).length > 0 && <HeldNote companyId={companyId} rows={r.bill_and_hold ?? []} />}
           {cancelling && (

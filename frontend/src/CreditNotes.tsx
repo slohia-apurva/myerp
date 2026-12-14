@@ -19,6 +19,7 @@ import { TotalsPanel } from "./PurchaseOrders";
 import { portalNumbers } from "./SalesInvoices";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Sales > Credit Note: a GST credit note against a submitted sales invoice (Sidharth,
  * 2026-11-21, previews 18a/18b/18c in mockups/sales), of one of three types, all with GST:
@@ -494,6 +495,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
               <span className="tag">{note.interstate ? "Interstate · IGST" : "Same state · CGST + SGST"}</span>
             </p>
           </div>
+          <FoldAllBoxes />
           {note.status === "cancelled" && <p className="use-note">Cancelled: {note.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

@@ -11,6 +11,7 @@ import { billPrintItems } from "./DirectBills";
 import { EntriesBox, Totals, type Entry } from "./PurchaseInvoices";
 import { TdsBox, type TdsInfo } from "./Tds";
 import { rateCalc, RateLinesTable, type RateLine } from "./RateLines";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Purchase Invoice of type "Supplementary" (Sidharth, 2026-11-16, preview 79): the supplier
  * charges more for goods already billed. Opened from a submitted invoice's "Create ▾"; saved
@@ -211,6 +212,7 @@ function SupplementaryForm(props: { companyId: number; from: DraftFrom; bill?: S
               <span className="tag">Against Bill {from.original_bill_no}</span>
             </p>
           </div>
+          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Supplier's Bill" open>
             <p className="small">

@@ -18,6 +18,7 @@ import { Connections } from "./Connections";
 import { useItemSearch } from "./ItemSearch";
 import { useReturns } from "./Refresh";
 import { StatementMail } from "./Payables";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry › Accounts › Payment (Sidharth, 2026-12-10, previews mockups/payment-voucher/1-3): money paid to
  * ONE supplier from a bank or cash ledger, set against its open bills (Dr supplier, Cr bank). Pay Now can
@@ -594,6 +595,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
               {!props.owner && <span className="tag">The Owner submits</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Payment" open>
             <p className="small">
@@ -1016,6 +1018,7 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
               {p.bank_file_at && <span className="tag">Sent to bank on {dmy(p.bank_file_at)}</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           {p.status === "cancelled" && <p className="use-note">Cancelled: {p.cancel_reason}</p>}
           {utr !== null && (
             <div className="use-note no-print">

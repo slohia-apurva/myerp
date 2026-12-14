@@ -11,6 +11,7 @@ import { useKept } from "./Keep";
 import { Pager, type Paged } from "./Pager";
 import { excelItem, useServerSearch, type ReportColumn } from "./PurchaseReports";
 import { dmy, rupees } from "./Reports";
+import { FoldAll, useOpenRows } from "./FoldAll";
 
 /** Reports › Purchase › Order, Receipt and Bill Match: the 3-way match of GRN, bill and PO
  * (Sidharth, 2026-12-05, preview mockups/three-way-match/1). */
@@ -204,7 +205,7 @@ export function ReceiptMatchPage({ companyId }: { companyId: number }) {
   const [tol, setTol] = useKept("ReceiptMatch.tol", "0.5");
   const [by, setBy] = useKept("ReceiptMatch.by", "line");
   const [page, setPage] = useKept("ReceiptMatch.page", 1);
-  const [open, setOpen] = useState("");
+  const folds = useOpenRows();
   const [data, setData] = useState<Report | null>(null);
   const [error, setError] = useState<unknown>("");
   const s = data?.summary;
@@ -417,7 +418,7 @@ export function ReceiptMatchPage({ companyId }: { companyId: number }) {
     (v: T) => {
       set(v);
       setPage(1);
-      setOpen("");
+      folds.none();
     };
   const cols = shown.length + (lines ? 1 : 0);
   const totalCell = (c: ReportColumn<Row>, i: number) => {
@@ -506,6 +507,7 @@ export function ReceiptMatchPage({ companyId }: { companyId: number }) {
           </div>
         </div>
       )}
+      {lines && <FoldAll onExpand={() => folds.all((data?.results ?? []).map((r) => r.key))} onCollapse={folds.none} />}
       <div className="report-scroll">
         <table className="report pick item-analysis" data-title={title}>
           <thead>
@@ -529,11 +531,11 @@ export function ReceiptMatchPage({ companyId }: { companyId: number }) {
             )}
             {data?.results.map((r) => (
               <Fragment key={r.key}>
-                <tr className={open === r.key ? "open" : undefined}>
+                <tr className={folds.is(r.key) ? "open" : undefined}>
                   {lines && (
                     <td className="no-print">
-                      <button type="button" className="fold" aria-label={open === r.key ? "Hide the trail" : "Show the trail"} aria-expanded={open === r.key} onClick={() => setOpen(open === r.key ? "" : r.key)}>
-                        {open === r.key ? "▾" : "▸"}
+                      <button type="button" className="fold" aria-label={folds.is(r.key) ? "Hide the trail" : "Show the trail"} aria-expanded={folds.is(r.key)} onClick={() => folds.toggle(r.key)}>
+                        {folds.is(r.key) ? "▾" : "▸"}
                       </button>
                     </td>
                   )}
@@ -543,7 +545,7 @@ export function ReceiptMatchPage({ companyId }: { companyId: number }) {
                     </td>
                   ))}
                 </tr>
-                {lines && open === r.key && <TrailRow url={`${base}?trail=${(r as Line).line_id}`} cols={cols} companyId={companyId} line={r as Line} />}
+                {lines && folds.is(r.key) && <TrailRow url={`${base}?trail=${(r as Line).line_id}`} cols={cols} companyId={companyId} line={r as Line} />}
               </Fragment>
             ))}
             {data && data.results.length > 0 && (

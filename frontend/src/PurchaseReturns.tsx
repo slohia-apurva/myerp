@@ -19,6 +19,7 @@ import { EntriesBox, Totals, type Entry } from "./PurchaseInvoices";
 import { useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections, draftOr, openDraft, useSavedDrafts } from "./Connections";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Purchase > Purchase Return (Sidharth, 2026-11-15, preview 74): goods sent back
  * to the supplier against a goods receipt. Submit takes them out of the bin they were put
@@ -537,6 +538,7 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
               {from && <span className="tag">Against {from.receipt_number}</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Return Details" open>
             <p className="small">
@@ -857,6 +859,7 @@ function ReturnView({ companyId, id, can, canDebit }: { companyId: number; id: n
               <span className="tag">Against {ret.receipt_number}</span>
             </p>
           </div>
+          <FoldAllBoxes />
           {ret.status === "cancelled" && <p className="use-note">Cancelled: {ret.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

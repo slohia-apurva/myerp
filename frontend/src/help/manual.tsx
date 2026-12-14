@@ -384,6 +384,20 @@ export const MANUAL: Chapter[] = [
           one click. There is no limit to how deep a tree can go; the buttons
           match the deepest level in use.
         </p>
+        <p>
+          Every other screen whose rows or boxes fold open with ▸ has two
+          buttons, "Expand All" and "Collapse All". On a report they sit at the
+          top left of the table: "Expand All" opens every row on the page, and
+          "Collapse All" folds them all again. Rows also stay open together
+          when you open them one by one with ▸. On an entry or a master (a
+          purchase order, a goods receipt, an item, a party) they sit above the
+          folding boxes at the right: "Expand All" opens every box, such as
+          "Ledger Posting", "Stock Entries" and "Connections", and "Collapse
+          All" folds each box to its title and one-line summary. Greyed-out
+          boxes that do not apply stay shut. On the item, ledger and party
+          forms, "Expand All" opens every section; they then fold one by one,
+          and "Collapse All" goes back to one section at a time.
+        </p>
 
         <h3>Dashboard</h3>
         <p>
@@ -9327,8 +9341,8 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Click ▸ at the left of an item, or its "Quantity", to see its lines
-            per batch and bin under it; ▾ closes them. Tick "Show Batches and
-            Bins" to open every item at once. The warehouse shows the branch's
+            per batch and bin under it; ▾ closes them. "Expand All" above the
+            table opens every item at once, and "Collapse All" folds them all. The warehouse shows the branch's
             name as typed on the branch, and a bin shows its own name alone,
             without its rack. This is how bins read everywhere in MyERP, on
             screens and prints.
@@ -9364,8 +9378,9 @@ export const MANUAL: Chapter[] = [
             many items it holds.
           </li>
           <li>
-            Print and PDF follow the "Show Batches and Bins" tick. Without it,
-            each item prints on one line. With it, each item's line prints in
+            Print and PDF follow "Expand All" and "Collapse All". After
+            "Collapse All", each item prints on one
+            line. After "Expand All", each item's line prints in
             bold on a light green band, its "Item Group" and "Brand" under its
             name, and its batch and bin lines under it. The Excel file then
             keeps every column: each item's line is bold, and its batch lines
@@ -10675,7 +10690,7 @@ export const MANUAL: Chapter[] = [
             "From" starts at the first day of the financial year and "To" at
             today. "Compare With" puts the same period a year before beside it
             ("Same Period Year Before"), or nothing ("None"). "Amounts In" and
-            "Show Ledgers Under Each Line" work as on the Balance Sheet.
+            "Expand All" / "Collapse All" work as on the Balance Sheet.
           </li>
           <li>
             Each line is made from the income and expense ledger groups it
@@ -10758,8 +10773,8 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Click a line's arrow, its name or its amount to see the ledger
-            groups and ledgers behind it under the line; tick "Show Ledgers
-            Under Each Line" to open them all. Click the "Note No." to see the
+            groups and ledgers behind it under the line; "Expand All" above the
+            table opens them all, and "Collapse All" folds them all. Click the "Note No." to see the
             note in the "Note" box at the right. A ledger opens its Ledger
             Statement from the start of the year to As On.
           </li>
