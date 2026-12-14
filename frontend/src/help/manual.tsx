@@ -531,10 +531,11 @@ export const MANUAL: Chapter[] = [
             can be changed to one branch.
           </li>
           <li>
-            Six figures for today: "To Despatch Today" (orders whose Delivery By
+            Seven figures for today: "To Despatch Today" (orders whose Delivery By
             is today, their value and how many are picked), "Late Orders" (past
-            Delivery By, not all sent), "Waiting for Stock" (open orders with no
-            pick list yet), "Delivered, Not Billed" (delivery notes with no
+            Delivery By, not all sent), "Waiting for Stock" (open orders with
+            lines on no pick list), "Part Delivered" (orders with part sent and
+            a balance still to go, and that balance's value), "Delivered, Not Billed" (delivery notes with no
             invoice), "To Collect This Week" (bills due by Sunday, with what is
             overdue) and "Sold This Month" (taxable value less credit notes,
             with last month).
@@ -549,8 +550,12 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Below: "Orders Due: Late, Today and Next 7 Days" (each line marked
-            "Late", "Waiting for Stock", "Picking" or "Picked"; click an order
-            to open it), "Collections Due This Week" (the biggest customers to
+            "Waiting for Stock", "To Pick", "Picked" or "Balance Picked" (the
+            rest of a part-delivered order, kept on a picked list for its next
+            delivery note), with "Late · " in red in front once its Delivery By
+            has passed; a part-delivered order shows "Part delivered" and "of"
+            the quantity ordered; click an order to open it, or "Pending Sales
+            Orders" for the full list), "Collections Due This Week" (the biggest customers to
             collect from), "Sales by Month" for the last four months, "This
             Month by Item Group" (a pie of the main item groups), "Shipments On
             The Way" (open shipments, delayed ones first, and those delivered in

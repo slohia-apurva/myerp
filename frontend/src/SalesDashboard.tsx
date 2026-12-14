@@ -14,7 +14,7 @@ import { dmy, rupees } from "./Reports";
  * "Purchase" and "Overview". Only the person's own records count; an Owner sees everyone's. */
 
 type Todo = { key: string; count: number; text: string; link: string; button: string };
-type OrderLine = { order_id: number; number: string; customer: string; item: string; pending: string; unit: string; delivery: string; late: number; days: number; status: "late" | "waiting" | "picking" | "picked" };
+type OrderLine = { order_id: number; number: string; customer: string; item: string; pending: string; unit: string; delivery: string; late: number; days: number; status: "waiting" | "picking" | "picked" | "balance"; part?: boolean; ordered?: string };
 type Home = {
   today: string;
   everyone: boolean;
@@ -29,6 +29,8 @@ type Home = {
     late_lines: number;
     waiting_orders: number;
     waiting_lines: number;
+    part_orders?: number;
+    part_value?: string;
     not_billed: string;
     not_billed_notes: number;
     collect: string;
@@ -49,11 +51,17 @@ type Home = {
   notices: { id: number; at: string; title: string; link: string }[];
 };
 
+/** What is next for an order line; a late line that is on a pick list reads "Late · …" in red
+ * (Sidharth, 2026-12-14, preview mockups/so-pending/3). */
 const STATUS: Record<OrderLine["status"], [string, string]> = {
-  late: ["solid-bad", "Late"],
   waiting: ["warn", "Waiting for Stock"],
-  picking: ["info", "Picking"],
+  picking: ["info", "To Pick"],
   picked: ["on", "Picked"],
+  balance: ["on", "Balance Picked"],
+};
+const statusPill = (o: OrderLine): [string, string] => {
+  const [pill, label] = STATUS[o.status];
+  return o.late && o.status !== "waiting" ? ["solid-bad", `Late · ${label}`] : [pill, label];
 };
 const PILL: Record<string, string> = { bad: "solid-bad", info: "info", on: "on" };
 const RED_TODO = new Set(["hold", "irn", "overdue"]);
@@ -119,6 +127,11 @@ export function SalesDashboard({ session, companyId, tabs }: { session: SignedIn
               <span className={`stat-value ${f.waiting_orders ? "warn" : ""}`}>{f.waiting_orders}</span>
               <span className="stat-note">orders with no pick list · {plural(f.waiting_lines, "line", "lines")}</span>
             </div>
+            <div className="stat">
+              <span className="stat-label">Part Delivered</span>
+              <span className="stat-value">{f.part_orders ?? 0}</span>
+              <span className="stat-note">orders with a balance · ₹{lakh(f.part_value ?? "0")} L</span>
+            </div>
             <div className={`stat ${Number(f.not_billed) ? "warn" : ""}`}>
               <span className="stat-label">Delivered, Not Billed ₹</span>
               <span className={`stat-value ${Number(f.not_billed) ? "warn" : ""}`}>{whole(f.not_billed)}</span>
@@ -163,7 +176,7 @@ export function SalesDashboard({ session, companyId, tabs }: { session: SignedIn
                 </table>
               )}
             </Box>
-            <Box title="Orders Due: Late, Today and Next 7 Days" link="Sales Orders" href={`${base}/sales-orders`}>
+            <Box title="Orders Due: Late, Today and Next 7 Days" link="Pending Sales Orders" href={`${base}/pending-sales-orders`}>
               {data.orders.length === 0 ? (
                 <p className="small">No order lines due in the next 7 days.</p>
               ) : (
@@ -181,18 +194,20 @@ export function SalesDashboard({ session, companyId, tabs }: { session: SignedIn
                       <tr key={`${o.order_id}-${i}`}>
                         <td>
                           <Go className="nowrap" href={`${base}/sales-orders?view=${o.order_id}`}>{o.number}</Go>
+                          {o.part && <span className="pill warn">Part delivered</span>}
                           <div className="home-party">{o.customer}</div>
                           <div className="home-item">{o.item}</div>
                         </td>
                         <td className="num nowrap">
                           {Number(o.pending).toLocaleString("en-IN")} {o.unit}
+                          {o.part && o.ordered && <div className="small">of {Number(o.ordered).toLocaleString("en-IN")}</div>}
                         </td>
                         <td className="nowrap">
                           {dmy(o.delivery).slice(0, 5)}
                           <div className="small">{o.late ? `${plural(o.late, "day", "days")} late` : o.days === 0 ? "today" : `in ${plural(o.days, "day", "days")}`}</div>
                         </td>
                         <td>
-                          <span className={`pill ${STATUS[o.status][0]}`}>{STATUS[o.status][1]}</span>
+                          <span className={`pill ${statusPill(o)[0]}`}>{statusPill(o)[1]}</span>
                         </td>
                       </tr>
                     ))}
