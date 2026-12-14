@@ -84,10 +84,11 @@ def fill(mo: MO, items: set[int] | None = None) -> None:
     Pick.objects.bulk_create(rows)
 
 
-def tidy(mo: MO) -> None:
-    """After an open order is saved: picks for materials no longer on it go,
+def tidy(mo: MO, propose: bool = True) -> None:
+    """After an order is saved: picks for materials no longer on it go,
     a material picked beyond what is still to issue is trimmed from its last
-    picks, and a new material gets its picks proposed."""
+    picks, and (unless `propose` is off, as for a draft) a material with no
+    picks gets them proposed by the rule."""
     want = needs(mo)
     mo.picks.exclude(item__in=want).delete()
     have: dict[int, list[Pick]] = {}
@@ -106,7 +107,7 @@ def tidy(mo: MO) -> None:
                 p.save(update_fields=["qty"])
                 extra = ZERO
     fresh = {i for i, (_item, need) in want.items() if need > 0 and i not in have}
-    if fresh:
+    if fresh and propose:
         fill(mo, fresh)
 
 
@@ -354,3 +355,103 @@ class PickPdfView(APIView):
                 "attachment", "inline"
             )
         return response
+
+
+# Choosing batches on a draft (Sidharth, 2026-12-14, preview 11b) -----------------------
+
+
+def _spot_out(s: picking.Spot) -> dict:
+    a = picking.area_of(s.location)
+    return {
+        "location": s.location.pk,
+        "location_name": s.location.name,
+        "area": a.pk if a else None,
+        "area_name": a.name if a else "",
+        "batch": s.batch.pk if s.batch else None,
+        "batch_number": s.batch.number if s.batch else "",
+        "expiry": s.expiry,
+        "package": s.package.pk if s.package else None,
+        "package_number": s.package.number if s.package else "",
+        "free": picking.plain(s.free),
+    }
+
+
+def held_elsewhere(item: Item, branch, area, owner, mo: MO | None) -> list[dict]:
+    """Stock of the item in these places kept for other orders and pick lists,
+    one row per place, batch and holder, so the screen can show it greyed."""
+    from selling.models import PickList, PickListLine
+
+    where = places(branch, area)
+    rows: dict[tuple, dict] = {}
+
+    def add(location, batch, qty, by):
+        key = (location.pk, batch.pk if batch else None, by)
+        if key not in rows:
+            a = picking.area_of(location)
+            rows[key] = {
+                "location_name": location.name,
+                "area_name": a.name if a else "",
+                "batch_number": batch.number if batch else "",
+                "expiry": batch.expiry_date if batch else None,
+                "qty": ZERO,
+                "held_for": by,
+            }
+        rows[key]["qty"] += qty
+
+    lists = PickListLine.objects.filter(
+        item=item, pick_list__status__in=PickList.HOLDING, location__in=where
+    ).select_related("location__parent__parent", "batch", "pick_list")
+    for ln in lists:
+        add(ln.location, ln.batch, ln.qty, f"Pick List {ln.pick_list.number}")
+    others = Pick.objects.filter(
+        item=item, order__status__in=[MO.DRAFT, *MO.OPEN], location__in=where
+    ).select_related("location__parent__parent", "batch", "order")
+    if mo is not None and mo.pk:
+        others = others.exclude(order=mo)
+    for p in others:
+        by = p.order.number or f"Draft order of {p.order.item}"
+        add(p.location, p.batch, p.qty, by)
+    out = sorted(rows.values(), key=lambda r: (r["location_name"], r["batch_number"]))
+    for r in out:
+        r["qty"] = picking.plain(r["qty"])
+    return out
+
+
+class BatchesView(APIView):
+    """GET ?item=&unit=&branch=&materials_from=&customer=&order=: a material's
+    free stock bag by bag (by the pick rule's order) for choosing batches on a
+    draft, what other orders hold, and the item's unit factor."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        from core.models import Party
+        from manufacturing.orders import _check, _company, _order
+        from stock.transfers import _area
+
+        _check(request, "view")
+        company = _company(request, pk)
+        p = request.query_params
+        item = Item.objects.filter(pk=p.get("item") or 0).select_related("stock_unit").first()
+        if item is None:
+            raise ValidationError({"item": ["Pick a material."]})
+        branch = company.branches.filter(pk=p.get("branch") or 0, no_stock=False).first()
+        if branch is None:
+            raise ValidationError({"branch": ["Pick the branch first."]})
+        area = _area(branch, p.get("materials_from"), "materials_from")
+        mo = _order(request, int(p["order"])) if p.get("order") else None
+        owner = None
+        if item.default_request_type == Item.CUSTOMER_PROVIDED:
+            owner = Party.objects.filter(pk=p.get("customer") or 0).first()
+            if owner is None:
+                return Response({"spots": [], "held": [], "factor": "1", "stock_unit_name": ""})
+        f = factor(item, int(p.get("unit") or item.stock_unit_id)) or Decimal(1)
+        found = picking.spots(item, branch, area, owner=owner, leave_out_mo=mo)
+        return Response(
+            {
+                "spots": [_spot_out(s) for s in found],
+                "held": held_elsewhere(item, branch, area, owner, mo),
+                "factor": picking.plain(f),
+                "stock_unit_name": item.stock_unit.short_name or item.stock_unit.name,
+            }
+        )

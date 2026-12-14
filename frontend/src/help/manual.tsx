@@ -5370,9 +5370,28 @@ export const MANUAL: Chapter[] = [
           new one. Once an order uses a BOM version, that version's materials
           can no longer change.
         </p>
+        <h3>Choose batches on the draft</h3>
+        <p>
+          While the order is a draft, the "▸" at the left of each material line
+          opens "Free Stock By Batch": one row per bin and batch with its
+          "Expiry", "Area › Bin", "Bags", what is free and "Take". Tick a batch
+          to take all of its free quantity, or leave it unticked and type how
+          much to take (whole bags are taken first, then part of the next).
+          "Pick By Rule" fills it the way the rule would (earliest expiry
+          first), "Untick All" clears it, and the tick in the heading takes
+          every batch shown. Stock already held for another order or a pick
+          list shows greyed, with who holds it under "Held For". The total
+          under the rows shows what is chosen against what the order needs.
+          "Chosen" on the material line shows the total. From "Save" the
+          chosen bags are held for this order: no other order, pick list or
+          Material Issue can take them. A smaller quantity trims the choice;
+          cancelling the order lets them go. A material with nothing chosen is
+          picked by the rule on Submit.
+        </p>
         <h3>Pick the materials</h3>
         <p>
-          The order is its own pick list. On Submit each material gets its bins,
+          The order is its own pick list. On Submit each material keeps the
+          batches chosen on the draft; the others get their bins,
           batches and packages chosen by the same rule as a sales pick list:
           earliest expiry first, then oldest received; Quarantine and Rejected
           batches never; only from "Materials From" (else the whole branch); a

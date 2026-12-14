@@ -7292,3 +7292,26 @@ table.report.stock-summary .stock-summary-under {
 .fold-all-bar .fold-all {
   margin: 0;
 }
+
+/* "Free Stock By Batch" under a draft Manufacturing Order's material line (Sidharth, 2026-12-14,
+   preview mockups/manufacturing/11b): reuses the pick list grid look. */
+.mo-batches {
+  background: #f3f8f5;
+  border: 1px solid #cfe3d6;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 2px 0 10px;
+}
+.mo-batches-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  color: var(--green);
+}
+.mo-batches tr.mo-batches-held > td {
+  color: #9ca3af;
+}
+.mo-batches-ok {
+  color: var(--green);
+}
