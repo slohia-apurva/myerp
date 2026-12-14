@@ -6,6 +6,7 @@ import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
 import { Combobox } from "./Combobox";
 import { ErrorNote } from "./ErrorNote";
+import { FoldAll } from "./FoldAll";
 import { ActionsMenu, type MenuItem, type PrintSheet } from "./Exchange";
 import { openTab } from "./Master";
 import { useKept } from "./Keep";
@@ -256,7 +257,7 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
   const [notFinal, setNotFinal] = useKept("BatchCost.notFinal", false);
   const [withBatches, setWithBatches] = useKept("BatchCost.showBatches", false);
   const [page, setPage] = useKept("BatchCost.page", 1);
-  /** Items folded the other way from the "Show Batches" tick. */
+  /** Items folded the other way from the last "Expand All" / "Collapse All". */
   const [flipped, setFlipped] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState("");
   const [data, setData] = useState<Report | null>(null);
@@ -531,17 +532,6 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
           <label className="report-tick">
             <input type="checkbox" checked={notFinal} onChange={(e) => change(setNotFinal)(e.target.checked)} /> Cost Not Final Only
           </label>
-          <label className="report-tick">
-            <input
-              type="checkbox"
-              checked={withBatches}
-              onChange={(e) => {
-                setWithBatches(e.target.checked);
-                setFlipped({});
-              }}
-            />{" "}
-            Show Batches
-          </label>
         </div>
       </Section>
       <ErrorNote error={error} />
@@ -568,6 +558,19 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
             <span className="stat-note">batches with a bill or duty still to come</span>
           </div>
         </div>
+      )}
+      {data && (
+        <FoldAll
+          onExpand={() => {
+            setWithBatches(true);
+            setFlipped({});
+          }}
+          onCollapse={() => {
+            setWithBatches(false);
+            setFlipped({});
+            setOpen("");
+          }}
+        />
       )}
       <div className="report-scroll">
         <table className="report pick batch-cost" data-title={title}>
@@ -705,7 +708,7 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
       )}
       <p className="small no-print">
         One line per item with batches received between "Received From" and "To" (goods receipts, opening stock); "Show" can also be "Batches in stock on To date". The item line gives the average for the period: purchase rate and cost per unit, each weighted by quantity received, with the cheapest and dearest batch. Click ▸ on an
-        item for its batches (an item with one batch shows it on its own line), or tick "Show Batches" to open every item; click ▸ on a batch for the store, the receipt, the supplier and each cost step with the entry that made it. The batch number opens Batch Trace. "Cost" says "Bill Pending" until the receipt is billed
+        item for its batches (an item with one batch shows it on its own line), or "Expand All" to open every item; click ▸ on a batch for the store, the receipt, the supplier and each cost step with the entry that made it. The batch number opens Batch Trace. "Cost" says "Bill Pending" until the receipt is billed
         and "Duty Pending" until an import's Bill of Entry is submitted. "Choose Columns…" in "Actions" adds Store, Charges, Duty, Bill Diff &amp; Notes, Qty Left or Value Left. Items that are not batch-tracked are not in this report.
       </p>
     </section>

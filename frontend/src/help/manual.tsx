@@ -9448,7 +9448,8 @@ export const MANUAL: Chapter[] = [
           <li>
             "Batch" shows the item's batch when it has only one, or how many it
             has ("3 batches"). Click ▸ beside the item to see its batches, one
-            line each, or tick "Show Batches" to open every item. Type in the
+            line each, or "Expand All" above the table to open every item
+            ("Collapse All" folds them again). Type in the
             search box under "Item" to find items by code or name, and under
             "Batch" to find batches by number: the items open to show only the
             matching batches.
