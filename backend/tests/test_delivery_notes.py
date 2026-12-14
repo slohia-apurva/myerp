@@ -376,7 +376,12 @@ def test_pallet_load(seller, books):  # noqa: F811
         seller,
         "patch",
         f"delivery-notes/{note['id']}/",
-        {**less, "pallet_load": {"pallet_kg": "20", "rows": rows}},
+        {
+            **less,
+            "pallet_load": {"pallet_kg": "20", "rows": rows},
+            # Sending less than was picked needs a reason (2026-12-14).
+            "reasons": [{"line": n["lines"][0]["id"], "reason": "Truck Full"}],
+        },
     )
     assert fixed.status_code == 200, fixed.json()
     assert fixed.json()["pallet_load"]["check"][0]["done"]
