@@ -207,6 +207,11 @@ const ReceivablesPage = lazy(() =>
 const PayablesPage = lazy(() =>
   import("./Payables").then((m) => ({ default: m.PayablesPage })),
 );
+const PendingSalesOrdersPage = lazy(() =>
+  import("./SalesReports").then((m) => ({
+    default: m.PendingSalesOrdersPage,
+  })),
+);
 const PendingPurchaseOrdersPage = lazy(() =>
   import("./PurchaseReports").then((m) => ({
     default: m.PendingPurchaseOrdersPage,
@@ -449,6 +454,7 @@ const REPORTS = [
   "balance-sheet",
   "profit-and-loss",
   "pending-purchase-orders",
+  "pending-sales-orders",
   "procurement-tracker",
   "purchase-register",
   "expenses-against-bills",
@@ -902,6 +908,11 @@ function Shell({
                 session.permissions.includes("accounts.create")
               }
             />
+          ) : page === "companies" &&
+            id &&
+            sub === "pending-sales-orders" &&
+            canSeeSales ? (
+            <PendingSalesOrdersPage key={id} companyId={id} />
           ) : page === "companies" &&
             id &&
             sub === "accounts-receivable" &&

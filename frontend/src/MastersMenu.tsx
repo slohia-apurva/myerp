@@ -424,6 +424,11 @@ export function ReportsMenu(props: {
       "Sales",
       [
         [
+          "Pending Sales Orders",
+          `#/companies/${id}/pending-sales-orders`,
+          !!props.sales,
+        ],
+        [
           "Accounts Receivable",
           `#/companies/${id}/accounts-receivable`,
           !!props.sales,

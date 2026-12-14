@@ -126,6 +126,9 @@ type SalesOrder = {
   cancel_reason: string;
   created_by_name: string;
   line_count: number;
+  /** Lines still to send and their value before GST (list rows only, 2026-12-14). */
+  pending_lines?: number | null;
+  pending_value?: string | null;
   lines?: Line[];
   charges?: Charge[];
   mail_contacts?: Contact[];
@@ -260,6 +263,7 @@ const VIEWS: [string, string][] = [
   ["draft", "Drafts"],
   ["hold", "On Hold"],
   ["waiting", "Waiting for Stock"],
+  ["pending", "Pending to send (ordered or part delivered)"],
   ["done", "Delivered or closed"],
   ["cancelled", "Cancelled"],
   ["all", "All"],
@@ -363,6 +367,22 @@ const COLUMNS: Column<SalesOrder>[] = [
         {o.waiting_for_stock && <span className="pill warn">Waiting for Stock</span>}
       </>
     ) },
+  {
+    key: "pending",
+    label: "Pending",
+    standard: true,
+    num: true,
+    nowrap: true,
+    text: (o) => (o.pending_lines ? `${o.pending_lines} ${o.pending_lines === 1 ? "line" : "lines"} ${money(o.pending_value ?? "0")}` : ""),
+    cell: (o) =>
+      o.pending_lines ? (
+        <b>
+          {o.pending_lines} {o.pending_lines === 1 ? "line" : "lines"} · ₹{money(o.pending_value ?? "0")}
+        </b>
+      ) : (
+        ""
+      ),
+  },
   { key: "taxable", label: "Taxable ₹", num: true, text: (o) => money(o.taxable_total), total: (o) => Number(o.taxable_total), cell: (o) => money(o.taxable_total) },
   { key: "items", label: "Items", num: true, text: (o) => String(o.line_count), cell: (o) => o.line_count },
   { key: "area", label: "Area", text: (o) => o.area_name, cell: (o) => o.area_name },

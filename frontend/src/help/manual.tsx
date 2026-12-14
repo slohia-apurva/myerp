@@ -10633,7 +10633,7 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
@@ -10644,6 +10644,33 @@ export const MANUAL: Chapter[] = [
           Print, PDF and Excel take every row that matches, not only the page on
           screen.
         </p>
+        <h3>Pending Sales Orders</h3>
+        <ul>
+          <li>
+            One row for each line of a submitted order that still has goods to
+            send: "SO No" (with "Part delivered" when some of the order has
+            gone), "Customer", "Item Code", "Item", "Branch", "Delivery By",
+            "Days Late", "Ordered", "Delivered", "Pending" and "Pending Value
+            ₹" (the quantity still to send at the order rate, before GST).
+            Lines closed with "Close Line" are left out.
+          </li>
+          <li>
+            "State" says what is next: "Waiting for Stock" (the line is on no
+            pick list), "To Pick" (on an open pick list) or "Picked" (picked and
+            ready for its delivery note). The pick list number opens the list;
+            the order number opens the order.
+          </li>
+          <li>
+            Under "Show" choose a "Branch" or a "State", or tick "Late Only"
+            or "Part Delivered Only". The boxes at the top count the "Orders",
+            the "Pending Value", the "Late" orders, the orders "Waiting for
+            Stock" and the "Part Delivered" orders, over every page.
+          </li>
+          <li>
+            The Sales Orders list also has a "Pending" column (lines still to
+            send and their value) and a "Pending to send" view.
+          </li>
+        </ul>
         <h3>Accounts Receivable</h3>
         <ul>
           <li>

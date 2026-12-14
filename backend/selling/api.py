@@ -12,7 +12,7 @@ Nothing here posts to the ledgers. Approved previews: mockups/sales 4 and 5
 import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.db.models import Count, Sum
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -287,6 +287,13 @@ def _order_out(o: SalesOrder, lines: bool = True) -> dict:
         "submitted_at": o.submitted_at,
         "submitted_by_name": o.submitted_by.display_name if o.submitted_by else "",
         "line_count": len(o.lines.all()),
+        # The list's "Pending" column (with_pending), when the rows carry it.
+        "pending_lines": getattr(o, "pending_lines", None),
+        "pending_value": (
+            str(o.pending_value.quantize(Decimal("0.01")))
+            if getattr(o, "pending_value", None)
+            else None
+        ),
     }
     if lines:
         held = stock.on_hand([ln.item_id for ln in o.lines.all()], o.branch, o.area)
@@ -934,7 +941,7 @@ def order_status(o: SalesOrder) -> None:
     o.save(update_fields=["status"])
 
 
-VIEWS = {"open", "draft", "hold", "waiting", "done", "cancelled", "all"}
+VIEWS = {"open", "draft", "hold", "waiting", "pending", "done", "cancelled", "all"}
 
 
 # Each column search of the Sales Order list (SalesOrders.tsx COLUMNS) and what it looks in.
@@ -955,6 +962,7 @@ ORDER_SEARCHES = {
     "transporter": ["transporter__name", paging.empty_as("By Customer", "transporter")],
     "gstin": ["customer__party__gstin"],
     "made_by": ["created_by__full_name", "created_by__email"],
+    "pending": [paging.amount_search("pending_value")],
 }
 ORDER_SORTS = {
     "number": "number",
@@ -976,10 +984,36 @@ ORDER_SORTS = {
 }
 
 
+# A line still to send: not closed and less delivered than ordered (2026-12-14).
+PENDING_LINE = Q(
+    lines__closed_at__isnull=True,
+    lines__qty__gt=F("lines__delivered_qty"),
+    status__in=SalesOrder.OPEN,
+)
+
+
+def with_pending(rows):
+    """Each order's lines still to send and their value before GST, for the
+    list's "Pending" column (Sidharth, 2026-12-14, preview mockups/so-pending/2)."""
+    return rows.annotate(
+        pending_lines=Count("lines", filter=PENDING_LINE),
+        pending_value=Sum(
+            ExpressionWrapper(
+                (F("lines__qty") - F("lines__delivered_qty"))
+                * F("lines__taxable")
+                / F("lines__qty"),
+                output_field=DecimalField(max_digits=30, decimal_places=10),
+            ),
+            filter=PENDING_LINE,
+        ),
+    )
+
+
 def _order_page(rows, params) -> dict:
     """?page=N: one page of 25 for the Sales Order list (core/paging.py entry_page)."""
     if params.get("items") or params.get("sort", "").removeprefix("-") == "items":
         rows = rows.annotate(line_count=Count("lines", distinct=True))
+    rows = with_pending(rows)
     return paging.entry_page(
         rows,
         params,
@@ -1008,6 +1042,13 @@ class OrderListView(APIView):
             rows = rows.filter(status=SalesOrder.ON_HOLD)
         elif view == "waiting":
             rows = rows.filter(status__in=SalesOrder.OPEN, waiting_for_stock=True)
+        elif view == "pending":  # something still to send
+            rows = rows.filter(
+                status__in=SalesOrder.OPEN,
+                pk__in=SalesOrderLine.objects.filter(
+                    closed_at__isnull=True, qty__gt=F("delivered_qty")
+                ).values("order_id"),
+            )
         elif view == "draft":
             rows = rows.filter(status=SalesOrder.DRAFT)
         elif view == "done":
