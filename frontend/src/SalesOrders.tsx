@@ -64,6 +64,8 @@ type Line = LineLicences & {
   closed_at: string | null;
   closed_by_name: string;
   close_reason: string;
+  /** "Not sent on <note>: <reason>" for each note that sent less than was picked. */
+  not_sent_notes?: string[];
 };
 type Charge = {
   id: number;
@@ -2225,6 +2227,11 @@ function DeliveredBox({
                   <td>{order.lines!.indexOf(l) + 1}</td>
                   <td>
                     <b>{l.item_name}</b>
+                    {(l.not_sent_notes ?? []).map((t) => (
+                      <div key={t} className="line-desc">
+                        {t}
+                      </div>
+                    ))}
                     {l.closed_at && (
                       <div className="line-desc">
                         Closed by {l.closed_by_name} on {shortDate(l.closed_at.slice(0, 10))}: {l.close_reason}

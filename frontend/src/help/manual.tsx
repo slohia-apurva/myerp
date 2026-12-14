@@ -8666,6 +8666,23 @@ export const MANUAL: Chapter[] = [
             more than is still to go.
           </li>
           <li>
+            When a line sends less than was picked, a "Why Not Sent" box shows
+            under it: choose "Truck Full", "Customer Asked Part Now", "Damaged
+            at Packing" or "Other" (then type the "Other Reason"). Submit is
+            refused without it. The box "What Happens To What Is Not Sent" says
+            what comes next: on Submit a new pick list is made for the rest at
+            once, already "Picked", holding the same bins, batches and bags, so
+            nobody picks them again and it waits for its own delivery note
+            (the Warehouse home page shows it under picked lists). The note
+            shows "Balance on Pick List …", and the order's "Delivered" box
+            shows "Not sent on …: reason" under the line. If the goods went
+            back to the rack, use "Pick again" on that list; if the customer
+            does not want the rest, use "Close Line" on the order instead.
+            Cancelling the first note cancels the balance list (its goods go
+            back on the first list); once the balance has gone on its own note,
+            cancel that note first.
+          </li>
+          <li>
             Add the signed challan or photos under "Attachments" (they can also
             be added after Submit).
           </li>

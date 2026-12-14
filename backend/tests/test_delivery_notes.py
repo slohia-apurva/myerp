@@ -12,7 +12,7 @@ import pytest
 from core.models import Batch, ItemGroupAccount, Ledger, LedgerGroup
 from posting import accounts
 from posting.models import GLEntry, StockMove
-from selling.models import SalesOrderLine
+from selling.models import PickList, SalesOrderLine
 from tenancy.context import use_tenant
 from tests.test_books_reports import _pdf_text
 from tests.test_pick_lists import new_bin, picked, receive, submit
@@ -159,7 +159,7 @@ def test_from_pick_list_to_posting(seller, owner, books):  # noqa: F811
         assert sum(m.qty for m in moves) == 0
 
 
-def test_sending_less_leaves_the_rest_pending(seller, books):  # noqa: F811
+def test_sending_less_leaves_the_rest_pending(seller, owner, books):  # noqa: F811
     w = books
     receive(w, w["bin"], "300", "A-LATE", LATER)
     so, pl = picked_list(seller, w)
@@ -175,14 +175,59 @@ def test_sending_less_leaves_the_rest_pending(seller, books):  # noqa: F811
     assert "more than the 240 still to go" in str(
         call(seller, "patch", f"delivery-notes/{note['id']}/", too_many).json()
     )
+    # Sending less than was picked needs a reason (Sidharth, 2026-12-14).
+    refused = call(seller, "post", f"delivery-notes/{note['id']}/submit/", {})
+    assert refused.status_code == 400
+    assert 'Choose "Why Not Sent"' in refused.json()["problems"][0]["text"]
+    less["reasons"] = [{"line": line["id"], "reason": "Truck Full"}]
+    saved = call(seller, "patch", f"delivery-notes/{note['id']}/", less)
+    assert saved.json()["lines"][0]["short_reason"] == "Truck Full"
     done = call(seller, "post", f"delivery-notes/{note['id']}/submit/", {})
     assert done.status_code == 200, done.json()
     order = call(seller, "get", f"sales-orders/{so['id']}/").json()
     assert order["status"] == "part_delivered" and order["lines"][0]["pending_qty"] == "5"
-    # A new pick list takes what is pending.
-    again = call(seller, "post", f"sales-orders/{so['id']}/pick-list/", {})
-    assert again.status_code == 201, again.json()
-    assert again.json()["items"][0]["ordered"] == "5"
+    sent_no = done.json()["number"]
+    assert order["lines"][0]["not_sent_notes"] == [f"Not sent on {sent_no}: Truck Full"]
+    # The balance gets its own list at once, already picked, same bin and batch.
+    with use_tenant(w["tenant"]):
+        balance = PickList.objects.get(balance_of_id=note["id"])
+        assert balance.status == PickList.PICKED
+        rows = list(balance.lines.values_list("location_id", "batch__number", "qty"))
+    assert rows == [(w["bin"], "A-LATE", Decimal("120"))]
+    assert call(seller, "post", f"sales-orders/{so['id']}/pick-list/", {}).status_code == 400
+    # Cancelling the note puts the goods back on its own list; the balance goes.
+    gone = call(owner, "post", f"delivery-notes/{note['id']}/cancel/", {"reason": "Wrong"})
+    assert gone.status_code == 200, gone.json()
+    with use_tenant(w["tenant"]):
+        balance.refresh_from_db()
+        assert balance.status == PickList.CANCELLED
+        assert PickList.objects.get(pk=pl["id"]).status == PickList.PICKED
+
+
+def test_balance_goes_on_the_next_note(seller, owner, books):  # noqa: F811
+    w = books
+    receive(w, w["bin"], "300", "A-LATE", LATER)
+    so, pl = picked_list(seller, w)
+    note = new_note(seller, pl)
+    less = body(note, reasons=[{"line": note["lines"][0]["id"], "reason": "Customer Asked"}])
+    less["bins"][0]["qty"] = "120"
+    assert (
+        call(seller, "patch", f"delivery-notes/{note['id']}/", {**less, "submit": True}).status_code
+        == 200
+    )
+    with use_tenant(w["tenant"]):
+        balance = PickList.objects.get(balance_of_id=note["id"])
+    second = new_note(seller, {"id": balance.pk})
+    assert second["lines"][0]["picked"] == "5"
+    done = call(
+        seller, "patch", f"delivery-notes/{second['id']}/", {**body(second), "submit": True}
+    )
+    assert done.status_code == 200, done.json()
+    order = call(seller, "get", f"sales-orders/{so['id']}/").json()
+    assert order["status"] == "delivered"
+    # The first note cannot be cancelled while its balance has gone out.
+    stop = call(owner, "post", f"delivery-notes/{note['id']}/cancel/", {"reason": "Wrong"})
+    assert stop.status_code == 400 and "cancel that note first" in str(stop.json())
 
 
 def test_problems_come_back_together_with_their_lines(seller, books):  # noqa: F811
