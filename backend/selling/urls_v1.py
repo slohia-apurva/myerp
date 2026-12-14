@@ -17,6 +17,7 @@ from selling import (
     receivables,
     receivables_pdf,
     sales_dashboard,
+    sales_reports,
     scan_picking,
 )
 
@@ -27,6 +28,11 @@ urlpatterns = [
         name="sales-dashboard",
     ),
     path("companies/<int:pk>/sales-orders/", api.OrderListView.as_view(), name="sales-orders"),
+    path(
+        "companies/<int:pk>/pending-sales-orders/",
+        sales_reports.PendingSalesOrdersView.as_view(),
+        name="pending-sales-orders",
+    ),
     path(
         "companies/<int:pk>/sales-orders/setup/",
         api.OrderSetupView.as_view(),
