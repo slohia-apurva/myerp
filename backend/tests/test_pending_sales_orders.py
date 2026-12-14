@@ -40,7 +40,7 @@ def test_pending_lines_and_their_state(seller, books):  # noqa: F811
     assert rows[so["number"]]["state_label"] == "Picked"
     assert rows[so["number"]]["pick_number"] == pl["number"]
     note = new_note(seller, pl)
-    less = body(note)
+    less = body(note, reasons=[{"line": note["lines"][0]["id"], "reason": "Truck Full"}])
     less["bins"][0]["qty"] = "120"
     assert call(seller, "patch", f"delivery-notes/{note['id']}/", less).status_code == 200
     assert call(seller, "post", f"delivery-notes/{note['id']}/submit/", {}).status_code == 200
@@ -50,6 +50,8 @@ def test_pending_lines_and_their_state(seller, books):  # noqa: F811
     row = part["results"][0]
     assert (row["ordered"], row["delivered"], row["pending"]) == ("10", "5", "5")
     assert row["part"] is True
+    # The rest stays on a picked list for the next note (#575).
+    assert row["state_label"] == "Picked"
     assert report(seller, w, state="waiting")["totals"]["lines"] >= 1
     assert report(seller, w, number=so["number"][-3:])["totals"]["lines"] >= 1
 
