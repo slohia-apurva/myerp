@@ -4,7 +4,7 @@ import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
-import { useOpenParam } from "./ErrorNote";
+import { useOpenParam, ErrorNote } from "./ErrorNote";
 import { useExchange } from "./Exchange";
 import { Cells, useColumns, type Column } from "./Columns";
 import type { Item } from "./Items";
@@ -250,7 +250,7 @@ function BatchFormTab(props: { form: string; canEdit: boolean }) {
   const shell = (note?: string) => (
     <section className="page">
       <PageHeader title={title} />
-      {note && <p className="error">{note}</p>}
+      <ErrorNote error={note} />
     </section>
   );
   if (!loaded) return shell();

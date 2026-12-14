@@ -308,7 +308,7 @@ function InspectionList({ companyId }: { companyId: number }) {
         sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "inspection" : "inspections"} · batches held in Quarantine until passed`}
         actions={printing.menu([...printing.items, columns.item])}
       />
-      {list.error && <p className="error">{list.error}</p>}
+      <ErrorNote error={list.error} />
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>

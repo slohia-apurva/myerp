@@ -508,7 +508,7 @@ export function CompaniesPage({ session }: { session: SignedIn }) {
         A new company starts with a Head office branch and the standard ledger
         groups.
       </p>
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {adding && (
         <CompanyForm
           key={copyOf?.id ?? "new"}

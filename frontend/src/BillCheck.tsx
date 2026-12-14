@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "./api";
 import { Fold } from "./Master";
+import { ErrorNote } from "./ErrorNote";
 
 /** One compared fact: what the entry says, what the supplier's bill says (buying/bill_check.py). */
 export type CheckRow = {
@@ -323,7 +324,7 @@ export function BillCheckBox(props: {
           )}
         </>
       )}
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {check.file && !busy && (
         <div className="bill-check-foot">
           <button

@@ -6951,6 +6951,7 @@ table.report.owner-depts .dept-late .pill {
 /* Field names read in Title Case, as the form's labels do. */
 .save-error-field {
   text-transform: capitalize;
+  white-space: nowrap;
 }
 /* "Make Payment" from Accounts Payable (Payments.tsx MakePaymentPopup): one draft per supplier. */
 .popup.make-payment {

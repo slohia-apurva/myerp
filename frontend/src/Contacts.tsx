@@ -188,7 +188,7 @@ function ContactList(props: { session: SignedIn; canEdit: boolean }) {
           </>
         }
       />
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {io.panel}
       {columns.panel}
       <div className="side-layout">

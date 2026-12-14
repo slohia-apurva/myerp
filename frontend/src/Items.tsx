@@ -267,7 +267,7 @@ function ItemFormTab({ form, owner, companyId, partyCompanyId }: { form: string;
   const title = form === "new" ? "Add item" : copy ? "Duplicate item" : "Edit item";
   return (
     <section className="page item-edit">
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {missing && <p className="error">That item was not found.</p>}
       {items !== null && !missing && (
         <ItemForm
@@ -528,7 +528,7 @@ function ItemList({ session, company, partyCompanyId }: { session: SignedIn; com
           </>
         }
       />
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {io.panel}
       {columns.panel}
       {setting && (
@@ -897,7 +897,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
           </>
         }
       />
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {items !== null && !i && <p className="error">That item was not found.</p>}
       {i && (
         <div className="side-layout">
@@ -2628,7 +2628,7 @@ function ItemForm(props: {
                       </label>
                     ))}
                   </div>
-                {unitError && <p className="error">{unitError}</p>}
+                <ErrorNote error={unitError} />
                 <div className="buttons">
                   <button type="button" onClick={finishEdit}>
                     Done
