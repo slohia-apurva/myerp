@@ -19,8 +19,10 @@ import { FoldAll } from "./FoldAll";
 type Branch = { id: number; name: string };
 type ItemRow = { id: number; name: string; item_number: string; maintain_stock?: boolean };
 
-type SummaryLine = { item: number; item_number: string; item_name: string; item_group: string; brand: string; batch: string; batch_id: number | null; warehouse: string; bin: string; branch_id: number; location_id: number; unit: string; qty: string; rate: string; value: string };
-type Summary = { company_name: string; as_on: string; lines: SummaryLine[]; total_value: string };
+/** Who keeps stock aside today: a manufacturing order or a sales pick list (preview 13). */
+type Holder = { label: string; page: string; id: number; qty: string; bags: number };
+type SummaryLine = { item: number; item_number: string; item_name: string; item_group: string; brand: string; batch: string; batch_id: number | null; warehouse: string; bin: string; branch_id: number; location_id: number; unit: string; qty: string; held: string; free: string; held_for: Holder[]; rate: string; value: string };
+type Summary = { company_name: string; as_on: string; holds: boolean; lines: SummaryLine[]; total_value: string };
 
 type Entry = { type: string; type_label: string; id: number; number: string; page: string };
 type LedgerRow = {
@@ -112,19 +114,23 @@ const matches = (text: string, typed: string) =>
     .filter(Boolean)
     .every((w) => text.toLowerCase().includes(w));
 
-const HEADINGS = ["Item No", "Item Name", "Item Group", "Brand", "Batch", "Warehouse", "Bin", "Unit", "Quantity", "Rate ₹", "Value ₹"];
+const BASE_HEADINGS = ["Item No", "Item Name", "Item Group", "Brand", "Batch", "Warehouse", "Bin", "Unit", "Quantity", "Rate ₹", "Value ₹"];
+/** With "Held" and "Free" after Quantity when the As On date is today (Sidharth, 2026-12-14, preview 13). */
+const HELD_HEADINGS = ["Item No", "Item Name", "Item Group", "Brand", "Batch", "Warehouse", "Bin", "Unit", "Quantity", "Held", "Free", "Rate ₹", "Value ₹"];
 /** Searches on these columns look at the batch and bin lines; the rest at the item's own line. */
 const LINE_COLUMNS = [4, 5, 6];
 
 /** One item with its batch and bin lines, totalled. */
-type ItemGroup = { item: number; first: SummaryLine; lines: SummaryLine[]; qty: string; rate: string; value: string };
+type ItemGroup = { item: number; first: SummaryLine; lines: SummaryLine[]; qty: string; held: string; free: string; rate: string; value: string };
 
-const sum = (lines: SummaryLine[], key: "qty" | "value") => String(lines.reduce((t, r) => t + Number(r[key]), 0));
+const sum = (lines: SummaryLine[], key: "qty" | "held" | "free" | "value") => String(lines.reduce((t, r) => t + Number(r[key] || 0), 0));
 function group(item: number, lines: SummaryLine[]): ItemGroup {
   const q = sum(lines, "qty");
   const v = sum(lines, "value");
-  return { item, first: lines[0], lines, qty: q, value: v, rate: Number(q) ? String(Number(v) / Number(q)) : "" };
+  return { item, first: lines[0], lines, qty: q, held: sum(lines, "held"), free: sum(lines, "free"), value: v, rate: Number(q) ? String(Number(v) / Number(q)) : "" };
 }
+/** "Held for MO/LLP/2627/0014 · 4 bags 85.000; Pick List …" for prints. */
+const heldText = (hs: Holder[]) => `Held for ${hs.map((h) => `${h.label}${h.bags ? ` · ${h.bags} ${h.bags === 1 ? "bag" : "bags"}` : ""} ${qty(h.qty)}`).join("; ")}`;
 
 /** Reports › Stock Summary: what is on hand on a day, one line per item with its totals; ▸ opens
  * the item's lines per batch and bin under it, and "Expand All" opens every item (it was the
@@ -142,6 +148,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
   const [data, setData] = useState<Summary | null>(null);
   const [error, setError] = useState<unknown>("");
   const [search, setSearch] = useKept<string[]>("Reports.119.search3", []);
+  const [heldOnly, setHeldOnly] = useKept("Reports.StockSummary.heldOnly", false);
   useEffect(() => {
     const params = new URLSearchParams({ as_on: asOn });
     if (item) params.set("item", item);
@@ -160,10 +167,13 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
   };
   // Each column's search text: the screen's column searches, without the ▸ column.
   const typedAt = (i: number) => search[i + 1]?.trim() ?? "";
+  const live = !!data?.holds;
+  const HEADINGS = live ? HELD_HEADINGS : BASE_HEADINGS;
   const lineSearch = LINE_COLUMNS.some((i) => typedAt(i));
   const typed = HEADINGS.some((_, i) => typedAt(i));
+  const heldQty = (v: string) => (Number(v) ? qty(v) : "");
   const lineCells = (r: SummaryLine) => [r.batch, r.warehouse, r.bin];
-  const itemCells = (g: ItemGroup) => [g.first.item_number, g.first.item_name, g.first.item_group, g.first.brand, "", "", "", g.first.unit, qty(g.qty), g.rate ? rupees(g.rate) : "", rupees(g.value)];
+  const itemCells = (g: ItemGroup) => [g.first.item_number, g.first.item_name, g.first.item_group, g.first.brand, "", "", "", g.first.unit, qty(g.qty), ...(live ? [heldQty(g.held), qty(g.free)] : []), g.rate ? rupees(g.rate) : "", rupees(g.value)];
   const all = useMemo(() => {
     const by = new Map<number, SummaryLine[]>();
     for (const r of data?.lines ?? []) by.set(r.item, [...(by.get(r.item) ?? []), r]);
@@ -179,8 +189,8 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
           const lines = g.lines.filter((r) => LINE_COLUMNS.every((c, k) => !typedAt(c) || matches(lineCells(r)[k], typedAt(c))));
           return lines.length ? group(g.item, lines) : null;
         })
-        .filter((g): g is ItemGroup => !!g && itemCells(g).every((text, i) => LINE_COLUMNS.includes(i) || !typedAt(i) || matches(text, typedAt(i)))),
-    [all, search],
+        .filter((g): g is ItemGroup => !!g && (!live || !heldOnly || Number(g.held) > 0) && itemCells(g).every((text, i) => LINE_COLUMNS.includes(i) || !typedAt(i) || matches(text, typedAt(i)))),
+    [all, search, heldOnly, live],
   );
   const isOpen = (g: ItemGroup) => lineSearch || (opened[g.item] ?? (withLines || !!item));
   const toggle = (g: ItemGroup) => setOpened({ ...opened, [g.item]: !isOpen(g) });
@@ -190,6 +200,8 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
     return {
       unit,
       qty: unit ? qty(String(groups.reduce((t, g) => t + Number(g.qty), 0))) : "",
+      held: unit ? heldQty(String(groups.reduce((t, g) => t + Number(g.held), 0))) : "",
+      free: unit ? qty(String(groups.reduce((t, g) => t + Number(g.free), 0))) : "",
       value: rupees(String(groups.reduce((t, g) => t + Number(g.value), 0))),
     };
   };
@@ -202,13 +214,19 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
   const sheetOf = (groups: ItemGroup[], excel: boolean): PrintSheet["sheets"] => {
     const t = totals(groups);
     const money = (v: string) => (v ? rupees(v) : "");
+    // Held and Free after Quantity when the holds are live (preview 13).
+    const hf = (held: string, free: string) => (live ? [heldQty(held), qty(free)] : []);
+    const hfHead = live ? ["Held", "Free"] : [];
+    const hfTotal = live ? [t.held, t.free] : [];
+    const nums = live ? 5 : 3;
     if (!withLines) {
+      const columns = ["Item No", "Item Name", "Item Group", "Brand", "Unit", "Quantity", ...hfHead, "Rate ₹", "Value ₹"];
       return [
         {
           title: "Stock Summary",
-          columns: ["Item No", "Item Name", "Item Group", "Brand", "Unit", "Quantity", "Rate ₹", "Value ₹"],
-          rows: [...groups.map((g) => [g.first.item_number, g.first.item_name, g.first.item_group, g.first.brand, g.first.unit, qty(g.qty), money(g.rate), rupees(g.value)]), ["Total", "", "", "", t.unit, t.qty, "", t.value]],
-          right: [false, false, false, false, false, true, true, true],
+          columns,
+          rows: [...groups.map((g) => [g.first.item_number, g.first.item_name, g.first.item_group, g.first.brand, g.first.unit, qty(g.qty), ...hf(g.held, g.free), money(g.rate), rupees(g.value)]), ["Total", "", "", "", t.unit, t.qty, ...hfTotal, "", t.value]],
+          right: columns.map((_, i) => i >= columns.length - nums),
           text: [0, 1, 2, 3, 4],
         },
       ];
@@ -220,26 +238,29 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
       const f = g.first;
       bold.push(rows.length);
       if (excel) {
-        rows.push([f.item_number, f.item_name, f.item_group, f.brand, "", "", "", f.unit, qty(g.qty), money(g.rate), rupees(g.value)]);
+        rows.push([f.item_number, f.item_name, f.item_group, f.brand, "", "", "", f.unit, qty(g.qty), ...hf(g.held, g.free), money(g.rate), rupees(g.value)]);
         for (const r of g.lines) {
           outline.push(rows.length);
-          rows.push([f.item_number, f.item_name, f.item_group, f.brand, r.batch, r.warehouse, r.bin, f.unit, qty(r.qty), money(r.rate), rupees(r.value)]);
+          rows.push([f.item_number, f.item_name, f.item_group, f.brand, r.batch, r.warehouse, r.bin, f.unit, qty(r.qty), ...hf(r.held, r.free), money(r.rate), rupees(r.value)]);
         }
       } else {
         const under = [f.item_group, f.brand].filter(Boolean).join(" · ");
-        rows.push([f.item_number, under ? `${f.item_name}\n${under}` : f.item_name, "", "", f.unit, qty(g.qty), money(g.rate), rupees(g.value)]);
-        for (const r of g.lines) rows.push(["", r.batch ? `Batch ${r.batch}` : "No batch", r.warehouse, r.bin, "", qty(r.qty), money(r.rate), rupees(r.value)]);
+        rows.push([f.item_number, under ? `${f.item_name}\n${under}` : f.item_name, "", "", f.unit, qty(g.qty), ...hf(g.held, g.free), money(g.rate), rupees(g.value)]);
+        for (const r of g.lines) {
+          rows.push(["", r.batch ? `Batch ${r.batch}` : "No batch", r.warehouse, r.bin, "", qty(r.qty), ...hf(r.held, r.free), money(r.rate), rupees(r.value)]);
+          if (live && r.held_for.length) rows.push(["", heldText(r.held_for), "", "", "", "", ...hf("", ""), "", ""]);
+        }
       }
     }
-    const columns = excel ? HEADINGS : ["Item No", "Item Name / Batch", "Warehouse", "Bin", "Unit", "Quantity", "Rate ₹", "Value ₹"];
-    const totalRow = excel ? ["Total", "", "", "", "", "", "", t.unit, t.qty, "", t.value] : ["Total", "", "", "", t.unit, t.qty, "", t.value];
+    const columns = excel ? HEADINGS : ["Item No", "Item Name / Batch", "Warehouse", "Bin", "Unit", "Quantity", ...hfHead, "Rate ₹", "Value ₹"];
+    const totalRow = excel ? ["Total", "", "", "", "", "", "", t.unit, t.qty, ...hfTotal, "", t.value] : ["Total", "", "", "", t.unit, t.qty, ...hfTotal, "", t.value];
     return [
       {
         title: "Stock Summary",
         columns,
         rows: [...rows, totalRow],
-        right: columns.map((_, i) => i >= columns.length - 3),
-        text: columns.map((_, i) => i).filter((i) => i < columns.length - 3),
+        right: columns.map((_, i) => i >= columns.length - nums),
+        text: columns.map((_, i) => i).filter((i) => i < columns.length - nums),
         bold,
         outline,
       },
@@ -319,6 +340,11 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
             As On
             <input type="date" value={asOn} max="9999-12-31" onChange={(e) => setAsOn(e.target.value || today())} />
           </label>
+          {live && (
+            <label className="check">
+              <input type="checkbox" checked={heldOnly} onChange={(e) => setHeldOnly(e.target.checked)} /> Only Items With Stock Held
+            </label>
+          )}
         </div>
         {item && (
           <p className="small">
@@ -358,7 +384,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
           <tbody>
             {shown.length === 0 && (
               <tr>
-                <td colSpan={12} className="small">
+                <td colSpan={HEADINGS.length + 1} className="small">
                   {typed ? "Nothing matches the column searches." : `Nothing in stock on ${dmy(data.as_on)}.`}
                 </td>
               </tr>
@@ -423,6 +449,12 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                         </a>
                       )}
                     </td>
+                    {live && (
+                      <>
+                        <td className="num stock-held">{heldQty(g.held)}</td>
+                        <td className="num stock-free">{qty(g.free)}</td>
+                      </>
+                    )}
                     <td className="num">{g.rate ? rupees(g.rate) : ""}</td>
                     <td className="num">
                       <a href={ledgerHref(g.item)} title="Open the Stock Ledger of this item, all batches and bins, up to the As On date" onClick={go(ledgerHref(g.item))}>
@@ -432,7 +464,8 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                   </tr>
                   {open &&
                     g.lines.map((r) => (
-                      <tr key={`${r.batch_id}-${r.location_id}`} className="stock-summary-line">
+                      <Fragment key={`${r.batch_id}-${r.location_id}`}>
+                      <tr className="stock-summary-line">
                         <td className="no-print" />
                         <td />
                         <td className="muted stock-summary-under">└</td>
@@ -449,6 +482,12 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                             {qty(r.qty)}
                           </a>
                         </td>
+                        {live && (
+                          <>
+                            <td className="num stock-held">{heldQty(r.held)}</td>
+                            <td className="num stock-free">{qty(r.free)}</td>
+                          </>
+                        )}
                         <td className="num">{r.rate ? rupees(r.rate) : ""}</td>
                         <td className="num">
                           <a href={ledgerHref(g.item, r)} title="Open the Stock Ledger of this item, batch and bin up to the As On date" onClick={go(ledgerHref(g.item, r))}>
@@ -456,6 +495,26 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                           </a>
                         </td>
                       </tr>
+                      {live && r.held_for.length > 0 && (
+                        <tr className="stock-held-for">
+                          <td className="no-print" />
+                          <td colSpan={9} className="stock-held-who">
+                            Held for{" "}
+                            {r.held_for.map((h, n) => (
+                              <span key={`${h.page}-${h.id}`}>
+                                {n > 0 && " · "}
+                                <a href={`#/companies/${companyId}/${h.page}?view=${h.id}`} onClick={go(`#/companies/${companyId}/${h.page}?view=${h.id}`)}>
+                                  {h.label}
+                                </a>
+                                {h.bags ? ` · ${h.bags} ${h.bags === 1 ? "bag" : "bags"}` : ""} {qty(h.qty)}
+                              </span>
+                            ))}
+                          </td>
+                          <td className="num">{qty(r.held)}</td>
+                          <td colSpan={3} />
+                        </tr>
+                      )}
+                      </Fragment>
                     ))}
                 </Fragment>
               );

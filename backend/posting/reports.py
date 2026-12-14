@@ -158,6 +158,55 @@ def entry(voucher_type: str, voucher_id: int, voucher_no: str) -> dict:
     }
 
 
+def holds(company, keys) -> dict[tuple, list[dict]]:
+    """Stock kept aside today (Sidharth, 2026-12-14, preview
+    mockups/stock-summary/13-stock-summary-held-preview.png): what manufacturing
+    orders (draft and open) and sales pick lists still holding have picked or
+    chosen, by (item, batch, location), one entry per holder with its quantity
+    in the stock unit and its number of bags."""
+    from manufacturing.models import ManufacturingOrder, ManufacturingOrderPick
+    from selling.models import PickList, PickListLine
+
+    items = {k[0] for k in keys}
+    out: dict[tuple, dict[tuple, dict]] = defaultdict(dict)
+
+    def add(key, holder, label, page, pk, qty, package):
+        if key not in keys:
+            return
+        row = out[key].setdefault(
+            holder, {"label": label, "page": page, "id": pk, "qty": ZERO, "bags": set()}
+        )
+        row["qty"] += qty
+        if package:
+            row["bags"].add(package)
+
+    lists = PickListLine.objects.filter(
+        pick_list__company=company, pick_list__status__in=PickList.HOLDING, item__in=items
+    ).select_related("pick_list")
+    for ln in lists:
+        key = (ln.item_id, ln.batch_id, ln.location_id)
+        pl = ln.pick_list
+        label = f"Pick List {pl.number}"
+        add(key, ("pl", pl.pk), label, "pick-lists", pl.pk, ln.qty, ln.package_id)
+    picks = ManufacturingOrderPick.objects.filter(
+        order__company=company,
+        order__status__in=[ManufacturingOrder.DRAFT, *ManufacturingOrder.OPEN],
+        item__in=items,
+    ).select_related("order__item")
+    for p in picks:
+        mo = p.order
+        label = mo.number or f"Draft order of {mo.item.name}"
+        key = (p.item_id, p.batch_id, p.location_id)
+        add(key, ("mo", mo.pk), label, "manufacturing-orders", mo.pk, p.qty, p.package_id)
+    return {
+        key: [
+            {**h, "qty": str(h["qty"]), "bags": len(h["bags"])}
+            for h in sorted(rows.values(), key=lambda h: h["label"])
+        ]
+        for key, rows in out.items()
+    }
+
+
 class StockSummaryView(APIView):
     """GET companies/<id>/stock-summary/?as_on=&branch=&item=
 
@@ -204,10 +253,17 @@ class StockSummaryView(APIView):
             {k[2] for k in cells}
         )
 
+        # Held and Free (Sidharth, 2026-12-14, preview 13): holds are live, so
+        # only for today.
+        live = as_on == date.today()
+        kept = holds(company, set(cells)) if live else {}
+
         # One flat line per item, batch and bin (Sidharth, 2026-11-18, preview
         # mockups/reports/3-stock-summary-flat-preview.png).
         lines = []
         for (it, bt, loc), (q, v) in cells.items():
+            held_for = kept.get((it, bt, loc), [])
+            held = sum((Decimal(h["qty"]) for h in held_for), ZERO)
             item_obj, place = items[it], places[loc]
             lines.append(
                 {
@@ -227,6 +283,9 @@ class StockSummaryView(APIView):
                     "location_id": loc,
                     "unit": item_obj.stock_unit.short_name,
                     "qty": str(q),
+                    "held": str(held),
+                    "free": str(q - held),
+                    "held_for": held_for,
                     "rate": str((v / q).quantize(Decimal("0.01"))) if q else "",
                     "value": str(v),
                 }
@@ -243,6 +302,7 @@ class StockSummaryView(APIView):
             {
                 "company_name": company.name,
                 "as_on": as_on,
+                "holds": live,
                 "lines": lines,
                 "total_value": str(sum((Decimal(r["value"]) for r in lines), ZERO)),
             }

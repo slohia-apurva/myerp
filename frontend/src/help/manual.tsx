@@ -9347,6 +9347,19 @@ export const MANUAL: Chapter[] = [
             are, such as "3 batches".
           </li>
           <li>
+            When "As On" is today, two more columns follow "Quantity": "Held"
+            is what is picked or chosen for a manufacturing order (draft or
+            open) or a sales pick list and not yet issued or delivered, and
+            "Free" is the quantity less what is held, the stock that can still
+            be promised. Open an item and each held batch has an amber line
+            under it, "Held for …", naming each order or pick list (click it to
+            open it) with its bags and quantity. Tick "Only Items With Stock
+            Held" to list just those items. "Value ₹" still counts the whole
+            quantity, held or not. On an earlier day these columns do not show,
+            because what is held changes from hour to hour. Print, PDF and
+            Excel carry "Held" and "Free" too.
+          </li>
+          <li>
             Click ▸ at the left of an item, or its "Quantity", to see its lines
             per batch and bin under it; ▾ closes them. "Expand All" above the
             table opens every item at once, and "Collapse All" folds them all. The warehouse shows the branch's
