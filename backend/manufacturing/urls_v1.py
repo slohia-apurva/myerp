@@ -26,6 +26,11 @@ urlpatterns = [
         orders.OrderMaterialsView.as_view(),
         name="manufacturing-order-materials",
     ),
+    path(
+        "companies/<int:pk>/manufacturing-orders/batches/",
+        picks.BatchesView.as_view(),
+        name="manufacturing-order-batches",
+    ),
     path("manufacturing-orders/<int:pk>/", orders.OrderDetailView.as_view(), name="mo"),
     path("manufacturing-orders/<int:pk>/submit/", orders.OrderSubmitView.as_view()),
     path("manufacturing-orders/<int:pk>/cancel/", orders.OrderCancelView.as_view()),

@@ -97,15 +97,16 @@ def pending(line: SalesOrderLine) -> Decimal:
 
 
 def _held(item: Item, leave_out: PickList | None, leave_out_mo) -> list[dict]:
-    """Rows of stock kept aside for pick lists and open manufacturing orders:
+    """Rows of stock kept aside for pick lists and draft or open manufacturing orders:
     location, batch, package, qty."""
     from manufacturing.models import ManufacturingOrder, ManufacturingOrderPick
 
     held = PickListLine.objects.filter(item=item, pick_list__status__in=PickList.HOLDING)
     if leave_out is not None:
         held = held.exclude(pick_list=leave_out)
+    # A draft order's chosen batches are held too (Sidharth, 2026-12-14, preview 11b).
     made = ManufacturingOrderPick.objects.filter(
-        item=item, order__status__in=ManufacturingOrder.OPEN
+        item=item, order__status__in=[ManufacturingOrder.DRAFT, *ManufacturingOrder.OPEN]
     )
     if leave_out_mo is not None:
         made = made.exclude(order=leave_out_mo)

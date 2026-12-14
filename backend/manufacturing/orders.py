@@ -39,6 +39,7 @@ from core.items import picked
 from core.models import Item, ItemUnit, Party, SalesPerson, Unit, WarehouseLocation
 from manufacturing.boms import CUSTOMER, factor, money, rate_of, source, source_text
 from manufacturing.models import Bom, ManufacturingOrder, ManufacturingOrderLine, MoSalesOrder
+from manufacturing.picks import PicksSerializer
 from posting.models import StockMove
 from selling.models import SalesOrder
 from selling.stock import on_hand, places
@@ -238,6 +239,8 @@ def line_out(r: dict, free: dict, n: int) -> dict:
         "free": _plain(have / f) if have is not None else None,
         "short": have is not None and have < (req - r.get("issued", ZERO)) * f,
         "bom_note": r.get("bom_note", ""),
+        "factor": _plain(f),
+        "stock_unit_name": _short(item.stock_unit),
     }
 
 
@@ -532,8 +535,9 @@ def _with_picks(mo: MO, lines: list[dict]) -> None:
     """Each material's picks (stock unit), what they cover and what is short."""
     from manufacturing import picks
 
-    rows = picks.rows_out(mo) if mo.status in MO.OPEN else {}
-    want = picks.needs(mo) if mo.status in MO.OPEN else {}
+    holds = mo.status in (MO.DRAFT, *MO.OPEN)
+    rows = picks.rows_out(mo) if holds else {}
+    want = picks.needs(mo) if holds else {}
     items = {i.pk: i for i in Item.objects.filter(pk__in=[ln["item"] for ln in lines])}
     for ln in lines:
         item = items[ln["item"]]
@@ -595,6 +599,8 @@ class OrderSerializer(serializers.Serializer):
     packing_notes = serializers.CharField(required=False, allow_blank=True, default="")
     cleaning_checklist = serializers.CharField(required=False, allow_blank=True, default="")
     added = AddedSerializer(many=True, required=False, default=list)
+    # A draft's chosen batches and bags per material (preview 11b): held from Save.
+    picks = PicksSerializer(many=True, required=False, default=list)
     submit = serializers.BooleanField(required=False, default=False)
 
 
@@ -808,6 +814,29 @@ def _save(mo: MO, data: dict) -> None:
     )
 
 
+def _draft_picks(mo: MO, chosen: list[dict]) -> None:
+    """Keep the batches and bags chosen on a draft (Sidharth, 2026-12-14,
+    preview 11b): each listed material's picks are replaced by what was sent;
+    the others are only trimmed to what the order still needs."""
+    from manufacturing import picks
+
+    errors = []
+    for entry in chosen:
+        item = Item.objects.filter(pk=entry["item"]).first()
+        if item is None:
+            errors.append("Pick a material of this order.")
+            continue
+        try:
+            picks.save_rows(mo, item, entry["rows"])
+        except ValidationError as refused:
+            detail = refused.detail
+            found = detail.get("rows") or detail.get("item") or [str(detail)]
+            errors.extend(f"{item.name}: {x}" for x in found)
+    if errors:
+        raise ValidationError({"picks": errors})
+    picks.tidy(mo, propose=False)
+
+
 def _submit(mo: MO, user) -> None:
     if not may(user, "submit"):
         raise PermissionDenied("Your role may save drafts but not submit them.")
@@ -819,7 +848,8 @@ def _submit(mo: MO, user) -> None:
     mo.save()
     from manufacturing import picks
 
-    picks.fill(mo)
+    # Batches chosen on the draft stay; the rest is picked by the rule.
+    picks.tidy(mo)
 
 
 def _order(request, pk: int, lock: bool = False) -> MO:
@@ -911,6 +941,7 @@ class OrderListView(APIView):
         data = dict(serializer.validated_data)
         mo = MO(company=company, created_by=request.user)
         _save(mo, data)
+        _draft_picks(mo, data.get("picks") or [])
         if data.get("submit"):
             _submit(mo, request.user)
         return Response(_fresh(mo), status=status.HTTP_201_CREATED)
@@ -938,6 +969,8 @@ class OrderDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         _save(mo, data)
+        if mo.status == MO.DRAFT:
+            _draft_picks(mo, data.get("picks") or [])
         if data.get("submit") and mo.status == MO.DRAFT:
             _submit(mo, request.user)
         elif mo.status in MO.OPEN:
