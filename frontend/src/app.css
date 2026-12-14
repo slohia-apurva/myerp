@@ -7144,3 +7144,27 @@ table.fin-statement tr.fin-profit td {
   border: 1px solid #999;
   padding: 4pt 5pt;
 }
+
+/* Stock Summary: one line per item, ▸ opens its batch and bin lines under it
+   (Sidharth, 2026-12-14, mockups/stock-summary/7-stock-summary-drill-down-preview.png). */
+table.report.stock-summary tr.stock-summary-item > td {
+  background: #f4faf6;
+}
+table.report.stock-summary tr.stock-summary-item.open > td {
+  background: var(--mint);
+  font-weight: 600;
+}
+table.report.stock-summary .muted {
+  color: var(--slate);
+}
+table.report.stock-summary .stock-summary-under {
+  padding-left: 18px;
+}
+/* A print sheet's total line of a group (an item above its batch lines). */
+.print-sheet tr.print-bold td {
+  font-weight: 700;
+  background: #f1f7f3;
+}
+.print-sheet td {
+  white-space: pre-line;
+}

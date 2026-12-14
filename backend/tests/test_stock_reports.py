@@ -168,3 +168,27 @@ def test_summary_quantity_opens_the_ledger_of_its_batch_and_bin(store, grn, rece
             params["batch"] = r["batch_id"]
         body = ledger(store, grn, **params).json()
         assert body["closing_qty"] == r["qty"], (r, body)
+
+
+def test_summary_print_is_one_line_per_item_or_with_batch_lines(store, grn, received):  # noqa: F811
+    """Stock Summary print and scheduled mail (Sidharth, 2026-12-14): one line per item, or
+    each item in bold with its batch and bin lines under it."""
+    from core.report_kinds import stock_summary_sheet
+
+    lines = summary(store, grn).json()["lines"]
+    items = stock_summary_sheet(lines, batches=False)
+    assert items["columns"][1:4] == ["Item Name", "Item Group", "Brand"]
+    assert [r[1] for r in items["rows"]] == ["CTC Tea", "Tea Box", ""]
+    tea = items["rows"][0]
+    assert (tea[4], tea[5], tea[6], tea[7]) == ("kg", "600", "260.00", "1,56,000.00")
+    assert items["rows"][-1][-1] == "1,56,900.00" and items["bold"] == []
+
+    batches = stock_summary_sheet(lines, batches=True)
+    assert batches["columns"][1:4] == ["Item Name / Batch", "Warehouse", "Bin"]
+    assert batches["bold"] == [0, 3]
+    assert batches["rows"][0][1].startswith("CTC Tea\n")
+    assert [r[1:4] for r in batches["rows"][1:3]] == [
+        ["Batch DTT-26-118", batches["rows"][1][2], "A-02"],
+        ["Batch DTT-26-118", batches["rows"][2][2], "A-06"],
+    ]
+    assert batches["rows"][4][1] == "No batch"

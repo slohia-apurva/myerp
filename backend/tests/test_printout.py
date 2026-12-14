@@ -1,5 +1,7 @@
 """Print and PDF: the columnar report every list screen offers (core/printout.py)."""
 
+import io
+
 import pytest
 from django.test import Client
 
@@ -113,3 +115,35 @@ def test_excel_of_a_report_keeps_numbers_as_numbers(viewer):
     assert rows[3] == ["PO No", "Pending Value ₹"]
     assert rows[4] == ["AO/PO/26-27/00412", 231860.4]
     assert rows[5] == ["AO/PO/26-27/00431", 9]
+
+
+def test_bold_lines_and_grouped_lines_in_excel_and_pdf():
+    """Stock Summary with batches (Sidharth, 2026-12-14): an item's total line is bold and its
+    batch lines are grouped under it in Excel, so the 1 | 2 buttons fold them; the PDF prints the
+    bold line and a second line in a cell."""
+    from openpyxl import load_workbook
+
+    sheets = [
+        {
+            "title": "Stock Summary",
+            "columns": ["Item No", "Item Name", "Batch", "Quantity"],
+            "rows": [
+                ["IT-1", "Brahmi", "", "145.000"],
+                ["IT-1", "Brahmi", "B1", "20.000"],
+                ["IT-1", "Brahmi", "B2", "125.000"],
+                ["Total", "", "", ""],
+            ],
+            "text": [0, 1, 2],
+            "bold": [0],
+            "outline": [1, 2],
+        }
+    ]
+    ws = load_workbook(io.BytesIO(printout.xlsx("Stock Summary", "Co", sheets))).active
+    # Row 1 title, 2 scope, 3 blank, 4 headings, 5 the item, 6-7 its batches.
+    assert ws.cell(5, 1).font.bold and not ws.cell(6, 1).font.bold
+    assert [ws.row_dimensions[n].outline_level for n in (5, 6, 7, 8)] == [0, 1, 1, 0]
+    assert ws.sheet_properties.outlinePr.summaryBelow is False
+    assert ws.cell(6, 4).value == 20
+
+    sheets[0]["rows"][0][1] = "Brahmi\nRM-Herbs · Herbs"
+    assert printout.pdf("Stock Summary", "Co", sheets).startswith(b"%PDF")

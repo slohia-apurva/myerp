@@ -155,39 +155,96 @@ def _sheet(title: str, columns: list[str], rows: list[list[str]], text: list[int
 
 
 def _stock_summary(run: Run) -> Built:
+    """One line per item, or with its batch and bin lines under it when the
+    schedule was saved with "Show Batches and Bins" ticked ("lines" =
+    "batches"; schedules saved before 2026-12-14 have no "lines" and keep
+    every batch line, as they did)."""
     from posting.reports import StockSummaryView
 
     params = {k: run.params.get(k) for k in ("as_on", "branch", "item")}
     data = fetch(run.user, StockSummaryView, params, pk=run.company.pk).data
-    lines = data["lines"]
-    columns = [
-        "Item No", "Item Name", "Item Group", "Brand", "Batch", "Warehouse", "Bin", "Unit",
-        "Quantity", "Rate ₹", "Value ₹",
-    ]  # fmt: skip
-    rows = [
-        [
-            r["item_number"],
-            r["item_name"],
-            r["item_group"],
-            r["brand"],
-            r["batch"],
-            r["warehouse"],
-            r["bin"],
-            r["unit"],
-            printout.indian(_qty(r["qty"])),
-            rupees(r["rate"]) if r["rate"] else "",
-            rupees(r["value"]),
-        ]  # fmt: skip
-        for r in lines
-    ]
+    sheet = stock_summary_sheet(data["lines"], (run.params.get("lines") or "batches") == "batches")
+    items = len({r["item"] for r in data["lines"]})
     total = data["total_value"]
-    rows.append(["Total", "", "", "", "", "", "", "", "", "", rupees(total)])
     return Built(
         scope=f"{data['company_name']} · As on {dmy(run.end)}",
-        sheets=[_sheet("Stock Summary", columns, rows, list(range(8)))],
-        rows=len(lines),
-        summary=f"{count(len(lines), 'line', 'lines')} · Value ₹{rupees(total)}",
+        sheets=[sheet],
+        rows=items,
+        summary=f"{count(items, 'item', 'items')} · Value ₹{rupees(total)}",
     )
+
+
+def stock_summary_sheet(lines: list[dict], batches: bool) -> dict:
+    """The Stock Summary's print: each item's total line, and with `batches`
+    its batch and bin lines under it, the item line in bold (Sidharth,
+    2026-12-14, preview mockups/stock-summary/8-stock-summary-print-preview.png)."""
+    groups: dict[int, list[dict]] = {}
+    for r in lines:
+        groups.setdefault(r["item"], []).append(r)
+    rows: list[list[str]] = []
+    bold: list[int] = []
+    total = Decimal(0)
+    for parts in groups.values():
+        first = parts[0]
+        q = sum((Decimal(str(r["qty"])) for r in parts), Decimal(0))
+        v = sum((Decimal(str(r["value"])) for r in parts), Decimal(0))
+        total += v
+        rate = rupees(v / q) if q else ""
+        if not batches:
+            rows.append(
+                [
+                    first["item_number"],
+                    first["item_name"],
+                    first["item_group"],
+                    first["brand"],
+                    first["unit"],
+                    printout.indian(_qty(q)),
+                    rate,
+                    rupees(v),
+                ]  # fmt: skip
+            )
+            continue
+        bold.append(len(rows))
+        under = " · ".join(x for x in (first["item_group"], first["brand"]) if x)
+        name = f"{first['item_name']}\n{under}" if under else first["item_name"]
+        rows.append(
+            [
+                first["item_number"],
+                name,
+                "",
+                "",
+                first["unit"],
+                printout.indian(_qty(q)),
+                rate,
+                rupees(v),
+            ]
+        )
+        for r in parts:
+            batch = f"Batch {r['batch']}" if r["batch"] else "No batch"
+            rows.append(
+                [
+                    "",
+                    batch,
+                    r["warehouse"],
+                    r["bin"],
+                    "",
+                    printout.indian(_qty(r["qty"])),
+                    rupees(r["rate"]) if r["rate"] else "",
+                    rupees(r["value"]),
+                ]  # fmt: skip
+            )
+    rows.append(["Total", "", "", "", "", "", "", rupees(total)])
+    if batches:
+        middle = ["Item Name / Batch", "Warehouse", "Bin"]
+    else:
+        middle = ["Item Name", "Item Group", "Brand"]
+    return {
+        "title": "Stock Summary",
+        "columns": ["Item No", *middle, "Unit", "Quantity", "Rate ₹", "Value ₹"],
+        "rows": rows,
+        "text": [0, 1, 2, 3, 4],
+        "bold": bold,
+    }
 
 
 def _qty(v) -> str:

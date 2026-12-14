@@ -516,7 +516,8 @@ export type PrintSheet = {
   title: string;
   scope: string;
   /** The list, then any rows kept inside its records (parts, units of measure). */
-  sheets: { title: string; columns: string[]; rows: string[][]; right?: boolean[]; text?: number[] }[];
+  /** `bold`: rows printed bold on a band (a group's total line); `outline`: rows Excel groups under the one above. */
+  sheets: { title: string; columns: string[]; rows: string[][]; right?: boolean[]; text?: number[]; bold?: number[]; outline?: number[] }[];
 };
 
 type RowResult = {
@@ -1089,7 +1090,7 @@ function PrintoutSheet({ sheet, mark, onDone }: { sheet: PrintSheet; mark: strin
             </thead>
             <tbody>
               {t.rows.map((r, i) => (
-                <tr key={i}>
+                <tr key={i} className={t.bold?.includes(i) ? "print-bold" : undefined}>
                   {r.map((v, j) => (
                     <td key={j} className={t.right?.[j] ? "num" : undefined}>
                       {v}
