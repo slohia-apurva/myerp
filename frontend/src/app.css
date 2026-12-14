@@ -7315,6 +7315,8 @@ table.report.stock-summary .stock-summary-under {
 }
 .mo-batches-ok {
   color: var(--green);
+}
+
 /* Stock Summary "Held" / "Free" and the amber "Held for …" line under a held batch (Sidharth,
    2026-12-14, preview mockups/stock-summary/13-stock-summary-held-preview.png). */
 table.report.stock-summary td.stock-held {
