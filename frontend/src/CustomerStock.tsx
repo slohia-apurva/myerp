@@ -19,6 +19,7 @@ import { batchNumberOf, emptyPut, newKey, PutAwayEditor, PutAwayFolded, putsQty,
 import { BAG_PRINT, BagLabelPrint, labelSize, type LabelSize } from "./GrnPrint";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Stock > Stock Receipt and Stock Delivery: a customer's own goods coming in (their tea for
  * job work, their packing material, against their challan) and going back to them unused
@@ -711,6 +712,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
               <span className={pillClass(status)}>{e?.status_label ?? "New"}</span>
             </p>
           </div>
+          <FoldAllBoxes />
           {e?.status === "cancelled" && <p className="use-note">Cancelled: {e.cancel_reason}</p>}
           {e?.delivery_note && (
             <p className="ok-note">

@@ -27,6 +27,7 @@ import { BillTypePicker, billPdf, billPrintItems, DirectFormTab, type DirectBill
 import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Purchase > Purchase Invoice (Sidharth, 2026-11-15, preview 67): the supplier's
  * bill, entered against goods receipts. Submit clears "Goods Received but Bills not
@@ -693,6 +694,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
               ))}
             </p>
           </div>
+          <FoldAllBoxes />
           {draftId && <BillCheckBox invoiceId={draftId} stamp={`${files}-${savedAt}`} canSeen={props.canSubmit} />}
           <HoldBanner companyId={companyId} {...hold} entry="purchase invoice" />
           <ErrorNote error={error} />
@@ -1262,6 +1264,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
               ))}
             </p>
           </div>
+          <FoldAllBoxes />
           {inv.status === "cancelled" && <p className="use-note">Cancelled: {inv.cancel_reason}</p>}
           {inv.kind === "regular" && inv.status !== "cancelled" && <BillCheckBox invoiceId={inv.id} stamp={String(files)} canSeen={can("submit")} />}
           {cancelling && (

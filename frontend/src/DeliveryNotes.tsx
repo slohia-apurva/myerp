@@ -22,6 +22,7 @@ import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { LineLicenceNote, type LineLicences } from "./ExportLicences";
 import { PalletLoadBox, palletBody, palletRowsOf, palletTotals, type PalletLoadData, type PalletRow } from "./PalletLoad";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Sales > Delivery Note: the goods going out to the customer (Sidharth, 2026-11-20,
  * previews 7-9 in mockups/sales). Made from a picked pick list with its bins and batches; Submit
@@ -548,6 +549,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
               </span>
             </p>
           </div>
+          <FoldAllBoxes />
           {draft && <p className="ok-note">Filled from the picked list: every bin, batch and quantity the stores picked. Lower a quantity to send less; the rest stays pending on the order.</p>}
           {note.status === "cancelled" && <p className="use-note">Cancelled: {note.cancel_reason}</p>}
           {note.bill_and_hold && (

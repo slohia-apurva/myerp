@@ -29,6 +29,7 @@ import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts, type SavedDraft } from "./Connections";
 import { priceExpired, RateBox, RateSource, useExpiredPrices } from "./RateLock";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Purchase > Purchase Order: what the company asked a supplier for. A draft can
  * be changed; Submit gives it its number and fixes it. Nothing here posts to the books. */
@@ -1090,6 +1091,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
               {br && <span className="tag">{br.name}</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           <HoldBanner companyId={companyId} {...hold} entry="purchase order" />
           <ErrorNote error={error} />
           {revising && (
@@ -2156,6 +2158,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               <span className="tag">{order.branch_name}</span>
             </p>
           </div>
+          <FoldAllBoxes />
           {order.status === "cancelled" && <p className="use-note">Cancelled: {order.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

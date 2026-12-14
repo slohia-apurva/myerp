@@ -18,6 +18,7 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { useKept } from "./Keep";
 import { PackagesBox, type PackageRow } from "./GoodsReceipts";
 import { BAG_PRINT, BagLabelPrint, labelSize, RetentionSamplePrint, retainUntil, SAMPLE_PRINT, type LabelSize, type SampleRow } from "./GrnPrint";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Stock > Stock Adjustment: our own goods counted more ("Gain") or less ("Shortage") than
  * the books show (Sidharth, 2026-12-08, mockups/stock-adjustment/2). Each line is one batch in one
@@ -655,6 +656,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
               <span className={pillClass(status)}>{e?.status_label ?? "New"}</span>
             </p>
           </div>
+          <FoldAllBoxes />
           {e?.status === "cancelled" && <p className="use-note">Cancelled: {e.cancel_reason}</p>}
           {cancelling && e && (
             <div className="use-note no-print">

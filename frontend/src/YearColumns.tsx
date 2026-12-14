@@ -1,3 +1,4 @@
+import { FoldAll, type OpenRows } from "./FoldAll";
 import { Fragment, useCallback, type ReactNode } from "react";
 import { ColumnSearch } from "./ColumnSearch";
 
@@ -111,8 +112,7 @@ export function YearTable<R extends { key: string }>(props: {
   year: (r: R, i: number) => ReactNode;
   growth: (r: R) => string | null;
   share: (r: R) => string;
-  open: string;
-  setOpen: (key: string) => void;
+  folds: OpenRows;
   fold: (r: R) => ReactNode;
   sort: string;
   setSort: (v: string) => void;
@@ -136,74 +136,77 @@ export function YearTable<R extends { key: string }>(props: {
     [searchKeys.join(","), onSearch],
   );
   return (
-    <div className="report-scroll">
-      <table className="report pick year-table" data-title={props.title}>
-        <thead>
-          <tr>
-            <th className="no-print" data-no-search="" />
-            {lead.map((l) => (
-              <SortHead key={l.label} label={l.label} sortKey={l.sort} sort={props.sort} setSort={props.setSort} num={l.num} search={!!l.search} />
-            ))}
-            {labels.map((y, i) => (
-              <SortHead key={y} label={y} sortKey={`y${i}`} sort={props.sort} setSort={props.setSort} num className={i === labels.length - 1 ? "mis-current" : undefined} />
-            ))}
-            <SortHead label="A Year" sortKey="growth" sort={props.sort} setSort={props.setSort} num />
-            <SortHead label="Share" sortKey="share" sort={props.sort} setSort={props.setSort} num />
-          </tr>
-          <ColumnSearch key={`${lead.map((l) => l.label).join(",")}-${labels.length}`} onSearch={onBoxes} />
-        </thead>
-        <tbody>
-          {props.rows.length === 0 && (
+    <>
+      <FoldAll onExpand={() => props.folds.all(props.rows.map((r) => r.key))} onCollapse={props.folds.none} />
+      <div className="report-scroll">
+        <table className="report pick year-table" data-title={props.title}>
+          <thead>
             <tr>
-              <td colSpan={cols} className="small">
-                {props.empty}
-              </td>
+              <th className="no-print" data-no-search="" />
+              {lead.map((l) => (
+                <SortHead key={l.label} label={l.label} sortKey={l.sort} sort={props.sort} setSort={props.setSort} num={l.num} search={!!l.search} />
+              ))}
+              {labels.map((y, i) => (
+                <SortHead key={y} label={y} sortKey={`y${i}`} sort={props.sort} setSort={props.setSort} num className={i === labels.length - 1 ? "mis-current" : undefined} />
+              ))}
+              <SortHead label="A Year" sortKey="growth" sort={props.sort} setSort={props.setSort} num />
+              <SortHead label="Share" sortKey="share" sort={props.sort} setSort={props.setSort} num />
             </tr>
-          )}
-          {props.rows.map((r) => (
-            <Fragment key={r.key}>
-              <tr className={props.open === r.key ? "open" : undefined}>
-                <td className="no-print">
-                  <button type="button" className="fold" aria-label={props.open === r.key ? "Hide the years" : "Show the years"} aria-expanded={props.open === r.key} onClick={() => props.setOpen(props.open === r.key ? "" : r.key)}>
-                    {props.open === r.key ? "▾" : "▸"}
-                  </button>
+            <ColumnSearch key={`${lead.map((l) => l.label).join(",")}-${labels.length}`} onSearch={onBoxes} />
+          </thead>
+          <tbody>
+            {props.rows.length === 0 && (
+              <tr>
+                <td colSpan={cols} className="small">
+                  {props.empty}
                 </td>
-                {lead.map((l) => (
-                  <td key={l.label} className={l.num ? "num" : undefined}>
-                    {l.cell(r)}
+              </tr>
+            )}
+            {props.rows.map((r) => (
+              <Fragment key={r.key}>
+                <tr className={props.folds.is(r.key) ? "open" : undefined}>
+                  <td className="no-print">
+                    <button type="button" className="fold" aria-label={props.folds.is(r.key) ? "Hide the years" : "Show the years"} aria-expanded={props.folds.is(r.key)} onClick={() => props.folds.toggle(r.key)}>
+                      {props.folds.is(r.key) ? "▾" : "▸"}
+                    </button>
                   </td>
-                ))}
-                {labels.map((y, i) => (
-                  <td key={y} className={`num${i === labels.length - 1 ? " mis-current" : ""}`}>
-                    {props.year(r, i)}
+                  {lead.map((l) => (
+                    <td key={l.label} className={l.num ? "num" : undefined}>
+                      {l.cell(r)}
+                    </td>
+                  ))}
+                  {labels.map((y, i) => (
+                    <td key={y} className={`num${i === labels.length - 1 ? " mis-current" : ""}`}>
+                      {props.year(r, i)}
+                    </td>
+                  ))}
+                  <td className="num">
+                    <Growth value={props.growth(r)} />
+                  </td>
+                  <td className="num">{props.share(r)}%</td>
+                </tr>
+                {props.folds.is(r.key) && props.fold(r)}
+              </Fragment>
+            ))}
+            {props.total && props.rows.length > 0 && (
+              <tr className="report-total">
+                <td className="no-print" />
+                <td colSpan={lead.length}>{props.total.label}</td>
+                {props.total.values.map((v, i) => (
+                  <td key={i} className={`num${i === labels.length - 1 ? " mis-current" : ""}`}>
+                    {v}
                   </td>
                 ))}
                 <td className="num">
-                  <Growth value={props.growth(r)} />
+                  <Growth value={props.total.growth} />
                 </td>
-                <td className="num">{props.share(r)}%</td>
+                <td className="num">100%</td>
               </tr>
-              {props.open === r.key && props.fold(r)}
-            </Fragment>
-          ))}
-          {props.total && props.rows.length > 0 && (
-            <tr className="report-total">
-              <td className="no-print" />
-              <td colSpan={lead.length}>{props.total.label}</td>
-              {props.total.values.map((v, i) => (
-                <td key={i} className={`num${i === labels.length - 1 ? " mis-current" : ""}`}>
-                  {v}
-                </td>
-              ))}
-              <td className="num">
-                <Growth value={props.total.growth} />
-              </td>
-              <td className="num">100%</td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 

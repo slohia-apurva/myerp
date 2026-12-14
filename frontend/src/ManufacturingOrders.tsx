@@ -18,6 +18,7 @@ import { MoPicks, type Pick, type PickLine } from "./MoPicks";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { OperatorCopy } from "./OperatorCopy";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Production > Manufacturing Order (Sidharth, 2026-11-23, preview 15d in mockups/planning):
  * what to make, how much, by when and with which BOM version (the item's ★ default to start with, or
@@ -661,6 +662,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               {o && Number(o.made_qty) > 0 && <span className="small">Made so far: {o.made_qty}</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           {o?.status === "cancelled" && <p className="use-note">Cancelled: {o.cancel_reason}</p>}
           {cancelling && o && (
             <div className="use-note no-print">

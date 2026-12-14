@@ -17,6 +17,7 @@ import { Pager } from "./Pager";
 import { LedgerPosting, MissingLedgersPopup, missingLedgersOf, type MissingLedgers } from "./LedgerPosting";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Production > Material Issue and Material Return (Sidharth, 2026-12-12, previews 4 and 5
  * in mockups/manufacturing, approved "Ok then proceed with this").
@@ -616,6 +617,7 @@ function EntryView({ kind, companyId, id, session }: { kind: Kind; companyId: nu
               {head?.customer_name && <span className="small">Job work for {head.customer_name}</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           {e?.status === "cancelled" && <p className="use-note">Cancelled: {e.cancel_reason}</p>}
           {cancelling && e && (
             <div className="use-note no-print">

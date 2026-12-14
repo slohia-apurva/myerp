@@ -18,6 +18,7 @@ import { ColumnSearch } from "./ColumnSearch";
 import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
+import { FoldAll, useSectionsOpen } from "./FoldAll";
 
 export type Ledger = {
   id: number;
@@ -679,6 +680,7 @@ function LedgerForm(props: {
   const [disabled, setDisabled] = useState(l ? !l.is_active : false);
   const locked = (field: string) => isLocked(l?.lock, field);
   const [tab, setTab] = useState<PartyTab>("general");
+  const sections = useSectionsOpen<PartyTab>(tab, setTab, "none" as PartyTab);
   useEffect(() => {
     // A required field left empty on a hidden tab: open that tab and point at it.
     const el = document.getElementById("ledger-form");
@@ -1036,11 +1038,11 @@ function LedgerForm(props: {
     <LedgerFold
       key={code}
       code={code}
-      open={tab === code}
+      open={sections.isOpen(code as PartyTab)}
       order={ORDER[code]}
       title={TITLE[code]}
       summary={SUMMARY[code]}
-      onToggle={() => setTab(tab === code ? "none" : (code as PartyTab))}
+      onToggle={() => sections.toggle(code as PartyTab)}
     >
       {body}
     </LedgerFold>
@@ -1074,6 +1076,7 @@ function LedgerForm(props: {
       activity={l ? <ChangeLog company={props.companyId} type="ledger" id={l.id} stamp={JSON.stringify(l)} /> : undefined}
       share={l ? { type: "ledger", id: l.id } : undefined}
     >
+      <FoldAll className="fold-all-bar" onExpand={() => sections.expand(Object.keys(ORDER) as PartyTab[])} onCollapse={sections.collapse} />
       <InUseNote lock={l?.lock} />
       {l?.system === "fixed" && (
         <div className="use-note">

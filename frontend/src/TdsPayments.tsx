@@ -15,6 +15,7 @@ import { LedgerPosting } from "./LedgerPosting";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry › Accounts › TDS Payment (Sidharth, 2026-12-12, preview mockups/tds-payments/1): the month's
  * TDS paid to the government. Each section's "Deducted" comes from its "TDS Payable <section>" ledger,
@@ -418,6 +419,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
               {due && <span className="tag">Due {dmy(due.due_date)}</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Payment" open>
             <p className="small">
@@ -707,6 +709,7 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
               {p.status === "submitted" && <span className={p.challan_in ? "pill on" : "tag"}>{p.challan_in ? "Challan In" : "Challan not filled in"}</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           {p.status === "cancelled" && <p className="use-note">Cancelled: {p.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

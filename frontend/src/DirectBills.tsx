@@ -15,6 +15,7 @@ import { EntriesBox, ImportTotals, Totals, type Entry } from "./PurchaseInvoices
 import { TdsBox, type TdsInfo } from "./Tds";
 import { useReturns } from "./Refresh";
 import { AgainstFormBox, againstBody, draftsOf, type AgainstRow } from "./ExpenseAgainst";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Purchase Invoice of type "Without goods receipt" (Sidharth, 2026-11-16, preview 82): services
  * and goods not kept in stock. Each line picks an item, booked to the item's "Expense Account"
@@ -403,6 +404,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
               {fc && <span className="tag">Import · {currency}</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           <HoldBanner companyId={companyId} {...hold} entry="purchase invoice" />
           <ErrorNote error={error} />
           <Fold title="Supplier's Bill" open>

@@ -18,6 +18,7 @@ import { useOnReturn } from "./Refresh";
 import { useKept } from "./Keep";
 import type { Check } from "./ScanPicking";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Sales > Pick List: where the stores take a sales order's goods from,
  * bin and batch per item (Sidharth, 2026-11-19, preview 6). Made by itself when
@@ -428,6 +429,7 @@ function PickView({ companyId, id, session }: { companyId: number; id: number; s
               <span className="tag">{pick.despatch_from}</span>
             </p>
           </div>
+          <FoldAllBoxes />
           {pick.status === "cancelled" && <p className="use-note">Cancelled: {pick.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">
