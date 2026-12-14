@@ -555,10 +555,12 @@ def _fresh(mo: MO) -> dict:
 
 
 class AddedSerializer(serializers.Serializer):
+    """A material added on the order is typed as the total to use for the whole
+    order (Sidharth, 2026-12-14), not per unit; Per Unit is worked out from it."""
+
     item = serializers.IntegerField()
     unit = serializers.IntegerField()
-    per_unit = serializers.DecimalField(max_digits=18, decimal_places=6)
-    loss_pct = serializers.DecimalField(max_digits=7, decimal_places=3, required=False, default=0)
+    total = serializers.DecimalField(max_digits=18, decimal_places=6)
 
 
 class OrderSerializer(serializers.Serializer):
@@ -625,14 +627,15 @@ def _added(mo: MO, rows: list[dict], kind: str) -> list[dict]:
         if unit is None:
             errors.append(f"Added material {k}: pick one of the units of {item.name}.")
             continue
-        if row["per_unit"] <= 0:
-            errors.append(f"Added material {k} ({item.name}): the quantity must be more than 0.")
+        need = row["total"]
+        if need <= 0:
+            errors.append(f"Added material {k} ({item.name}): the total must be more than 0.")
             continue
-        loss = row.get("loss_pct") or ZERO
-        if loss < 0 or loss >= HUNDRED:
-            errors.append(f"Added material {k} ({item.name}): Loss % must be from 0 to below 100.")
+        if unit.whole_numbers and need != need.to_integral_value():
+            errors.append(
+                f"Added material {k} ({item.name}) is counted in whole {_short(unit.unit)}."
+            )
             continue
-        need = required(row["per_unit"], mo.qty, loss)
         if need < issued.get(item.pk, ZERO):
             errors.append(
                 f"Added material {k} ({item.name}): {_plain(issued[item.pk])} is already issued; "
@@ -643,8 +646,8 @@ def _added(mo: MO, rows: list[dict], kind: str) -> list[dict]:
             {
                 "item": item,
                 "unit": unit.unit,
-                "per_unit": row["per_unit"],
-                "loss_pct": loss,
+                "per_unit": (need / mo.qty).quantize(STEP),
+                "loss_pct": ZERO,
                 "required": need,
                 "from_bom": False,
             }
