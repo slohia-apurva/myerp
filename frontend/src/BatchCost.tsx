@@ -6,6 +6,7 @@ import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
 import { Combobox } from "./Combobox";
 import { ErrorNote } from "./ErrorNote";
+import { FoldAll } from "./FoldAll";
 import { ActionsMenu, type MenuItem, type PrintSheet } from "./Exchange";
 import { openTab } from "./Master";
 import { useKept } from "./Keep";
@@ -25,6 +26,7 @@ type BatchRow = {
   received: string | null;
   receipts: Ref[];
   suppliers: string[];
+  foreign: string[];
   unit: string;
   qty_in: string;
   qty_left: string;
@@ -104,6 +106,7 @@ const signed = (v: number) => (v === 0 ? "" : `${v > 0 ? "+" : ""}${v.toFixed(2)
 const tone = (v: number | string | null) => (v === null || Number(v) === 0 ? undefined : Number(v) > 0 ? "rate-up" : "rate-down");
 const pctText = (v: string | null) => (v === null ? "" : `${Number(v) > 0 ? "+" : ""}${v}%`);
 const diffOf = (b: BatchRow) => Number(b.bill) + Number(b.notes);
+const blankOf = (v: string | undefined) => (v === undefined || nil(v) ? "" : v);
 
 function Link({ href, children }: { href: string; children: React.ReactNode }) {
   return (
@@ -119,8 +122,10 @@ function Link({ href, children }: { href: string; children: React.ReactNode }) {
   );
 }
 
-/** One batch's cost steps, the entries behind them, what was used and what is left. */
-function StepsRow({ url, cols, companyId }: { url: string; cols: number; companyId: number }) {
+/** One batch's cost steps, the entries behind them, what was used and what is left; above them the
+ * facts moved out of the table (Sidharth, 2026-12-14, preview mockups/batch-cost/5): store, receipt,
+ * supplier in full and an import's foreign rate. */
+function StepsRow({ url, cols, companyId, batch }: { url: string; cols: number; companyId: number; batch: BatchRow }) {
   const [data, setData] = useState<Steps | null>(null);
   const [error, setError] = useState<unknown>("");
   useEffect(() => {
@@ -131,6 +136,33 @@ function StepsRow({ url, cols, companyId }: { url: string; cols: number; company
     <tr className="fold-out">
       <td />
       <td colSpan={cols - 1}>
+        <div className="batch-cost-facts">
+          <div>
+            <b>Store</b>
+            {batch.stores.join(", ") || "—"}
+          </div>
+          <div>
+            <b>{batch.receipts.length > 1 ? "Receipts" : "Receipt"}</b>
+            {batch.receipts.length === 0
+              ? "—"
+              : batch.receipts.map((r, i) => (
+                  <Fragment key={`${r.kind}-${r.id}`}>
+                    {i > 0 && ", "}
+                    {doc(r.page, r.id, r.number)}
+                  </Fragment>
+                ))}
+          </div>
+          <div>
+            <b>Supplier / Source</b>
+            {batch.suppliers.join("; ") || "—"}
+          </div>
+          {batch.foreign.length > 0 && (
+            <div>
+              <b>Foreign Rate</b>
+              {batch.foreign.join("; ")}
+            </div>
+          )}
+        </div>
         <ErrorNote error={error} />
         {data === null ? (
           <span className="small">Loading…</span>
@@ -200,7 +232,21 @@ function StepsRow({ url, cols, companyId }: { url: string; cols: number; company
   );
 }
 
-/** Reports › Stock › Batch Cost. */
+/** A long name kept to one line: cut with "…", in full when pointed at. */
+function Cut({ text, wide }: { text: string; wide?: boolean }) {
+  return (
+    <span className={`batch-cost-cut${wide ? " wide" : ""}`} title={text}>
+      {text}
+    </span>
+  );
+}
+const unique = (list: string[]) => [...new Set(list)];
+/** An item's own batch when it has only one: that batch is shown on the item's line. */
+const only = (item: ItemRow) => (item.batches.length === 1 ? item.batches[0] : null);
+const pending = (item: ItemRow) => item.batches.filter((b) => b.status !== "final").length;
+
+/** Reports › Stock › Batch Cost: one line per item, ▸ for its batches and ▸ on a batch for its cost
+ * steps (Sidharth, 2026-12-14, preview mockups/batch-cost/5), as the Stock Summary. */
 export function BatchCostPage({ companyId }: { companyId: number }) {
   const [from, setFrom] = useKept("BatchCost.from", monthStart());
   const [to, setTo] = useKept("BatchCost.to", today());
@@ -209,76 +255,89 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
   const [group, setGroup] = useKept("BatchCost.group", "");
   const [brand, setBrand] = useKept("BatchCost.brand", "");
   const [notFinal, setNotFinal] = useKept("BatchCost.notFinal", false);
-  const [withBatches, setWithBatches] = useKept("BatchCost.batches", true);
+  const [withBatches, setWithBatches] = useKept("BatchCost.showBatches", false);
   const [page, setPage] = useKept("BatchCost.page", 1);
-  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  /** Items folded the other way from the last "Expand All" / "Collapse All". */
+  const [flipped, setFlipped] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState("");
   const [data, setData] = useState<Report | null>(null);
   const [error, setError] = useState<unknown>("");
   const s = data?.summary;
-  const leftOn = `Left on ${dmy(to) || "today"}`;
+  const received = show === "received";
 
-  const doc = useCallback((r: Ref) => (r.page ? `#/companies/${companyId}/${r.page}?view=${r.id}` : ""), [companyId]);
   const all: ReportColumn<Row>[] = useMemo(
     () => [
       {
         key: "item",
-        label: "Item · Batch No",
+        label: "Item",
         fixed: true,
         search: "item",
         cell: ({ item, batch }) =>
           batch ? (
-            <span className="batch-cost-batch">
-              <BatchLink id={batch.id} number={batch.number} />
-            </span>
+            <span className="batch-cost-sub">└</span>
           ) : (
-            <>
-              <b>
-                <Link href={`#/items?view=${item.item_id}`}>{item.code}</Link> {item.name}
-              </b>
-              <div className="small">{[item.hsn && `HSN ${item.hsn}`, plural(item.batches.length, "batch", "batches"), item.unit].filter(Boolean).join(" · ")}</div>
-            </>
+            <span className="batch-cost-name">
+              <Link href={`#/items?view=${item.item_id}`}>{item.code}</Link> <Cut text={item.name} wide />
+            </span>
           ),
-        text: ({ item, batch }) => (batch ? `  · ${batch.number}` : `${item.code} ${item.name}`.trim()),
+        text: ({ item, batch }) => (batch ? "" : `${item.code} ${item.name}`.trim()),
       },
-      { key: "store", label: "Store", standard: true, search: "store", sort: false, cell: ({ batch }) => batch?.stores.join(", ") ?? "", text: ({ batch }) => batch?.stores.join(", ") ?? "" },
+      {
+        key: "batch",
+        label: "Batch",
+        standard: true,
+        search: "batch",
+        sort: false,
+        nowrap: true,
+        cell: ({ item, batch }) => {
+          const b = batch ?? only(item);
+          return b ? <BatchLink id={b.id} number={b.number} /> : <span className="grey">{plural(item.batches.length, "batch", "batches")}</span>;
+        },
+        text: ({ item, batch }) => (batch ?? only(item))?.number ?? plural(item.batches.length, "batch", "batches"),
+      },
       {
         key: "received",
         label: "Received",
         standard: true,
         sort: false,
         nowrap: true,
-        cell: ({ batch }) =>
-          batch ? (
-            <>
-              {dmy(batch.received)}
-              <div className="small">
-                {batch.receipts.map((r, i) => (
-                  <Fragment key={`${r.kind}-${r.id}`}>
-                    {i > 0 && ", "}
-                    {doc(r) ? <Link href={doc(r)}>{r.number}</Link> : r.number}
-                  </Fragment>
-                ))}
-              </div>
-            </>
-          ) : (
-            ""
-          ),
-        text: ({ batch }) => (batch ? `${dmy(batch.received)} ${batch.receipts.map((r) => r.number).join(", ")}` : ""),
+        cell: ({ item, batch }) => dmy((batch ?? only(item))?.received ?? null),
+        text: ({ item, batch }) => dmy((batch ?? only(item))?.received ?? null),
       },
-      { key: "supplier", label: "Supplier / Source", standard: true, search: "supplier", sort: false, cell: ({ batch }) => batch?.suppliers.join("; ") ?? "", text: ({ batch }) => batch?.suppliers.join("; ") ?? "" },
+      {
+        key: "supplier",
+        label: "Supplier",
+        standard: true,
+        search: "supplier",
+        sort: false,
+        nowrap: true,
+        cell: ({ item, batch }) => {
+          const names = unique((batch ? [batch] : item.batches).flatMap((b) => b.suppliers));
+          return names.length > 1 && !batch ? <span className="grey">{plural(names.length, "supplier", "suppliers")}</span> : <Cut text={names.join("; ")} />;
+        },
+        text: ({ item, batch }) => unique((batch ? [batch] : item.batches).flatMap((b) => b.suppliers)).join("; "),
+      },
+      {
+        key: "store",
+        label: "Store",
+        search: "store",
+        sort: false,
+        nowrap: true,
+        cell: ({ item, batch }) => unique((batch ? [batch] : item.batches).flatMap((b) => b.stores)).join(", "),
+        text: ({ item, batch }) => unique((batch ? [batch] : item.batches).flatMap((b) => b.stores)).join(", "),
+      },
       {
         key: "qty",
         label: "Qty Received",
-        standard: true,
+        standard: received,
         num: true,
         cell: ({ item, batch }) => (batch ? qtyText(batch.qty_in, batch.unit) : <b>{qtyText(item.qty_in, item.unit)}</b>),
         text: ({ item, batch }) => (batch ? qtyText(batch.qty_in, batch.unit) : qtyText(item.qty_in, item.unit)),
       },
       {
         key: "left",
-        label: leftOn,
-        standard: true,
+        label: "Qty Left",
+        standard: !received,
         num: true,
         cell: ({ item, batch }) => (batch ? qtyText(batch.qty_left, batch.unit) : <b>{qtyText(item.qty_left, item.unit)}</b>),
         text: ({ item, batch }) => (batch ? qtyText(batch.qty_left, batch.unit) : qtyText(item.qty_left, item.unit)),
@@ -288,31 +347,28 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
         label: "Purchase Rate ₹",
         standard: true,
         num: true,
-        cell: ({ item, batch }) =>
-          batch ? (
-            batch.rate
-          ) : (
-            <>
-              <b>{item.rate}</b>
-              <div className="small">average</div>
-            </>
-          ),
+        cell: ({ item, batch }) => (batch ? batch.rate : <b title={only(item) ? undefined : "average, weighted by quantity"}>{item.rate}</b>),
         text: ({ item, batch }) => (batch ? batch.rate : item.rate),
       },
-      { key: "charges", label: "Charges ₹", standard: true, num: true, sort: false, cell: ({ batch }) => (batch && !nil(batch.charges) ? batch.charges : ""), text: ({ batch }) => (batch && !nil(batch.charges) ? batch.charges : "") },
-      { key: "duty", label: "Duty ₹", standard: true, num: true, sort: false, cell: ({ batch }) => (batch && !nil(batch.duty) ? batch.duty : ""), text: ({ batch }) => (batch && !nil(batch.duty) ? batch.duty : "") },
+      { key: "charges", label: "Charges ₹", num: true, sort: false, cell: ({ item, batch }) => blankOf((batch ?? only(item))?.charges), text: ({ item, batch }) => blankOf((batch ?? only(item))?.charges) },
+      { key: "duty", label: "Duty ₹", num: true, sort: false, cell: ({ item, batch }) => blankOf((batch ?? only(item))?.duty), text: ({ item, batch }) => blankOf((batch ?? only(item))?.duty) },
       {
         key: "bill",
         label: "Bill Diff & Notes ₹",
-        standard: true,
         num: true,
         sort: false,
-        cell: ({ batch }) => (batch ? <span className={tone(diffOf(batch))}>{signed(diffOf(batch))}</span> : ""),
-        text: ({ batch }) => (batch ? signed(diffOf(batch)) : ""),
+        cell: ({ item, batch }) => {
+          const b = batch ?? only(item);
+          return b ? <span className={tone(diffOf(b))}>{signed(diffOf(b))}</span> : "";
+        },
+        text: ({ item, batch }) => {
+          const b = batch ?? only(item);
+          return b ? signed(diffOf(b)) : "";
+        },
       },
       {
         key: "cost",
-        label: "Cost Per Unit ₹",
+        label: "Cost / Unit ₹",
         standard: true,
         num: true,
         cell: ({ item, batch }) =>
@@ -322,9 +378,10 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
             <>
               <b className="batch-cost-avg">{item.cost}</b>
               {item.batches.length > 1 && (
-                <div className="small">
+                <span className="small" title="cheapest and dearest batch">
+                  {" "}
                   {item.low}–{item.high}
-                </div>
+                </span>
               )}
             </>
           ),
@@ -332,19 +389,23 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
       },
       {
         key: "over",
-        label: "Over Purchase",
+        label: "Over",
         standard: true,
         num: true,
         cell: (r) => {
           const v = r.batch ? r.batch.over : r.item.over;
-          return <span className={tone(v)}>{pctText(v)}</span>;
+          return (
+            <span className={tone(v)} title="cost per unit over the purchase rate">
+              {pctText(v)}
+            </span>
+          );
         },
         text: (r) => pctText(r.batch ? r.batch.over : r.item.over),
       },
       {
         key: "value",
-        label: "Value Received ₹",
-        standard: true,
+        label: "Value ₹",
+        standard: received,
         num: true,
         cell: ({ item, batch }) => (batch ? rupees(batch.value) : <b>{rupees(item.value)}</b>),
         text: ({ item, batch }) => rupees(batch ? batch.value : item.value),
@@ -352,6 +413,7 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
       {
         key: "value_left",
         label: "Value Left ₹",
+        standard: !received,
         num: true,
         cell: ({ item, batch }) => (batch ? rupees(batch.value_left) : <b>{rupees(item.value_left)}</b>),
         text: ({ item, batch }) => rupees(batch ? batch.value_left : item.value_left),
@@ -361,15 +423,28 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
         label: "Cost",
         standard: true,
         sort: false,
-        cell: ({ batch }) => (batch ? <span className={`pill ${STATUS[batch.status][1]}`}>{STATUS[batch.status][0]}</span> : ""),
-        text: ({ batch }) => (batch ? STATUS[batch.status][0] : ""),
+        nowrap: true,
+        cell: ({ item, batch }) => {
+          const b = batch ?? only(item);
+          if (b) return <span className={`pill ${STATUS[b.status][1]}`}>{STATUS[b.status][0]}</span>;
+          const n = pending(item);
+          return n ? <span className="pill warn">{n} Pending</span> : <span className="pill on">Final</span>;
+        },
+        text: ({ item, batch }) => {
+          const b = batch ?? only(item);
+          if (b) return STATUS[b.status][0];
+          const n = pending(item);
+          return n ? `${n} Pending` : "Final";
+        },
       },
     ],
-    [doc, leftOn],
+    [received],
   );
   const columns = useColumns<Row>("batch-cost", all);
   const shown = columns.shown as ReportColumn<Row>[];
   const { searches, onSearch } = useServerSearch("BatchCost", shown, setPage);
+  // A batch search opens the items so the matching batches show.
+  const opened = withBatches || !!searches.batch;
 
   const filters = useMemo(() => {
     const q = new URLSearchParams();
@@ -392,14 +467,15 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
 
   const title = "Batch Cost";
   const scope = [data?.company_name, `${dmy(from) || "start"} to ${dmy(to) || "today"}`].filter(Boolean).join(" · ");
-  const flatten = (items: ItemRow[]): Row[] => items.flatMap((item) => [{ item, batch: null }, ...(withBatches ? item.batches.map((batch) => ({ item, batch })) : [])]);
+  // An item with one batch already shows it on its own line.
+  const flatten = (items: ItemRow[]): Row[] => items.flatMap((item) => [{ item, batch: null }, ...(opened && !only(item) ? item.batches.map((batch) => ({ item, batch })) : [])]);
   const load = useCallback(async (): Promise<PrintSheet["sheets"]> => {
     const d = await api<Report>(`${base}?${filters}&all=1`);
     const rows = flatten(d.results).map((r) => shown.map((c) => c.text(r)));
     rows.push(shown.map((c, i) => (i === 0 ? `Total: ${plural(d.totals.items, "item", "items")}, ${plural(d.totals.batches, "batch", "batches")}` : c.key === "value" ? rupees(d.totals.value) : c.key === "value_left" ? rupees(d.totals.value_left) : "")));
     return [{ title, columns: shown.map((c) => c.label), rows, text: shown.map((c, i) => (c.num ? -1 : i)).filter((i) => i >= 0), right: shown.map((c) => !!c.num) }];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [base, filters, shown, withBatches]);
+  }, [base, filters, shown, opened]);
   const pdfUrl = (download = false) => `/api/${base}pdf/?${filters}${download ? "&download=1" : ""}`;
   const menu: MenuItem[] = [
     { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !data },
@@ -415,13 +491,15 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
       setOpen("");
     };
   const cols = shown.length + 1;
+  // A batch's ▸ sits before its number, or beside the └ when the Batch column is hidden.
+  const foldAt = shown.some((c) => c.key === "batch") ? "batch" : "item";
   const cell = (c: ReportColumn<Row>) => (c.num ? "num" : c.nowrap ? "nowrap" : undefined);
-  const received = show === "received";
+  const steps = (batch: BatchRow) => <StepsRow url={`${base}?batch=${batch.id}&to=${to}${branch ? `&branch=${branch}` : ""}`} cols={cols} companyId={companyId} batch={batch} />;
   return (
     <section className="page">
       <PageHeader
         title={title}
-        sub={`${data?.company_name ?? ""}: ${received ? `batches received from ${dmy(from) || "the start"} to ${dmy(to) || "today"}` : `batches in stock on ${dmy(to) || "today"}`}, item by item, with each item's average cost and how every batch's cost was built up.`}
+        sub={`${data?.company_name ?? ""}: ${received ? `batches received from ${dmy(from) || "the start"} to ${dmy(to) || "today"}` : `batches in stock on ${dmy(to) || "today"}`}, one line per item; open an item for its batches and a batch for how its cost was built up.`}
         actions={<ActionsMenu items={menu} />}
       />
       {columns.panel}
@@ -454,9 +532,6 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
           <label className="report-tick">
             <input type="checkbox" checked={notFinal} onChange={(e) => change(setNotFinal)(e.target.checked)} /> Cost Not Final Only
           </label>
-          <label className="report-tick">
-            <input type="checkbox" checked={withBatches} onChange={(e) => setWithBatches(e.target.checked)} /> Show Batches Under Items
-          </label>
         </div>
       </Section>
       <ErrorNote error={error} />
@@ -484,8 +559,21 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
           </div>
         </div>
       )}
+      {data && (
+        <FoldAll
+          onExpand={() => {
+            setWithBatches(true);
+            setFlipped({});
+          }}
+          onCollapse={() => {
+            setWithBatches(false);
+            setFlipped({});
+            setOpen("");
+          }}
+        />
+      )}
       <div className="report-scroll">
-        <table className="report pick item-analysis batch-cost" data-title={title}>
+        <table className="report pick batch-cost" data-title={title}>
           <thead>
             <tr>
               <th className="no-print" data-no-search="" />
@@ -506,16 +594,17 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
               </tr>
             )}
             {data?.results.map((item) => {
-              const folded = !withBatches || closed[item.key];
+              const one = only(item);
+              const folded = one ? open !== one.key : opened === !!flipped[item.key];
+              const fold = () => (one ? setOpen(folded ? one.key : "") : setFlipped({ ...flipped, [item.key]: !flipped[item.key] }));
+              const what = one ? "the cost steps" : "its batches";
               return (
                 <Fragment key={item.key}>
-                  <tr className="batch-cost-item">
+                  <tr className={`batch-cost-item${folded ? "" : " open"}`}>
                     <td className="no-print">
-                      {withBatches && (
-                        <button type="button" className="fold" aria-label={folded ? "Show its batches" : "Hide its batches"} aria-expanded={!folded} onClick={() => setClosed({ ...closed, [item.key]: !folded })}>
-                          {folded ? "▸" : "▾"}
-                        </button>
-                      )}
+                      <button type="button" className="fold" aria-label={folded ? `Show ${what}` : `Hide ${what}`} aria-expanded={!folded} onClick={fold}>
+                        {folded ? "▸" : "▾"}
+                      </button>
                     </td>
                     {shown.map((c) => (
                       <td key={c.key} className={cell(c)}>
@@ -523,22 +612,25 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
                       </td>
                     ))}
                   </tr>
-                  {!folded &&
+                  {one && !folded && steps(one)}
+                  {!one &&
+                    !folded &&
                     item.batches.map((batch) => (
                       <Fragment key={batch.key}>
-                        <tr className={open === batch.key ? "open" : undefined}>
-                          <td className="no-print">
-                            <button type="button" className="fold batch-cost-fold" aria-label={open === batch.key ? "Hide the cost steps" : "Show the cost steps"} aria-expanded={open === batch.key} onClick={() => setOpen(open === batch.key ? "" : batch.key)}>
-                              {open === batch.key ? "▾" : "▸"}
-                            </button>
-                          </td>
+                        <tr className={`batch-cost-line${open === batch.key ? " open" : ""}`}>
+                          <td className="no-print" />
                           {shown.map((c) => (
                             <td key={c.key} className={cell(c)}>
+                              {c.key === foldAt && (
+                                <button type="button" className="fold batch-cost-fold no-print" aria-label={open === batch.key ? "Hide the cost steps" : "Show the cost steps"} aria-expanded={open === batch.key} onClick={() => setOpen(open === batch.key ? "" : batch.key)}>
+                                  {open === batch.key ? "▾" : "▸"}
+                                </button>
+                              )}
                               {c.cell({ item, batch })}
                             </td>
                           ))}
                         </tr>
-                        {open === batch.key && <StepsRow url={`${base}?batch=${batch.id}&to=${to}${branch ? `&branch=${branch}` : ""}`} cols={cols} companyId={companyId} />}
+                        {open === batch.key && steps(batch)}
                       </Fragment>
                     ))}
                 </Fragment>
@@ -548,7 +640,7 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
               <tr className="report-total">
                 <td className="no-print" />
                 {shown.map((c, i) => (
-                  <td key={c.key} className={c.num ? "num" : undefined}>
+                  <td key={c.key} className={c.num ? "num" : "nowrap"}>
                     {i === 0 ? `Total: ${plural(data.totals.items, "item", "items")}, ${plural(data.totals.batches, "batch", "batches")}` : c.key === "value" ? rupees(data.totals.value) : c.key === "value_left" ? rupees(data.totals.value_left) : ""}
                   </td>
                 ))}
@@ -615,10 +707,9 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
         </div>
       )}
       <p className="small no-print">
-        One line per batch received between "Received From" and "To" (goods receipts, opening stock), under its item; "Show" can also be "Batches in stock on To date". The item line gives the average for the period: average purchase rate and average cost per unit, each weighted by quantity received, with the cheapest and dearest batch.
-        "Purchase Rate" is the receipt's rate (an import's in rupees at the receipt's exchange rate). "Charges" are the receipt's charges added to stock cost, "Duty" is customs duty from the Bill of Entry (BCD, SWS and other duty; IGST is input credit, not cost), and "Bill Diff &amp; Notes" is what the supplier's bills changed
-        against the receipt (rate and bill charges), less debit notes, up to the "To" date. "Cost Per Unit" is the batch's landed cost. Click ▸ on an item to fold its batches and ▸ on a batch to see each cost step with the entry that made it; the batch number opens Batch Trace. "Cost" says "Bill Pending" until the
-        receipt is billed and "Duty Pending" until an import's Bill of Entry is submitted. Items that are not batch-tracked are not in this report.
+        One line per item with batches received between "Received From" and "To" (goods receipts, opening stock); "Show" can also be "Batches in stock on To date". The item line gives the average for the period: purchase rate and cost per unit, each weighted by quantity received, with the cheapest and dearest batch. Click ▸ on an
+        item for its batches (an item with one batch shows it on its own line), or "Expand All" to open every item; click ▸ on a batch for the store, the receipt, the supplier and each cost step with the entry that made it. The batch number opens Batch Trace. "Cost" says "Bill Pending" until the receipt is billed
+        and "Duty Pending" until an import's Bill of Entry is submitted. "Choose Columns…" in "Actions" adds Store, Charges, Duty, Bill Diff &amp; Notes, Qty Left or Value Left. Items that are not batch-tracked are not in this report.
       </p>
     </section>
   );

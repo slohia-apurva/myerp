@@ -158,6 +158,15 @@ def test_opening_stock_dates_shows_and_searches(buyer, received, alpha):
     # Searches, dates, the Cost Not Final tick and batches in stock.
     assert report(buyer, g, item="ctc")["count"] == 1
     assert report(buyer, g, item="nothing")["count"] == 0
+    # The batch has its own search (Sidharth, 2026-12-14): the item keeps only matching batches,
+    # and its line and the key figures add up those alone, as for the other searches.
+    assert report(buyer, g, item="old-1")["count"] == 0
+    found = report(buyer, g, batch="old-1")
+    ((row,),) = [found["results"]]
+    assert [b["number"] for b in row["batches"]] == ["OLD-1"]
+    assert (row["qty_in"], row["cost"], found["totals"]["batches"]) == ("100.000", "240.00", 1)
+    assert found["summary"]["batches"] == 1
+    assert report(buyer, g, batch="nothing")["count"] == 0
     assert report(buyer, g, batch_no="x")["count"] == 1  # an unknown choice is ignored
     assert report(buyer, g, supplier="opening")["count"] == 1
     assert report(buyer, g, not_final=1)["summary"]["batches"] == 1

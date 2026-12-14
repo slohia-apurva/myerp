@@ -9436,32 +9436,46 @@ export const MANUAL: Chapter[] = [
             "Cost Not Final Only" keeps the batches whose cost can still change.
           </li>
           <li>
-            The item line gives the average for the period: "Purchase Rate ₹"
-            (average) and "Cost Per Unit ₹", each weighted by the quantity
-            received, with the cheapest and dearest batch under it, "Over
-            Purchase" (how much the cost is above the purchase rate), "Qty
-            Received", what is "Left" on the To date and "Value Received ₹".
+            The report shows one line per item, with nothing wrapped: a long
+            item or supplier name ends in "…" and shows in full when you point
+            at it. The item line gives the average for the period: "Purchase
+            Rate ₹" and "Cost / Unit ₹", each weighted by the quantity received,
+            with the cheapest and dearest batch beside it, "Over" (how much the
+            cost is above the purchase rate), "Qty Received" and "Value ₹". With
+            "Batches in stock on To date" these become "Qty Left" and "Value
+            Left ₹".
           </li>
           <li>
-            Each batch line splits one unit's cost: "Purchase Rate ₹" (the goods
-            on the goods receipt; an import's in rupees at the receipt's
-            exchange rate; opening stock at its own rate), "Charges ₹" (the
-            receipt's charges added to stock cost), "Duty ₹" (customs duty from
-            the Bill of Entry: BCD, SWS and other duty; IGST is input credit, so
-            it is not cost) and "Bill Diff &amp; Notes ₹" (what the supplier's
-            bill changed against the receipt, rate and bill charges, less rate
-            and charge debit notes). "Cost Per Unit ₹" adds them up.
+            "Batch" shows the item's batch when it has only one, or how many it
+            has ("3 batches"). Click ▸ beside the item to see its batches, one
+            line each, or "Expand All" above the table to open every item
+            ("Collapse All" folds them again). Type in the
+            search box under "Item" to find items by code or name, and under
+            "Batch" to find batches by number: the items open to show only the
+            matching batches.
+          </li>
+          <li>
+            Click ▸ beside a batch (or beside an item with one batch) to see
+            where its cost came from: the "Store", the "Receipt" (click it to
+            open the goods receipt), the supplier in full and, for an import,
+            the "Foreign Rate". Under them each cost step shows with the entry
+            that made it: the goods on the receipt (an import's in rupees at
+            the receipt's exchange rate; opening stock at its own rate), charges
+            on the receipt, the supplier's bill difference, debit notes and
+            customs duty from the Bill of Entry (BCD, SWS and other duty; IGST
+            is input credit, so it is not cost). Then what was used and what is
+            left. Click the batch number for its Batch Trace.
           </li>
           <li>
             "Cost" says "Final", "Bill Pending" (the receipt is not fully billed
-            yet) or "Duty Pending" (an import with no Bill of Entry yet).
+            yet) or "Duty Pending" (an import with no Bill of Entry yet); an
+            item with several batches says how many are still pending ("2
+            Pending").
           </li>
           <li>
-            Click ▸ beside an item to fold its batches away, or untick "Show
-            Batches Under Items" to see items alone. Click ▸ beside a batch to
-            see each cost step with the entry that made it (click the number to
-            open it), what was used and what is left. Click the batch number for
-            its Batch Trace.
+            "Choose Columns…" in "Actions" adds "Store", "Charges ₹", "Duty ₹",
+            "Bill Diff &amp; Notes ₹" (what the supplier's bill changed against
+            the receipt, less debit notes), "Qty Left" or "Value Left ₹".
           </li>
           <li>
             A bill, debit note or bill of entry that comes after part of the
@@ -9476,8 +9490,7 @@ export const MANUAL: Chapter[] = [
           <li>
             Items that are not batch-tracked are not in this report; the Stock
             Summary shows their value. "Actions ▾" has "Print", "Download PDF",
-            "Export to Excel" and "Choose Columns…" ("Value Left ₹" is one of
-            the columns you can add).
+            "Export to Excel" and "Choose Columns…".
           </li>
         </ul>
         <h3>Item Setup Check</h3>
