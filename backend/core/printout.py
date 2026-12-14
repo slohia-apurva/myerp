@@ -29,6 +29,7 @@ GREEN = "#1F5E3B"
 SLATE = "#52606D"
 LINE = "#CBD2D9"
 HEAD_FILL = "#E3F2E8"
+BAND_FILL = "#F1F7F3"
 
 # Fonts with the rupee sign. DejaVu comes with Linux (fonts-dejavu-core in the
 # image); without it the built-in Helvetica is used and ₹ is written "Rs".
@@ -91,12 +92,20 @@ def _clean(sheets) -> list[dict]:
         total += len(rows)
         rows = [(r + [""] * len(columns))[: len(columns)] for r in rows]
         text = [i for i in sheet.get("text") or [] if isinstance(i, int)]
+        # "bold": rows printed in bold on a light band (an item's total line above its
+        # batch lines); "outline": rows Excel groups under the row above them, so its
+        # 1 | 2 buttons fold them away (Stock Summary, Sidharth 2026-12-14, previews
+        # mockups/stock-summary/8-stock-summary-print-preview.png and 9-…-excel-preview.png).
+        bold = sorted({i for i in sheet.get("bold") or [] if isinstance(i, int)})
+        outline = sorted({i for i in sheet.get("outline") or [] if isinstance(i, int)})
         out.append(
             {
                 "title": str(sheet.get("title") or ""),
                 "columns": columns,
                 "rows": rows,
                 "text": text,
+                "bold": bold,
+                "outline": outline,
                 "new_page": bool(sheet.get("new_page")),
             }
         )
@@ -129,10 +138,13 @@ def pdf(title: str, scope: str, sheets: list[dict], mark: bytes | None = None) -
 
     def text(value: str) -> str:
         value = value if rupee else value.replace("₹", "Rs ")
-        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        value = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        return value.replace("\n", "<br/>")
 
     cell = ParagraphStyle("cell", fontName=regular, fontSize=S.BODY, leading=S.lead(S.BODY))
     cell_right = ParagraphStyle("cellr", parent=cell, alignment=TA_RIGHT)
+    strong = ParagraphStyle("strong", parent=cell, fontName=bold)
+    strong_right = ParagraphStyle("strongr", parent=strong, alignment=TA_RIGHT)
     head = ParagraphStyle(
         "head", fontName=bold, fontSize=S.HEAD, leading=S.lead(S.HEAD), textColor=SLATE
     )
@@ -184,16 +196,22 @@ def pdf(title: str, scope: str, sheets: list[dict], mark: bytes | None = None) -
         data = [
             [Paragraph(text(c), head_right if right[i] else head) for i, c in enumerate(columns)]
         ]
-        for r in rows:
-            data.append(
-                [Paragraph(text(v), cell_right if right[i] else cell) for i, v in enumerate(r)]
-            )
+        heavy = set(sheet["bold"])
+        for k, r in enumerate(rows):
+            plain, ruled = (strong, strong_right) if k in heavy else (cell, cell_right)
+            data.append([Paragraph(text(v), ruled if right[i] else plain) for i, v in enumerate(r)])
         if not rows:
             data.append([Paragraph("Nothing to show.", cell)] + [""] * (len(columns) - 1))
         table = LongTable(data, colWidths=widths, repeatRows=1)
+        bands = [
+            ("BACKGROUND", (0, k + 1), (-1, k + 1), colors.HexColor(BAND_FILL))
+            for k in sheet["bold"]
+            if k < len(rows)
+        ]
         table.setStyle(
             TableStyle(
-                [
+                bands
+                + [
                     ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(HEAD_FILL)),
                     ("LINEBELOW", (0, 0), (-1, -1), 0.4, colors.HexColor(LINE)),
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -323,8 +341,17 @@ def xlsx(title: str, scope: str, sheets: list[dict]) -> bytes:
             numeric([r[i] for r in sheet["rows"]]) and i not in sheet["text"]
             for i in range(len(sheet["columns"]))
         ]
-        for row in sheet["rows"]:
+        heavy, grouped = set(sheet["bold"]), set(sheet["outline"])
+        for k, row in enumerate(sheet["rows"]):
             ws.append([_number(v) if right[i] else v for i, v in enumerate(row)])
+            if k in heavy:
+                for cell in ws[ws.max_row]:
+                    cell.font = Font(bold=True)
+            if k in grouped:
+                ws.row_dimensions[ws.max_row].outline_level = 1
+        if sheet["outline"]:
+            # The fold buttons sit on the item's line above its batch lines.
+            ws.sheet_properties.outlinePr.summaryBelow = False
     for column in ws.columns:
         width = max((len(str(c.value or "")) for c in column[2:]), default=8)
         ws.column_dimensions[column[0].column_letter].width = min(max(width + 2, 8), 60)

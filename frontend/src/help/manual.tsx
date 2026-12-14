@@ -1380,7 +1380,7 @@ export const MANUAL: Chapter[] = [
           People whose role may see stock also get an "In Stock" column: the
           quantity of each item in stock today in the company picked at the top
           right, in its stock unit. Click the figure to open the "Stock Summary"
-          of that item, with its batches and the bins they are in. Under "Item
+          of that item, opened down to its batches and the bins they are in. Under "Item
           Details" a "Stock" box shows the quantity and value in each warehouse,
           the batches with their expiry dates, and when the item was last
           received (click the entry number to open it). Its "Bins and batches"
@@ -9265,7 +9265,7 @@ export const MANUAL: Chapter[] = [
     id: "stock-reports",
     title: "Stock reports",
     summary:
-      "What is in stock on any day, by item, batch and bin, every move of one item in and out, and what each batch cost.",
+      "What is in stock on any day, by item, opened down to batch and bin, every move of one item in and out, and what each batch cost.",
     body: (
       <>
         <h3>
@@ -9314,37 +9314,65 @@ export const MANUAL: Chapter[] = [
             today.
           </li>
           <li>
-            Each line is one item in one batch in one bin: "Item No", "Item
-            Name", "Item Group", "Brand", "Batch", "Warehouse", "Bin", "Unit",
-            "Quantity", "Rate ₹" (the average cost) and "Value ₹". The warehouse
-            shows the branch's name as typed on the branch, and a bin shows its
-            own name alone, without its rack. This is how bins read everywhere
-            in MyERP, on screens and prints.
+            Each item has one line with its totals over all its batches,
+            warehouses and bins: "Item No", "Item Name", "Item Group", "Brand",
+            "Unit", "Quantity", "Rate ₹" (the average cost) and "Value ₹". When
+            the item is in one batch and one bin, its "Batch", "Warehouse" and
+            "Bin" show on that line; otherwise they say in grey how many there
+            are, such as "3 batches".
           </li>
           <li>
-            Type in the "Search" box under any heading to keep only the lines
-            that match, for example a batch number or a warehouse. Searches in
-            several columns all have to match.
+            Click ▸ at the left of an item, or its "Quantity", to see its lines
+            per batch and bin under it; ▾ closes them. Tick "Show Batches and
+            Bins" to open every item at once. The warehouse shows the branch's
+            name as typed on the branch, and a bin shows its own name alone,
+            without its rack. This is how bins read everywhere in MyERP, on
+            screens and prints.
           </li>
           <li>
-            "Total" adds up the lines shown, so a search gives its own total.
-            The quantity total shows when all those lines are in one unit.
+            Type in the "Search" box under any heading to keep only the items
+            that match. A search under "Batch", "Warehouse" or "Bin" keeps the
+            items that have a matching line, opens them on those lines only and
+            totals just those lines. Searches in several columns all have to
+            match.
           </li>
           <li>
-            Click an "Item No" to open that item's own page in the Items master.
-            Click a "Quantity" to open the "Stock Ledger" of that item, already
-            set to the line's batch, warehouse and bin, up to the "As On" day.
-            Both open in the same tab; "Close" or Back returns to the Stock
-            Summary as you left it. Ctrl+click opens a new tab.
+            "Total" adds up the items shown, so a search gives its own total.
+            The quantity total shows when they are all in one unit.
+          </li>
+          <li>
+            Click an "Item No" to open that item's own page in the Items master,
+            and a "Batch" to open its Batch Trace. Click an item's "Value ₹" to
+            open its "Stock Ledger" for all batches and bins up to the "As On"
+            day. On a batch line, and on the line of an item in one batch and
+            bin, the "Quantity" and "Value ₹" open the Stock Ledger already set
+            to that batch, warehouse and bin. All open in the same tab; "Close"
+            or Back returns to the Stock Summary as you left it. Ctrl+click
+            opens a new tab.
           </li>
           <li>
             "Actions ▾" offers each of print, PDF and Excel twice. "Print All",
-            "Download PDF All" and "Export All" take every line on the day.
+            "Download PDF All" and "Export All" take every item on the day.
             "Print Filtered", "Download PDF Filtered" and "Export Filtered" take
-            only the lines your column searches show, with their total, and name
+            only the items your column searches show, with their total, and name
             the searches under the title; they are greyed out until something is
             typed in a search box. The grey figure at the right of each says how
-            many lines it holds.
+            many items it holds.
+          </li>
+          <li>
+            Print and PDF follow the "Show Batches and Bins" tick. Without it,
+            each item prints on one line. With it, each item's line prints in
+            bold on a light green band, its "Item Group" and "Brand" under its
+            name, and its batch and bin lines under it. The Excel file then
+            keeps every column: each item's line is bold, and its batch lines
+            under it repeat the item's number, name, group and brand, so
+            Excel's own sort and filter work on any line. The batch lines are
+            grouped under their item, so Excel's "1" and "2" buttons at the top
+            left show items only or every batch.
+          </li>
+          <li>
+            "Schedule Email…" mails the report as the tick is set when you
+            save the schedule: one line per item, or with batches and bins.
           </li>
           <li>
             The value is what the goods were received at: the order rate before
@@ -9352,9 +9380,9 @@ export const MANUAL: Chapter[] = [
             bill at another rate changes it from the bill's date.
           </li>
           <li>
-            Click an item number to open its Stock Ledger. Opened from the Items
-            screen, the list shows that one item; "Show all items" brings back
-            the rest.
+            Opened from the Items screen, the list shows that one item opened
+            down to its batches and bins; "Show all items" brings back the
+            rest.
           </li>
         </ul>
         <h3>Stock Ledger</h3>
