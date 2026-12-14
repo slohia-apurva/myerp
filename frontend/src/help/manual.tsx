@@ -7290,20 +7290,24 @@ export const MANUAL: Chapter[] = [
             says otherwise.
           </li>
           <li>
-            "Imports Allowed": one line for each import item, with its "S.No" on
-            the licence, the item as the licence names it, "Our Items" (the
-            items of ours it covers; pick them with "Add an item…"), "HSN",
-            "Qty", "Unit" and the CIF value in the licence currency and in
-            rupees. Under each line, "For Export S.No" names the export item it
-            goes into (the licence's "Export Serial Number"), and "Duty Saved ₹"
-            and "Duty Saved %" are copied from the licence. An item of ours goes
-            under one S.No only. Bills of entry under the licence use these up,
-            and "Used So Far" and "Balance" show what is left.
+            "Export Obligation" (it comes first, so its S.Nos are there to
+            pick on the import lines): one line for each export item, with its
+            "S.No" on the licence, the item as the licence names it, "HSN",
+            "Qty", "Unit" and the FOB value in the licence currency and in
+            rupees. Export invoices will count towards it once they are in
+            Sales; until then "Exported So Far" stays at 0.
           </li>
           <li>
-            "Export Obligation": the same for each export item, with its FOB
-            value. Export invoices will count towards it once they are in Sales;
-            until then "Exported So Far" stays at 0.
+            "Imports Allowed": one block for each import item, with its "S.No"
+            on the licence, the item as the licence names it, "HSN", "Qty",
+            "Unit" and the CIF value in the licence currency and in rupees.
+            Under it, in one row, "For Export S.No" names the export item it
+            goes into (the licence's "Export Serial Number"), and "Duty Saved
+            ₹" and "Duty Saved %" are copied from the licence. Below that,
+            "Our Items" lists the items of ours it covers, one a line with its
+            code, name and "Remove"; add more with "Add an item…". An item of
+            ours goes under one S.No only. Bills of entry under the licence use
+            these up, and "Used So Far" and "Balance" show what is left.
           </li>
           <li>
             "Norms": for each export item, the import items that go into it.
