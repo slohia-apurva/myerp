@@ -381,9 +381,10 @@ type Fields = {
   packing_notes: string;
   cleaning_checklist: string;
 };
-type Added = { key: number; item: string; unit: string; per_unit: string; loss_pct: string };
+/** An added material is typed as the total for the whole order (Sidharth, 2026-12-14); Per Unit is worked out. */
+type Added = { key: number; item: string; unit: string; total: string };
 let nextKey = 1;
-const emptyAdded = (): Added => ({ key: nextKey++, item: "", unit: "", per_unit: "", loss_pct: "" });
+const emptyAdded = (): Added => ({ key: nextKey++, item: "", unit: "", total: "" });
 const str = (v: number | string | null | undefined) => (v == null ? "" : String(v));
 const blank = (): Fields => ({
   branch: "",
@@ -438,7 +439,7 @@ const fieldsOf = (o: Order): Fields => ({
   cleaning_checklist: o.cleaning_checklist,
 });
 const addedOf = (o: Order): Added[] =>
-  o.lines.filter((l) => !l.from_bom).map((l) => ({ key: nextKey++, item: str(l.item), unit: str(l.unit), per_unit: l.per_unit, loss_pct: Number(l.loss_pct) ? l.loss_pct : "" }));
+  o.lines.filter((l) => !l.from_bom).map((l) => ({ key: nextKey++, item: str(l.item), unit: str(l.unit), total: l.required }));
 
 function OrderView({ companyId, id, session }: { companyId: number; id: number; session: SignedIn }) {
   const base = ordersBase(companyId);
@@ -551,7 +552,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
       pkd_date: fields.pkd_date || null,
       best_before_value: num(fields.best_before_value),
       expiry_date: fields.expiry_date || null,
-      added: added.filter((a) => a.item).map((a) => ({ item: Number(a.item), unit: Number(a.unit), per_unit: a.per_unit || "0", loss_pct: a.loss_pct || "0" })),
+      added: added.filter((a) => a.item).map((a) => ({ item: Number(a.item), unit: Number(a.unit), total: a.total || "0" })),
       submit,
     };
     const current = o?.id ?? 0;
@@ -987,7 +988,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                     ? added.map((a, k) => {
                         const m = materialOf(a.item);
                         const was = savedAdded.find((s) => String(s.item) === a.item);
-                        const need = Number(a.per_unit || 0) * qtyNow * (1 + Number(a.loss_pct || 0) / 100);
+                        const each = qtyNow > 0 ? Number(a.total || 0) / qtyNow : 0;
                         const setLine = (patch: Partial<Added>) => setAdded((ls) => ls.map((x) => (x.key === a.key ? { ...x, ...patch } : x)));
                         return (
                           <tr key={a.key}>
@@ -1004,14 +1005,10 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                               />
                               <span className="pill warn">Added</span>
                             </td>
+                            <td className="num small">{each ? String(Number(each.toFixed(6))) : ""}</td>
+                            <td />
                             <td className="num">
-                              <input className="num" inputMode="decimal" aria-label={`Per unit on added line ${k + 1}`} value={a.per_unit} onChange={(ev) => setLine({ per_unit: ev.target.value })} />
-                            </td>
-                            <td className="num">
-                              <input className="num" inputMode="decimal" aria-label={`Loss % on added line ${k + 1}`} value={a.loss_pct} onChange={(ev) => setLine({ loss_pct: ev.target.value })} />
-                            </td>
-                            <td className="num">
-                              <b>{need ? plain(need) : ""}</b>
+                              <input className="num" inputMode="decimal" aria-label={`Total on added line ${k + 1}`} placeholder="Total" value={a.total} onChange={(ev) => setLine({ total: ev.target.value })} />
                             </td>
                             <td>
                               <Combobox value={a.unit} ariaLabel={`Unit on added line ${k + 1}`} onChange={(v) => setLine({ unit: v })} options={(m?.units ?? []).map((u) => ({ value: String(u.unit), label: u.name }))} />
@@ -1059,7 +1056,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
             )}
             <p className="small">
               Materials marked "BOM" come from the chosen version and cannot be changed here; to change them, change the BOM (or duplicate it as a new version). "Added" materials can be changed or removed until the order is completed
-              or closed, but not below what was already issued. "Free Here" is the stock free in the branch after other orders' reservations; red means short. Required = Per Unit × Qty, plus the loss.
+              or closed, but not below what was already issued. "Free Here" is the stock free in the branch after other orders' reservations; red means short. For BOM lines Required = Per Unit × Qty, plus the loss; for an added material type the total for the whole order in "Required" and Per Unit is worked out.
             </p>
           </Fold>
           {o && open && <MoPicks<Order> orderId={o.id} lines={o.lines as PickLine[]} mayEdit={can(session, "create")} onSaved={take} />}

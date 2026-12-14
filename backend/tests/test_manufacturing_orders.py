@@ -68,12 +68,12 @@ def test_an_order_takes_the_default_version_and_fixes_its_materials(owner, world
         assert planning.reserved(head, [w["loose"]])[w["loose"]] == Decimal("96.48")
         assert planning.incoming(head, [w["tea"]])[w["tea"]] == 960  # cartons of 24
     # Another version, and a material added on the order.
-    extra = [{"item": pouch, "unit": w["pcs"], "per_unit": "1"}]
+    extra = [{"item": pouch, "unit": w["pcs"], "total": "40"}]
     body = order(w, bom=v2["id"], added=extra, packing_notes="12 µ")
     changed = call(owner, "patch", f"manufacturing-orders/{mo['id']}/", body)
     assert changed.status_code == 400 and "already on the order" in str(changed.json())
     sachet = add_item(w, "Silica Sachet", unit="pcs")
-    body["added"] = [{"item": sachet, "unit": w["pcs"], "per_unit": "1"}]
+    body["added"] = [{"item": sachet, "unit": w["pcs"], "total": "40"}]
     mo = call(owner, "patch", f"manufacturing-orders/{mo['id']}/", body).json()
     assert [(ln["item_name"], ln["required"], ln["from_bom"]) for ln in mo["lines"]] == [
         ("Loose Leaf", "96.48", True),
@@ -92,10 +92,15 @@ def test_an_order_takes_the_default_version_and_fixes_its_materials(owner, world
     relabel = call(owner, "patch", f"manufacturing-orders/{mo['id']}/", {**body, "batch_no": "X"})
     assert relabel.status_code == 400 and "Batch No" in str(relabel.json())
     body["start_date"] = body["due_date"]
-    body["added"] = [{"item": sachet, "unit": w["pcs"], "per_unit": "2"}]
+    body["added"] = [{"item": sachet, "unit": w["pcs"], "total": "80"}]
     more = call(owner, "patch", f"manufacturing-orders/{mo['id']}/", body)
     assert more.status_code == 200, more.json()
     assert more.json()["lines"][2]["required"] == "80" and more.json()["status"] == "not_started"
+    # An added material is typed as the total for the order; Per Unit is worked out.
+    assert (more.json()["lines"][2]["per_unit"], more.json()["lines"][2]["loss_pct"]) == ("2", "0")
+    body["added"] = [{"item": sachet, "unit": w["pcs"], "total": "80.5"}]
+    half = call(owner, "patch", f"manufacturing-orders/{mo['id']}/", body)
+    assert half.status_code == 400 and "counted in whole" in str(half.json())
     # The version is now in use: its materials stop changing.
     with use_tenant(w["tenant"]):
         assert locks.uses("bom", Bom.objects.get(pk=v2["id"])) == ["1 manufacturing order"]
@@ -123,7 +128,7 @@ def test_job_work_takes_the_customer_from_the_items(owner, world):  # noqa: F811
     assert made.json()["customer_name"] == "Organic Harvest Foods"
     assert made.json()["lines"][0]["source_text"] == "Customer's stock"
     own = call(
-        owner, "post", url(w), order(w, added=[{"item": theirs, "unit": w["kg"], "per_unit": "1"}])
+        owner, "post", url(w), order(w, added=[{"item": theirs, "unit": w["kg"], "total": "5"}])
     )
     assert own.status_code == 400 and "only a job work order" in str(own.json())
 

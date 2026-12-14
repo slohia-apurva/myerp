@@ -5347,8 +5347,11 @@ export const MANUAL: Chapter[] = [
             marked "BOM": "Required" is the BOM's quantity for the order plus
             its "Loss %". These lines cannot be changed on the order: change the
             BOM, or use "Duplicate as new version". "+ Add material" adds an
-            extra line, marked "Added", with its "Per Unit" (for one unit of the
-            order), "Loss %" and "Unit". "Free Here" shows what is free in the
+            extra line, marked "Added": pick the material and its "Unit" and
+            type the total to use for the whole order in "Required" (not per
+            unit; "Per Unit" is worked out from it, and there is no "Loss %",
+            so put any extra in the total). The total stays as typed if the
+            order quantity changes. "Free Here" shows what is free in the
             branch after other orders, in red when short. A customer's goods can
             be added only on a job work order for that customer.
           </li>
