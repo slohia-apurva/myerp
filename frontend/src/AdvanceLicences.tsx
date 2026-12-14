@@ -524,7 +524,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
     const word = kind === "imports" ? "CIF" : "FOB";
     return (
       <>
-        <table className="grid">
+        <table className="grid licence-lines">
           <thead>
             <tr>
               <th>S.No</th>
@@ -543,16 +543,16 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           </thead>
           <tbody>
             {rows.map((ln, i) => [
-              <tr key={`${ln.id ?? `new-${i}`}-line`}>
+              <tr key={`${ln.id ?? `new-${i}`}-line`} className="licence-line-first">
                 <td>
-                  <input required inputMode="numeric" style={{ width: "4em" }} value={ln.serial} onChange={(e) => change(i, { serial: e.target.value })} aria-label="S.No" />
+                  <input required inputMode="numeric" style={{ width: "3.5em" }} value={ln.serial} onChange={(e) => change(i, { serial: e.target.value })} aria-label="S.No" />
                 </td>
-                <td>
+                <td className="licence-line-desc">
                   <input
                     required
                     value={ln.description}
                     maxLength={200}
-                    style={{ minWidth: "14em" }}
+                    title={ln.description}
                     onChange={(e) => change(i, { description: e.target.value })}
                     aria-label="Item on licence"
                   />
@@ -604,9 +604,9 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
                 <td />
                 <td colSpan={6 + (l ? 2 : 0) + (props.readOnly ? 0 : 1)}>
                   {kind === "imports" && (
-                    <span className="licence-line-extra">
-                      <span className="fact-label">For Export S.No</span>
-                      <span style={{ display: "inline-block", width: "14em", verticalAlign: "middle" }}>
+                    <div className="licence-line-fields">
+                      <label>
+                        <span className="fact-label">For Export S.No</span>
                         <Combobox
                           ariaLabel="For Export S.No"
                           empty="None"
@@ -614,77 +614,87 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
                           onChange={(v) => change(i, { export_serial: v })}
                           options={exportOptions}
                         />
-                      </span>
-                      <span className="fact-label">Duty Saved ₹</span>
-                      <input
-                        inputMode="decimal"
-                        style={{ width: "9em" }}
-                        value={ln.duty_saved_inr ?? ""}
-                        onChange={(e) => change(i, { duty_saved_inr: e.target.value })}
-                        aria-label="Duty Saved ₹"
-                      />
-                      <span className="fact-label">Duty Saved %</span>
-                      <input
-                        inputMode="decimal"
-                        style={{ width: "5em" }}
-                        value={ln.duty_saved_pct ?? ""}
-                        onChange={(e) => change(i, { duty_saved_pct: e.target.value })}
-                        aria-label="Duty Saved %"
-                      />
-                    </span>
+                      </label>
+                      <label>
+                        <span className="fact-label">Duty Saved ₹</span>
+                        <input
+                          inputMode="decimal"
+                          className="num"
+                          value={ln.duty_saved_inr ?? ""}
+                          onChange={(e) => change(i, { duty_saved_inr: e.target.value })}
+                          aria-label="Duty Saved ₹"
+                        />
+                      </label>
+                      <label>
+                        <span className="fact-label">Duty Saved %</span>
+                        <input
+                          inputMode="decimal"
+                          className="num"
+                          value={ln.duty_saved_pct ?? ""}
+                          onChange={(e) => change(i, { duty_saved_pct: e.target.value })}
+                          aria-label="Duty Saved %"
+                        />
+                      </label>
+                    </div>
                   )}
-                  <span className="fact-label">Our Items</span>{" "}
-                  {ln.items.map((it) => (
-                    <span key={it.id} className="pill">
-                      {it.item_number} {it.name}
-                      {!props.readOnly && (
-                        <button
-                          type="button"
-                          className="link danger"
-                          aria-label={`Remove ${it.name}`}
-                          onClick={() =>
-                            change(i, {
-                              items: ln.items.filter((x) => x.id !== it.id),
-                            })
-                          }
-                        >
-                          ×
-                        </button>
-                      )}
-                    </span>
-                  ))}
-                  {!props.readOnly && (
-                    <span
-                      style={{
-                        display: "inline-block",
-                        width: "22em",
-                        verticalAlign: "middle",
-                      }}
-                    >
-                      <Combobox create={canAddMasters() ? itemCreatable(() => undefined) : undefined}
-                        ariaLabel="Add our item"
-                        placeholder="Add an item…"
-                        value=""
-                        onType={onType}
-                        options={itemOptions.filter((o) => !ln.items.some((x) => String(x.id) === o.value))}
-                        onChange={(v) => {
-                          const it = items.find((x) => String(x.id) === v);
-                          if (it)
-                            change(i, {
-                              items: [
-                                ...ln.items,
-                                {
-                                  id: it.id,
-                                  name: it.name,
-                                  item_number: it.item_number,
-                                },
-                              ],
-                            });
-                        }}
-                      />
-                    </span>
-                  )}
-                  {props.readOnly && ln.items.length === 0 && <span className="small">none linked</span>}
+                  <div className="licence-our-items">
+                    <span className="fact-label">Our Items ({ln.items.length})</span>
+                    {ln.items.length > 0 && (
+                      <table>
+                        <tbody>
+                          {ln.items.map((it) => (
+                            <tr key={it.id}>
+                              <td className="licence-item-code">{it.item_number}</td>
+                              <td>{it.name}</td>
+                              {!props.readOnly && (
+                                <td className="licence-item-remove">
+                                  <button
+                                    type="button"
+                                    className="link danger"
+                                    aria-label={`Remove ${it.name}`}
+                                    onClick={() =>
+                                      change(i, {
+                                        items: ln.items.filter((x) => x.id !== it.id),
+                                      })
+                                    }
+                                  >
+                                    Remove
+                                  </button>
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                    {!props.readOnly && (
+                      <div className="licence-item-add">
+                        <Combobox
+                          create={canAddMasters() ? itemCreatable(() => undefined) : undefined}
+                          ariaLabel="Add our item"
+                          placeholder="Add an item…"
+                          value=""
+                          onType={onType}
+                          options={itemOptions.filter((o) => !ln.items.some((x) => String(x.id) === o.value))}
+                          onChange={(v) => {
+                            const it = items.find((x) => String(x.id) === v);
+                            if (it)
+                              change(i, {
+                                items: [
+                                  ...ln.items,
+                                  {
+                                    id: it.id,
+                                    name: it.name,
+                                    item_number: it.item_number,
+                                  },
+                                ],
+                              });
+                          }}
+                        />
+                      </div>
+                    )}
+                    {props.readOnly && ln.items.length === 0 && <div className="small">None linked</div>}
+                  </div>
                 </td>
               </tr>,
             ])}
@@ -941,13 +951,13 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           </label>
         </div>
       </Section>
-      <Section title="Imports Allowed">
-        <p className="small">Each import item on the licence, by its S.No, and the items of ours it covers. Bills of entry under the licence use these up.</p>
-        {lineTable("imports")}
-      </Section>
       <Section title="Export Obligation">
         <p className="small">Each export item on the licence, by its S.No. Export invoices will count towards it once they are in Sales.</p>
         {lineTable("exports")}
+      </Section>
+      <Section title="Imports Allowed">
+        <p className="small">Each import item on the licence, by its S.No, and the items of ours it covers. Bills of entry under the licence use these up.</p>
+        {lineTable("imports")}
       </Section>
       <Section title="Norms">
         <p className="small">

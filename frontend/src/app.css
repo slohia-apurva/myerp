@@ -6664,12 +6664,75 @@ table.grid tr.licence-norm-group td {
   font-weight: 700;
   color: var(--deep-green);
 }
+/* Advance/EPCG licence lines: one block per licence line, full-width wording,
+   the extra fields in one labelled row, our items one a line (preview 10). */
+.licence-lines td.licence-line-desc {
+  width: 100%;
+}
+.licence-lines td.licence-line-desc input {
+  width: 100%;
+}
+.licence-lines tr.licence-line-first > td {
+  border-top: 2px solid var(--line);
+  padding-top: 12px;
+}
+.licence-lines tbody tr.licence-line-first:first-child > td {
+  border-top: 0;
+}
+.licence-line-fields {
+  display: grid;
+  grid-template-columns: 16em 11em 7em;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+.licence-line-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.licence-line-fields input {
+  width: 100%;
+}
 .licence-line-extra {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
   margin-bottom: 8px;
+}
+.licence-our-items {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f7faf8;
+  padding: 8px 10px 10px;
+  margin-bottom: 6px;
+}
+.licence-our-items table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 4px;
+}
+.licence-our-items table td {
+  padding: 5px 8px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+.licence-our-items table tr:first-child td {
+  border-top: 0;
+}
+.licence-our-items .licence-item-code {
+  white-space: nowrap;
+  width: 8em;
+}
+.licence-our-items .licence-item-remove {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+.licence-item-add {
+  width: 30em;
+  max-width: 100%;
+  margin-top: 8px;
 }
 
 /* Item Setup Check (Reports › Stock): the area boxes pick an area; marks are links. */
