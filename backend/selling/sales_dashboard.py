@@ -36,6 +36,7 @@ from selling.models import (
     CreditNote,
     DeliveryNote,
     PickList,
+    PickListLine,
     SalesInvoice,
     SalesInvoiceLine,
     SalesOrder,
@@ -158,6 +159,21 @@ def _picks(order_ids) -> dict[int, str]:
     ).values_list("order_id", "status"):
         if out.get(oid) != PickList.PICKED:
             out[oid] = status
+    return out
+
+
+def _line_picks(line_ids) -> dict[int, str]:
+    """Each order line's place on a live pick list: "picked" wins over "open";
+    "balance" is a picked list holding what a delivery note did not send
+    (Sidharth, 2026-12-14, preview mockups/so-pending/3)."""
+    out: dict[int, str] = {}
+    rank = {PickList.OPEN: 0, PickList.PICKED: 1, "balance": 2}
+    for line_id, status, balance in PickListLine.objects.filter(
+        order_line_id__in=line_ids, pick_list__status__in=PickList.HOLDING
+    ).values_list("order_line_id", "pick_list__status", "pick_list__balance_of_id"):
+        state = "balance" if balance and status == PickList.PICKED else status
+        if rank[state] >= rank.get(out.get(line_id, ""), -1):
+            out[line_id] = state
     return out
 
 
@@ -387,10 +403,13 @@ def dashboard(request, company, params) -> dict:
 
     lines = list(_open_lines(company, branch, mine))
     picks = _picks({ln.order_id for ln in lines})
+    on_list = _line_picks([ln.pk for ln in lines])
     ahead = today + datetime.timedelta(days=AHEAD)
     due_today = [ln for ln in lines if ln.order.delivery_date == today]
     late = [ln for ln in lines if ln.order.delivery_date and ln.order.delivery_date < today]
-    waiting = [ln for ln in lines if ln.order_id not in picks]
+    # A line on no live pick list waits for stock (or for "Make Pick List").
+    waiting = [ln for ln in lines if ln.pk not in on_list]
+    part = [ln for ln in lines if ln.order.status == SalesOrder.PART_DELIVERED]
 
     orders = mine.orders(SalesOrder.objects.filter(company=company))
     if branch:
@@ -471,14 +490,15 @@ def dashboard(request, company, params) -> dict:
     soon = [ln for ln in lines if ln.order.delivery_date and ln.order.delivery_date <= ahead]
 
     def status(ln) -> str:
-        pick = picks.get(ln.order_id)
+        """What is next for the line; the screen adds "Late" from `late`."""
+        pick = on_list.get(ln.pk)
         if pick is None:
             return "waiting"
-        if ln.order.delivery_date < today:
-            return "late"
-        return "picked" if pick == PickList.PICKED else "picking"
+        if pick == PickList.OPEN:
+            return "picking"
+        return pick  # "picked" or "balance"
 
-    rank = {"late": 0, "waiting": 1, "picking": 2, "picked": 3}
+    rank = {"waiting": 0, "picking": 1, "picked": 2, "balance": 2}
     soon.sort(key=lambda ln: (ln.order.delivery_date, rank[status(ln)], ln.order.number))
     months = _months(today)
     notices = Notification.objects.filter(user=request.user).filter(
@@ -498,6 +518,8 @@ def dashboard(request, company, params) -> dict:
             "late_lines": len(late),
             "waiting_orders": len({ln.order_id for ln in waiting}),
             "waiting_lines": len(waiting),
+            "part_orders": len({ln.order_id for ln in part}),
+            "part_value": _money(sum((_line_value(ln) for ln in part), ZERO)),
             "not_billed": _money(
                 not_billed(notes_out).aggregate(v=Sum("taxable_total"))["v"] or ZERO
             ),
@@ -519,12 +541,14 @@ def dashboard(request, company, params) -> dict:
                 "number": ln.order.number,
                 "customer": ln.order.customer.name,
                 "item": ln.item.name,
-                "pending": str((ln.qty - ln.delivered_qty).normalize()),
+                "pending": format((ln.qty - ln.delivered_qty).normalize(), "f"),
                 "unit": ln.unit.short_name or ln.unit.name,
                 "delivery": ln.order.delivery_date,
                 "late": max(0, (today - ln.order.delivery_date).days),
                 "days": (ln.order.delivery_date - today).days,
                 "status": status(ln),
+                "part": ln.order.status == SalesOrder.PART_DELIVERED,
+                "ordered": format(ln.qty.normalize(), "f"),
             }
             for ln in soon[:ORDER_ROWS]
         ],

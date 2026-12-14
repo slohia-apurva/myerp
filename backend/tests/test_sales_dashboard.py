@@ -96,3 +96,29 @@ def test_who_may_see_it(seller, world, alpha):
     assert call(seller, "get", f"{base}?branch=999999").status_code == 400
     buyer = client_for(alpha, "buyer@x.in", "purchase")
     assert call(buyer, "get", base).status_code == 403
+
+
+def test_part_delivered_balance(seller, books):
+    """A note sending less than was picked: the order counts as "Part Delivered"
+    and its line shows the balance as picked (Sidharth, 2026-12-14, preview
+    mockups/so-pending/3)."""
+    from tests.test_delivery_notes import body as note_body
+    from tests.test_delivery_notes import new_note, picked_list
+
+    w = books
+    receive(w, w["bin"], "300", "A-LATE", LATER)
+    so, pl = picked_list(seller, w)
+    note = new_note(seller, pl)
+    less = note_body(note, reasons=[{"line": note["lines"][0]["id"], "reason": "Truck Full"}])
+    less["bins"][0]["qty"] = "120"
+    sent = call(seller, "patch", f"delivery-notes/{note['id']}/", {**less, "submit": True})
+    assert sent.status_code == 200, sent.json()
+    d = home(seller, w)
+    assert d["figures"]["part_orders"] == 1 and d["figures"]["waiting_orders"] == 0
+    line = next(o for o in d["orders"] if o["order_id"] == so["id"])
+    assert (line["status"], line["part"], line["pending"], line["ordered"]) == (
+        "balance",
+        True,
+        "5",
+        "10",
+    )
