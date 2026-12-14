@@ -6112,14 +6112,49 @@ td.share-cell {
 table.report.batch-cost tr.batch-cost-item > td {
   background: #f4faf6;
 }
-table.report.batch-cost .batch-cost-batch {
+table.report.batch-cost .fold.batch-cost-fold {
+  margin-right: 6px;
+}
+/* One line per item, nothing wraps (Sidharth, 2026-12-14, preview mockups/batch-cost/5): long
+   names are cut with "…" and shown in full when pointed at; the details sit in the batch's ▸. */
+table.report.batch-cost tr.open > td,
+table.report.batch-cost tr.fold-out > td {
+  background: #f3faf6;
+}
+table.report.batch-cost tr.fold-out > td {
+  white-space: normal;
+}
+table.report.batch-cost .batch-cost-cut {
+  display: inline-block;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+table.report.batch-cost .batch-cost-cut.wide {
+  max-width: 230px;
+}
+table.report.batch-cost .batch-cost-name {
+  white-space: nowrap;
+}
+table.report.batch-cost .batch-cost-sub,
+table.report.batch-cost .grey {
+  color: var(--slate);
+}
+table.report.batch-cost .batch-cost-sub {
   padding-left: 18px;
 }
-table.report.batch-cost .fold.batch-cost-fold {
-  margin-left: 14px;
+.batch-cost-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  margin: 2px 0 8px;
+  font-size: 13px;
 }
-table.report.batch-cost td:nth-child(2) {
-  min-width: 220px;
+.batch-cost-facts b {
+  display: block;
+  color: var(--green);
 }
 table.report.batch-cost-box td {
   white-space: normal;

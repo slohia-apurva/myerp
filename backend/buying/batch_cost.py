@@ -89,10 +89,12 @@ STEP_NAMES = {
 FAR_APART = Decimal("3")  # % between an item's cheapest and dearest batch before "Watch" names it
 DEARER = Decimal("2")  # % above the previous period before "Watch" names an item
 SEARCHES = {
-    "item": ("code", "name", "batch_numbers"),
+    "item": ("code", "name"),
     "supplier": ("suppliers",),
     "store": ("stores",),
 }
+# Searched on each batch, so an item keeps only its matching batches (Sidharth, 2026-12-14).
+BATCH_SEARCHES = {"batch": ("number",)}
 SORTS = {
     "item": "name",
     "qty": "qty_in",
@@ -211,7 +213,7 @@ def _receipt_lines(company, end, params, factor) -> dict[int, dict]:
                             r.receipt_date,
                             rl.value - rl.charges_value,
                             ZERO,
-                            "goods at the order rate",
+                            "goods at the order rate" + (f", {fc}" if fc else ""),
                         )
                     ],
                     "charges": [
@@ -454,6 +456,7 @@ def _batches(company, end, params) -> dict[int, dict]:
                 "received": None,
                 "receipts": [],
                 "suppliers": [],
+                "foreign": [],
                 "stores": [],
                 "pending": set(),
                 "parts": [],  # (share, steps) for the cost steps
@@ -481,9 +484,10 @@ def _batches(company, end, params) -> dict[int, dict]:
             ref = {"kind": "goods_receipt", "id": r.pk, "number": r.number, "date": r.receipt_date}
             if ref not in x["receipts"]:
                 x["receipts"].append(ref)
-            name = r.supplier.name + (f" ({ln['fc']})" if ln["fc"] else "")
-            if name not in x["suppliers"]:
-                x["suppliers"].append(name)
+            if r.supplier.name not in x["suppliers"]:
+                x["suppliers"].append(r.supplier.name)
+            if ln["fc"] and ln["fc"] not in x["foreign"]:
+                x["foreign"].append(ln["fc"])
             if not ln["billed"]:
                 x["pending"].add("bill")
             if ln["import"] and not ln["duty_done"]:
@@ -615,6 +619,13 @@ def cost_data(company, params) -> dict:
     batches = _pick(company, start, end, params, show)
     items = _item_rows(batches)
     rows = items
+    found = batches
+    for name, keys in BATCH_SEARCHES.items():
+        for word in paging.words(params.get(name, "")):
+            w = word.lower()
+            found = [x for x in found if any(w in str(x[k] or "").lower() for k in keys)]
+    if found is not batches:
+        rows = _item_rows(found)
     for name, keys in SEARCHES.items():
         for word in paging.words(params.get(name, "")):
             w = word.lower()
@@ -761,6 +772,7 @@ def out_batch(x: dict) -> dict:
         "received": x["received"],
         "receipts": [{**r, "page": PAGES.get(r["kind"], "")} for r in x["receipts"]],
         "suppliers": x["suppliers"],
+        "foreign": x["foreign"],
         "unit": unit,
         "qty_in": _q(x["qty_in"]),
         "qty_left": _q(x["qty_left"]),
@@ -1120,7 +1132,7 @@ def cost_pdf(company, params) -> bytes:
                         _dmy(b["received"]),
                         ", ".join(r["number"] for r in b["receipts"]),
                     ),
-                    cell("; ".join(b["suppliers"]), ", ".join(b["stores"])),
+                    cell("; ".join(b["suppliers"]), ", ".join(b["stores"] + b["foreign"])),
                     cell(qty(b["qty_in"], b["unit"]), right=True),
                     cell(printout.indian(b["qty_left"]), right=True),
                     cell(b["rate"], right=True),
