@@ -7,6 +7,7 @@ import { ActionsMenu, type MenuItem } from "./Exchange";
 import { openTab, SidePanel, SideRows } from "./Master";
 import { dmy, rupees } from "./Reports";
 import { useKept } from "./Keep";
+import { FoldAll } from "./FoldAll";
 
 /** Reports › Accounting › Balance Sheet (Sidharth, approved 2026-12-12, previews
  * mockups/balance-sheet/1-4): the Schedule III form as on a date with the year
@@ -92,7 +93,8 @@ export function BalanceSheetPage({ companyId }: { companyId: number }) {
   ];
 
   const noteOf = (n: number) => data?.notes.find((x) => x.number === n);
-  const isOpen = (key: string) => all || opened.has(key);
+  // "Expand All" opens every line, "Collapse All" folds every line; ▸ / ▾ then flips one line.
+  const isOpen = (key: string) => all !== opened.has(key);
   const toggle = (key: string) =>
     setOpened((o) => {
       const next = new Set(o);
@@ -153,12 +155,21 @@ export function BalanceSheetPage({ companyId }: { companyId: number }) {
                 Amounts In
                 <Combobox options={SCALES} value={scale} onChange={(v) => setScale(v || "rupees")} ariaLabel="Amounts In" />
               </label>
-              <label className="report-tick">
-                <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show Ledgers Under Each Line
-              </label>
             </div>
           </Section>
           <ErrorNote error={error} />
+          {data && (
+            <FoldAll
+              onExpand={() => {
+                setAll(true);
+                setOpened(new Set());
+              }}
+              onCollapse={() => {
+                setAll(false);
+                setOpened(new Set());
+              }}
+            />
+          )}
           {data && (
             <table className="report fin-statement" data-title="Balance Sheet">
               <thead>
@@ -383,7 +394,8 @@ export function ProfitAndLossPage({ companyId }: { companyId: number }) {
     { label: "Download PDF", href: pdfUrl(true), disabled: !data },
   ];
   const noteOf = (n: number) => data?.notes.find((x) => x.number === n);
-  const isOpen = (key: string) => all || opened.has(key);
+  // "Expand All" opens every line, "Collapse All" folds every line; ▸ / ▾ then flips one line.
+  const isOpen = (key: string) => all !== opened.has(key);
   const toggle = (key: string) =>
     setOpened((o) => {
       const next = new Set(o);
@@ -499,12 +511,21 @@ export function ProfitAndLossPage({ companyId }: { companyId: number }) {
                 Amounts In
                 <Combobox options={SCALES} value={scale} onChange={(v) => setScale(v || "rupees")} ariaLabel="Amounts In" />
               </label>
-              <label className="report-tick">
-                <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show Ledgers Under Each Line
-              </label>
             </div>
           </Section>
           <ErrorNote error={error} />
+          {data && (
+            <FoldAll
+              onExpand={() => {
+                setAll(true);
+                setOpened(new Set());
+              }}
+              onCollapse={() => {
+                setAll(false);
+                setOpened(new Set());
+              }}
+            />
+          )}
           {data && (
             <table className="report fin-statement" data-title="Profit and Loss Account">
               <thead>

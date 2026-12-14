@@ -15,6 +15,7 @@ import { LedgerPosting } from "./LedgerPosting";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry › Accounts › TDS Adjustment (Sidharth, 2026-11-19, preview 95c): TDS missed on submitted bills
  * is deducted now (Dr supplier, Cr "TDS Payable <section>"), or TDS deducted in excess is given back.
@@ -420,6 +421,7 @@ function AdjustmentForm(props: { companyId: number; title: string; adj: Adjustme
               <span className="tag">{section}</span>
             </p>
           </div>
+          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Adjustment" open>
             <p className="small">
@@ -546,6 +548,7 @@ function AdjustmentView({ companyId, id, can }: { companyId: number; id: number;
               <span className="tag">{adj.section}</span>
             </p>
           </div>
+          <FoldAllBoxes />
           {adj.status === "cancelled" && <p className="use-note">Cancelled: {adj.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

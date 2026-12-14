@@ -19,6 +19,7 @@ import { MissingLedgersPopup, missingLedgersOf, type MissingLedgers } from "./Le
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Stock > Stock Transfer: goods moving between two branches of one company with the same
  * GSTIN (Sidharth, 2026-11-22, preview 9a in mockups/planning). Draft → Dispatch (the goods leave
@@ -546,6 +547,7 @@ function TransferView({ companyId, id, session }: { companyId: number; id: numbe
               </p>
             )}
           </div>
+          <FoldAllBoxes />
           {status === "in_transit" && (
             <p className="use-note">
               <b>Receive</b> is done at {t?.to_branch_name} when the goods arrive: enter what came per line and the bins they go to. A shortfall needs a reason and goes out of stock as a transit loss (Stock Adjustment), so nothing is left hanging in transit.

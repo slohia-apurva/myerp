@@ -19,6 +19,7 @@ import { useKept } from "./Keep";
 import { PackagesBox, type PackageRow } from "./GoodsReceipts";
 import { BAG_PRINT, BagLabelPrint, labelSize, type LabelSize } from "./GrnPrint";
 import { expiryOf } from "./ManufacturingOrders";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Production > Production Entry (Sidharth, 2026-12-12, preview 6 in mockups/manufacturing).
  *
@@ -593,6 +594,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
               {head?.customer_name && <span className="small">Job work for {head.customer_name}</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           {e?.status === "cancelled" && <p className="use-note">Cancelled: {e.cancel_reason}</p>}
           {cancelling && e && (
             <div className="use-note no-print">

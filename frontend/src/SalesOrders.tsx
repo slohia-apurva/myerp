@@ -27,6 +27,7 @@ import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { priceExpired, RateBox, RateSource, useExpiredPrices } from "./RateLock";
 import { ExportLicenceBoxes, ExportLicencePicker, LineLicenceNote, partsOf, useExportLicences, type ExportSummary, type LineLicences, type Part } from "./ExportLicences";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Sales > Sales Order: what a customer asked the company for. A draft can be
  * changed; Submit gives it its number and fixes it. Nothing here posts to the books.
@@ -918,6 +919,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
               {place && <span className="tag">{place.label}</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           <HoldBanner companyId={companyId} {...partyHold} entry="sales order" />
           <ErrorNote error={error} />
           {warning && <p className="use-note">{warning}</p>}
@@ -1596,6 +1598,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               {order.in_place && <span className="tag">Goods Stay in Place</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           {order.status === "cancelled" && <p className="use-note">Cancelled: {order.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

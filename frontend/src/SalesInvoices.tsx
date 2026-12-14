@@ -22,6 +22,7 @@ import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { HeldMail } from "./SupplierMail";
 import { ExportCountedBox, LineLicenceNote, type ExportCountedRow, type LineLicences } from "./ExportLicences";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Sales > Sales Invoice: the tax invoice for one or more submitted delivery notes of a
  * customer (Sidharth, 2026-11-20, previews 14a/14b in mockups/sales). Quantities are what the notes
@@ -802,6 +803,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
               <span className="tag">{inv.interstate ? "Interstate · IGST" : "Same state · CGST + SGST"}</span>
             </p>
           </div>
+          <FoldAllBoxes />
           {draft && (
             <p className="ok-note">
               Filled from the delivery {several ? "notes: the quantities they" : "note: the quantities it"} sent, at the order's rates, with the order's charges and credit term. To bill more of this

@@ -7168,3 +7168,29 @@ table.report.stock-summary .stock-summary-under {
 .print-sheet td {
   white-space: pre-line;
 }
+
+/* "Expand All" / "Collapse All" (Sidharth, 2026-12-14, mockups/collapse-all/1 and 2): one pair of
+ * grey outline buttons, at the top left of a report table with ▸ rows and at the top right above
+ * the folding boxes of entry and master screens. */
+.fold-all {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 8px;
+}
+.fold-all button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fold-all-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+}
+.fold-all-bar[hidden] {
+  display: none;
+}
+.fold-all-bar .fold-all {
+  margin: 0;
+}

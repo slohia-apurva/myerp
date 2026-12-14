@@ -11,6 +11,7 @@ import { useKept } from "./Keep";
 import { Pager, type Paged } from "./Pager";
 import { excelItem, useServerSearch, type ReportColumn } from "./PurchaseReports";
 import { dmy, rupees } from "./Reports";
+import { FoldAll, useOpenRows } from "./FoldAll";
 
 /** Reports › Purchase › Rate Variance (Sidharth, 2026-12-05, preview mockups/rate-variance/1). */
 
@@ -194,7 +195,7 @@ export function RateVariancePage({ companyId }: { companyId: number }) {
   const [branch, setBranch] = useKept("RateVariance.branch", "");
   const [locked, setLocked] = useKept("RateVariance.locked", false);
   const [page, setPage] = useKept("RateVariance.page", 1);
-  const [open, setOpen] = useState("");
+  const folds = useOpenRows();
   const [data, setData] = useState<Report | null>(null);
   const [error, setError] = useState<unknown>("");
   const s = data?.summary;
@@ -386,7 +387,7 @@ export function RateVariancePage({ companyId }: { companyId: number }) {
     (v: T) => {
       set(v);
       setPage(1);
-      setOpen("");
+      folds.none();
     };
   const cols = shown.length + (lines ? 1 : 0);
   const totalCell = (c: ReportColumn<Row>, i: number) => {
@@ -483,6 +484,7 @@ export function RateVariancePage({ companyId }: { companyId: number }) {
           </div>
         </div>
       )}
+      {lines && <FoldAll onExpand={() => folds.all((data?.results ?? []).map((r) => r.key))} onCollapse={folds.none} />}
       <div className="report-scroll">
         <table className="report pick item-analysis" data-title={title}>
           <thead>
@@ -506,11 +508,11 @@ export function RateVariancePage({ companyId }: { companyId: number }) {
             )}
             {data?.results.map((r) => (
               <Fragment key={r.key}>
-                <tr className={open === r.key ? "open" : undefined}>
+                <tr className={folds.is(r.key) ? "open" : undefined}>
                   {lines && (
                     <td className="no-print">
-                      <button type="button" className="fold" aria-label={open === r.key ? "Hide the rate trail" : "Show the rate trail"} aria-expanded={open === r.key} onClick={() => setOpen(open === r.key ? "" : r.key)}>
-                        {open === r.key ? "▾" : "▸"}
+                      <button type="button" className="fold" aria-label={folds.is(r.key) ? "Hide the rate trail" : "Show the rate trail"} aria-expanded={folds.is(r.key)} onClick={() => folds.toggle(r.key)}>
+                        {folds.is(r.key) ? "▾" : "▸"}
                       </button>
                     </td>
                   )}
@@ -520,7 +522,7 @@ export function RateVariancePage({ companyId }: { companyId: number }) {
                     </td>
                   ))}
                 </tr>
-                {lines && open === r.key && <TrailRow url={`${base}?trail=${(r as Line).line_id}`} cols={cols} companyId={companyId} />}
+                {lines && folds.is(r.key) && <TrailRow url={`${base}?trail=${(r as Line).line_id}`} cols={cols} companyId={companyId} />}
               </Fragment>
             ))}
             {data && data.results.length > 0 && (

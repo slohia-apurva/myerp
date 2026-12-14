@@ -14,6 +14,7 @@ import { Pager } from "./Pager";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry › Quality › Quality Inspection (Sidharth, 2026-12-12, preview 3 in
  * mockups/quality-receiving): a submitted Goods Receipt makes one draft per batch of an item whose
@@ -533,6 +534,7 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
               <span className={pillOf(q)}>{stateOf(q)}</span>
             </p>
           </div>
+          <FoldAllBoxes />
           {q.status === "cancelled" && <p className="use-note">Cancelled: {q.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

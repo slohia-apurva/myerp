@@ -19,6 +19,7 @@ import { useReturns } from "./Refresh";
 import { billOnlyTaxable, BillOnlyLinesTable } from "./BillOnlyLines";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Purchase > Debit Note (Sidharth, 2026-11-15, preview 75): goods sent back on a
  * Purchase Return, debited against the supplier's bill at the bill's rate and GST. Submit
@@ -574,6 +575,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
               ))}
             </p>
           </div>
+          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Debit Note Details" open>
             <p className="small">
@@ -935,6 +937,7 @@ function NoteView({ companyId, id, can }: { companyId: number; id: number; can: 
               ))}
             </p>
           </div>
+          <FoldAllBoxes />
           {note.status === "cancelled" && <p className="use-note">Cancelled: {note.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

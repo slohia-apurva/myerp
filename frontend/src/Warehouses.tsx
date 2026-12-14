@@ -10,6 +10,7 @@ import { InUseNote, type LockInfo } from "./Lock";
 import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { useOnReturn } from "./Refresh";
 import { useKept } from "./Keep";
+import { FoldAll } from "./FoldAll";
 
 /** Masters > Warehouses: a company's warehouses (branches ticked "Warehouse") with their
  * racks, bins and areas. The details of the clicked row are on the right; Add and Edit open
@@ -210,6 +211,12 @@ function WarehouseList(props: {
       {io.panel}
       <div className="side-layout">
         <div className="side-main">
+          {warehouses.some((w) => w.racks.length > 0) && (
+            <FoldAll
+              onExpand={() => setShut(new Set())}
+              onCollapse={() => setShut(new Set(warehouses.flatMap((w) => [...w.areas.map((a) => a.id), ...w.racks.map((r) => r.id)])))}
+            />
+          )}
           {warehouses.length === 0 && (
             <p className="small">
               No warehouse yet. Under "Admin", "Company", "Branches", add or edit a branch and tick "This branch is a warehouse".

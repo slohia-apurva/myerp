@@ -16,6 +16,7 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { People } from "./SupplierMail";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry › Purchase › Supplier Complaints (Sidharth, 2026-12-06, previews mockups/supplier-complaints/1-3):
  * a complaint against a submitted purchase bill, the lines with a problem, mailed to the supplier
@@ -485,6 +486,7 @@ function ComplaintForm(props: { companyId: number; title: string; complaint: Com
               <span className="tag">Draft</span>
             </p>
           </div>
+          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Complaint" open>
             <p className="small">
@@ -953,6 +955,7 @@ function ComplaintView({ companyId, id, can }: { companyId: number; id: number; 
               {c.priority === "high" && <span className="pill bad">High Priority</span>}
             </p>
           </div>
+          <FoldAllBoxes />
           <ErrorNote error={error} />
           {box === "send" || box === "remind" ? <SendBox id={c.id} again={box === "remind"} onClose={() => setBox("")} onSent={done} /> : null}
           {box === "delete" && (

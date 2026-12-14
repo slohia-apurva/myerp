@@ -17,6 +17,7 @@ import { Pager } from "./Pager";
 import { LedgerPosting, MissingLedgersPopup, missingLedgersOf, type MissingLedgers } from "./LedgerPosting";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Stock > Own Use: our own stock used inside the company, for the office, canteen,
  * maintenance, R&D, or damaged and thrown away (Sidharth, 2026-11-22, preview 9c in
@@ -419,6 +420,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
               <span className={pillClass(status)}>{e?.status_label ?? "New"}</span>
             </p>
           </div>
+          <FoldAllBoxes />
           {e?.status === "cancelled" && <p className="use-note">Cancelled: {e.cancel_reason}</p>}
           {cancelling && e && (
             <div className="use-note no-print">

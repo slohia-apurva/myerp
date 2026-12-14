@@ -18,6 +18,7 @@ import { useKept } from "./Keep";
 import { PackagesBox, type PackageRow } from "./GoodsReceipts";
 import { BAG_PRINT, BagLabelPrint, labelSize, type LabelSize } from "./GrnPrint";
 import { batchNumberOf, emptyPut, newKey, PutAwayEditor, PutAwayFolded, putsAmount, putsQty, q3, savedBatch, useBatches, type PutRow } from "./PutAway";
+import { FoldAllBoxes } from "./FoldAll";
 
 /** Entry > Stock > Opening Stock: the stock each store holds on the day the books begin (Sidharth,
  * 2026-12-01, mockups/opening-stock). Each line is one batch in one bin at its own rate, and that
@@ -552,6 +553,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
               <span className={pillClass(status)}>{e?.status_label ?? "New"}</span>
             </p>
           </div>
+          <FoldAllBoxes />
           {e?.status === "cancelled" && <p className="use-note">Cancelled: {e.cancel_reason}</p>}
           {cancelling && e && (
             <div className="use-note no-print">

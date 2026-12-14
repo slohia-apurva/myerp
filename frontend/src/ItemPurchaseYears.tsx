@@ -1,3 +1,4 @@
+import { useOpenRows } from "./FoldAll";
 import { useCallback, useState } from "react";
 import { api } from "./api";
 import { Section } from "./Brand";
@@ -100,7 +101,7 @@ export function ItemYearsBody(props: {
   setPage: (n: number) => void;
 }) {
   const { data, show } = props;
-  const [open, setOpen] = useState("");
+  const folds = useOpenRows();
   const y = data?.years;
   const labels = y?.labels ?? [];
   const n = labels.length;
@@ -196,8 +197,7 @@ export function ItemYearsBody(props: {
         year={(r, i) => (i === n - 1 ? <b>{shown(r.years[i], show)}</b> : shown(r.years[i], show))}
         growth={(r) => growthOf(r, show)}
         share={(r) => r.share}
-        open={open}
-        setOpen={setOpen}
+        folds={folds}
         fold={fold}
         sort={props.sort}
         setSort={(v) => {
