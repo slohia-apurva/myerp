@@ -2,6 +2,7 @@ import { FormEvent, Fragment, useCallback, useEffect, useLayoutEffect, useRef, u
 import { createPortal } from "react-dom";
 import { api, download, upload, type SignedIn } from "./api";
 import { Section } from "./Brand";
+import { ErrorNote } from "./ErrorNote";
 
 /**
  * Import, Export and Print for a masters screen: one standard set for every
@@ -105,7 +106,7 @@ export function useExchange(props: {
 
   const panel = (
     <>
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {open && (
         <ImportForm
           {...props}
@@ -211,7 +212,7 @@ export function usePrintMenu(props: {
   );
   const panel = (
     <>
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {sheet && <Printout sheet={sheet} onDone={closeSheet} />}
     </>
   );
@@ -870,7 +871,7 @@ function SteppedImport(props: ImportProps) {
           </p>
         </Section>
       )}
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       <div className="buttons">
         {stage === "ready" && progress && progress.total > 0 && (
           <button type="button" onClick={save}>
@@ -1009,7 +1010,7 @@ function OneGoImport(props: ImportProps) {
           {summary}
         </Section>
       )}
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       <div className="buttons">
         {outcome && !outcome.saved && outcome.errors.length === 0 ? (
           <button type="button" disabled={busy} onClick={() => send(true)}>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
 import type { MenuItem } from "./Exchange";
+import { ErrorNote } from "./ErrorNote";
 
 /** One column a list can show. `fixed` columns always show, first; `standard` ones show until the
  * person chooses their own. `search` names the server's column search for it (lists that search
@@ -182,7 +183,7 @@ function ChooseColumns<T>(props: { all: Column<T>[]; shown: string[]; onSave: (k
             </li>
           ))}
         </ul>
-        {error && <p className="error">{error}</p>}
+        <ErrorNote error={error} />
         <div className="popup-actions">
           <button type="button" onClick={() => run(order.filter((k) => on.has(k)))} disabled={on.size === 0}>
             Save

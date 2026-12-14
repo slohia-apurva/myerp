@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
@@ -15,6 +15,7 @@ import { useEntryList } from "./EntryList";
 import { Pager } from "./Pager";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { MoPicks, type Pick, type PickLine } from "./MoPicks";
+import { chosenTotal, MoBatches, type ChosenRow } from "./MoBatches";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { OperatorCopy } from "./OperatorCopy";
@@ -266,7 +267,7 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
           </>
         }
       />
-      {list.error && <p className="error">{list.error}</p>}
+      <ErrorNote error={list.error} />
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
@@ -455,8 +456,14 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const [reason, setReason] = useState("");
   const [files, setFiles] = useState(0);
   const [busy, setBusy] = useState(false);
+  // Batches chosen on a draft (preview 11b), per material in its stock unit; only changed ones are sent.
+  const [chosen, setChosen] = useState<Record<number, ChosenRow[]>>({});
+  const [changed, setChanged] = useState<Record<number, true>>({});
+  const [unfolded, setUnfolded] = useState<Record<number, true>>({});
   const take = useCallback((x: Order) => {
     setO(x);
+    setChosen(Object.fromEntries(x.lines.map((l) => [l.item, (l.picks ?? []).map((p) => ({ location: p.location, batch: p.batch, package: p.package, qty: p.qty }))])));
+    setChanged({});
     setFields(fieldsOf(x));
     setAdded(addedOf(x));
     setExpiryTyped(!!x.expiry_date && x.expiry_date !== expiryOf(str(x.pkd_date), str(x.best_before_value), x.best_before_unit));
@@ -553,6 +560,12 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
       best_before_value: num(fields.best_before_value),
       expiry_date: fields.expiry_date || null,
       added: added.filter((a) => a.item).map((a) => ({ item: Number(a.item), unit: Number(a.unit), total: a.total || "0" })),
+      picks: draft
+        ? Object.keys(changed)
+            .map(Number)
+            .filter((item) => (preview?.lines ?? []).some((l) => l.item === item) || added.some((a) => Number(a.item) === item))
+            .map((item) => ({ item, rows: chosen[item] ?? [] }))
+        : [],
       submit,
     };
     const current = o?.id ?? 0;
@@ -614,6 +627,50 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const bomLines = (shown?.lines ?? []).filter((l) => l.from_bom);
   const savedAdded = (o?.lines ?? []).filter((l) => !l.from_bom);
   const qtyNow = Number(fields.qty) || 0;
+  // Choosing batches on a draft (preview 11b): a ▸ on each material line opens its free stock by batch.
+  const choosing = mayEdit && draft && !!fields.branch;
+  const batchQuery = (item: number, unit: number) =>
+    new URLSearchParams({ item: String(item), unit: String(unit), branch: fields.branch, materials_from: fields.materials_from, customer: fields.customer, order: o ? String(o.id) : "" }).toString();
+  const unfold = (item: number) =>
+    setUnfolded((u) => {
+      const next = { ...u };
+      if (next[item]) delete next[item];
+      else next[item] = true;
+      return next;
+    });
+  const foldCell = (item: number) =>
+    choosing ? (
+      <td>
+        {item > 0 && (
+          <button type="button" className="fold" aria-label={unfolded[item] ? "Hide its batches" : "Show its batches"} aria-expanded={!!unfolded[item]} onClick={() => unfold(item)}>
+            {unfolded[item] ? "▾" : "▸"}
+          </button>
+        )}
+      </td>
+    ) : null;
+  const chosenCell = (item: number, unitName?: string) => {
+    if (!choosing) return null;
+    const got = chosenTotal(chosen[item]);
+    return <td className="num nowrap">{item > 0 && got > 0 ? `${plain(got)}${unitName ? ` ${unitName}` : ""}` : ""}</td>;
+  };
+  const batchRow = (item: number, unit: number, need: number, name: string) =>
+    choosing && item > 0 && unfolded[item] ? (
+      <tr>
+        <td colSpan={12} style={{ borderTop: 0, paddingTop: 0 }}>
+          <MoBatches
+            companyId={companyId}
+            query={batchQuery(item, unit)}
+            need={need}
+            itemName={name}
+            rows={chosen[item] ?? []}
+            onChange={(rows) => {
+              setChosen((c) => ({ ...c, [item]: rows }));
+              setChanged((c) => ({ ...c, [item]: true }));
+            }}
+          />
+        </td>
+      </tr>
+    ) : null;
   const unitOf = make?.units.find((u) => String(u.unit) === fields.unit);
   const title = o?.number ? `Manufacturing Order ${o.number}` : o ? "Manufacturing Order (Draft)" : "New Manufacturing Order";
   const sub = o?.submitted_at ? `Submitted as ${o.number} on ${at(o.submitted_at)}` : o ? `Draft made ${at(o.created_at)} · nothing reserved until saved` : "Nothing is saved until you press Save";
@@ -945,6 +1002,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               <table className="grid po-lines">
                 <thead>
                   <tr>
+                    {choosing && <th />}
                     <th>#</th>
                     <th style={{ minWidth: 200 }}>Material</th>
                     <th className="num">Per Unit</th>
@@ -953,6 +1011,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                     <th>Unit</th>
                     <th className="num">Issued</th>
                     <th className="num">Free Here</th>
+                    {choosing && <th className="num">Chosen</th>}
                     <th>Source</th>
                     <th />
                   </tr>
@@ -960,13 +1019,15 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                 <tbody>
                   {bomLines.length === 0 && (
                     <tr>
-                      <td colSpan={10} className="small">
+                      <td colSpan={choosing ? 12 : 10} className="small">
                         {fields.item ? (qtyNow > 0 ? "Working out the materials…" : "Type the quantity to see the materials.") : "Pick the item to make."}
                       </td>
                     </tr>
                   )}
                   {bomLines.map((l, k) => (
-                    <tr key={`b${l.item}`}>
+                    <Fragment key={`b${l.item}`}>
+                      <tr>
+                      {foldCell(l.item)}
                       <td>{k + 1}</td>
                       <td>
                         <b>{l.item_name}</b> <span className="pill">BOM</span>
@@ -980,9 +1041,12 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                       <td>{l.unit_name}</td>
                       <td className="num">{Number(l.issued) ? l.issued : ""}</td>
                       <td className="num">{l.free == null ? "" : l.short ? <b className="error">{l.free}</b> : l.free}</td>
+                      {chosenCell(l.item, l.stock_unit_name)}
                       <td className="small">{l.source_text}</td>
                       <td />
-                    </tr>
+                      </tr>
+                      {batchRow(l.item, l.unit, Number(l.required) - Number(l.issued), l.item_name)}
+                    </Fragment>
                   ))}
                   {mayEdit
                     ? added.map((a, k) => {
@@ -990,8 +1054,11 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                         const was = savedAdded.find((s) => String(s.item) === a.item);
                         const each = qtyNow > 0 ? Number(a.total || 0) / qtyNow : 0;
                         const setLine = (patch: Partial<Added>) => setAdded((ls) => ls.map((x) => (x.key === a.key ? { ...x, ...patch } : x)));
+                        const itemId = Number(a.item) || 0;
                         return (
-                          <tr key={a.key}>
+                          <Fragment key={a.key}>
+                          <tr>
+                            {foldCell(itemId)}
                             <td>{bomLines.length + k + 1}</td>
                             <td className="po-item">
                               <Combobox
@@ -1015,6 +1082,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                             </td>
                             <td className="num">{was && Number(was.issued) ? was.issued : ""}</td>
                             <td className="num">{was?.free == null ? "" : was.short ? <b className="error">{was.free}</b> : was.free}</td>
+                            {chosenCell(itemId, was?.stock_unit_name)}
                             <td className="small">{was?.source_text ?? ""}</td>
                             <td>
                               {!(was && Number(was.issued)) && (
@@ -1024,6 +1092,8 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                               )}
                             </td>
                           </tr>
+                          {a.unit && batchRow(itemId, Number(a.unit), Number(a.total) || 0, m?.name ?? was?.item_name ?? "")}
+                          </Fragment>
                         );
                       })
                     : savedAdded.map((l) => (
@@ -1060,7 +1130,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
             </p>
           </Fold>
           {o && open && <MoPicks<Order> orderId={o.id} lines={o.lines as PickLine[]} mayEdit={can(session, "create")} onSaved={take} />}
-          {o && draft && <p className="small">The materials are picked (bins, batches and packages) on Submit.</p>}
+          {o && draft && <p className="small">Batches chosen with ▸ above are held for this order from Save; materials with nothing chosen are picked by the rule on Submit.</p>}
           {(shown?.byproducts.length ?? 0) > 0 && (
             <Fold title="By-products" summary={`${shown?.byproducts.length} expected`}>
               <table className="grid po-lines">

@@ -256,8 +256,9 @@ class ManufacturingOrderLine(models.Model):
 class ManufacturingOrderPick(models.Model):
     """Where a material of a submitted order is to be taken from (Sidharth,
     2026-11-23, preview 17): one bin, batch and package each, in the item's
-    stock unit. Proposed on Submit by the pick list rule and changeable while
-    the order is open; an open order's picks are held for it."""
+    stock unit. Chosen on the draft (Sidharth, 2026-12-14, preview 11b) or
+    proposed on Submit by the pick list rule, and changeable while the order is
+    open; a draft or open order's picks are held for it."""
 
     order = models.ForeignKey(ManufacturingOrder, on_delete=models.CASCADE, related_name="picks")
     item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")

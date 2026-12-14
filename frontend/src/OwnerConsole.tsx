@@ -60,7 +60,7 @@ export function OwnerConsolePage() {
       <h1 className="login-logo">
         <Logo size={40} />
       </h1>
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {session === null ? (
         !error && <p>Loading…</p>
       ) : (
@@ -267,7 +267,7 @@ function Customers() {
       />
       {printing.panel}
       {done && <p className="note">{done}</p>}
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {t && (
         <div className="panel-card owner-stats">
           <div className="stats">

@@ -333,7 +333,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
       />
       {printAll.panel}
       {printFiltered.panel}
-      {excelError && <p className="error">{excelError}</p>}
+      <ErrorNote error={excelError} />
       <Section title="Show">
         <div className="row report-filters">
           <label>

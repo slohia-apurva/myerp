@@ -452,7 +452,7 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
           </>
         }
       />
-      {list.error && <p className="error">{list.error}</p>}
+      <ErrorNote error={list.error} />
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
@@ -629,7 +629,7 @@ function Shell({ title, companyId, error }: { title: string; companyId: number; 
   return (
     <section className="page">
       <PageHeader title={title} crumbs={[{ label: "Entry › Purchase › Purchase Order", href: base(companyId) }]} />
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
     </section>
   );
 }

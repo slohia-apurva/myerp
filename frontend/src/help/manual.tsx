@@ -147,13 +147,15 @@ export const MANUAL: Chapter[] = [
           file.
         </p>
 
-        <h3>When "Save" is refused</h3>
+        <h3>When "Save" or "Submit" is refused</h3>
         <p>
-          If a master form cannot be saved (a required box is empty, a name is
-          already taken, a value is not allowed), a "Can't save yet" popup opens
-          over the form. It lists each problem on its own line: the "Field" and
-          the "Problem". Nothing has been saved, and everything you typed is
-          kept.
+          If a form cannot be saved or an entry cannot be submitted (a required
+          box is empty, a name is already taken, a line has no rate, there is
+          not enough stock), a popup opens over the form. Its heading names the
+          button you pressed: "Can't save yet", "Can't submit yet", "Can't
+          cancel stock adjustment yet" and so on. It lists each problem on its
+          own line: the "Field" (or, on an entry, the "Line") and the
+          "Problem". Everything you typed is kept.
         </p>
         <ul>
           <li>
@@ -162,16 +164,27 @@ export const MANUAL: Chapter[] = [
             puts the cursor in it, with a green outline for a moment.
           </li>
           <li>
+            "Go to line" (on vouchers, orders and stock entries, for a problem
+            that names its line, such as "Line 2: give the rate of … new
+            batch") opens the "Items" box if it is folded, scrolls to that line
+            and puts the cursor in it, with a green outline for a moment.
+          </li>
+          <li>
             "Open “…”" (for a name that is already taken) opens the record that
             has it.
           </li>
           <li>"Close", or the Esc key, just closes the popup.</li>
         </ul>
         <p>
-          The same message also stays in red at the bottom of the form until you
-          save again. The popup is the same on every master: items, customers
-          and suppliers, ledgers, brands, units, item groups, users, companies,
-          branches and the rest.
+          The same message also stays in red on the form until you try again.
+          The popup is the same on every screen: masters (items, customers and
+          suppliers, ledgers, brands, units, item groups, users, companies,
+          branches and the rest), every entry screen (orders, goods receipts,
+          bills, invoices, stock adjustments, opening stock, transfers,
+          material issues, production entries, payments and the rest) and the
+          other buttons that change something, such as "Cancel", "Make Payment"
+          or "Email Supplier". A list or report that cannot load shows its
+          message in red only, without a popup.
         </p>
 
         <h3>The "Actions" menu</h3>
@@ -5373,9 +5386,28 @@ export const MANUAL: Chapter[] = [
           new one. Once an order uses a BOM version, that version's materials
           can no longer change.
         </p>
+        <h3>Choose batches on the draft</h3>
+        <p>
+          While the order is a draft, the "▸" at the left of each material line
+          opens "Free Stock By Batch": one row per bin and batch with its
+          "Expiry", "Area › Bin", "Bags", what is free and "Take". Tick a batch
+          to take all of its free quantity, or leave it unticked and type how
+          much to take (whole bags are taken first, then part of the next).
+          "Pick By Rule" fills it the way the rule would (earliest expiry
+          first), "Untick All" clears it, and the tick in the heading takes
+          every batch shown. Stock already held for another order or a pick
+          list shows greyed, with who holds it under "Held For". The total
+          under the rows shows what is chosen against what the order needs.
+          "Chosen" on the material line shows the total. From "Save" the
+          chosen bags are held for this order: no other order, pick list or
+          Material Issue can take them. A smaller quantity trims the choice;
+          cancelling the order lets them go. A material with nothing chosen is
+          picked by the rule on Submit.
+        </p>
         <h3>Pick the materials</h3>
         <p>
-          The order is its own pick list. On Submit each material gets its bins,
+          The order is its own pick list. On Submit each material keeps the
+          batches chosen on the draft; the others get their bins,
           batches and packages chosen by the same rule as a sales pick list:
           earliest expiry first, then oldest received; Quarantine and Rejected
           batches never; only from "Materials From" (else the whole branch); a

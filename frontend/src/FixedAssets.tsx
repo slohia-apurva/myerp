@@ -7,7 +7,7 @@ import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
-import { useOpenParam } from "./ErrorNote";
+import { useOpenParam, ErrorNote } from "./ErrorNote";
 import { exportSearch, useExchange } from "./Exchange";
 import { ActionCells, ActionHeads } from "./RowActions";
 import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
@@ -213,7 +213,7 @@ function AssetList(props: { companyId: number; session: SignedIn; canEdit: boole
           </>
         }
       />
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {io.panel}
       {columns.panel}
       <div className="side-layout">

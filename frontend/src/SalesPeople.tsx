@@ -4,7 +4,7 @@ import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
-import { useOpenParam } from "./ErrorNote";
+import { useOpenParam, ErrorNote } from "./ErrorNote";
 import { exportSearch, useExchange } from "./Exchange";
 import { ActionCells, ActionHeads } from "./RowActions";
 import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
@@ -186,7 +186,7 @@ function PeopleList(props: { session: SignedIn; canEdit: boolean }) {
           </>
         }
       />
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {io.panel}
       {columns.panel}
       <div className="side-layout">

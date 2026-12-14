@@ -318,7 +318,7 @@ function PlanList({
           </>
         }
       />
-      {list.error && <p className="error">{list.error}</p>}
+      <ErrorNote error={list.error} />
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>

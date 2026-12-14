@@ -403,7 +403,7 @@ function InvoiceList({ companyId, session }: { companyId: number; session: Signe
         actions={printing.menu([...(can(session, "create") ? [refreshNow] : []), ...printing.items, columns.item])}
       />
       <ErrorNote error={trackError} />
-      {list.error && <p className="error">{list.error}</p>}
+      <ErrorNote error={list.error} />
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>

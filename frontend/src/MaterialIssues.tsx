@@ -263,7 +263,7 @@ function EntryList({ kind, companyId, session }: { kind: Kind; companyId: number
           </>
         }
       />
-      {list.error && <p className="error">{list.error}</p>}
+      <ErrorNote error={list.error} />
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>

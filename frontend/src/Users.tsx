@@ -143,7 +143,7 @@ export function UsersPage({ session }: { session: SignedIn }) {
         <p className="small">
           People sign in with the Google account for their email address. Add them here first; nobody else can sign in.
         </p>
-        {error && <p className="error">{error}</p>}
+        <ErrorNote error={error} />
         {editing && (
           <UserForm
             key={editing === "new" ? `new-${copyOf?.id ?? ""}` : editing.id}
@@ -378,7 +378,7 @@ export function RolesPage({ session }: { session: SignedIn }) {
             ? "A role is a set of permissions. Owner can do everything and cannot be changed."
             : "Only an Owner can change roles."}
         </p>
-        {error && <p className="error">{error}</p>}
+        <ErrorNote error={error} />
         {editing && (
           <RoleForm
             key={editing === "new" ? `new-${copyOf?.id ?? ""}` : editing.id}

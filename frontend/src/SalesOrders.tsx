@@ -417,7 +417,7 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
           </>
         }
       />
-      {list.error && <p className="error">{list.error}</p>}
+      <ErrorNote error={list.error} />
       {printing.panel}
       {columns.panel}
       <div className={selected ? "side-layout" : "full-list"}>
@@ -558,7 +558,7 @@ function OrderFormTab({ companyId, form, session }: { companyId: number; form: s
   const shell = (msg?: string) => (
     <section className="page">
       <PageHeader title={title} crumbs={[{ label: CRUMB, href: base(companyId) }]} />
-      {msg && <p className="error">{msg}</p>}
+      <ErrorNote error={msg} />
     </section>
   );
   if (error) return shell(error);

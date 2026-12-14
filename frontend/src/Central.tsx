@@ -1004,7 +1004,7 @@ function LoadDialog(props: { picked: Picked; onClose: () => void }) {
             ) : (
               <p className="note">No problems found.</p>
             )}
-            {error && <p className="error">{error}</p>}
+            <ErrorNote error={error} />
             <div className="buttons">
               <button type="button" onClick={load}>
                 {problems.length > 0 ? "Load the rest" : "Load"}
@@ -1030,7 +1030,7 @@ function LoadDialog(props: { picked: Picked; onClose: () => void }) {
                 {problems.length} rows were left out. Download them, correct them and load the file again.
               </p>
             )}
-            {error && <p className="error">{error}</p>}
+            <ErrorNote error={error} />
             <div className="buttons">
               <button type="button" onClick={props.onClose}>
                 Close
@@ -1115,7 +1115,7 @@ function LoadLists() {
           </span>
         </label>
       </div>
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {picked && (
         <LoadDialog
           picked={picked}

@@ -6951,6 +6951,7 @@ table.report.owner-depts .dept-late .pill {
 /* Field names read in Title Case, as the form's labels do. */
 .save-error-field {
   text-transform: capitalize;
+  white-space: nowrap;
 }
 /* "Make Payment" from Accounts Payable (Payments.tsx MakePaymentPopup): one draft per supplier. */
 .popup.make-payment {
@@ -7293,6 +7294,27 @@ table.report.stock-summary .stock-summary-under {
   margin: 0;
 }
 
+/* "Free Stock By Batch" under a draft Manufacturing Order's material line (Sidharth, 2026-12-14,
+   preview mockups/manufacturing/11b): reuses the pick list grid look. */
+.mo-batches {
+  background: #f3f8f5;
+  border: 1px solid #cfe3d6;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 2px 0 10px;
+}
+.mo-batches-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  color: var(--green);
+}
+.mo-batches tr.mo-batches-held > td {
+  color: #9ca3af;
+}
+.mo-batches-ok {
+  color: var(--green);
 /* Stock Summary "Held" / "Free" and the amber "Held for …" line under a held batch (Sidharth,
    2026-12-14, preview mockups/stock-summary/13-stock-summary-held-preview.png). */
 table.report.stock-summary td.stock-held {

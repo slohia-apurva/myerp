@@ -21,6 +21,7 @@ import {
 import { NotificationBell } from "./Notifications";
 import { SignIn } from "./Login";
 import { helpTopicFor } from "./help/topic";
+import { ErrorNote } from "./ErrorNote";
 
 // Each screen is fetched when it is first opened, instead of everything in one
 // file of 1.35 MB before anything shows (2026-11-25). The browser then keeps it.
@@ -599,7 +600,7 @@ function Signed() {
       <h1 className="login-logo">
         <Logo size={40} />
       </h1>
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {session === null ? (
         !error && <p>Loading…</p>
       ) : (

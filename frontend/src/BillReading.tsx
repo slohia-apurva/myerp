@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { api } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { closeThisTab } from "./Create";
+import { ErrorNote } from "./ErrorNote";
 
 type Setting = {
   ocr: boolean;
@@ -84,7 +85,7 @@ export function BillReadingPage() {
           </>
         }
       />
-      {error && <p className="error">{error}</p>}
+      <ErrorNote error={error} />
       {s && (
         <form id="bill-reading-form" className="bill-reading" onSubmit={save}>
           <Section title="Free Reading (on This Server)">
