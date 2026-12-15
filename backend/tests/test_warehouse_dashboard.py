@@ -125,21 +125,36 @@ def test_needs_stock_view(world, alpha):
     assert got.status_code == 403
 
 
-def test_pending_despatch_one_line_per_pick_list(owner, seller, books):
-    """Each picked pick list is its own "Pending Despatch" line in To Do, and its
-    button opens the saved draft delivery note once there is one (Sidharth, 2026-12-15)."""
+def test_production_picking_shown_apart(owner, world):
+    """Manufacturing orders short of materials have their own rows, apart from the
+    despatch pick lists, so different people can take each (Sidharth, 2026-12-15)."""
+    from tests.test_manufacturing_orders import order, setup_boms, url
+
+    w = world
+    setup_boms(owner, w)
+    mo = call(owner, "post", url(w), order(w, submit=True)).json()
+    d = home(owner, w)
+    assert d["figures"]["mo"] == 1 and d["picks"] == [] and d["production_more"] == 0
+    [row] = d["production"]
+    assert (row["id"], row["number"], row["picked"], row["draft"]) == (
+        mo["id"],
+        mo["number"],
+        False,
+        None,
+    )
+    assert 0 < row["short"] <= row["lines"]
+
+
+def test_pending_despatch(owner, seller, books):
+    """A picked pick list counts as "Pending Despatch" in To Do, and its row in
+    "Pick Lists for Despatch" opens the saved draft note once there is one
+    (Sidharth, 2026-12-15)."""
     w = books
     receive(w, w["bin"], "300", "A-LATE", LATER)
     so, pl = picked_list(seller, w)
     d = home(owner, w)
-    assert "picked" not in todo(d)
-    assert d["figures"]["picked"] == 1 and d["despatch_more"] == 0
-    [line] = d["despatch"]
-    assert (line["id"], line["number"], line["order"], line["draft"]) == (
-        pl["id"],
-        pl["number"],
-        so["number"],
-        None,
-    )
+    assert todo(d)["picked"] == 1 and d["figures"]["picked"] == 1
+    [row] = d["picks"]
+    assert (row["id"], row["status"], row["draft"]) == (pl["id"], "picked", None)
     note = new_note(seller, pl)
-    assert home(owner, w)["despatch"][0]["draft"] == note["id"]
+    assert home(owner, w)["picks"][0]["draft"] == note["id"]

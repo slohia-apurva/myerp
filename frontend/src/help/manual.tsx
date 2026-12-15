@@ -584,31 +584,34 @@ export const MANUAL: Chapter[] = [
           <li>
             Six figures for today: "Goods Coming Today" (purchase order lines
             due today or already late), "To Pick" (open pick lists, with those
-            due today), "Picked, Not Sent" (no delivery note yet), "Transfers
+            due today), "Pending Despatch" (picked, no delivery note yet), "Transfers
             Arriving" (stock transfers on the way, with their bags), "MO
             Materials to Pick" (open manufacturing orders whose materials are
             not all issued) and "Batches Expiring" (within 30 days, with how
             many are in Quarantine).
           </li>
           <li>
-            "To Do" lists only what needs doing: draft goods receipts, pick
-            lists to pick, transfers to receive or to send, manufacturing
-            orders waiting for materials, customer goods (Stock Receipt and
-            Stock Delivery) drafts and batches in Quarantine for over 7 days.
-            Each line's button opens the list that holds the work.
+            "To Do" lists only what needs doing, one short line each: draft
+            goods receipts, pick lists to pick, "Pending Despatch" (pick lists
+            picked with no delivery note), transfers to receive or to send,
+            MOs waiting for materials, customer goods drafts and batches in
+            Quarantine for over 7 days. Each line's button opens the list that
+            holds the work.
           </li>
           <li>
-            "Pending Despatch" heads the To Do when pick lists are picked but
-            have no delivery note yet. Each such pick list has a line of its
-            own (pick list, order, customer, "Delivery by" and how late), with
-            "Make Delivery Note", or "Open Saved Draft" when a draft delivery
-            note is already saved. The first 10 show, soonest delivery first;
-            "Pick Lists" opens all of them.
+            In "Pick Lists for Despatch" a picked pick list has "Make Delivery
+            Note", or "Open Saved Draft" when a draft delivery note is already
+            saved.
           </li>
           <li>
             Below: "Goods Coming In: Late, Today and Next 3 Days" ("Receive"
             opens a new goods receipt for the order, or "Open Saved Draft" when
-            one is saved), "Pick Lists to Pick", "Transfers and Customer Goods",
+            one is saved), "Pick Lists for Despatch" (sales pick lists only),
+            "Materials to Pick for Production" (manufacturing orders still
+            short of materials, kept apart so different people can take
+            despatch and production: how many lines are short, "Start By",
+            "Picked" or "To Pick", and "Material Issue", or "Open Saved Draft"
+            when a draft issue is saved), "Transfers and Customer Goods",
             "Bags In and Out, Last 7 Days" (green in, gold out; today lighter),
             "Stock in My Stores by Item Group" (a pie of bags in stock by main
             item group) and "Batches Expiring or Held" (click a batch to trace
