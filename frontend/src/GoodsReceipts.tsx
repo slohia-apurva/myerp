@@ -1009,6 +1009,7 @@ function ReceiptForm(props: {
       <form id="grn-form" className="doc-page" onSubmit={onSubmit}>
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{sup?.name ?? "Pick a supplier"}</p>
             <p className="item-sub">
               <b>{r?.number || "Number given on Submit"}</b>
@@ -1017,7 +1018,6 @@ function ReceiptForm(props: {
               {orders.length > 0 && <span className="tag">Against {pending.filter((o) => orders.includes(o.id)).map((o) => o.number).join(", ") || r?.order_numbers.join(", ")}</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           {draftId && <BillCheckBox invoiceId={draftId} path={`v1/goods-receipts/${draftId}/challan-check/`} words={CHALLAN_WORDS} stamp={`${files}-${saves}`} canSeen={!!setup?.can_submit} />}
           <HoldBanner companyId={companyId} {...hold} entry="goods receipt" />
           <ErrorNote error={error} />
@@ -1654,6 +1654,7 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{r.supplier_name}</p>
             <p className="item-sub">
               <b>{r.number || "Number given on Submit"}</b>
@@ -1662,7 +1663,6 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
               {r.order_numbers.length > 0 && <span className="tag">Against {r.order_numbers.join(", ")}</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           {r.status === "cancelled" && <p className="use-note">Cancelled: {r.cancel_reason}</p>}
           {r.status === "submitted" && (r.bill_and_hold ?? []).length > 0 && <HeldNote companyId={companyId} rows={r.bill_and_hold ?? []} />}
           {cancelling && (

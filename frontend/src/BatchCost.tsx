@@ -559,24 +559,23 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
           </div>
         </div>
       )}
-      {data && (
-        <FoldAll
-          onExpand={() => {
-            setWithBatches(true);
-            setFlipped({});
-          }}
-          onCollapse={() => {
-            setWithBatches(false);
-            setFlipped({});
-            setOpen("");
-          }}
-        />
-      )}
       <div className="report-scroll">
         <table className="report pick batch-cost" data-title={title}>
           <thead>
             <tr>
-              <th className="no-print" data-no-search="" />
+              <th className="no-print fold-all-cell" data-no-search="">
+                <FoldAll
+                  onExpand={() => {
+                    setWithBatches(true);
+                    setFlipped({});
+                  }}
+                  onCollapse={() => {
+                    setWithBatches(false);
+                    setFlipped({});
+                    setOpen("");
+                  }}
+                />
+              </th>
               {shown.map((c) => (
                 <th key={c.key} className={c.num ? "num" : undefined} data-no-search={c.search ? undefined : ""}>
                   {columns.heading(c)}

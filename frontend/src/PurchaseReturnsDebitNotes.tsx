@@ -559,12 +559,15 @@ export function PurchaseReturnsDebitNotesPage({ companyId }: { companyId: number
           </button>
         ))}
       </div>
-      {lines && <FoldAll onExpand={() => folds.all(rows.map((r) => r.key))} onCollapse={folds.none} />}
       <div className="report-scroll">
         <table className="report pick item-analysis" data-title={title}>
           <thead>
             <tr>
-              {lines && <th className="no-print" data-no-search="" />}
+              {lines && (
+                <th className="no-print fold-all-cell" data-no-search="">
+                  <FoldAll onExpand={() => folds.all(rows.map((r) => r.key))} onCollapse={folds.none} />
+                </th>
+              )}
               {shown.map((c) => (
                 <th key={c.key} className={c.num ? "num" : undefined} data-no-search={c.search ? undefined : ""}>
                   {columns.heading(c)}

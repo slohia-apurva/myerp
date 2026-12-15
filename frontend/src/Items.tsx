@@ -902,7 +902,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
       {i && (
         <div className="side-layout">
           <div className="side-main">
-            <FoldAllBoxes />
+            <FoldAllBoxes className="fold-all-over" />
             <Fold
               open
               title="General"
@@ -1741,8 +1741,8 @@ function ItemForm(props: {
         </p>
       </div>
 
-        <FoldAll className="fold-all-bar" onExpand={() => sections.expand([...ITEM_SECTIONS])} onCollapse={sections.collapse} />
         <InUseNote lock={it?.lock} />
+        <FoldAll className="fold-all-over" onExpand={() => sections.expand([...ITEM_SECTIONS])} onCollapse={sections.collapse} />
         <ItemFold k="general" tab={sections} folds={folds}>
         {true && (
         <Section>

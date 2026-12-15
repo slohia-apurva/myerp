@@ -706,13 +706,13 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{e ? `${e.customer_name} · ${e.place_name}` : text.title}</p>
             <p className="item-sub">
               {e?.number && <b>{e.number}</b>}
               <span className={pillClass(status)}>{e?.status_label ?? "New"}</span>
             </p>
           </div>
-          <FoldAllBoxes />
           {e?.status === "cancelled" && <p className="use-note">Cancelled: {e.cancel_reason}</p>}
           {e?.delivery_note && (
             <p className="ok-note">

@@ -586,6 +586,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{head ? `${head.order_number} · ${head.order_item_name} · ${head.order_qty} ${head.order_unit_name}` : "Production Entry"}</p>
             <p className="item-sub">
               {e?.number && <b>{e.number}</b>}
@@ -594,7 +595,6 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
               {head?.customer_name && <span className="small">Job work for {head.customer_name}</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           {e?.status === "cancelled" && <p className="use-note">Cancelled: {e.cancel_reason}</p>}
           {cancelling && e && (
             <div className="use-note no-print">

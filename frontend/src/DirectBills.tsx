@@ -396,6 +396,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
       <form id="direct-form" className="doc-page" onSubmit={onSubmit}>
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{sup?.name ?? bill?.supplier_name ?? "Pick a supplier"}</p>
             <p className="item-sub">
               <b>{bill?.number || "Number given on Submit"}</b>
@@ -404,7 +405,6 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
               {fc && <span className="tag">Import · {currency}</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           <HoldBanner companyId={companyId} {...hold} entry="purchase invoice" />
           <ErrorNote error={error} />
           <Fold title="Supplier's Bill" open>

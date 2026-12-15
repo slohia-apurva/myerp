@@ -416,6 +416,7 @@ function PickView({ companyId, id, session }: { companyId: number; id: number; s
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{pick.customer_name}</p>
             <p className="item-sub">
               <b>
@@ -429,7 +430,6 @@ function PickView({ companyId, id, session }: { companyId: number; id: number; s
               <span className="tag">{pick.despatch_from}</span>
             </p>
           </div>
-          <FoldAllBoxes />
           {pick.status === "cancelled" && <p className="use-note">Cancelled: {pick.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

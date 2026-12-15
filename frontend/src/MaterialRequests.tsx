@@ -366,6 +366,7 @@ function RequestForm({ companyId, title, req }: { companyId: number; title: stri
       <form id="mr-form" className="doc-page" onSubmit={onSubmit}>
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{opts?.customers.find((c) => String(c.id) === customer)?.name || req?.customer_name || "Material Request"}</p>
             <p className="item-sub">
               <b>{req?.number || "Number given on Submit"}</b>
@@ -373,7 +374,6 @@ function RequestForm({ companyId, title, req }: { companyId: number; title: stri
               {req?.sales_order_number && <span className="tag">For Sales Order {req.sales_order_number}</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Request" open>
             <p className="small">
@@ -720,6 +720,7 @@ function RequestView({ companyId, id, can }: { companyId: number; id: number; ca
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{r.customer_name}</p>
             <p className="item-sub">
               <b>{r.number || "Number given on Submit"}</b>
@@ -727,7 +728,6 @@ function RequestView({ companyId, id, can }: { companyId: number; id: number; ca
               {live && <span className="tag">{`${r.lines_received} of ${r.lines_count} received`}</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           <ErrorNote error={error} />
           {live && !r.mailed && box !== "mail" && <p className="use-note">Not mailed yet. Press "Email Customer" to send it.</p>}
           {r.mailed && <p className="use-note">{`${r.mailed.text} on ${showDate(r.mailed.at)} at ${timeOf(r.mailed.at)} by ${r.mailed.by}.`}</p>}

@@ -159,22 +159,22 @@ export function BalanceSheetPage({ companyId }: { companyId: number }) {
           </Section>
           <ErrorNote error={error} />
           {data && (
-            <FoldAll
-              onExpand={() => {
-                setAll(true);
-                setOpened(new Set());
-              }}
-              onCollapse={() => {
-                setAll(false);
-                setOpened(new Set());
-              }}
-            />
-          )}
-          {data && (
             <table className="report fin-statement" data-title="Balance Sheet">
               <thead>
                 <tr>
-                  <th>Particulars</th>
+                  <th>
+                    <FoldAll
+                      onExpand={() => {
+                        setAll(true);
+                        setOpened(new Set());
+                      }}
+                      onCollapse={() => {
+                        setAll(false);
+                        setOpened(new Set());
+                      }}
+                    />
+                    Particulars
+                  </th>
                   <th className="fin-note">Note No.</th>
                   <th className="num">As on {dmy(data.as_on)} {unit}</th>
                   {compared && (
@@ -515,22 +515,22 @@ export function ProfitAndLossPage({ companyId }: { companyId: number }) {
           </Section>
           <ErrorNote error={error} />
           {data && (
-            <FoldAll
-              onExpand={() => {
-                setAll(true);
-                setOpened(new Set());
-              }}
-              onCollapse={() => {
-                setAll(false);
-                setOpened(new Set());
-              }}
-            />
-          )}
-          {data && (
             <table className="report fin-statement" data-title="Profit and Loss Account">
               <thead>
                 <tr>
-                  <th>Particulars</th>
+                  <th>
+                    <FoldAll
+                      onExpand={() => {
+                        setAll(true);
+                        setOpened(new Set());
+                      }}
+                      onCollapse={() => {
+                        setAll(false);
+                        setOpened(new Set());
+                      }}
+                    />
+                    Particulars
+                  </th>
                   <th className="fin-note">Note No.</th>
                   <th className="num">
                     {period(data.from, data.to)} {unit}

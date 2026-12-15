@@ -480,12 +480,13 @@ export function ItemPurchaseAnalysisPage({ companyId }: { companyId: number }) {
           </div>
         </div>
       )}
-      <FoldAll onExpand={() => folds.all((data?.results ?? []).map((r) => r.key))} onCollapse={folds.none} />
       <div className="report-scroll">
         <table className="report pick item-analysis" data-title={title}>
           <thead>
             <tr>
-              <th className="no-print" data-no-search="" />
+              <th className="no-print fold-all-cell" data-no-search="">
+                <FoldAll onExpand={() => folds.all((data?.results ?? []).map((r) => r.key))} onCollapse={folds.none} />
+              </th>
               {shown.map((c) => (
                 <th key={c.key} className={c.num ? "num" : undefined} data-no-search={c.search ? undefined : ""}>
                   {columns.heading(c)}

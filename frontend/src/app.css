@@ -7268,72 +7268,65 @@ table.report.stock-summary .stock-summary-under {
   white-space: pre-line;
 }
 
-/* "Expand All" / "Collapse All" (Sidharth, 2026-12-14, mockups/collapse-all/1 and 2): one pair of
- * grey outline buttons, at the top left of a report table with ▸ rows and at the top right above
- * the folding boxes of entry and master screens. */
+/* "Expand All" / "Collapse All" (Sidharth, 2026-12-14; made small 2026-12-15, mockups/collapse-all/3):
+ * two small icon buttons, named on hover. On a report they sit in the empty heading cell above
+ * the ▸ column; on an entry screen at the right end of its title box; on the item and party pages
+ * over the right end of the first box's title strip. They never take a row of their own. */
 .fold-all {
   display: inline-flex;
-  gap: 8px;
+  gap: 3px;
   align-items: center;
-  margin: 0 0 8px;
+  vertical-align: middle;
 }
-.fold-all button {
+.fold-all button,
+.fold-all button.link {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  border-radius: 5px;
+  color: var(--green);
+  background: #fff;
 }
-.fold-all-bar {
-  display: flex;
-  justify-content: flex-end;
-  margin: 0;
+th.fold-all-cell {
+  width: 1%;
+  white-space: nowrap;
+  padding-left: 4px;
+  padding-right: 4px;
 }
-.fold-all-bar[hidden] {
+th > .fold-all:not(:only-child) {
+  margin-right: 6px;
+}
+.fold-all-at[hidden] {
   display: none;
 }
-.fold-all-bar .fold-all {
-  margin: 0;
+.doc-head:has(> .fold-all-head:not([hidden])) {
+  position: relative;
+  padding-right: 72px;
 }
-
-/* "Free Stock By Batch" under a draft Manufacturing Order's material line (Sidharth, 2026-12-14,
-   preview mockups/manufacturing/11b): reuses the pick list grid look. */
-.mo-batches {
-  background: #f3f8f5;
-  border: 1px solid #cfe3d6;
-  border-radius: 8px;
-  padding: 10px 14px;
-  margin: 2px 0 10px;
+.doc-head > .fold-all-head {
+  position: absolute;
+  top: 8px;
+  right: 10px;
 }
-.mo-batches-head {
+/* Over the first box: no height of its own, the icons sit in the right end of its title strip. */
+.fold-all-over {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-  color: var(--green);
+  justify-content: flex-end;
+  height: 0;
+  margin-bottom: -10px; /* takes back the 10px gap of the column it stands in */
+  position: relative;
+  z-index: 1;
 }
-.mo-batches tr.mo-batches-held > td {
-  color: #9ca3af;
+.fold-all-over > .fold-all,
+span.fold-all.fold-all-over {
+  transform: translateY(8px);
+  margin-right: 10px;
 }
-.mo-batches-ok {
-  color: var(--green);
-}
-
-/* Stock Summary "Held" / "Free" and the amber "Held for …" line under a held batch (Sidharth,
-   2026-12-14, preview mockups/stock-summary/13-stock-summary-held-preview.png). */
-table.report.stock-summary td.stock-held {
-  color: #92400e;
-  font-weight: 600;
-}
-table.report.stock-summary td.stock-free {
-  color: var(--green);
-  font-weight: 600;
-}
-table.report.stock-summary tr.stock-held-for > td {
-  background: #fffbeb;
-  color: #92400e;
-  font-size: 12.5px;
-  border-top: 0;
-  padding-top: 2px;
-}
-table.report.stock-summary td.stock-held-who {
-  text-align: right;
+.fold-all-over + .fold > summary,
+.fold-all-over + .fold > .fold-head {
+  padding-right: 72px;
 }

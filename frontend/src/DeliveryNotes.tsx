@@ -536,6 +536,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{note.customer_name}</p>
             <p className="item-sub">
               {note.number && <b>{note.number}</b>}
@@ -570,7 +571,6 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
               </span>
             </p>
           </div>
-          <FoldAllBoxes />
           {draft && <p className="ok-note">Filled from the picked list: every bin, batch and quantity the stores picked. Lower a quantity to send less; the rest stays pending on the order.</p>}
           {note.status === "cancelled" && <p className="use-note">Cancelled: {note.cancel_reason}</p>}
           {note.bill_and_hold && (

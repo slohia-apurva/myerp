@@ -1084,6 +1084,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
       <form id="po-form" className="doc-page" onSubmit={onSubmit}>
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{sup?.name ?? "Pick a supplier"}</p>
             <p className="item-sub">
               <b>{order?.number || "Number given on Submit"}</b>
@@ -1091,7 +1092,6 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
               {br && <span className="tag">{br.name}</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           <HoldBanner companyId={companyId} {...hold} entry="purchase order" />
           <ErrorNote error={error} />
           {revising && (
@@ -2151,6 +2151,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{order.supplier_name}</p>
             <p className="item-sub">
               <b>{order.number || "Number given on Submit"}</b>
@@ -2158,7 +2159,6 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               <span className="tag">{order.branch_name}</span>
             </p>
           </div>
-          <FoldAllBoxes />
           {order.status === "cancelled" && <p className="use-note">Cancelled: {order.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

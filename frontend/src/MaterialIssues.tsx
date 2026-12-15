@@ -610,6 +610,7 @@ function EntryView({ kind, companyId, id, session }: { kind: Kind; companyId: nu
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{head ? `${orderNumber} · ${head.order_item_name} · ${head.order_qty} ${head.order_unit_name}` : t.title}</p>
             <p className="item-sub">
               {e?.number && <b>{e.number}</b>}
@@ -617,7 +618,6 @@ function EntryView({ kind, companyId, id, session }: { kind: Kind; companyId: nu
               {head?.customer_name && <span className="small">Job work for {head.customer_name}</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           {e?.status === "cancelled" && <p className="use-note">Cancelled: {e.cancel_reason}</p>}
           {cancelling && e && (
             <div className="use-note no-print">

@@ -628,12 +628,12 @@ export function GoodsDueReorderPage({ companyId }: { companyId: number }) {
           . Check and submit each one.
         </p>
       )}
-      {due && <FoldAll onExpand={() => folds.all(rows.map((r) => r.key))} onCollapse={folds.none} />}
       <div className="report-scroll">
         <table className="report pick item-analysis" data-title={title}>
           <thead>
             <tr>
-              <th className="no-print" data-no-search="">
+              <th className="no-print fold-all-cell" data-no-search="">
+                {due && <FoldAll onExpand={() => folds.all(rows.map((r) => r.key))} onCollapse={folds.none} />}
                 {!due && (
                   <input
                     type="checkbox"

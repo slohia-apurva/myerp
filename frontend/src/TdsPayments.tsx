@@ -412,6 +412,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
       <form id="tdsp-form" className="doc-page" onSubmit={onSubmit}>
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">TDS of {due?.month_label ?? "…"}</p>
             <p className="item-sub">
               <b>{p?.number || "Number given on Submit"}</b>
@@ -419,7 +420,6 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
               {due && <span className="tag">Due {dmy(due.due_date)}</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Payment" open>
             <p className="small">
@@ -702,6 +702,7 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">TDS of {p.month_label}</p>
             <p className="item-sub">
               <b>{p.number || "Number given on Submit"}</b>
@@ -709,7 +710,6 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
               {p.status === "submitted" && <span className={p.challan_in ? "pill on" : "tag"}>{p.challan_in ? "Challan In" : "Challan not filled in"}</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           {p.status === "cancelled" && <p className="use-note">Cancelled: {p.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">
