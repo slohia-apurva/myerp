@@ -9738,7 +9738,7 @@ export const MANUAL: Chapter[] = [
             sales bill, with "Bill Value ₹" before GST, the number of "Expense
             Bills", "Expenses ₹", "% of Bill" and, for purchases, "Value With
             Expenses ₹" as a guide to the landed cost. The books and stock
-            values stay as posted. It is also under Reports › Sales.
+            values stay as posted. It is also under Reports › Sales › Registers.
           </li>
           <li>
             Click the arrow at the left of a line to see its expense bills under
@@ -10657,9 +10657,15 @@ export const MANUAL: Chapter[] = [
     body: (
       <>
         <p>
-          Click "Reports" in the top menu and point at "Sales". These reports
-          show the company picked at the top right. Anyone whose role may see
-          sales entries can open them. Each one has the "Actions ▾" button with
+          Click "Reports" in the top menu and point at "Sales". The sales
+          reports sit in groups, each opening its own list to the right:
+          "Orders and Despatch" (Pending Sales Orders, Pending Despatch),
+          "Registers", "Item-wise", "Customer-wise", "Salesman-wise",
+          "Receivables" (Accounts Receivable), "GST and E-invoice" and "MIS".
+          A report shown greyed with "(coming next)" is not built yet. For
+          example, Reports › Sales › Orders and Despatch › "Pending Sales
+          Orders". These reports show the company picked at the top right.
+          Anyone whose role may see sales entries can open them. Each one has the "Actions ▾" button with
           "Choose Columns…", "Print", "Download PDF" and "Export to Excel".
           Print, PDF and Excel take every row that matches, not only the page on
           screen.
