@@ -422,28 +422,79 @@ export function ReportsMenu(props: {
     ],
     [
       "Sales",
+      // Grouped as Purchase is (Sidharth, 2026-12-15, preview
+      // mockups/sales-reports-menu/1); a blank link is shown greyed, as coming next.
       [
         [
-          "Pending Sales Orders",
-          `#/companies/${id}/pending-sales-orders`,
-          !!props.sales,
+          "Orders and Despatch",
+          [
+            [
+              "Pending Sales Orders",
+              `#/companies/${id}/pending-sales-orders`,
+              !!props.sales,
+            ],
+            [
+              "Pending Despatch",
+              `#/companies/${id}/pending-despatch`,
+              !!props.sales || !!props.stock,
+            ],
+            ["Sales Order Tracker", "", !!props.sales],
+            ["Order, Delivery and Bill Match", "", !!props.sales],
+          ],
         ],
         [
-          "Pending Despatch",
-          `#/companies/${id}/pending-despatch`,
-          !!props.sales || !!props.stock,
+          "Registers",
+          [
+            ["Sales Register", "", !!props.sales],
+            ["Sales Returns and Credit Notes", "", !!props.sales],
+            // The same report, purchase and sales bills together (Reports › Purchase).
+            [
+              "Expenses Against Bills",
+              `#/companies/${id}/expenses-against-bills`,
+              !!props.purchase,
+            ],
+          ],
         ],
         [
-          "Accounts Receivable",
-          `#/companies/${id}/accounts-receivable`,
-          !!props.sales,
+          "Item-wise",
+          [
+            ["Item-wise Sales Analysis", "", !!props.sales],
+            ["Gross Margin", "", !!props.sales],
+            ["Sales Price History", "", !!props.sales],
+            ["Rate Variance", "", !!props.sales],
+          ],
         ],
-        // The same report, purchase and sales bills together (Reports › Purchase).
         [
-          "Expenses Against Bills",
-          `#/companies/${id}/expenses-against-bills`,
-          !!props.purchase,
+          "Customer-wise",
+          [
+            ["Customer-wise Sales Summary", "", !!props.sales],
+            ["Customers Gone Quiet", "", !!props.sales],
+          ],
         ],
+        [
+          "Salesman-wise",
+          [["Salesman-wise Sales and Commission", "", !!props.sales]],
+        ],
+        [
+          "Receivables",
+          [
+            [
+              "Accounts Receivable",
+              `#/companies/${id}/accounts-receivable`,
+              !!props.sales,
+            ],
+            ["Payment Due and Cash Inflow", "", !!props.sales],
+          ],
+        ],
+        [
+          "GST and E-invoice",
+          [
+            ["GSTR-1 Return", "", !!props.sales],
+            ["E-invoice and E-way Bill Status", "", !!props.sales],
+            ["TDS Deducted by Customers", "", !!props.sales],
+          ],
+        ],
+        ["MIS", [["Sales MIS", "", !!props.sales]]],
       ],
     ],
     [
