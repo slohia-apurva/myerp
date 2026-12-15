@@ -10653,14 +10653,14 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Register: every submitted invoice with its GST and e-invoice. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
           Click "Reports" in the top menu and point at "Sales". The sales
           reports sit in groups, each opening its own list to the right:
           "Orders and Despatch" (Pending Sales Orders, Pending Despatch),
-          "Registers" (Sales Register), "Item-wise", "Customer-wise", "Salesman-wise",
+          "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise", "Customer-wise", "Salesman-wise",
           "Receivables" (Accounts Receivable), "GST and E-invoice" and "MIS".
           A report shown greyed with "(coming next)" is not built yet. For
           example, Reports › Sales › Orders and Despatch › "Pending Sales
@@ -10758,6 +10758,44 @@ export const MANUAL: Chapter[] = [
             a credit note), "Bill From", "Salesman", "E-way Bill No", "Due
             Date" and "Round Off ₹". "Print" and "Download PDF" give the
             coloured register; "Schedule Email…" mails it on a schedule.
+          </li>
+        </ul>
+        <h3>Sales Returns and Credit Notes</h3>
+        <ul>
+          <li>
+            Reports › Sales › Registers › "Sales Returns and Credit Notes" lists
+            every submitted credit note dated in the period ("Date From" and
+            "To"), of its three kinds: "Goods come back", "Goods not coming
+            back" and "Rate Difference". Each line shows the "Credit Note",
+            "Customer · GSTIN", "Against Invoice" (with the invoice date and its
+            salesman), "Kind · Reason" (for "Damaged in transit" also the
+            invoice's transporter), "Taxable ₹", "GST ₹", "Total ₹", "Goods Back
+            at Cost ₹" (the stock value that came back) and "E-invoice" ("IRN
+            ✓", "No IRN", or "not needed" for a B2C customer).
+          </li>
+          <li>
+            Pick a "Kind", a "Reason", a "Customer", a "Salesman" or a "Branch"
+            to see only those. "Show Cancelled" adds cancelled notes in grey;
+            they never count in the totals. Click ▸ to see a note's lines: the
+            item, the "Batch", the bin it went "Back Into", the qty, rate,
+            taxable value, GST, cost and the bag numbers.
+          </li>
+          <li>
+            The boxes at the top give the count, "Taxable ₹" (returns, not
+            back, rate), "GST Taken Back ₹", "Goods Back at Cost ₹", "Returns %
+            of Sales" (the credit against the taxable value invoiced in the same
+            dates, with the same days last year as "was") and "No IRN"
+            (credit notes of registered customers without their e-invoice).
+          </li>
+          <li>
+            "Group By" gives one line per "Customer", "Reason", "Item" (with the
+            qty), "Salesman" or "Month" instead of one per note. Under the list:
+            "By Kind and Reason", "By Customer" (with the credit as a share of
+            that customer's sales in the dates) and "Watch": customers whose
+            credits are over 5% of their sales, notes with no IRN, two or more
+            "Damaged in transit" notes with the same transporter, and an item
+            that came back three times or more. "Print" and "Download PDF" give
+            the coloured list; "Schedule Email…" mails it on a schedule.
           </li>
         </ul>
         <h3>Accounts Receivable</h3>

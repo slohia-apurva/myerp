@@ -450,7 +450,11 @@ export function ReportsMenu(props: {
               `#/companies/${id}/sales-register`,
               !!props.sales,
             ],
-            ["Sales Returns and Credit Notes", "", !!props.sales],
+            [
+              "Sales Returns and Credit Notes",
+              `#/companies/${id}/sales-returns-credit-notes`,
+              !!props.sales,
+            ],
             // The same report, purchase and sales bills together (Reports › Purchase).
             [
               "Expenses Against Bills",
