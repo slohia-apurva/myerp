@@ -607,9 +607,9 @@ export const MANUAL: Chapter[] = [
             Below: "Goods Coming In: Late, Today and Next 3 Days" ("Receive"
             opens a new goods receipt for the order, or "Open Saved Draft" when
             one is saved), "Pick Lists for Despatch" (sales pick lists only),
-            "Materials to Pick for Production" (manufacturing orders still
-            short of materials, kept apart so different people can take
-            despatch and production: how many lines are short, "Start By",
+            "Pick Lists for Internal Transfer" (materials to pick for
+            manufacturing orders still short of them, kept apart so different
+            people can take despatch and production: how many lines are short, "Start By",
             "Picked" or "To Pick", and "Material Issue", or "Open Saved Draft"
             when a draft issue is saved), "Transfers and Customer Goods",
             "Bags In and Out, Last 7 Days" (green in, gold out; today lighter),

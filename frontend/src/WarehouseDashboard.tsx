@@ -325,9 +325,9 @@ export function WarehouseDashboard({ session, companyId, tabs }: { session: Sign
                 </table>
               )}
             </Box>
-            <Box title="Materials to Pick for Production" link="Manufacturing Orders" href={`${base}/manufacturing-orders?show=open`}>
+            <Box title="Pick Lists for Internal Transfer" link="Manufacturing Orders" href={`${base}/manufacturing-orders?show=open`}>
               {data.production.length === 0 ? (
-                <p className="small">No manufacturing orders waiting for materials.</p>
+                <p className="small">No materials to pick for manufacturing orders.</p>
               ) : (
                 <table className="report">
                   <thead>
