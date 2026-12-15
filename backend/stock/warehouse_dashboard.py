@@ -30,7 +30,7 @@ from core.api import Signed
 from core.models import Batch, Branch, Notification, Package, SalesPerson
 from manufacturing.models import ManufacturingOrder
 from posting.models import StockMove
-from selling.models import DeliveryNoteBin, PickList
+from selling.models import DeliveryNote, DeliveryNoteBin, PickList
 from selling.sales_dashboard import GROUP_SLICES, _root_names
 from stock.models import CustomerStock, CustomerStockBin, OwnUseBin, StockTransfer, StockTransferBin
 from stock.transfers import _check, _company
@@ -42,6 +42,7 @@ QUARANTINE_DAYS = 7  # a batch held longer than this goes on the To Do list
 DAYS = 7  # bags in and out
 GOODS_ROWS = 8
 PICK_ROWS = 8
+DESPATCH_ROWS = 10  # picked pick lists listed one by one in To Do
 MOVE_ROWS = 6
 BATCH_ROWS = 6
 
@@ -363,13 +364,6 @@ def dashboard(request, company, params) -> dict:
             "Scan Picking",
         ),
         (
-            "picked",
-            picked.count(),
-            "Pick lists picked, delivery note not made",
-            "pick-lists?show=picked",
-            "Make Delivery Notes",
-        ),
-        (
             "arriving",
             len(arriving),
             "Stock transfers on the way to receive",
@@ -411,6 +405,30 @@ def dashboard(request, company, params) -> dict:
             "#/batches",
             "Batches",
         ),
+    ]
+
+    # Pending Despatch (Sidharth 2026-12-15): each picked pick list is its own To Do line,
+    # with "Make Delivery Note", or "Open Saved Draft" when a draft note already waits.
+    despatch_picks = list(
+        picked.select_related("order", "order__customer").order_by("order__delivery_date", "id")
+    )
+    shown = [p.pk for p in despatch_picks[:DESPATCH_ROWS]]
+    note_drafts = dict(
+        DeliveryNote.objects.filter(status=DeliveryNote.DRAFT, pick_list_id__in=shown).values_list(
+            "pick_list_id", "pk"
+        )
+    )
+    despatch = [
+        {
+            "id": p.pk,
+            "number": p.number,
+            "order": p.order.number,
+            "customer": p.order.customer.name,
+            "delivery": p.order.delivery_date,
+            "days": (p.order.delivery_date - today).days if p.order.delivery_date else None,
+            "draft": note_drafts.get(p.pk),
+        }
+        for p in despatch_picks[:DESPATCH_ROWS]
     ]
 
     def goods_status(ln) -> str:
@@ -464,7 +482,7 @@ def dashboard(request, company, params) -> dict:
             "goods_late": len(late),
             "to_pick": len(to_pick),
             "pick_today": len(pick_today),
-            "picked": picked.count(),
+            "picked": len(despatch_picks),
             "arriving": len(arriving),
             "arriving_from": sorted({t.from_branch.name for t in arriving}),
             "arriving_bags": arriving_bags,
@@ -476,6 +494,8 @@ def dashboard(request, company, params) -> dict:
             {"key": k, "count": n, "text": t, "link": link, "button": b}
             for k, n, t, link, b in todo
         ],
+        "despatch": despatch,
+        "despatch_more": max(0, len(despatch_picks) - DESPATCH_ROWS),
         "goods": [
             {
                 "order_id": ln.order_id,

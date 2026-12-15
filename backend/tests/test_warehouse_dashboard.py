@@ -11,6 +11,7 @@ import pytest
 from accounts.models import User
 from core.models import Batch, Package, WarehouseLocation
 from tenancy.context import use_tenant
+from tests.test_delivery_notes import LATER, books, new_note, picked_list  # noqa: F401
 from tests.test_pick_lists import receive, submit
 from tests.test_sales_orders import (  # noqa: F401
     TODAY,
@@ -122,3 +123,23 @@ def test_needs_stock_view(world, alpha):
     nobody = client_for(alpha, "nobody@x.in", "nothing")
     got = call(nobody, "get", f"companies/{w['company']}/warehouse-dashboard/")
     assert got.status_code == 403
+
+
+def test_pending_despatch_one_line_per_pick_list(owner, seller, books):
+    """Each picked pick list is its own "Pending Despatch" line in To Do, and its
+    button opens the saved draft delivery note once there is one (Sidharth, 2026-12-15)."""
+    w = books
+    receive(w, w["bin"], "300", "A-LATE", LATER)
+    so, pl = picked_list(seller, w)
+    d = home(owner, w)
+    assert "picked" not in todo(d)
+    assert d["figures"]["picked"] == 1 and d["despatch_more"] == 0
+    [line] = d["despatch"]
+    assert (line["id"], line["number"], line["order"], line["draft"]) == (
+        pl["id"],
+        pl["number"],
+        so["number"],
+        None,
+    )
+    note = new_note(seller, pl)
+    assert home(owner, w)["despatch"][0]["draft"] == note["id"]

@@ -592,11 +592,18 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             "To Do" lists only what needs doing: draft goods receipts, pick
-            lists to pick or picked with no delivery note, transfers to receive
-            or to send, manufacturing orders waiting for materials, customer
-            goods (Stock Receipt and Stock Delivery) drafts and batches in
-            Quarantine for over 7 days. Each line's button opens the list that
-            holds the work.
+            lists to pick, transfers to receive or to send, manufacturing
+            orders waiting for materials, customer goods (Stock Receipt and
+            Stock Delivery) drafts and batches in Quarantine for over 7 days.
+            Each line's button opens the list that holds the work.
+          </li>
+          <li>
+            "Pending Despatch" heads the To Do when pick lists are picked but
+            have no delivery note yet. Each such pick list has a line of its
+            own (pick list, order, customer, "Delivery by" and how late), with
+            "Make Delivery Note", or "Open Saved Draft" when a draft delivery
+            note is already saved. The first 10 show, soonest delivery first;
+            "Pick Lists" opens all of them.
           </li>
           <li>
             Below: "Goods Coming In: Late, Today and Next 3 Days" ("Receive"

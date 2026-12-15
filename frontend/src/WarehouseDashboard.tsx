@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
+import { deliveryBase, makeDeliveryNote } from "./DeliveryNotes";
 import { ErrorNote } from "./ErrorNote";
 import { openTab } from "./Master";
 import { useKept } from "./Keep";
@@ -16,6 +17,7 @@ import { dmy } from "./Reports";
 
 type Todo = { key: string; count: number; text: string; link: string; button: string };
 type Goods = { order_id: number; number: string; supplier: string; item: string; pending: string; unit: string; expected: string; late: number; days: number; status: "late" | "today" | "soon"; draft: number | null };
+type Despatch = { id: number; number: string; order: string; customer: string; delivery: string | null; days: number | null; draft: number | null };
 type Pick = { id: number; number: string; order_id: number; order: string; customer: string; lines: number; delivery: string | null; days: number | null; status: string };
 type Moving = { key: string; id: number; number: string; page: string; from: string; bags: number; status: string; pill: string; note: string };
 type BagDay = { day: string; short: string; in: number; out: number; part: boolean };
@@ -40,6 +42,8 @@ type Home = {
     quarantine: number;
   };
   todo: Todo[];
+  despatch: Despatch[];
+  despatch_more: number;
   goods: Goods[];
   goods_more: number;
   picks: Pick[];
@@ -117,6 +121,8 @@ export function WarehouseDashboard({ session, companyId, tabs }: { session: Sign
   const f = data?.figures;
   const day = data ? new Date(`${data.today}T00:00:00`).toLocaleDateString("en-GB", { weekday: "long" }) : "";
   const todo = (data?.todo ?? []).filter((t) => t.count > 0);
+  const despatch = data?.despatch ?? [];
+  const canDespatch = may("sales.create") || may("stock.create");
   const storeName = data?.stores.find((s) => String(s.id) === store)?.name;
   const href = (link: string) => (link.startsWith("#") ? link : `${base}/${link}`);
   const canReceive = may("stock.create") || may("purchase.create");
@@ -198,11 +204,62 @@ export function WarehouseDashboard({ session, companyId, tabs }: { session: Sign
           </div>
           <div className="mis-grid two">
             <Box title="To Do">
-              {todo.length === 0 ? (
+              {todo.length === 0 && despatch.length === 0 ? (
                 <p className="small">Nothing to do. All clear.</p>
               ) : (
                 <table className="report home-todo">
                   <tbody>
+                    {despatch.length > 0 && (
+                      <tr>
+                        <td className="todo-count">
+                          <span>{f?.picked}</span>
+                        </td>
+                        <td>
+                          <b>Pending Despatch</b>: pick lists picked, delivery note not made
+                        </td>
+                        <td className="num">
+                          <button type="button" className="secondary" onClick={() => openTab(`${base}/pick-lists?show=picked`)}>
+                            Pick Lists
+                          </button>
+                        </td>
+                      </tr>
+                    )}
+                    {despatch.map((d) => (
+                      <tr key={`d${d.id}`} className="todo-sub">
+                        <td />
+                        <td>
+                          <Go className="nowrap" href={`${base}/pick-lists?view=${d.id}`}>{d.number}</Go> · {d.order}
+                          <div className="home-party">{d.customer}</div>
+                          {d.delivery && (
+                            <div className="small">
+                              Delivery by {dmy(d.delivery).slice(0, 5)}
+                              {d.days === null ? "" : d.days < 0 ? ` · ${plural(-d.days, "day", "days")} late` : d.days === 0 ? " · today" : ""}
+                            </div>
+                          )}
+                        </td>
+                        <td className="num">
+                          {d.draft ? (
+                            <button type="button" className="secondary" title="A draft is already saved: open it to finish and Submit" onClick={() => openTab(`${deliveryBase(companyId)}?view=${d.draft}`)}>
+                              Open Saved Draft
+                            </button>
+                          ) : (
+                            canDespatch && (
+                              <button type="button" onClick={() => makeDeliveryNote(companyId, d.id).catch((err) => setError(err))}>
+                                Make Delivery Note
+                              </button>
+                            )
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                    {data.despatch_more > 0 && (
+                      <tr className="todo-sub">
+                        <td />
+                        <td colSpan={2} className="small">
+                          and {plural(data.despatch_more, "more pick list", "more pick lists")}: see "Pick Lists".
+                        </td>
+                      </tr>
+                    )}
                     {todo.map((t) => (
                       <tr key={t.key}>
                         <td className="todo-count">
