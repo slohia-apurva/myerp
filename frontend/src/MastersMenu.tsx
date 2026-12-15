@@ -493,7 +493,11 @@ export function ReportsMenu(props: {
         [
           "GST and E-invoice",
           [
-            ["GSTR-1 Return", "", !!props.sales],
+            [
+              "GSTR-1 Return",
+              `#/companies/${id}/gstr-1`,
+              !!props.sales,
+            ],
             ["E-invoice and E-way Bill Status", "", !!props.sales],
             ["TDS Deducted by Customers", "", !!props.sales],
           ],

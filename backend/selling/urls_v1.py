@@ -7,6 +7,7 @@ from selling import (
     customer_mail,
     delivery,
     einvoice_api,
+    gstr1,
     held_mail,
     hold,
     invoices,
@@ -39,6 +40,9 @@ urlpatterns = [
         sales_reports.PendingDespatchView.as_view(),
         name="pending-despatch",
     ),
+    path("companies/<int:pk>/gstr-1/", gstr1.Gstr1View.as_view(), name="gstr-1"),
+    path("companies/<int:pk>/gstr-1/json/", gstr1.Gstr1JsonView.as_view(), name="gstr-1-json"),
+    path("companies/<int:pk>/gstr-1/filed/", gstr1.Gstr1FiledView.as_view(), name="gstr-1-filed"),
     path(
         "companies/<int:pk>/sales-register/",
         register.SalesRegisterView.as_view(),
