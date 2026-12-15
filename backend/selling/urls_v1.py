@@ -16,6 +16,7 @@ from selling import (
     pick_lists,
     receivables,
     receivables_pdf,
+    register,
     sales_dashboard,
     sales_reports,
     scan_picking,
@@ -37,6 +38,16 @@ urlpatterns = [
         "companies/<int:pk>/pending-despatch/",
         sales_reports.PendingDespatchView.as_view(),
         name="pending-despatch",
+    ),
+    path(
+        "companies/<int:pk>/sales-register/",
+        register.SalesRegisterView.as_view(),
+        name="sales-register",
+    ),
+    path(
+        "companies/<int:pk>/sales-register/pdf/",
+        register.SalesRegisterPdfView.as_view(),
+        name="sales-register-pdf",
     ),
     path(
         "companies/<int:pk>/sales-orders/setup/",

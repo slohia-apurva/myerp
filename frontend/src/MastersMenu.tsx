@@ -445,7 +445,11 @@ export function ReportsMenu(props: {
         [
           "Registers",
           [
-            ["Sales Register", "", !!props.sales],
+            [
+              "Sales Register",
+              `#/companies/${id}/sales-register`,
+              !!props.sales,
+            ],
             ["Sales Returns and Credit Notes", "", !!props.sales],
             // The same report, purchase and sales bills together (Reports › Purchase).
             [

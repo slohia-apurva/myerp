@@ -7333,3 +7333,9 @@ span.fold-all.fold-all-over {
 .fold-all-over + .fold > .fold-head {
   padding-right: 72px;
 }
+/* Sales Register: "By GST Rate" and "By Invoice Type" side by side on a wide screen. */
+.register-boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 12px;
+}
