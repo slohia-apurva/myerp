@@ -357,22 +357,21 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
       </Section>
       <ErrorNote error={error} />
       {data && (
-        <FoldAll
-          onExpand={() => {
-            setWithLines(true);
-            setOpened({});
-          }}
-          onCollapse={() => {
-            setWithLines(false);
-            setOpened({});
-          }}
-        />
-      )}
-      {data && (
         <table className="report stock-summary" data-title="Stock Summary">
           <thead>
             <tr>
-              <th className="no-print" data-no-search="" />
+              <th className="no-print fold-all-cell" data-no-search="">
+                <FoldAll
+                  onExpand={() => {
+                    setWithLines(true);
+                    setOpened({});
+                  }}
+                  onCollapse={() => {
+                    setWithLines(false);
+                    setOpened({});
+                  }}
+                />
+              </th>
               {HEADINGS.map((h, i) => (
                 <th key={h} className={i >= 8 ? "num" : undefined}>
                   {h}

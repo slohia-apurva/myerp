@@ -480,13 +480,13 @@ function ComplaintForm(props: { companyId: number; title: string; complaint: Com
       <form id="sc-form" className="doc-page" onSubmit={onSubmit}>
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{bill?.supplier_name || "Supplier Complaint"}</p>
             <p className="item-sub">
               <b>{complaint?.number || "Number given when sent"}</b>
               <span className="tag">Draft</span>
             </p>
           </div>
-          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Complaint" open>
             <p className="small">
@@ -947,6 +947,7 @@ function ComplaintView({ companyId, id, can }: { companyId: number; id: number; 
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{c.supplier_name}</p>
             <p className="item-sub">
               <b>{c.number || "Number given when sent"}</b>
@@ -955,7 +956,6 @@ function ComplaintView({ companyId, id, can }: { companyId: number; id: number; 
               {c.priority === "high" && <span className="pill bad">High Priority</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           <ErrorNote error={error} />
           {box === "send" || box === "remind" ? <SendBox id={c.id} again={box === "remind"} onClose={() => setBox("")} onSent={done} /> : null}
           {box === "delete" && (

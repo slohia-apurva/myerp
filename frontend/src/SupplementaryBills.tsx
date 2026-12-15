@@ -204,6 +204,7 @@ function SupplementaryForm(props: { companyId: number; from: DraftFrom; bill?: S
       <form id="supp-form" className="doc-page" onSubmit={onSubmit}>
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{from.supplier_name}</p>
             <p className="item-sub">
               <b>{bill?.number || "Number given on Submit"}</b>
@@ -212,7 +213,6 @@ function SupplementaryForm(props: { companyId: number; from: DraftFrom; bill?: S
               <span className="tag">Against Bill {from.original_bill_no}</span>
             </p>
           </div>
-          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Supplier's Bill" open>
             <p className="small">

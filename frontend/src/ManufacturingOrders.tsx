@@ -713,6 +713,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{o ? `${o.item_name} · ${o.qty} ${o.unit_name}` : "Manufacturing Order"}</p>
             <p className="item-sub">
               {o?.number && <b>{o.number}</b>}
@@ -720,7 +721,6 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               {o && Number(o.made_qty) > 0 && <span className="small">Made so far: {o.made_qty}</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           {o?.status === "cancelled" && <p className="use-note">Cancelled: {o.cancel_reason}</p>}
           {cancelling && o && (
             <div className="use-note no-print">

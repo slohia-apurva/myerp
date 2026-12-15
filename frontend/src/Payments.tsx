@@ -588,6 +588,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
       <form id="payment-form" className="doc-page" onSubmit={onSubmit}>
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{chosen?.name || "New Payment"}</p>
             <p className="item-sub">
               <b>{p?.number || "Number given on Submit"}</b>
@@ -595,7 +596,6 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
               {!props.owner && <span className="tag">The Owner submits</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Payment" open>
             <p className="small">
@@ -1009,6 +1009,7 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{p.supplier_name}</p>
             <p className="item-sub">
               <b>{p.number || "Number given on Submit"}</b>
@@ -1018,7 +1019,6 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
               {p.bank_file_at && <span className="tag">Sent to bank on {dmy(p.bank_file_at)}</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           {p.status === "cancelled" && <p className="use-note">Cancelled: {p.cancel_reason}</p>}
           {utr !== null && (
             <div className="use-note no-print">

@@ -766,6 +766,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{inv.customer_name}</p>
             <p className="item-sub">
               {inv.number && <b>{inv.number}</b>}
@@ -803,7 +804,6 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
               <span className="tag">{inv.interstate ? "Interstate · IGST" : "Same state · CGST + SGST"}</span>
             </p>
           </div>
-          <FoldAllBoxes />
           {draft && (
             <p className="ok-note">
               Filled from the delivery {several ? "notes: the quantities they" : "note: the quantities it"} sent, at the order's rates, with the order's charges and credit term. To bill more of this

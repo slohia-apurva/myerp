@@ -530,6 +530,7 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
       <form id="pret-form" className="doc-page" onSubmit={onSubmit}>
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{from?.supplier_name ?? "Pick a goods receipt"}</p>
             <p className="item-sub">
               <b>{ret?.number || "Number given on Submit"}</b>
@@ -538,7 +539,6 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
               {from && <span className="tag">Against {from.receipt_number}</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Return Details" open>
             <p className="small">
@@ -851,6 +851,7 @@ function ReturnView({ companyId, id, can, canDebit }: { companyId: number; id: n
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{ret.supplier_name}</p>
             <p className="item-sub">
               <b>{ret.number || "Number given on Submit"}</b>
@@ -859,7 +860,6 @@ function ReturnView({ companyId, id, can, canDebit }: { companyId: number; id: n
               <span className="tag">Against {ret.receipt_number}</span>
             </p>
           </div>
-          <FoldAllBoxes />
           {ret.status === "cancelled" && <p className="use-note">Cancelled: {ret.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

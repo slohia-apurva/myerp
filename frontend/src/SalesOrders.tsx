@@ -934,6 +934,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
       <form id="so-form" className="doc-page" onSubmit={onSubmit}>
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{cust?.name ?? "Pick a customer"}</p>
             <p className="item-sub">
               <b>{order?.number || "Number given on Submit"}</b>
@@ -941,7 +942,6 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
               {place && <span className="tag">{place.label}</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           <HoldBanner companyId={companyId} {...partyHold} entry="sales order" />
           <ErrorNote error={error} />
           {warning && <p className="use-note">{warning}</p>}
@@ -1610,6 +1610,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{order.customer_name}</p>
             <p className="item-sub">
               <b>{order.number || "Number given on Submit"}</b>
@@ -1620,7 +1621,6 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               {order.in_place && <span className="tag">Goods Stay in Place</span>}
             </p>
           </div>
-          <FoldAllBoxes />
           {order.status === "cancelled" && <p className="use-note">Cancelled: {order.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

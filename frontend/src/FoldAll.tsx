@@ -2,22 +2,22 @@
 // one pair of buttons on every screen whose rows or boxes fold open with ▸ / ▾.
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** The two buttons. Report tables put them at the top left of the table; entry screens above
- * their folding boxes (`FoldAllBoxes`). */
+/** The two buttons, as small icons (Sidharth, 2026-12-15, mockups/collapse-all/3: the first,
+ * wider buttons took too much room): on a report in the empty heading cell above the ▸ column,
+ * on an entry screen at the right end of its title box (`FoldAllBoxes`), on the item and party
+ * pages over the right end of the first box's title strip (`className="fold-all-over"`). */
 export function FoldAll(props: { onExpand: () => void; onCollapse: () => void; className?: string }) {
   return (
     <span className={"fold-all no-print" + (props.className ? " " + props.className : "")} role="group" aria-label="Open or close every row">
-      <button type="button" className="link" onClick={props.onExpand}>
-        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <button type="button" className="link" title="Expand All" aria-label="Expand All" onClick={props.onExpand}>
+        <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4 3l4 4 4-4M4 9l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        Expand All
       </button>
-      <button type="button" className="link" onClick={props.onCollapse}>
-        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <button type="button" className="link" title="Collapse All" aria-label="Collapse All" onClick={props.onCollapse}>
+        <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4 7l4-4 4 4M4 13l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        Collapse All
       </button>
     </span>
   );
@@ -53,8 +53,8 @@ export function useOpenRows(): OpenRows {
 /** The pair for an entry or master screen: opens or closes every folding box (`Fold`, Ledger
  * Posting, Stock Entries, Connections…) on the page it sits in. Greyed-out boxes stay shut. Shows
  * only while the page has two or more such boxes (they can arrive after the page loads). */
-export function FoldAllBoxes() {
-  const ref = useRef<HTMLDivElement>(null);
+export function FoldAllBoxes(props: { className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
   const [count, setCount] = useState(0);
   const page = () => ref.current?.closest(".doc-page, .side-layout, section") ?? null;
   const boxes = () => Array.from(page()?.querySelectorAll<HTMLDetailsElement>("details.fold:not(.off)") ?? []);
@@ -72,9 +72,9 @@ export function FoldAllBoxes() {
       d.open = open;
     });
   return (
-    <div ref={ref} className="fold-all-bar no-print" hidden={count < 2}>
+    <span ref={ref} className={"fold-all-at no-print " + (props.className ?? "fold-all-head")} hidden={count < 2}>
       <FoldAll onExpand={() => set(true)} onCollapse={() => set(false)} />
-    </div>
+    </span>
   );
 }
 

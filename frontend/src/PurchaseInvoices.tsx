@@ -683,6 +683,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
       <form id="pinv-form" className="doc-page" onSubmit={onSubmit}>
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{sup?.name ?? from?.supplier_name ?? inv?.supplier_name ?? "Pick a supplier"}</p>
             <p className="item-sub">
               <b>{inv?.number || "Number given on Submit"}</b>
@@ -694,7 +695,6 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
               ))}
             </p>
           </div>
-          <FoldAllBoxes />
           {draftId && <BillCheckBox invoiceId={draftId} stamp={`${files}-${savedAt}`} canSeen={props.canSubmit} />}
           <HoldBanner companyId={companyId} {...hold} entry="purchase invoice" />
           <ErrorNote error={error} />
@@ -1249,6 +1249,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{inv.supplier_name}</p>
             <p className="item-sub">
               <b>{inv.number || "Number given on Submit"}</b>
@@ -1264,7 +1265,6 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
               ))}
             </p>
           </div>
-          <FoldAllBoxes />
           {inv.status === "cancelled" && <p className="use-note">Cancelled: {inv.cancel_reason}</p>}
           {inv.kind === "regular" && inv.status !== "cancelled" && <BillCheckBox invoiceId={inv.id} stamp={String(files)} canSeen={can("submit")} />}
           {cancelling && (

@@ -1076,13 +1076,13 @@ function LedgerForm(props: {
       activity={l ? <ChangeLog company={props.companyId} type="ledger" id={l.id} stamp={JSON.stringify(l)} /> : undefined}
       share={l ? { type: "ledger", id: l.id } : undefined}
     >
-      <FoldAll className="fold-all-bar" onExpand={() => sections.expand(Object.keys(ORDER) as PartyTab[])} onCollapse={sections.collapse} />
       <InUseNote lock={l?.lock} />
       {l?.system === "fixed" && (
         <div className="use-note">
           <b>Fixed system ledger.</b> MyERP posts to it itself, so its name stays and it cannot be disabled. Its group can be changed at any time; past entries move with it.
         </div>
       )}
+      <FoldAll className="fold-all-over" onExpand={() => sections.expand(Object.keys(ORDER) as PartyTab[])} onCollapse={sections.collapse} />
       {fold(
         "general",
         <div className="item-fields">

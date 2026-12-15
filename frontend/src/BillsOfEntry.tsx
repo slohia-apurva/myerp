@@ -893,6 +893,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
       <form id="boe-form" className="doc-page" onSubmit={onSubmit}>
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{entry?.supplier_name ?? from?.supplier_name}</p>
             <p className="item-sub">
               <b>{entry?.number || "Number given on Submit"}</b>
@@ -904,7 +905,6 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
               ))}
             </p>
           </div>
-          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Bill of Entry" open>
             <p className="small">
@@ -1315,6 +1315,7 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{entry.supplier_name}</p>
             <p className="item-sub">
               <b>{entry.number || "Number given on Submit"}</b>
@@ -1331,7 +1332,6 @@ function EntryView({ companyId, id, can }: { companyId: number; id: number; can:
               ))}
             </p>
           </div>
-          <FoldAllBoxes />
           {entry.status === "cancelled" && <p className="use-note">Cancelled: {entry.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

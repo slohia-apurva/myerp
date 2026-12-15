@@ -561,6 +561,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
       <form id="dn-form" className="doc-page" onSubmit={onSubmit}>
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{head.supplier || "Pick the purchase invoice"}</p>
             <p className="item-sub">
               <b>{note?.number || "Number given on Submit"}</b>
@@ -575,7 +576,6 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
               ))}
             </p>
           </div>
-          <FoldAllBoxes />
           <ErrorNote error={error} />
           <Fold title="Debit Note Details" open>
             <p className="small">
@@ -922,6 +922,7 @@ function NoteView({ companyId, id, can }: { companyId: number; id: number; can: 
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">{note.supplier_name}</p>
             <p className="item-sub">
               <b>{note.number || "Number given on Submit"}</b>
@@ -937,7 +938,6 @@ function NoteView({ companyId, id, can }: { companyId: number; id: number; can: 
               ))}
             </p>
           </div>
-          <FoldAllBoxes />
           {note.status === "cancelled" && <p className="use-note">Cancelled: {note.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">

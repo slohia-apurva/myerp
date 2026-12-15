@@ -529,6 +529,7 @@ function TransferView({ companyId, id, session }: { companyId: number; id: numbe
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">
               {t ? `${t.from_branch_name} → ${t.to_branch_name}` : from && to ? `${from.name} → ${to.name}` : "Stock Transfer"}
             </p>
@@ -547,7 +548,6 @@ function TransferView({ companyId, id, session }: { companyId: number; id: numbe
               </p>
             )}
           </div>
-          <FoldAllBoxes />
           {status === "in_transit" && (
             <p className="use-note">
               <b>Receive</b> is done at {t?.to_branch_name} when the goods arrive: enter what came per line and the bins they go to. A shortfall needs a reason and goes out of stock as a transit loss (Stock Adjustment), so nothing is left hanging in transit.

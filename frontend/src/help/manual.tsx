@@ -399,17 +399,19 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           Every other screen whose rows or boxes fold open with ▸ has two
-          buttons, "Expand All" and "Collapse All". On a report they sit at the
-          top left of the table: "Expand All" opens every row on the page, and
-          "Collapse All" folds them all again. Rows also stay open together
-          when you open them one by one with ▸. On an entry or a master (a
-          purchase order, a goods receipt, an item, a party) they sit above the
-          folding boxes at the right: "Expand All" opens every box, such as
-          "Ledger Posting", "Stock Entries" and "Connections", and "Collapse
-          All" folds each box to its title and one-line summary. Greyed-out
-          boxes that do not apply stay shut. On the item, ledger and party
-          forms, "Expand All" opens every section; they then fold one by one,
-          and "Collapse All" goes back to one section at a time.
+          small icon buttons: ⇊ "Expand All" and ⇈ "Collapse All" (point at
+          one to see its name). On a report they sit in the heading above the
+          ▸ column (on the Balance Sheet and Profit and Loss, before
+          "Particulars"): ⇊ opens every row on the page and ⇈ folds them all
+          again. Rows also stay open together when you open them one by one
+          with ▸. On an entry (a purchase order, a goods receipt…) they sit at
+          the right end of the title box at the top, and on the item and party
+          pages at the right end of the first box's title strip: ⇊ opens every
+          box, such as "Ledger Posting", "Stock Entries" and "Connections", and
+          ⇈ folds each box to its title and one-line summary. Greyed-out boxes
+          that do not apply stay shut. On the item, ledger and party forms, ⇊
+          opens every section; they then fold one by one, and ⇈ goes back to
+          one section at a time.
         </p>
 
         <h3>Dashboard</h3>
@@ -9415,8 +9417,9 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Click ▸ at the left of an item, or its "Quantity", to see its lines
-            per batch and bin under it; ▾ closes them. "Expand All" above the
-            table opens every item at once, and "Collapse All" folds them all. The warehouse shows the branch's
+            per batch and bin under it; ▾ closes them. ⇊ "Expand All" in the
+            heading above the ▸ column opens every item at once, and ⇈
+            "Collapse All" folds them all. The warehouse shows the branch's
             name as typed on the branch, and a bin shows its own name alone,
             without its rack. This is how bins read everywhere in MyERP, on
             screens and prints.
@@ -9522,8 +9525,8 @@ export const MANUAL: Chapter[] = [
           <li>
             "Batch" shows the item's batch when it has only one, or how many it
             has ("3 batches"). Click ▸ beside the item to see its batches, one
-            line each, or "Expand All" above the table to open every item
-            ("Collapse All" folds them again). Type in the
+            line each, or ⇊ "Expand All" in the heading above the ▸ column to
+            open every item (⇈ "Collapse All" folds them again). Type in the
             search box under "Item" to find items by code or name, and under
             "Batch" to find batches by number: the items open to show only the
             matching batches.
@@ -10887,8 +10890,8 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Click a line's arrow, its name or its amount to see the ledger
-            groups and ledgers behind it under the line; "Expand All" above the
-            table opens them all, and "Collapse All" folds them all. Click the "Note No." to see the
+            groups and ledgers behind it under the line; ⇊ "Expand All" before
+            "Particulars" opens them all, and ⇈ "Collapse All" folds them all. Click the "Note No." to see the
             note in the "Note" box at the right. A ledger opens its Ledger
             Statement from the start of the year to As On.
           </li>

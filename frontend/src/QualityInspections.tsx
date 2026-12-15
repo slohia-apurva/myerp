@@ -525,6 +525,7 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
       <div className="doc-page">
         <div className="side-main">
           <div className="item-head doc-head">
+            <FoldAllBoxes />
             <p className="doc-title">
               {q.item_name}
               {q.batch_number ? ` · Batch ${q.batch_number}` : ""}
@@ -534,7 +535,6 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
               <span className={pillOf(q)}>{stateOf(q)}</span>
             </p>
           </div>
-          <FoldAllBoxes />
           {q.status === "cancelled" && <p className="use-note">Cancelled: {q.cancel_reason}</p>}
           {cancelling && (
             <div className="use-note no-print">
