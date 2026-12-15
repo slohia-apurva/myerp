@@ -519,6 +519,57 @@ register(
         module="sales",
     )
 )
+
+
+def _pending_despatch(run: Run) -> Built:
+    """Reports › Sales › Pending Despatch: picked pick lists not yet sent."""
+    from selling.sales_reports import PendingDespatchView
+
+    params = {k: run.params.get(k) for k in ("branch", "late", "sort")}
+    data = fetch(run.user, PendingDespatchView, {**params, "all": "1"}, pk=run.company.pk).data
+    results, t = data["results"], data["totals"]
+    columns = [
+        "Pick List", "Order", "Customer", "Item", "Branch", "Picked On", "Waiting Days",
+        "Delivery By", "Days Late", "Bags", "Qty", "Value ₹", "Delivery Note",
+    ]  # fmt: skip
+    rows = [
+        [
+            r["number"],
+            r["order"],
+            r["customer"],
+            r["item"],
+            r["branch"],
+            dmy(r["picked"]),
+            "" if r["waiting"] is None else str(r["waiting"]),
+            dmy(r["delivery"]),
+            str(r["late"] or ""),
+            str(r["bags"]),
+            f"{r['qty']} {r['unit']}".strip(),
+            rupees(r["value"]),
+            "Draft" if r["draft"] else "None yet",
+        ]
+        for r in results
+    ]
+    rows.append(["Total", "", "", "", "", "", "", "", "", "", "", rupees(t["value"]), ""])
+    return Built(
+        scope=f"{data['company_name']} · As on {dmy(run.end)}",
+        sheets=[_sheet("Pending Despatch", columns, rows, [0, 1, 2, 3, 4, 5, 7, 12])],
+        rows=len(results),
+        summary=f"{count(t['lists'], 'pick list', 'pick lists')} · {t['late']} late · "
+        f"Value ₹{rupees(t['value'])}",
+    )
+
+
+register(
+    Report(
+        "pending-despatch",
+        "Pending Despatch",
+        "pending-despatch",
+        _pending_despatch,
+        SEE_SALES,
+        module="sales",
+    )
+)
 register(
     Report(
         "purchase-register",

@@ -451,12 +451,14 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             "Departments Today" gives one line each for Sales, Purchase,
-            Warehouse and Manufacturing: what needs doing and what is late;
-            "Open Sales" and "Open Purchase" open those pages.
+            Warehouse and Manufacturing: what needs doing and what is late
+            (the Warehouse line counts the pick lists "picked, not
+            despatched"); "Open Sales" and "Open Purchase" open those pages.
           </li>
           <li>
-            "Needs Your Attention (Owner)" lists only what needs doing: orders
-            On Hold, customers or suppliers On Hold or To Call, customers over
+            "Needs Your Attention (Owner)" lists only what needs doing: "Pending
+            Despatch" (pick lists picked with no delivery note; its button opens
+            the Pending Despatch report), orders On Hold, customers or suppliers On Hold or To Call, customers over
             60 days overdue, bills not in GSTR-2B, licences or certificates
             lapsing within 90 days, items without a brand, and opening balances
             that do not balance. Each line's button opens the screen that holds
@@ -10651,7 +10653,7 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Pending Sales Orders: every order line still to send and what is next for it. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
@@ -10687,6 +10689,36 @@ export const MANUAL: Chapter[] = [
           <li>
             The Sales Orders list also has a "Pending" column (lines still to
             send and their value) and a "Pending to send" view.
+          </li>
+        </ul>
+        <h3>Pending Despatch</h3>
+        <ul>
+          <li>
+            One row for each pick list that has been picked (its "Submit")
+            whose goods have not yet gone out on a submitted delivery note,
+            oldest picked first: "Pick List", "Order · Customer" (with the item,
+            or how many items), "Branch", "Picked On", "Waiting" (days since it
+            was picked), "Delivery By" (with how late), "Bags", "Qty" (when the
+            list holds one item), "Value ₹" (the picked quantity at the order
+            rate, before GST) and "Delivery Note" ("Draft" when one is saved,
+            else "None yet").
+          </li>
+          <li>
+            The button at the end of a row is "Make Delivery Note", or "Open
+            Saved Draft" when a draft delivery note is already saved for that
+            pick list. Stores staff whose role may see stock can open this
+            report too.
+          </li>
+          <li>
+            Under "Show" choose a "Branch" or tick "Late Only". The boxes at the
+            top count the pick lists "Pending Despatch" (and their customers),
+            the "Value Waiting", the "Late" ones and the "Draft Notes", over
+            every page. "Actions ▾" also has "Schedule Email…", for example to
+            mail it to the despatch team every morning.
+          </li>
+          <li>
+            The "Pending Despatch" lines on the Warehouse, Sales and Owner home
+            pages open this report.
           </li>
         </ul>
         <h3>Accounts Receivable</h3>

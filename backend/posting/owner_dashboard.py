@@ -161,6 +161,7 @@ def _departments(request, company, today) -> dict:
 
         out["warehouse"] = {
             "picks": PickList.objects.filter(company=company, status=PickList.OPEN).count(),
+            "despatch": PickList.objects.filter(company=company, status=PickList.PICKED).count(),
             "transfers": StockTransfer.objects.filter(
                 company=company, status=StockTransfer.IN_TRANSIT
             ).count(),
@@ -212,6 +213,10 @@ def _attention(company, today, bills_in) -> dict:
             {b.supplier.pk for b in bills_in if b.balance > 0 and b.late > LATE_DAYS}
         ),
         "opening": 1 if opening != 0 else 0,
+        # Pending Despatch (Sidharth, 2026-12-15): picked pick lists not yet sent.
+        "despatch": PickList.objects.filter(company=company, status=PickList.PICKED).count()
+        if "sales" in company.modules
+        else 0,
     }
 
 

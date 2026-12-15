@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
+import { deliveryBase, makeDeliveryNote } from "./DeliveryNotes";
+import { openTab } from "./Master";
+import { useScheduleEmail } from "./ReportSchedules";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
@@ -266,6 +269,248 @@ export function PendingSalesOrdersPage({ companyId }: { companyId: number }) {
       <p className="small no-print">
         Click an order number to open the order, or the pick list number to open the list. "State": "Waiting for Stock" is a line on no pick list, "To Pick" is on an open pick list, "Picked" is ready for its delivery note.
         Days Late counts from the order's Delivery By date to today. Pending Value is the quantity still to send at the order rate, before GST. The figures and the total cover every page.
+      </p>
+    </section>
+  );
+}
+
+type DespatchRow = {
+  id: number;
+  number: string;
+  order_id: number;
+  order: string;
+  customer: string;
+  item: string;
+  branch: string;
+  salesman: string;
+  picked: string | null;
+  waiting: number | null;
+  delivery: string | null;
+  late: number;
+  days: number | null;
+  bags: number;
+  qty: string;
+  unit: string;
+  value: string;
+  draft: number | null;
+};
+type DespatchTotals = { lists: number; customers: number; value: string; late: number; drafts: number };
+type DespatchReport = Paged<DespatchRow> & { company_name: string; branches: { id: number; name: string }[]; totals: DespatchTotals };
+
+const waited = (n: number | null) => (n === null ? "" : n === 0 ? "today" : plural(n, "day", "days"));
+
+/** Reports › Sales › Pending Despatch (Sidharth, 2026-12-15, preview mockups/pending-despatch/1): every pick list
+ * picked whose goods have not gone on a submitted delivery note, oldest picked first; 25 a page. */
+export function PendingDespatchPage({ companyId, canMake }: { companyId: number; canMake: boolean }) {
+  const [branch, setBranch] = useKept("PendingDespatch.branch", "");
+  const [late, setLate] = useKept("PendingDespatch.late", false);
+  const [page, setPage] = useKept("PendingDespatch.page", 1);
+  const [data, setData] = useState<DespatchReport | null>(null);
+  const [error, setError] = useState<unknown>("");
+  const base = `#/companies/${companyId}`;
+
+  const all: ReportColumn<DespatchRow>[] = useMemo(
+    () => [
+      { key: "number", label: "Pick List", fixed: true, search: "number", cell: (r) => <a href={`${base}/pick-lists?view=${r.id}`}>{r.number}</a>, text: (r) => r.number },
+      {
+        key: "order",
+        label: "Order · Customer",
+        standard: true,
+        search: "customer",
+        cell: (r) => (
+          <>
+            <a href={`${base}/sales-orders?view=${r.order_id}`}>{r.order}</a>
+            <div className="home-party">{r.customer}</div>
+            <div className="home-item">{r.item}</div>
+          </>
+        ),
+        text: (r) => `${r.order} · ${r.customer} · ${r.item}`,
+      },
+      { key: "branch", label: "Branch", standard: true, search: "branch_name", cell: (r) => r.branch, text: (r) => r.branch },
+      { key: "salesman", label: "Salesman", search: "salesman", cell: (r) => r.salesman, text: (r) => r.salesman },
+      { key: "picked", label: "Picked On", standard: true, cell: (r) => dmy(r.picked), text: (r) => dmy(r.picked) },
+      { key: "waiting", label: "Waiting", standard: true, num: true, cell: (r) => waited(r.waiting), text: (r) => waited(r.waiting) },
+      {
+        key: "delivery",
+        label: "Delivery By",
+        standard: true,
+        cell: (r) => (
+          <>
+            {dmy(r.delivery)}
+            {r.late ? <div className="small late">{plural(r.late, "day", "days")} late</div> : r.days !== null ? <div className="small">{r.days === 0 ? "today" : `in ${plural(r.days, "day", "days")}`}</div> : null}
+          </>
+        ),
+        text: (r) => dmy(r.delivery) + (r.late ? ` (${r.late} days late)` : ""),
+      },
+      { key: "bags", label: "Bags", standard: true, sort: false, num: true, cell: (r) => String(r.bags), text: (r) => String(r.bags) },
+      { key: "qty", label: "Qty", standard: true, sort: false, num: true, cell: (r) => (r.qty ? `${num(r.qty)} ${r.unit}` : "—"), text: (r) => (r.qty ? `${num(r.qty)} ${r.unit}` : "") },
+      { key: "value", label: "Value ₹", standard: true, sort: false, num: true, cell: (r) => rupees(r.value), text: (r) => rupees(r.value) },
+      {
+        key: "note",
+        label: "Delivery Note",
+        standard: true,
+        sort: false,
+        cell: (r) => (r.draft ? <span className="pill warn">Draft</span> : <span className="small">None yet</span>),
+        text: (r) => (r.draft ? "Draft" : "None yet"),
+      },
+    ],
+    [base],
+  );
+  const columns = useColumns<DespatchRow>("pending-despatch", all);
+  const shown = columns.shown as ReportColumn<DespatchRow>[];
+  const { searches, onSearch } = useServerSearch("PendingDespatch", shown, setPage);
+
+  const query = useCallback(
+    (more: Record<string, string>) => {
+      const q = new URLSearchParams(more);
+      if (branch) q.set("branch", branch);
+      if (late) q.set("late", "1");
+      if (columns.sort) q.set("sort", columns.sort);
+      Object.entries(searches).forEach(([k, v]) => v && q.set(k, v));
+      return `v1/companies/${companyId}/pending-despatch/?${q}`;
+    },
+    [companyId, branch, late, columns.sort, searches],
+  );
+  useEffect(() => {
+    setError("");
+    api<DespatchReport>(query({ page: String(page) })).then(setData, setError);
+  }, [query, page]);
+
+  const title = "Pending Despatch";
+  const branchName = data?.branches.find((b) => String(b.id) === branch)?.name;
+  const scope = [data?.company_name, branchName, late ? "Late only" : "", `as on ${dmy(new Date().toISOString().slice(0, 10))}`].filter(Boolean).join(" · ");
+  // Print, PDF and Excel take every row, not just this page.
+  const load = useCallback(async (): Promise<PrintSheet["sheets"]> => {
+    const d = await api<DespatchReport>(query({ all: "1" }));
+    const rows = d.results.map((r) => shown.map((c) => c.text(r)));
+    const totals: Record<string, string> = { number: "Total", value: rupees(d.totals.value) };
+    rows.push(shown.map((c) => totals[c.key] ?? ""));
+    const text = shown.map((c, i) => (c.num ? -1 : i)).filter((i) => i >= 0);
+    return [{ title, columns: shown.map((c) => c.label), rows, text, right: shown.map((c) => !!c.num) }];
+  }, [query, shown]);
+  const printing = usePrintMenu({ title, scope, load });
+  const excel = excelItem(title, scope, load, setError);
+  const scheduleParams = useMemo(() => {
+    const q: Record<string, string> = {};
+    if (branch) q.branch = branch;
+    if (late) q.late = "1";
+    return q;
+  }, [branch, late]);
+  const schedule = useScheduleEmail({ report: "pending-despatch", title, company: companyId, params: scheduleParams, settings: [branchName, late ? "Late only" : ""].filter(Boolean).join(" · ") || "All branches" });
+  const t = data?.totals;
+
+  return (
+    <section className="page">
+      <PageHeader
+        title={title}
+        sub={`${data?.company_name ?? ""}: pick lists picked whose goods have not gone out on a delivery note yet, oldest picked first.`}
+        actions={printing.menu([columns.item, ...printing.items, excel, schedule.item])}
+      />
+      {printing.panel}
+      {columns.panel}
+      {schedule.panel}
+      <Section title="Show">
+        <div className="row report-filters narrow">
+          <label>
+            Branch
+            <Combobox
+              ariaLabel="Branch"
+              options={(data?.branches ?? []).map((b) => ({ value: String(b.id), label: b.name }))}
+              value={branch}
+              empty="All branches"
+              onChange={(v) => { setBranch(v); setPage(1); }}
+            />
+          </label>
+          <label className="report-tick">
+            <input type="checkbox" checked={late} onChange={(e) => { setLate(e.target.checked); setPage(1); }} /> Late Only
+          </label>
+        </div>
+      </Section>
+      {t && (
+        <div className="stats">
+          <div className={`stat ${t.lists ? "warn" : ""}`}>
+            <span className="stat-label">Pending Despatch</span>
+            <span className={`stat-value ${t.lists ? "warn" : ""}`}>{t.lists}</span>
+            <span className="stat-note">
+              {plural(t.lists, "pick list", "pick lists")} · {plural(t.customers, "customer", "customers")}
+            </span>
+          </div>
+          <div className="stat">
+            <span className="stat-label">Value Waiting</span>
+            <span className="stat-value">{lakh(t.value)}</span>
+            <span className="stat-note">before GST</span>
+          </div>
+          <div className={`stat ${t.late ? "bad" : ""}`}>
+            <span className="stat-label">Late</span>
+            <span className={`stat-value ${t.late ? "bad" : ""}`}>{t.late}</span>
+            <span className="stat-note">past Delivery By</span>
+          </div>
+          <div className="stat">
+            <span className="stat-label">Draft Notes</span>
+            <span className="stat-value">{t.drafts}</span>
+            <span className="stat-note">delivery note saved, not submitted</span>
+          </div>
+        </div>
+      )}
+      <ErrorNote error={error} />
+      <table className="report pick" data-title={title}>
+        <thead>
+          <tr>
+            {shown.map((c) => (
+              <th key={c.key} className={c.num ? "num" : undefined} data-no-search={c.search ? undefined : ""}>
+                {columns.heading(c)}
+              </th>
+            ))}
+            <th className="no-print" data-no-search="" />
+          </tr>
+          <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
+        </thead>
+        <tbody>
+          {data && data.results.length === 0 && (
+            <tr>
+              <td colSpan={shown.length + 1} className="small">
+                {Object.values(searches).some(Boolean) ? "Nothing matches the column searches." : "Nothing is waiting for despatch."}
+              </td>
+            </tr>
+          )}
+          {data?.results.map((r) => (
+            <tr key={r.id}>
+              {shown.map((c) => (
+                <td key={c.key} className={c.num ? "num" : undefined}>
+                  {c.cell(r)}
+                </td>
+              ))}
+              <td className="no-print">
+                {r.draft ? (
+                  <button type="button" className="secondary" title="A draft is already saved: open it to finish and Submit" onClick={() => openTab(`${deliveryBase(companyId)}?view=${r.draft}`)}>
+                    Open Saved Draft
+                  </button>
+                ) : (
+                  canMake && (
+                    <button type="button" onClick={() => makeDeliveryNote(companyId, r.id).catch((err) => setError(err))}>
+                      Make Delivery Note
+                    </button>
+                  )
+                )}
+              </td>
+            </tr>
+          ))}
+          {data && data.results.length > 0 && (
+            <tr className="report-total">
+              {shown.map((c) => (
+                <td key={c.key} className={c.num ? "num" : undefined}>
+                  {c.key === "number" ? "Total" : c.key === "value" ? rupees(t?.value ?? "0") : ""}
+                </td>
+              ))}
+              <td className="no-print" />
+            </tr>
+          )}
+        </tbody>
+      </table>
+      <Pager data={data} noun="pick lists" onPage={setPage} />
+      <p className="small no-print">
+        A pick list shows here from its Submit ("Picked") until its delivery note is submitted. "Waiting" counts the days since it was picked. Qty shows when the list holds one item.
+        Value is the picked quantity at the order rate, before GST. The figures and the total cover every page.
       </p>
     </section>
   );

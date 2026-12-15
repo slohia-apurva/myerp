@@ -370,8 +370,8 @@ def dashboard(request, company, params) -> dict:
             "picked",
             picked.count(),
             "Pending Despatch: picked, no delivery note",
-            "pick-lists?show=picked",
-            "Make Delivery Notes",
+            "pending-despatch",
+            "Pending Despatch",
         ),
         (
             "arriving",

@@ -37,7 +37,7 @@ type Home = {
   departments: {
     sales?: { today: number; to_bill: number; late: number; waiting: number };
     purchase?: { today: number; receipts: number; recover: number; late: number };
-    warehouse?: { picks: number; transfers: number; receipts: number; notes: number };
+    warehouse?: { picks: number; despatch: number; transfers: number; receipts: number; notes: number };
     manufacturing?: { open: number; drafts: number; late: number };
   };
   attention: Record<string, number>;
@@ -169,6 +169,7 @@ export function OwnerDashboard({ session, companyId, tabs, openHome }: { session
   const a = data?.attention ?? {};
   const go = (path: string) => openTab(path.startsWith("#") ? path : `${base}/${path}`);
   const attention: [string, number, string, string, string][] = [
+    ["despatch", a.despatch ?? 0, "Pending Despatch: pick lists picked, no delivery note", "pending-despatch", "Pending Despatch"],
     ["hold", a.hold ?? 0, "Sales orders On Hold (below Minimum Order Value, or customer On Hold)", "sales-orders?show=hold", "Review"],
     ["parties", a.parties ?? 0, "Customers or suppliers On Hold or To Call (party verification)", "party-verification", "Party Verification"],
     ["overdue", a.overdue_customers ?? 0, "Customers with bills overdue more than 60 days", "accounts-receivable", "Accounts Receivable"],
@@ -310,7 +311,7 @@ export function OwnerDashboard({ session, companyId, tabs, openHome }: { session
                     deptRow(
                       "warehouse",
                       "Warehouse",
-                      `${plural(d.warehouse.picks, "pick list", "pick lists")} open · ${plural(d.warehouse.transfers, "transfer", "transfers")} on the way`,
+                      `${plural(d.warehouse.picks, "pick list", "pick lists")} open · ${d.warehouse.despatch} picked, not despatched · ${plural(d.warehouse.transfers, "transfer", "transfers")} on the way`,
                       <>
                         {pill(d.warehouse.receipts, plural(d.warehouse.receipts, "draft receipt", "draft receipts"), "warn")}
                         {pill(d.warehouse.notes, plural(d.warehouse.notes, "draft delivery note", "draft delivery notes"), "warn")}

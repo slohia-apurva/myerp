@@ -453,9 +453,9 @@ def dashboard(request, company, params) -> dict:
         (
             "picked",
             pick_lists.filter(status=PickList.PICKED).count(),
-            "Pick lists picked, delivery note not made yet",
-            "pick-lists?show=picked",
-            "Make Delivery Notes",
+            "Pending Despatch: pick lists picked, delivery note not made yet",
+            "pending-despatch",
+            "Pending Despatch",
         ),
         (
             "not_billed",
