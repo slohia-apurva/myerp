@@ -212,6 +212,11 @@ const PendingSalesOrdersPage = lazy(() =>
     default: m.PendingSalesOrdersPage,
   })),
 );
+const PendingDespatchPage = lazy(() =>
+  import("./SalesReports").then((m) => ({
+    default: m.PendingDespatchPage,
+  })),
+);
 const PendingPurchaseOrdersPage = lazy(() =>
   import("./PurchaseReports").then((m) => ({
     default: m.PendingPurchaseOrdersPage,
@@ -455,6 +460,7 @@ const REPORTS = [
   "profit-and-loss",
   "pending-purchase-orders",
   "pending-sales-orders",
+  "pending-despatch",
   "procurement-tracker",
   "purchase-register",
   "expenses-against-bills",
@@ -913,6 +919,18 @@ function Shell({
             sub === "pending-sales-orders" &&
             canSeeSales ? (
             <PendingSalesOrdersPage key={id} companyId={id} />
+          ) : page === "companies" &&
+            id &&
+            sub === "pending-despatch" &&
+            (canSeeSales || canSeeStock) ? (
+            <PendingDespatchPage
+              key={id}
+              companyId={id}
+              canMake={
+                session.permissions.includes("sales.create") ||
+                session.permissions.includes("stock.create")
+              }
+            />
           ) : page === "companies" &&
             id &&
             sub === "accounts-receivable" &&

@@ -34,6 +34,11 @@ urlpatterns = [
         name="pending-sales-orders",
     ),
     path(
+        "companies/<int:pk>/pending-despatch/",
+        sales_reports.PendingDespatchView.as_view(),
+        name="pending-despatch",
+    ),
+    path(
         "companies/<int:pk>/sales-orders/setup/",
         api.OrderSetupView.as_view(),
         name="sales-order-setup",

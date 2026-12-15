@@ -63,3 +63,55 @@ def test_pending_lines_and_their_state(seller, books):  # noqa: F811
     assert found[so["number"]]["pending_lines"] == 1
     assert found[so["number"]]["pending_value"] == "11400.00"
     assert waiting["number"] in found
+
+
+def test_pending_despatch_report(owner, seller, books, alpha):  # noqa: F811
+    """Reports › Sales › Pending Despatch (Sidharth, 2026-12-15, preview
+    mockups/pending-despatch/1): a picked pick list shows until its delivery note is
+    submitted; a saved draft note is named; the Owner home counts it too; it can be
+    mailed on a schedule."""
+    import datetime
+
+    from accounts.models import User
+    from core import report_kinds
+    from core.models import Company
+    from tenancy.context import use_tenant
+
+    w = books
+    path = f"companies/{w['company']}/pending-despatch/"
+    assert call(seller, "get", path).json()["totals"]["lists"] == 0
+    receive(w, w["bin"], "300", "A-LATE", LATER)
+    so, pl = picked_list(seller, w)
+    got = call(seller, "get", path).json()
+    assert got["totals"]["lists"] == 1 and got["totals"]["drafts"] == 0
+    [row] = got["results"]
+    assert (row["id"], row["order"], row["waiting"], row["draft"]) == (
+        pl["id"],
+        so["number"],
+        0,
+        None,
+    )
+    assert row["qty"] == "10" and row["value"] == "22800.00"
+    assert call(seller, "get", f"{path}?number=nothing-like-this").json()["totals"]["lists"] == 0
+
+    owner_home = call(owner, "get", f"companies/{w['company']}/owner-dashboard/").json()
+    assert owner_home["attention"]["despatch"] == 1
+    assert owner_home["departments"]["warehouse"]["despatch"] == 1
+
+    with use_tenant(alpha):
+        run = report_kinds.Run(
+            User.objects.get(email="owner@x.in"),
+            Company.objects.get(pk=w["company"]),
+            {},
+            None,
+            datetime.date.today(),
+        )
+        built = report_kinds.get("pending-despatch").build(run)
+    assert built.rows == 1 and built.sheets[0]["rows"][0][0] == pl["number"]
+
+    # A draft note is named; once submitted, the list leaves the report.
+    note = new_note(seller, pl)
+    assert call(seller, "get", path).json()["results"][0]["draft"] == note["id"]
+    assert call(seller, "patch", f"delivery-notes/{note['id']}/", body(note)).status_code == 200
+    assert call(seller, "post", f"delivery-notes/{note['id']}/submit/", {}).status_code == 200
+    assert call(seller, "get", path).json()["totals"]["lists"] == 0

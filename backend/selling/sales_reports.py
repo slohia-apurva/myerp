@@ -25,6 +25,7 @@ from django.db.models import (
     Value,
     When,
 )
+from django.utils import timezone
 from rest_framework.views import APIView
 
 from buying.api import _plain
@@ -32,7 +33,7 @@ from buying.reports import _answer, _branches, _dmy, _money, _sorted
 from core import paging
 from core.api import Signed
 from selling.api import VIEW, _check, _company
-from selling.models import PickList, PickListLine, SalesOrder, SalesOrderLine
+from selling.models import DeliveryNote, PickList, PickListLine, SalesOrder, SalesOrderLine
 
 ZERO = Decimal("0")
 QTY = DecimalField(max_digits=30, decimal_places=10)
@@ -198,3 +199,148 @@ class PendingSalesOrdersView(APIView):
             then=("order__delivery_date", "order__number", "position"),
         )
         return _answer(out, rows, lines, params, lambda ln: _row(ln, today), "lines")
+
+
+# Reports › Sales › Pending Despatch ------------------------------------------------------
+# (Sidharth, 2026-12-15, preview mockups/pending-despatch/1): one row per pick list
+# picked (Submit) whose goods have not gone on a submitted delivery note, oldest picked
+# first, with "Make Delivery Note", or "Open Saved Draft" when a draft note waits.
+
+DESPATCH_SORTS = {
+    "number": "number",
+    "order": "order__number",
+    "customer": "order__customer__name",
+    "branch": "branch__name",
+    "salesman": "order__salesman__name",
+    "picked": "submitted_at",
+    "waiting": "-submitted_at",
+    "delivery": "order__delivery_date",
+}
+DESPATCH_SEARCHES = {
+    "number": ["number"],
+    "order": ["order__number"],
+    "customer": ["order__customer__name"],
+    "branch_name": ["branch__name"],
+    "salesman": ["order__salesman__name"],
+}
+SEE_DESPATCH = ("sales.view", "stock.view")
+
+
+def pending_despatch(company, params, today: datetime.date):
+    """Picked pick lists of the company still to go out."""
+    rows = PickList.objects.filter(company=company, status=PickList.PICKED)
+    if branch := params.get("branch", ""):
+        rows = rows.filter(branch_id=branch) if branch.isdigit() else rows.none()
+    if customer := params.get("customer_id", ""):
+        rows = rows.filter(order__customer_id=customer) if customer.isdigit() else rows.none()
+    if params.get("late") == "1":
+        rows = rows.filter(order__delivery_date__lt=today)
+    rows = rows.annotate(
+        draft=Subquery(
+            DeliveryNote.objects.filter(pick_list=OuterRef("pk"), status=DeliveryNote.DRAFT)
+            .order_by("-pk")
+            .values("pk")[:1]
+        ),
+    )
+    rows = paging.search(rows, params, DESPATCH_SEARCHES)
+    return rows.select_related("order__customer", "order__salesman", "branch")
+
+
+def despatch_figures(pick_ids) -> dict[int, dict]:
+    """Each pick list's bags, items, quantity (in the order's unit) and value at the
+    order rate. Picked quantities are in the stock unit; the order line's factor turns
+    them back."""
+    from selling.picking import factor
+
+    out: dict[int, dict] = {}
+    factors: dict[int, Decimal] = {}
+    lines = PickListLine.objects.filter(pick_list_id__in=list(pick_ids)).select_related(
+        "item", "order_line__unit"
+    )
+    for ln in lines.order_by("pick_list_id", "position", "pk"):
+        ol = ln.order_line
+        if ol.pk not in factors:
+            factors[ol.pk] = factor(ol)
+        qty = ln.qty / factors[ol.pk]
+        f = out.setdefault(
+            ln.pick_list_id,
+            {"bags": set(), "items": {}, "qty": ZERO, "value": ZERO, "unit": ""},
+        )
+        if ln.package_id:
+            f["bags"].add(ln.package_id)
+        f["items"].setdefault(ln.item_id, ln.item.name)
+        f["qty"] += qty
+        f["unit"] = f["unit"] or (ol.unit.short_name or ol.unit.name)
+        f["value"] += qty * ol.taxable / ol.qty
+    return out
+
+
+def _despatch_row(p: PickList, f: dict | None, today: datetime.date) -> dict:
+    o = p.order
+    due = o.delivery_date
+    picked = timezone.localdate(p.submitted_at) if p.submitted_at else None
+    f = f or {"bags": set(), "items": {}, "qty": ZERO, "value": ZERO, "unit": ""}
+    one = len(f["items"]) == 1
+    return {
+        "id": p.pk,
+        "number": p.number,
+        "order_id": o.pk,
+        "order": o.number,
+        "customer": o.customer.name,
+        "item": next(iter(f["items"].values())) if one else f"{len(f['items'])} items",
+        "branch": p.branch.name,
+        "salesman": o.salesman.name if o.salesman_id else "",
+        "picked": picked,
+        "waiting": (today - picked).days if picked else None,
+        "delivery": due,
+        "late": (today - due).days if due and due < today else 0,
+        "days": (due - today).days if due else None,
+        "bags": len(f["bags"]),
+        "qty": _plain(f["qty"]) if one else "",
+        "unit": f["unit"] if one else "",
+        "value": _money(f["value"]),
+        "draft": p.draft,
+    }
+
+
+class PendingDespatchView(APIView):
+    """GET companies/<id>/pending-despatch/?branch=&customer_id=&late=1&page=&sort= and a
+    search per column. ?all=1 gives every row, for printing."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        if not any(request.user.can(c) for c in SEE_DESPATCH):
+            _check(request, VIEW)
+        company = _company(request, pk)
+        today = timezone.localdate()
+        params = request.query_params
+        rows = pending_despatch(company, params, today)
+        # The figures at the top cover every page.
+        heads = list(rows.values("pk", "order__customer_id", "order__delivery_date", "draft"))
+        figures = despatch_figures(h["pk"] for h in heads)
+        late = sum(
+            1 for h in heads if h["order__delivery_date"] and h["order__delivery_date"] < today
+        )
+        out = {
+            "company_name": company.name,
+            "branches": _branches(company),
+            "totals": {
+                "lists": len(heads),
+                "customers": len({h["order__customer_id"] for h in heads}),
+                "value": _money(sum((f["value"] for f in figures.values()), ZERO)),
+                "late": late,
+                "drafts": sum(1 for h in heads if h["draft"]),
+            },
+        }
+        rows = _sorted(
+            rows, params.get("sort", ""), sorts=DESPATCH_SORTS, then=("submitted_at", "pk")
+        )
+        return _answer(
+            out,
+            rows,
+            len(heads),
+            params,
+            lambda p: _despatch_row(p, figures.get(p.pk), today),
+            "pick lists",
+        )
