@@ -443,6 +443,51 @@ def _purchase_register(run: Run) -> Built:
     )
 
 
+SALES_REGISTER_FILTERS = ("from", "to", "branch", "kind", "salesman", "credit_notes", "split")
+SALES_REGISTER_FILTERS += ("sort",)
+
+
+def _sales_register(run: Run) -> Built:
+    from selling.register import SalesRegisterPdfView, SalesRegisterView
+
+    params = {k: run.params.get(k) for k in SALES_REGISTER_FILTERS}
+    data = fetch(run.user, SalesRegisterView, {**params, "all": "1"}, pk=run.company.pk).data
+    results, t = data["results"], data["totals"]
+    money = ("taxable", "cgst", "sgst", "igst", "round_off", "total")
+    columns = [
+        "Invoice No", "Date", "Customer", "GSTIN", "Place of Supply", "Type", "Branch",
+        "Taxable ₹", "CGST ₹", "SGST ₹", "IGST ₹", "Round Off ₹", "Total ₹", "E-invoice",
+    ]  # fmt: skip
+    rows = [
+        [r["number"], dmy(r["date"]), r["customer"], r["gstin"], r["pos"], r["type"], r["branch"]]
+        + [rupees(r[k]) for k in money]
+        + ["Yes" if r["irn"] else ""]
+        for r in results
+    ]
+    rows.append(["Total", "", "", "", "", "", ""] + [rupees(t[k]) for k in money] + [""])
+    pdf = fetch(run.user, SalesRegisterPdfView, params, pk=run.company.pk).content
+    return Built(
+        scope=f"{data['company_name']} · {dmy(run.start)} to {dmy(run.end)}",
+        sheets=[_sheet("Sales Register", columns, rows, list(range(7)) + [13])],
+        rows=len(results),
+        pdf=pdf,
+        summary=f"{count(t['invoices'], 'invoice', 'invoices')} · Total ₹{rupees(t['total'])}",
+    )
+
+
+register(
+    Report(
+        "sales-register",
+        "Sales Register",
+        "sales-register",
+        _sales_register,
+        SEE_SALES,
+        module="sales",
+        dates=("from", "to"),
+    )
+)
+
+
 register(
     Report(
         "customer-item-stock",

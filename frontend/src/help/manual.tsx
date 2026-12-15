@@ -10653,14 +10653,14 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Register: every submitted invoice with its GST and e-invoice. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
           Click "Reports" in the top menu and point at "Sales". The sales
           reports sit in groups, each opening its own list to the right:
           "Orders and Despatch" (Pending Sales Orders, Pending Despatch),
-          "Registers", "Item-wise", "Customer-wise", "Salesman-wise",
+          "Registers" (Sales Register), "Item-wise", "Customer-wise", "Salesman-wise",
           "Receivables" (Accounts Receivable), "GST and E-invoice" and "MIS".
           A report shown greyed with "(coming next)" is not built yet. For
           example, Reports › Sales › Orders and Despatch › "Pending Sales
@@ -10725,6 +10725,39 @@ export const MANUAL: Chapter[] = [
           <li>
             The "Pending Despatch" lines on the Warehouse, Sales and Owner home
             pages open this report.
+          </li>
+        </ul>
+        <h3>Sales Register</h3>
+        <ul>
+          <li>
+            Reports › Sales › Registers › "Sales Register" lists every submitted
+            sales invoice dated in the period ("Invoice Date From" and "To"):
+            "Invoice No", "Invoice Date", "Customer", "Customer GSTIN", "Place
+            of Supply", "Invoice Type", "Taxable ₹", "CGST ₹", "SGST ₹", "IGST
+            ₹", "Invoice Total ₹" and "E-invoice" (a tick when the invoice has
+            its IRN). Drafts and cancelled invoices are left out.
+          </li>
+          <li>
+            "Invoice Type" comes from the customer's GST type, the same split
+            GSTR-1 uses: "B2B" (registered), "SEZ", "B2C" (unregistered or
+            consumer) or "Export" (overseas). Pick one in "Invoice Type" to see
+            only those. "Branch" is the branch the invoice is billed from;
+            "Salesman" is the salesman on the invoice's sales orders.
+          </li>
+          <li>
+            With "Include Credit Notes" ticked, submitted credit notes show in
+            red as minus amounts, so the totals are the net sales for the
+            period. "One Line per GST Rate" splits an invoice with two rates
+            into one line per rate; the totals stay the same.
+          </li>
+          <li>
+            The boxes at the top give the count, taxable value, GST and total,
+            and "E-invoice Missing": B2B and SEZ invoices that have no IRN yet.
+            Under the list, "By GST Rate" and "By Invoice Type" total every
+            page. "Choose Columns…" in "Actions ▾" adds "Against Invoice" (for
+            a credit note), "Bill From", "Salesman", "E-way Bill No", "Due
+            Date" and "Round Off ₹". "Print" and "Download PDF" give the
+            coloured register; "Schedule Email…" mails it on a schedule.
           </li>
         </ul>
         <h3>Accounts Receivable</h3>
