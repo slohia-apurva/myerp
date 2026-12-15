@@ -6550,6 +6550,9 @@ table.report.mis-ranked td.mis-bar > span:first-child {
 table.report.home-todo td {
   white-space: normal;
   vertical-align: middle;
+  /* Short one-line rows so the box stays small (Sidharth, 2026-12-15). */
+  padding-top: 3px;
+  padding-bottom: 3px;
 }
 table.report.home-todo td.todo-count {
   width: 44px;

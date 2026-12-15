@@ -11,6 +11,7 @@ import pytest
 from accounts.models import User
 from core.models import Batch, Package, WarehouseLocation
 from tenancy.context import use_tenant
+from tests.test_delivery_notes import LATER, books, new_note, picked_list  # noqa: F401
 from tests.test_pick_lists import receive, submit
 from tests.test_sales_orders import (  # noqa: F401
     TODAY,
@@ -122,3 +123,38 @@ def test_needs_stock_view(world, alpha):
     nobody = client_for(alpha, "nobody@x.in", "nothing")
     got = call(nobody, "get", f"companies/{w['company']}/warehouse-dashboard/")
     assert got.status_code == 403
+
+
+def test_production_picking_shown_apart(owner, world):
+    """Manufacturing orders short of materials have their own rows, apart from the
+    despatch pick lists, so different people can take each (Sidharth, 2026-12-15)."""
+    from tests.test_manufacturing_orders import order, setup_boms, url
+
+    w = world
+    setup_boms(owner, w)
+    mo = call(owner, "post", url(w), order(w, submit=True)).json()
+    d = home(owner, w)
+    assert d["figures"]["mo"] == 1 and d["picks"] == [] and d["production_more"] == 0
+    [row] = d["production"]
+    assert (row["id"], row["number"], row["picked"], row["draft"]) == (
+        mo["id"],
+        mo["number"],
+        False,
+        None,
+    )
+    assert 0 < row["short"] <= row["lines"]
+
+
+def test_pending_despatch(owner, seller, books):
+    """A picked pick list counts as "Pending Despatch" in To Do, and its row in
+    "Pick Lists for Despatch" opens the saved draft note once there is one
+    (Sidharth, 2026-12-15)."""
+    w = books
+    receive(w, w["bin"], "300", "A-LATE", LATER)
+    so, pl = picked_list(seller, w)
+    d = home(owner, w)
+    assert todo(d)["picked"] == 1 and d["figures"]["picked"] == 1
+    [row] = d["picks"]
+    assert (row["id"], row["status"], row["draft"]) == (pl["id"], "picked", None)
+    note = new_note(seller, pl)
+    assert home(owner, w)["picks"][0]["draft"] == note["id"]

@@ -28,9 +28,9 @@ from buying.models import GoodsReceipt, GoodsReceiptLine, PurchaseOrder, Purchas
 from core import sharing
 from core.api import Signed
 from core.models import Batch, Branch, Notification, Package, SalesPerson
-from manufacturing.models import ManufacturingOrder
+from manufacturing.models import ManufacturingOrder, ManufacturingOrderPick, MaterialIssue
 from posting.models import StockMove
-from selling.models import DeliveryNoteBin, PickList
+from selling.models import DeliveryNote, DeliveryNoteBin, PickList
 from selling.sales_dashboard import GROUP_SLICES, _root_names
 from stock.models import CustomerStock, CustomerStockBin, OwnUseBin, StockTransfer, StockTransferBin
 from stock.transfers import _check, _company
@@ -42,6 +42,7 @@ QUARANTINE_DAYS = 7  # a batch held longer than this goes on the To Do list
 DAYS = 7  # bags in and out
 GOODS_ROWS = 8
 PICK_ROWS = 8
+MO_ROWS = 8
 MOVE_ROWS = 6
 BATCH_ROWS = 6
 
@@ -337,7 +338,10 @@ def dashboard(request, company, params) -> dict:
     mos = mine.entries(ManufacturingOrder.objects.filter(company=company), "manufacturing_order")
     mo_waiting = [
         mo
-        for mo in mos.filter(status__in=ManufacturingOrder.OPEN).prefetch_related("lines")
+        for mo in mos.filter(status__in=ManufacturingOrder.OPEN)
+        .select_related("item")
+        .prefetch_related("lines")
+        .order_by("start_date", "id")
         if any(ln.issued < ln.required for ln in mo.lines.all())
     ]
 
@@ -351,66 +355,94 @@ def dashboard(request, company, params) -> dict:
         (
             "grn_drafts",
             receipts.filter(status=GoodsReceipt.DRAFT).count(),
-            "Draft goods receipts to finish and submit",
+            "Draft goods receipts",
             "goods-receipts?show=draft",
             "Open Drafts",
         ),
         (
             "to_pick",
             len(to_pick),
-            f"Pick lists to pick ({len(pick_today)} due today)",
+            f"Pick lists to pick, {len(pick_today)} due today",
             "scan-picking",
             "Scan Picking",
         ),
         (
             "picked",
             picked.count(),
-            "Pick lists picked, delivery note not made",
+            "Pending Despatch: picked, no delivery note",
             "pick-lists?show=picked",
             "Make Delivery Notes",
         ),
         (
             "arriving",
             len(arriving),
-            "Stock transfers on the way to receive",
+            "Transfers to receive",
             "stock-transfers?show=in_transit",
             "Receive",
         ),
         (
             "to_send",
             len(to_send),
-            "Draft stock transfers to send",
+            "Transfers to send",
             "stock-transfers?show=draft",
             "Open",
         ),
         (
             "mo",
             len(mo_waiting),
-            "Manufacturing orders waiting for materials to be picked",
+            "MOs waiting for materials",
             "manufacturing-orders?show=open",
             "MO Picking",
         ),
         (
             "customer_in",
             sum(c.kind == CustomerStock.RECEIPT for c in customer),
-            "Customer goods in (Stock Receipt) drafts",
+            "Customer goods in, drafts",
             "stock-receipts?show=draft",
             "Open",
         ),
         (
             "customer_out",
             sum(c.kind == CustomerStock.DELIVERY for c in customer),
-            "Customer goods out (Stock Delivery) drafts",
+            "Customer goods out, drafts",
             "stock-deliveries?show=draft",
             "Open",
         ),
         (
             "quarantine",
             len(held_long),
-            f"Batches in Quarantine for over {QUARANTINE_DAYS} days",
+            f"Batches in Quarantine over {QUARANTINE_DAYS} days",
             "#/batches",
             "Batches",
         ),
+    ]
+
+    # Production picking kept apart from despatch pick lists (Sidharth 2026-12-15), so
+    # different people can take each: one row per manufacturing order short of materials.
+    mo_shown = [mo.pk for mo in mo_waiting[:MO_ROWS]]
+    mo_picked = set(
+        ManufacturingOrderPick.objects.filter(order_id__in=mo_shown).values_list(
+            "order_id", flat=True
+        )
+    )
+    issue_drafts = dict(
+        MaterialIssue.objects.filter(status=MaterialIssue.DRAFT, order_id__in=mo_shown).values_list(
+            "order_id", "pk"
+        )
+    )
+    production = [
+        {
+            "id": mo.pk,
+            "number": mo.number,
+            "item": mo.item.name,
+            "short": sum(ln.issued < ln.required for ln in mo.lines.all()),
+            "lines": len(mo.lines.all()),
+            "start": mo.start_date,
+            "days": (mo.start_date - today).days,
+            "picked": mo.pk in mo_picked,
+            "draft": issue_drafts.get(mo.pk),
+        }
+        for mo in mo_waiting[:MO_ROWS]
     ]
 
     def goods_status(ln) -> str:
@@ -423,6 +455,13 @@ def dashboard(request, company, params) -> dict:
         .select_related("order", "order__customer")
         .annotate(line_count=Count("lines"))
         .order_by("order__delivery_date", "id")[:PICK_ROWS]
+    )
+    # Pending Despatch (Sidharth 2026-12-15): a picked pick list's row carries
+    # "Make Delivery Note", or "Open Saved Draft" when a draft note already waits.
+    note_drafts = dict(
+        DeliveryNote.objects.filter(
+            status=DeliveryNote.DRAFT, pick_list_id__in=[p.pk for p in pick_rows]
+        ).values_list("pick_list_id", "pk")
     )
     moving = [
         {
@@ -507,9 +546,12 @@ def dashboard(request, company, params) -> dict:
                 else 0,
                 "days": (p.order.delivery_date - today).days if p.order.delivery_date else None,
                 "status": p.status,
+                "draft": note_drafts.get(p.pk),
             }
             for p in pick_rows
         ],
+        "production": production,
+        "production_more": max(0, len(mo_waiting) - MO_ROWS),
         "moving": moving[:MOVE_ROWS],
         "moving_more": max(0, len(moving) - MOVE_ROWS),
         "bags": _bags(company, branches, today),
