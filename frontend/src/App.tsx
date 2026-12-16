@@ -228,6 +228,11 @@ const SalesPriceHistoryPage = lazy(() =>
     default: m.SalesPriceHistoryPage,
   })),
 );
+const CustomersGoneQuietPage = lazy(() =>
+  import("./CustomersGoneQuiet").then((m) => ({
+    default: m.CustomersGoneQuietPage,
+  })),
+);
 const EinvoiceEwayStatusPage = lazy(() =>
   import("./EinvoiceEwayStatus").then((m) => ({
     default: m.EinvoiceEwayStatusPage,
@@ -529,6 +534,7 @@ const REPORTS = [
   "salesman-sales",
   "payment-due-cash-inflow",
   "einvoice-eway-status",
+  "customers-gone-quiet",
   "sales-price-history",
   "gross-margin",
   "customer-sales-summary",
@@ -1002,7 +1008,13 @@ function Shell({
             id &&
             sub === "einvoice-eway-status" &&
             canSeeSales ? (
-            <EinvoiceEwayStatusPage key={id} companyId={id} />          ) : page === "companies" &&
+            <EinvoiceEwayStatusPage key={id} companyId={id} />
+          ) : page === "companies" &&
+            id &&
+            sub === "customers-gone-quiet" &&
+            canSeeSales ? (
+            <CustomersGoneQuietPage key={id} companyId={id} />
+          ) : page === "companies" &&
             id &&
             sub === "payment-due-cash-inflow" &&
             canSeeSales ? (

@@ -505,7 +505,11 @@ export function ReportsMenu(props: {
               `#/companies/${id}/customer-sales-summary`,
               !!props.sales,
             ],
-            ["Customers Gone Quiet", "", !!props.sales],
+            [
+              "Customers Gone Quiet",
+              `#/companies/${id}/customers-gone-quiet`,
+              !!props.sales,
+            ],
           ],
         ],
         [
