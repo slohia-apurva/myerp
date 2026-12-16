@@ -56,6 +56,8 @@ def test_lines_move_from_waiting_to_billed(seller, books):  # noqa: F811
     assert report(seller, w, lines="all")["count"] == 2
     assert report(seller, w, stage="waiting")["count"] == 1
     assert report(seller, w, customer="999999")["count"] == 0
+    # The Customer picker sends the ledger id; it must not also search names.
+    assert report(seller, w, lines="all", customer=str(w["local"]))["count"] == 2
     assert report(seller, w, item_text="nothing-like-it")["count"] == 0
 
     # Under the line: its pick list, delivery note and invoice, each in its column.

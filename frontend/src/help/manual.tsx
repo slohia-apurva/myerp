@@ -10653,13 +10653,13 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Order Tracker: every order line from order to bill, with its stage and next step. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Rate Variance: sales below the price list or party price and rate credit notes, with what they gave away. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Order Tracker: every order line from order to bill, with its stage and next step. Order, Delivery and Bill Match: each delivery note line against its order and invoice, with any gap. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Rate Variance: sales below the price list or party price and rate credit notes, with what they gave away. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
           Click "Reports" in the top menu and point at "Sales". The sales
           reports sit in groups, each opening its own list to the right:
-          "Orders and Despatch" (Pending Sales Orders, Pending Despatch, Sales Order Tracker),
+          "Orders and Despatch" (Pending Sales Orders, Pending Despatch, Sales Order Tracker, Order, Delivery and Bill Match),
           "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis, Gross Margin, Sales Price History, Rate Variance), "Customer-wise" (Customer-wise Sales Summary), "Salesman-wise",
           "Receivables" (Accounts Receivable), "GST and E-invoice" (GSTR-1 Return) and "MIS".
           A report shown greyed with "(coming next)" is not built yet. For
@@ -10762,6 +10762,40 @@ export const MANUAL: Chapter[] = [
             as rows under it, each quantity under "Picked", "Delivered" or
             "Billed". "Choose Columns" adds "Rate ₹", "Value ₹", "Pending Value
             ₹", "Pick List", "DN No", "Invoice No", "Salesman" and "Branch".
+          </li>
+        </ul>
+        <h3>Order, Delivery and Bill Match</h3>
+        <ul>
+          <li>
+            Reports › Sales › Orders and Despatch › "Order, Delivery and Bill
+            Match" puts each line of the submitted delivery notes dated in the
+            period ("DN Date From" and "To") against its order and its invoice:
+            "Delivery Note · Date", "Customer", "Item", "Ordered", "Delivered",
+            "Billed", "Gap" (sent less billed), "Gap Value ₹" (at the note's
+            rate), "Match" and "Action". Bill and Hold and Goods Stay in Place
+            notes are included.
+          </li>
+          <li>
+            "Match" is "Not billed", "Billed less", "Billed more", "Rate
+            differs" (an invoice rate other than the order's), "Short sent" (the
+            note sent less than was picked, with its "Why Not Sent") or
+            "Matched". "Action" is "Make Invoice" for a line not billed, or
+            "Open Saved Draft" when a draft invoice is already saved, and "Open
+            Invoice" where the invoice differs.
+          </li>
+          <li>
+            Under "Show" pick "Gaps only" (the default) or "All lines", a
+            "Match", a "Customer" or a "Branch". The boxes at the top ("DN
+            Lines", "Matched", "Not Billed", "Billed Less", "Rate Differs",
+            "Short Sent"), "By Customer" and "Watch" (notes over 7 days not
+            billed, rates that differ, invoices billed less) cover every line in
+            the dates.
+          </li>
+          <li>
+            Click ▸ on a line to see its order, pick list, delivery note and
+            invoices as rows under it, each quantity under "Ordered",
+            "Delivered" or "Billed" and each rate under "Item". "Choose Columns"
+            adds "Sales Order" and "Invoice No".
           </li>
         </ul>
         <h3>Sales Register</h3>

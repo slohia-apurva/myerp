@@ -71,7 +71,7 @@ STAGES = {
 WHICH = ("pending", "billed", "all")
 SEARCHES = {
     "number": ["number", "date_text"],
-    "customer": ["customer"],
+    "customer_text": ["customer"],
     "item_text": ["code", "item"],
     "stage_text": ["stage_label"],
     "next_text": ["next"],

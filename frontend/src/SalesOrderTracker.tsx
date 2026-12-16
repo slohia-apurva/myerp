@@ -224,7 +224,7 @@ export function SalesOrderTrackerPage({ companyId }: { companyId: number }) {
         ),
         text: (r) => `${r.number} ${dmy(r.date)}`,
       },
-      { key: "customer", label: "Customer", standard: true, search: "customer", cell: (r) => r.customer, text: (r) => r.customer },
+      { key: "customer", label: "Customer", standard: true, search: "customer_text", cell: (r) => r.customer, text: (r) => r.customer },
       {
         key: "item",
         label: "Item",
