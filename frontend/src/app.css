@@ -7374,3 +7374,20 @@ ul.gstr1-checks li.bad b {
 ul.gstr1-checks li.warn b {
   color: #8a5a00;
 }
+
+/* Payment "Bills Paid": eleven columns must fit the form beside the supplier panel, so the
+   cells sit closer, the due pill goes under the date and the Pay Now box is a little narrower. */
+table.pay-bills th,
+table.pay-bills td {
+  padding-left: 5px;
+  padding-right: 5px;
+}
+table.pay-bills th {
+  white-space: normal;
+}
+table.pay-bills td .small {
+  white-space: normal;
+}
+table.pay-bills td.num input {
+  width: 96px;
+}
