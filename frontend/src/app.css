@@ -7339,3 +7339,23 @@ span.fold-all.fold-all-over {
   grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
   gap: 12px;
 }
+/* GSTR-1 Return: the summary wider than the checks beside it; checks coloured by how bad. */
+@media (min-width: 1280px) {
+  .tds-boxes.gstr1-boxes {
+    grid-template-columns: 2fr 1fr;
+  }
+}
+ul.gstr1-checks {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+ul.gstr1-checks li {
+  margin-bottom: 8px;
+}
+ul.gstr1-checks li.bad b {
+  color: var(--red);
+}
+ul.gstr1-checks li.warn b {
+  color: #8a5a00;
+}

@@ -931,3 +931,29 @@ class MaterialRequestLine(models.Model):
 
     def __str__(self) -> str:
         return f"{self.item} × {self.qty}"
+
+
+class Gstr1Filing(models.Model):
+    """A GSTR-1 return marked as filed for one GSTIN and month (Sidharth, 2026-12-15,
+    preview mockups/gstr-1/1): only the date and ARN the portal gave. It records the
+    filing; it does not lock the month's entries."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    gstin = models.CharField(max_length=15)
+    period = models.CharField(max_length=7)  # "2026-11"
+    filed_on = models.DateField()
+    arn = models.CharField(max_length=20, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "gstin", "period"], name="gstr1_filing_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"GSTR-1 {self.gstin} {self.period}"
