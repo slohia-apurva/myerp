@@ -17,8 +17,26 @@ from accounts.models import User
 from core import duplicates, exchange, paging
 from core.api import EDIT, VIEW, Signed, _check
 from core.locks import refuse_key_changes
-from core.models import Branch, SalesPerson
+from core.models import Branch, SalesPerson, SalesPersonTerm
 from tenancy.context import tenant_atomic
+
+
+class TermSerializer(serializers.ModelSerializer):
+    """One dated line of a salesman's "Commission and Target"."""
+
+    class Meta:
+        model = SalesPersonTerm
+        fields = ["from_date", "commission_pct", "monthly_target"]
+
+    def validate_commission_pct(self, value):
+        if value < 0 or value > 100:
+            raise serializers.ValidationError("Give a commission between 0 and 100%.")
+        return value
+
+    def validate_monthly_target(self, value):
+        if value < 0:
+            raise serializers.ValidationError("A target cannot be below 0.")
+        return value
 
 
 class SalesPersonSerializer(serializers.ModelSerializer):
@@ -32,6 +50,8 @@ class SalesPersonSerializer(serializers.ModelSerializer):
         queryset=Branch.objects.all(), many=True, required=False
     )
     store_names = serializers.SerializerMethodField()
+    # Salesmen only: commission % and monthly target, each from a date.
+    terms = TermSerializer(many=True, required=False)
 
     def get_user_name(self, person) -> str:
         return person.user.display_name if person.user_id else ""
@@ -51,6 +71,7 @@ class SalesPersonSerializer(serializers.ModelSerializer):
             "is_stores",
             "stores",
             "store_names",
+            "terms",
             "mobile",
             "email",
             "user",
@@ -126,7 +147,19 @@ def _save_person(person: SalesPerson, data: dict) -> SalesPerson:
         raise ValidationError(
             {"stores": ['Tick "Stores" to pick the stores this person looks after.']}
         )
+    terms = data.get("terms")
+    if terms and not person.is_salesman:
+        raise ValidationError({"terms": ['Tick "Salesman" to give a commission or target.']})
+    if terms is not None:
+        days = [t["from_date"] for t in terms]
+        if len(days) != len(set(days)):
+            raise ValidationError({"terms": ["Two lines start on the same date."]})
     person.save()
+    if terms is not None:
+        person.terms.all().delete()
+        SalesPersonTerm.objects.bulk_create(
+            SalesPersonTerm(person=person, **t) for t in sorted(terms, key=lambda t: t["from_date"])
+        )
     if stores is not None:
         person.stores.set(stores if person.is_stores else [])
     elif not person.is_stores:
@@ -200,7 +233,7 @@ exchange.register(
         queryset=lambda ctx: SalesPerson.objects.select_related("user").order_by("name"),
         save=lambda ctx, person, data: _save_person(person or SalesPerson(), data),
         search=lambda ctx, rows, params: _search(rows, params),
-        exclude=("user_name", "party_count", "stores", "store_names"),
+        exclude=("user_name", "party_count", "stores", "store_names", "terms"),
         codecs={"user": USER},
         labels={
             "is_salesman": "Salesman",
@@ -215,7 +248,7 @@ exchange.register(
 def _people():
     return (
         SalesPerson.objects.select_related("user")
-        .prefetch_related("stores__company")
+        .prefetch_related("stores__company", "terms")
         .annotate(party_count=Count("ledgers"))
         .order_by("name")
     )

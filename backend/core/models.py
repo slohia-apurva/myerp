@@ -1040,6 +1040,27 @@ class SalesPerson(models.Model):
         return self.name
 
 
+class SalesPersonTerm(models.Model):
+    """A salesman's commission rate and monthly sales target from a date
+    (Sidharth, 2026-12-16, preview mockups/salesman-sales-commission/2): dated, so
+    a change applies from its date and older months keep the old figures. Read by
+    Reports › Sales › Salesman-wise Sales and Commission; nothing is posted."""
+
+    person = models.ForeignKey(SalesPerson, on_delete=models.CASCADE, related_name="terms")
+    from_date = models.DateField()
+    commission_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    monthly_target = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+
+    class Meta:
+        ordering = ["person", "from_date"]
+        constraints = [
+            models.UniqueConstraint(fields=["person", "from_date"], name="sales_person_term_once"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.person} from {self.from_date}"
+
+
 PACKAGE_TYPES = [
     ("bag", "Bag"),
     ("box", "Box"),

@@ -510,7 +510,13 @@ export function ReportsMenu(props: {
         ],
         [
           "Salesman-wise",
-          [["Salesman-wise Sales and Commission", "", !!props.sales]],
+          [
+            [
+              "Salesman-wise Sales and Commission",
+              `#/companies/${id}/salesman-sales`,
+              !!props.sales,
+            ],
+          ],
         ],
         [
           "Receivables",
