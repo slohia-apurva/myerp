@@ -206,7 +206,7 @@ function LinesRows({ url, columns }: { url: string; columns: ReportColumn<Row>[]
         <tr key={i} className={`note-fold${i === data.length - 1 ? " last" : ""}`}>
           <td className="no-print" />
           {columns.map((c) => (
-            <td key={c.key} className={c.num ? "num" : undefined}>
+            <td key={c.key} className={c.num ? "num" : c.key === "number" ? "fold-indent" : undefined}>
               {cellOf(c.key, x)}
             </td>
           ))}

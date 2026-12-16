@@ -6662,6 +6662,21 @@ table.report.year-table tr.year-fold > td.year-fold-label {
 table.report.year-table tr.year-fold.last > td {
   border-bottom: 2px solid var(--mint-line);
 }
+/* Fold-out lines that sit under the main column headings (Sidharth, 2026-12-16). */
+table.report tr.note-fold > td {
+  background: #f4faf6;
+  font-size: 13px;
+  border-bottom: 1px solid var(--mint-line);
+}
+table.report tr.note-fold > td.fold-indent {
+  padding-left: 22px;
+}
+table.report tr.note-fold.last > td {
+  border-bottom: 2px solid var(--mint-line);
+}
+table.report tr.note-fold.minus > td {
+  color: var(--red, #b42318);
+}
 .year-show {
   align-items: center;
   gap: 12px;
@@ -7339,16 +7354,23 @@ span.fold-all.fold-all-over {
   grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
   gap: 12px;
 }
-
-/* Fold-out lines that sit under the main column headings (Sidharth, 2026-12-16). */
-table.report tr.note-fold > td {
-  background: #f4faf6;
-  font-size: 13px;
-  border-bottom: 1px solid var(--mint-line);
+/* GSTR-1 Return: the summary wider than the checks beside it; checks coloured by how bad. */
+@media (min-width: 1280px) {
+  .tds-boxes.gstr1-boxes {
+    grid-template-columns: 2fr 1fr;
+  }
 }
-table.report tr.note-fold > td:nth-child(3) {
-  padding-left: 22px;
+ul.gstr1-checks {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
 }
-table.report tr.note-fold.last > td {
-  border-bottom: 2px solid var(--mint-line);
+ul.gstr1-checks li {
+  margin-bottom: 8px;
+}
+ul.gstr1-checks li.bad b {
+  color: var(--red);
+}
+ul.gstr1-checks li.warn b {
+  color: #8a5a00;
 }

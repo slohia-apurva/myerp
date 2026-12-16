@@ -10653,7 +10653,7 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
@@ -10661,7 +10661,7 @@ export const MANUAL: Chapter[] = [
           reports sit in groups, each opening its own list to the right:
           "Orders and Despatch" (Pending Sales Orders, Pending Despatch),
           "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise", "Customer-wise", "Salesman-wise",
-          "Receivables" (Accounts Receivable), "GST and E-invoice" and "MIS".
+          "Receivables" (Accounts Receivable), "GST and E-invoice" (GSTR-1 Return) and "MIS".
           A report shown greyed with "(coming next)" is not built yet. For
           example, Reports › Sales › Orders and Despatch › "Pending Sales
           Orders". These reports show the company picked at the top right.
@@ -10796,6 +10796,46 @@ export const MANUAL: Chapter[] = [
             "Damaged in transit" notes with the same transporter, and an item
             that came back three times or more. "Print" and "Download PDF" give
             the coloured list; "Schedule Email…" mails it on a schedule.
+          </li>
+        </ul>
+        <h3>GSTR-1 Return</h3>
+        <ul>
+          <li>
+            Reports › Sales › GST and E-invoice › "GSTR-1 Return" gathers one
+            GSTIN's sales for one month the way the GST portal asks for them.
+            Pick the "Return Period" (month) and the "GSTIN". A company with
+            branches in two states files one return for each GSTIN; an invoice
+            belongs to the GSTIN of its "Bill From" branch.
+          </li>
+          <li>
+            "Summary by Table" lists each table with its count, taxable value
+            and tax: 4A B2B (registered customers), 5 B2CL (unregistered,
+            interstate, invoice over ₹1 lakh), 6A Exports, 6B SEZ, 7 B2CS
+            (other unregistered sales, summed by state and rate), 8 nil rated,
+            9B credit notes (registered and unregistered), 12 the HSN summary in
+            its "B2B" and "B2C" tabs, and 13 the documents issued (each number
+            series, first and last number, cancelled). Click a table, or a tab
+            under "Details", to see its lines; each column has a search box.
+          </li>
+          <li>
+            "Check Before Filing" lists what to put right first: invoices to
+            registered customers, SEZ or abroad with no IRN, exports with no
+            shipping bill, units with no GST unit (UQC), HSN codes shorter than
+            6 digits, and whether the tax here equals the Output IGST, CGST and
+            SGST ledgers for the month. "To Fix Before Filing" counts them.
+          </li>
+          <li>
+            "Download GSTR-1 JSON" gives the file to upload on the GST portal
+            (Returns › GSTR-1 › Prepare Offline › Upload). Invoices with an IRN
+            are already filled on the portal from the e-invoice. "Actions ▾"
+            also has "Print", "Download PDF" and "Export to Excel", with the
+            summary and every table.
+          </li>
+          <li>
+            After filing on the portal, "Mark as Filed…" keeps the "Filed On"
+            date and the ARN, and the screen shows "Filed on …". It does not
+            stop entries in that month. People who may submit sales entries can
+            mark it, change it or remove it.
           </li>
         </ul>
         <h3>Accounts Receivable</h3>

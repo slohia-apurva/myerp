@@ -212,6 +212,9 @@ const PendingSalesOrdersPage = lazy(() =>
     default: m.PendingSalesOrdersPage,
   })),
 );
+const Gstr1Page = lazy(() =>
+  import("./Gstr1").then((m) => ({ default: m.Gstr1Page })),
+);
 const SalesRegisterPage = lazy(() =>
   import("./SalesRegister").then((m) => ({
     default: m.SalesRegisterPage,
@@ -473,6 +476,7 @@ const REPORTS = [
   "pending-despatch",
   "sales-register",
   "sales-returns-credit-notes",
+  "gstr-1",
   "procurement-tracker",
   "purchase-register",
   "expenses-against-bills",
@@ -941,6 +945,15 @@ function Shell({
             sub === "sales-returns-credit-notes" &&
             canSeeSales ? (
             <SalesReturnsCreditNotesPage key={id} companyId={id} />
+          ) : page === "companies" &&
+            id &&
+            sub === "gstr-1" &&
+            canSeeSales ? (
+            <Gstr1Page
+              key={id}
+              companyId={id}
+              canMark={session.permissions.includes("sales.submit")}
+            />
           ) : page === "companies" &&
             id &&
             sub === "pending-despatch" &&
