@@ -10662,7 +10662,7 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Order Tracker: every order line from order to bill, with its stage and next step. Order, Delivery and Bill Match: each delivery note line against its order and invoice, with any gap. Salesman-wise Sales and Commission: each salesman's sales, target and commission. Payment Due and Cash Inflow: the money customers should pay, week by week. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Rate Variance: sales below the price list or party price and rate credit notes, with what they gave away. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Order Tracker: every order line from order to bill, with its stage and next step. Order, Delivery and Bill Match: each delivery note line against its order and invoice, with any gap. Salesman-wise Sales and Commission: each salesman's sales, target and commission. Payment Due and Cash Inflow: the money customers should pay, week by week. E-invoice and E-way Bill Status: each invoice's IRN and e-way bill, and what needs action. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Rate Variance: sales below the price list or party price and rate credit notes, with what they gave away. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
@@ -10670,7 +10670,7 @@ export const MANUAL: Chapter[] = [
           reports sit in groups, each opening its own list to the right:
           "Orders and Despatch" (Pending Sales Orders, Pending Despatch, Sales Order Tracker, Order, Delivery and Bill Match),
           "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis, Gross Margin, Sales Price History, Rate Variance), "Customer-wise" (Customer-wise Sales Summary), "Salesman-wise" (Salesman-wise Sales and Commission),
-          "Receivables" (Accounts Receivable, Payment Due and Cash Inflow), "GST and E-invoice" (GSTR-1 Return) and "MIS".
+          "Receivables" (Accounts Receivable, Payment Due and Cash Inflow), "GST and E-invoice" (GSTR-1 Return, E-invoice and E-way Bill Status) and "MIS".
           A report shown greyed with "(coming next)" is not built yet. For
           example, Reports › Sales › Orders and Despatch › "Pending Sales
           Orders". These reports show the company picked at the top right.
@@ -10873,6 +10873,33 @@ export const MANUAL: Chapter[] = [
             Pick a "Customer", "Salesman" (the customer's salesman) or "Branch".
             Click ▸ on a customer to see their invoices, delivery notes and
             orders as rows under it, each amount under its week.
+          </li>
+        </ul>
+        <h3>E-invoice and E-way Bill Status</h3>
+        <ul>
+          <li>
+            Reports › Sales › GST and E-invoice › "E-invoice and E-way Bill
+            Status" lists every submitted sales invoice and credit note dated in
+            the period with "Type" (B2B, SEZ, Export, B2C, Credit Note), "Value
+            ₹", "E-invoice" ("IRN ✓", "No IRN" or "Not needed"), "IRN On", "E-way
+            Bill", "Valid Till" and "Action".
+          </li>
+          <li>
+            An e-invoice is needed for registered business customers, SEZs and
+            exports. An e-way bill is needed for goods worth more than the limit
+            (₹50,000); once made it shows "Part B missing" without a vehicle
+            number, "Expiring" within 24 hours of "Valid Till", then "Expired",
+            else "Valid". The limits come from dated GST settings kept centrally,
+            so a change in the law is a new dated line, not a code change.
+          </li>
+          <li>
+            The tabs "Needs Action" (IRN missing, e-way bill needed, Part B
+            missing or expiring), "All Documents" and "Cancelled" show their
+            counts. "Document" picks invoices, credit notes or both. The
+            "Action" button ("Make e-invoice", "Download JSON", "Add Vehicle",
+            "Extend") opens the document, where it is done. "By Status" counts
+            each state; "Watch" names late IRNs, e-way bills ending soon and the
+            24-hour window to cancel an IRN.
           </li>
         </ul>
         <h3>Sales Register</h3>

@@ -10,6 +10,7 @@ from selling import (
     delivery,
     delivery_match,
     einvoice_api,
+    einvoice_status,
     gross_margin,
     gstr1,
     held_mail,
@@ -62,6 +63,16 @@ urlpatterns = [
         "companies/<int:pk>/sales-register/pdf/",
         register.SalesRegisterPdfView.as_view(),
         name="sales-register-pdf",
+    ),
+    path(
+        "companies/<int:pk>/einvoice-eway-status/",
+        einvoice_status.EinvoiceStatusView.as_view(),
+        name="einvoice-eway-status",
+    ),
+    path(
+        "companies/<int:pk>/einvoice-eway-status/pdf/",
+        einvoice_status.EinvoiceStatusPdfView.as_view(),
+        name="einvoice-eway-status-pdf",
     ),
     path(
         "companies/<int:pk>/payment-due-cash-inflow/",
