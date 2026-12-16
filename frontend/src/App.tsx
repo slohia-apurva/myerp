@@ -486,6 +486,7 @@ const REPORTS = [
   "pending-despatch",
   "sales-register",
   "customer-sales-summary",
+  "item-sales-analysis",
   "sales-returns-credit-notes",
   "gstr-1",
   "procurement-tracker",
