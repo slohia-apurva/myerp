@@ -466,7 +466,11 @@ export function ReportsMenu(props: {
         [
           "Item-wise",
           [
-            ["Item-wise Sales Analysis", "", !!props.sales],
+            [
+              "Item-wise Sales Analysis",
+              `#/companies/${id}/item-sales-analysis`,
+              !!props.sales,
+            ],
             ["Gross Margin", "", !!props.sales],
             ["Sales Price History", "", !!props.sales],
             ["Rate Variance", "", !!props.sales],

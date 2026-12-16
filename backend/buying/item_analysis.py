@@ -284,7 +284,9 @@ SORTS = {
 }
 
 
-def analysis(company, params) -> dict:
+def analysis(company, params, facts_fn=None) -> dict:
+    """`facts_fn` gives the lines (default: purchase bills); sales pass their own."""
+    facts_fn = facts_fn or facts
     today = timezone.localdate()
     start = _day(params, "from") or today.replace(day=1)
     end = _day(params, "to") or today
@@ -296,10 +298,10 @@ def analysis(company, params) -> dict:
     how = params.get("compare", "previous") or "previous"
     if how not in COMPARES:
         raise ValidationError({"compare": [f"Pick one of {', '.join(sorted(COMPARES))}."]})
-    now = facts(company, start, end, params)
+    now = facts_fn(company, start, end, params)
     rolled = _roll(now, by)
     span = _earlier(start, end, how)
-    before = _roll(facts(company, *span, params), by) if span else {}
+    before = _roll(facts_fn(company, *span, params), by) if span else {}
     total = sum((g["value"] for g in rolled.values()), ZERO)
     rows = []
     for k, g in rolled.items():

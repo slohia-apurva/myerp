@@ -225,6 +225,11 @@ const SalesRegisterPage = lazy(() =>
     default: m.SalesRegisterPage,
   })),
 );
+const ItemSalesAnalysisPage = lazy(() =>
+  import("./ItemSalesAnalysis").then((m) => ({
+    default: m.ItemSalesAnalysisPage,
+  })),
+);
 const SalesReturnsCreditNotesPage = lazy(() =>
   import("./SalesReturnsCreditNotes").then((m) => ({
     default: m.SalesReturnsCreditNotesPage,
@@ -951,6 +956,11 @@ function Shell({
             sub === "customer-sales-summary" &&
             canSeeSales ? (
             <CustomerSalesSummaryPage key={id} companyId={id} />
+          ) : page === "companies" &&
+            id &&
+            sub === "item-sales-analysis" &&
+            canSeeSales ? (
+            <ItemSalesAnalysisPage key={id} companyId={id} />
           ) : page === "companies" &&
             id &&
             sub === "sales-returns-credit-notes" &&

@@ -10660,7 +10660,7 @@ export const MANUAL: Chapter[] = [
           Click "Reports" in the top menu and point at "Sales". The sales
           reports sit in groups, each opening its own list to the right:
           "Orders and Despatch" (Pending Sales Orders, Pending Despatch),
-          "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise", "Customer-wise" (Customer-wise Sales Summary), "Salesman-wise",
+          "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis), "Customer-wise" (Customer-wise Sales Summary), "Salesman-wise",
           "Receivables" (Accounts Receivable), "GST and E-invoice" (GSTR-1 Return) and "MIS".
           A report shown greyed with "(coming next)" is not built yet. For
           example, Reports › Sales › Orders and Despatch › "Pending Sales
@@ -10836,6 +10836,34 @@ export const MANUAL: Chapter[] = [
             date and the ARN, and the screen shows "Filed on …". It does not
             stop entries in that month. People who may submit sales entries can
             mark it, change it or remove it.
+          </li>
+        </ul>
+        <h3>Item-wise Sales Analysis</h3>
+        <ul>
+          <li>
+            Reports › Sales › Item-wise › "Item-wise Sales Analysis" gives one
+            line per item sold in the dates ("Date From" and "To", by invoice
+            date): "Qty Sold (net)", "Avg Rate ₹" (value divided by qty), "Low –
+            High ₹", "Last Rate ₹", "Sales Value ₹" (before GST), "Share",
+            the change on the earlier period, "Customers" and "Top Customer".
+            An item sold in two units gives two lines.
+          </li>
+          <li>
+            "Include Credit Notes" takes goods that came back (or are not coming
+            back) off the qty and value, and a rate difference off the value.
+            "Compare With" is the same days last year, the period just before,
+            or none. "Group By" gives one line per "Item Group", "Brand" or
+            "HSN". Pick an "Item Group", "Brand", "Customer", "Salesman" or
+            "Branch" to see only those.
+          </li>
+          <li>
+            Click ▸ to see the invoices and credit notes behind a line; each one
+            sits under the main headings (qty under "Qty Sold", rate under "Avg
+            Rate", value under "Sales Value", customer under "Top Customer").
+            Under the list: "By Item Group" and "Watch" (rates down more than 5%,
+            items sold more than 60% to one customer, items in stock not sold
+            in 90 days, and the fastest growing items). "Actions ▾" has Choose
+            Columns, Print, Download PDF, Excel and "Schedule Email…".
           </li>
         </ul>
         <h3>Customer-wise Sales Summary</h3>
