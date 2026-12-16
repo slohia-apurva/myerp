@@ -377,7 +377,7 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
           ) : (
             <>
               <b className="batch-cost-avg">{item.cost}</b>
-              {item.batches.length > 1 && (
+              {item.batches.length > 1 && Number(item.low) !== Number(item.high) && (
                 <span className="small" title="cheapest and dearest batch">
                   {" "}
                   {item.low}–{item.high}

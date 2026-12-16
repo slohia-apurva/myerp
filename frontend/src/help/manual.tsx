@@ -9529,7 +9529,8 @@ export const MANUAL: Chapter[] = [
             item or supplier name ends in "…" and shows in full when you point
             at it. The item line gives the average for the period: "Purchase
             Rate ₹" and "Cost / Unit ₹", each weighted by the quantity received,
-            with the cheapest and dearest batch beside it, "Over" (how much the
+            with the cheapest and dearest batch beside it when they differ
+            (left out when every batch cost the same), "Over" (how much the
             cost is above the purchase rate), "Qty Received" and "Value ₹". With
             "Batches in stock on To date" these become "Qty Left" and "Value
             Left ₹".
