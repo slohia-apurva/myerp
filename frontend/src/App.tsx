@@ -228,6 +228,11 @@ const SalesPriceHistoryPage = lazy(() =>
     default: m.SalesPriceHistoryPage,
   })),
 );
+const SalesOrderTrackerPage = lazy(() =>
+  import("./SalesOrderTracker").then((m) => ({
+    default: m.SalesOrderTrackerPage,
+  })),
+);
 const SalesRateVariancePage = lazy(() =>
   import("./SalesRateVariance").then((m) => ({
     default: m.SalesRateVariancePage,
@@ -499,6 +504,7 @@ const REPORTS = [
   "pending-despatch",
   "sales-register",
   "sales-rate-variance",
+  "sales-order-tracker",
   "sales-price-history",
   "gross-margin",
   "customer-sales-summary",
@@ -969,6 +975,10 @@ function Shell({
             canSeeSales ? (
             <SalesRegisterPage key={id} companyId={id} />
           ) : page === "companies" &&
+            id &&
+            sub === "sales-order-tracker" &&
+            canSeeSales ? (
+            <SalesOrderTrackerPage key={id} companyId={id} />          ) : page === "companies" &&
             id &&
             sub === "sales-rate-variance" &&
             canSeeSales ? (

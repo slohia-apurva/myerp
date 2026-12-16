@@ -438,7 +438,11 @@ export function ReportsMenu(props: {
               `#/companies/${id}/pending-despatch`,
               !!props.sales || !!props.stock,
             ],
-            ["Sales Order Tracker", "", !!props.sales],
+            [
+              "Sales Order Tracker",
+              `#/companies/${id}/sales-order-tracker`,
+              !!props.sales,
+            ],
             ["Order, Delivery and Bill Match", "", !!props.sales],
           ],
         ],
