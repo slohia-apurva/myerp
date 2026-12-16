@@ -13,6 +13,7 @@ from selling import (
     invoices,
     material_requests,
     not_sent,
+    note_register,
     pallets,
     pick_lists,
     receivables,
@@ -52,6 +53,16 @@ urlpatterns = [
         "companies/<int:pk>/sales-register/pdf/",
         register.SalesRegisterPdfView.as_view(),
         name="sales-register-pdf",
+    ),
+    path(
+        "companies/<int:pk>/sales-returns-credit-notes/",
+        note_register.SalesNoteRegisterView.as_view(),
+        name="sales-returns-credit-notes",
+    ),
+    path(
+        "companies/<int:pk>/sales-returns-credit-notes/pdf/",
+        note_register.SalesNoteRegisterPdfView.as_view(),
+        name="sales-returns-credit-notes-pdf",
     ),
     path(
         "companies/<int:pk>/sales-orders/setup/",
