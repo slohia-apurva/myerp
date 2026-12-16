@@ -245,6 +245,44 @@ class TdsSection(models.Model):
         return f"{self.code} {self.name}"
 
 
+class GstRule(models.Model):
+    """A GST compliance limit from a date (Sidharth, 2026-12-16, preview
+    mockups/einvoice-eway-status/1: "rules come from dated settings, not code").
+    One central dated list for every tenant, read-only to them, like GST rates: a
+    change in the law is a new row with its own "from" date.
+
+    eway_limit: an e-way bill is needed for goods worth more than this (rupees);
+    irn_days: an e-invoice must be reported within these days of the invoice
+    (for a turnover of ₹10 crore or more); irn_cancel_hours: an IRN can be
+    cancelled on the portal only within these hours of being made."""
+
+    EWAY_LIMIT, IRN_DAYS, IRN_CANCEL_HOURS = "eway_limit", "irn_days", "irn_cancel_hours"
+    CODES = [
+        (EWAY_LIMIT, "E-way bill needed above (₹)"),
+        (IRN_DAYS, "Days to report an e-invoice"),
+        (IRN_CANCEL_HOURS, "Hours to cancel an IRN"),
+    ]
+
+    code = models.CharField(max_length=20, choices=CODES)
+    valid_from = models.DateField()
+    value = models.DecimalField(max_digits=18, decimal_places=2)
+
+    class Meta:
+        ordering = ["code", "-valid_from"]
+        constraints = [
+            models.UniqueConstraint(fields=["code", "valid_from"], name="gst_rule_once_a_date")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} from {self.valid_from}"
+
+    @classmethod
+    def on(cls, code: str, day):
+        """The value in force on the day, or None."""
+        row = cls.objects.filter(code=code, valid_from__lte=day).order_by("-valid_from").first()
+        return row.value if row else None
+
+
 class Carrier(models.Model):
     """A courier, aggregator or transporter (Delhivery, Blue Dart, Shiprocket...).
     One central list for every tenant, read-only to them, like HSN codes; a

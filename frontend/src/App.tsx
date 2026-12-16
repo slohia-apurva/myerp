@@ -228,6 +228,11 @@ const SalesPriceHistoryPage = lazy(() =>
     default: m.SalesPriceHistoryPage,
   })),
 );
+const EinvoiceEwayStatusPage = lazy(() =>
+  import("./EinvoiceEwayStatus").then((m) => ({
+    default: m.EinvoiceEwayStatusPage,
+  })),
+);
 const PaymentDueCashInflowPage = lazy(() =>
   import("./PaymentDueCashInflow").then((m) => ({
     default: m.PaymentDueCashInflowPage,
@@ -523,6 +528,7 @@ const REPORTS = [
   "order-delivery-bill-match",
   "salesman-sales",
   "payment-due-cash-inflow",
+  "einvoice-eway-status",
   "sales-price-history",
   "gross-margin",
   "customer-sales-summary",
@@ -993,6 +999,10 @@ function Shell({
             canSeeSales ? (
             <SalesRegisterPage key={id} companyId={id} />
           ) : page === "companies" &&
+            id &&
+            sub === "einvoice-eway-status" &&
+            canSeeSales ? (
+            <EinvoiceEwayStatusPage key={id} companyId={id} />          ) : page === "companies" &&
             id &&
             sub === "payment-due-cash-inflow" &&
             canSeeSales ? (
