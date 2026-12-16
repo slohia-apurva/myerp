@@ -11,6 +11,7 @@ from selling import (
     held_mail,
     hold,
     invoices,
+    item_analysis,
     material_requests,
     not_sent,
     note_register,
@@ -53,6 +54,16 @@ urlpatterns = [
         "companies/<int:pk>/sales-register/pdf/",
         register.SalesRegisterPdfView.as_view(),
         name="sales-register-pdf",
+    ),
+    path(
+        "companies/<int:pk>/item-sales-analysis/",
+        item_analysis.ItemSalesAnalysisView.as_view(),
+        name="item-sales-analysis",
+    ),
+    path(
+        "companies/<int:pk>/item-sales-analysis/pdf/",
+        item_analysis.ItemSalesAnalysisPdfView.as_view(),
+        name="item-sales-analysis-pdf",
     ),
     path(
         "companies/<int:pk>/sales-returns-credit-notes/",
