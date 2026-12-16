@@ -220,6 +220,11 @@ const SalesRegisterPage = lazy(() =>
     default: m.SalesRegisterPage,
   })),
 );
+const ItemSalesAnalysisPage = lazy(() =>
+  import("./ItemSalesAnalysis").then((m) => ({
+    default: m.ItemSalesAnalysisPage,
+  })),
+);
 const PendingDespatchPage = lazy(() =>
   import("./SalesReports").then((m) => ({
     default: m.PendingDespatchPage,
@@ -934,6 +939,11 @@ function Shell({
             sub === "sales-register" &&
             canSeeSales ? (
             <SalesRegisterPage key={id} companyId={id} />
+          ) : page === "companies" &&
+            id &&
+            sub === "item-sales-analysis" &&
+            canSeeSales ? (
+            <ItemSalesAnalysisPage key={id} companyId={id} />
           ) : page === "companies" &&
             id &&
             sub === "gstr-1" &&
