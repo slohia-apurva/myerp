@@ -8,6 +8,7 @@ from selling import (
     customer_summary,
     delivery,
     einvoice_api,
+    gross_margin,
     gstr1,
     held_mail,
     hold,
@@ -55,6 +56,16 @@ urlpatterns = [
         "companies/<int:pk>/sales-register/pdf/",
         register.SalesRegisterPdfView.as_view(),
         name="sales-register-pdf",
+    ),
+    path(
+        "companies/<int:pk>/gross-margin/",
+        gross_margin.GrossMarginView.as_view(),
+        name="gross-margin",
+    ),
+    path(
+        "companies/<int:pk>/gross-margin/pdf/",
+        gross_margin.GrossMarginPdfView.as_view(),
+        name="gross-margin-pdf",
     ),
     path(
         "companies/<int:pk>/customer-sales-summary/",

@@ -27,6 +27,7 @@ from core import printout
 SEE_STOCK = "stock.view"
 SEE_PURCHASE = "purchase.view"
 SEE_SALES = "sales.view"
+SEE_BOOKS = "accounts.view"
 
 
 class Refused(Exception):
@@ -488,6 +489,46 @@ register(
 )
 
 
+GROSS_MARGIN_FILTERS = ("from", "to", "view", "group", "customer", "salesman", "branch")
+GROSS_MARGIN_FILTERS += ("notes", "sort")
+
+
+def _gross_margin(run: Run) -> Built:
+    from selling.gross_margin import GrossMarginPdfView, GrossMarginView
+
+    params = {k: run.params.get(k) for k in GROSS_MARGIN_FILTERS}
+    data = fetch(run.user, GrossMarginView, {**params, "all": "1"}, pk=run.company.pk).data
+    results, t = data["results"], data["totals"]
+    view = data["view"]
+    first = {"item": "Item", "invoice": "Invoice", "customer": "Customer"}[view]
+    columns = [first, "Customer" if view == "invoice" else "Group / Salesman", "Qty", "Sales ₹"]
+    columns += ["Cost of Goods Sold ₹", "Gross Margin ₹", "Margin %", "Last Year %"]
+
+    def lead(r):
+        if view == "item":
+            return [f"{r['code']} {r['name']}", r["group"], f"{r['qty']} {r['unit']}"]
+        if view == "invoice":
+            return [f"{r['number']} {dmy(r['date'])}", r["customer"], ""]
+        return [r["customer"], r["salesman"], ""]
+
+    rows = [
+        lead(r)
+        + [rupees(r[k]) for k in ("sales", "cost", "margin")]
+        + [r["pct"] or "", r["last_year"] or ""]
+        for r in results
+    ]
+    rows.append(["Total", "", ""] + [rupees(t[k]) for k in ("sales", "cost", "margin")])
+    rows[-1] += [t["pct"] or "", ""]
+    pdf = fetch(run.user, GrossMarginPdfView, params, pk=run.company.pk).content
+    return Built(
+        scope=f"{data['company_name']} · {dmy(run.start)} to {dmy(run.end)}",
+        sheets=[_sheet("Gross Margin", columns, rows, [0, 1, 2])],
+        rows=len(results),
+        pdf=pdf,
+        summary=f"Margin ₹{rupees(t['margin'])} on ₹{rupees(t['sales'])} ({t['pct'] or 0}%)",
+    )
+
+
 CUSTOMER_SALES_FILTERS = ("from", "to", "compare", "salesman", "state", "group", "branch")
 CUSTOMER_SALES_FILTERS += ("notes", "same_pan", "sort")
 
@@ -522,6 +563,19 @@ def _customer_sales(run: Run) -> Built:
         pdf=pdf,
         summary=f"{count(len(results), 'customer', 'customers')} · Net ₹{rupees(t['net'])}",
     )
+
+
+register(
+    Report(
+        "gross-margin",
+        "Gross Margin",
+        "gross-margin",
+        _gross_margin,
+        SEE_BOOKS,
+        module="sales",
+        dates=("from", "to"),
+    )
+)
 
 
 register(
