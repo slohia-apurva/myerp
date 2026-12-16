@@ -477,7 +477,11 @@ export function ReportsMenu(props: {
               `#/companies/${id}/gross-margin`,
               !!props.sales && !!props.books,
             ],
-            ["Sales Price History", "", !!props.sales],
+            [
+              "Sales Price History",
+              `#/companies/${id}/sales-price-history`,
+              !!props.sales,
+            ],
             ["Rate Variance", "", !!props.sales],
           ],
         ],

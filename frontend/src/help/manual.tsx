@@ -10653,14 +10653,14 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
           Click "Reports" in the top menu and point at "Sales". The sales
           reports sit in groups, each opening its own list to the right:
           "Orders and Despatch" (Pending Sales Orders, Pending Despatch),
-          "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis, Gross Margin), "Customer-wise" (Customer-wise Sales Summary), "Salesman-wise",
+          "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis, Gross Margin, Sales Price History), "Customer-wise" (Customer-wise Sales Summary), "Salesman-wise",
           "Receivables" (Accounts Receivable), "GST and E-invoice" (GSTR-1 Return) and "MIS".
           A report shown greyed with "(coming next)" is not built yet. For
           example, Reports › Sales › Orders and Despatch › "Pending Sales
@@ -10941,6 +10941,35 @@ export const MANUAL: Chapter[] = [
             bought in the earlier period but not now. "Actions ▾" has "Print",
             "Download PDF", "Export to Excel", "Choose Columns…" and "Schedule
             Email…".
+          </li>
+        </ul>
+        <h3>Sales Price History</h3>
+        <ul>
+          <li>
+            Reports › Sales › Item-wise › "Sales Price History" shows every
+            rate one item was sold at in the dates, per unit before GST in the
+            item's main unit, after rate-difference credit notes. "Show For"
+            "Item Group" takes all the items of a group and its sub-groups
+            together (averages by quantity; items in another unit are listed
+            in "By Item" but left out of the figures).
+          </li>
+          <li>
+            The tiles give "Times Sold", the "Average", "Low – High", the
+            "Last" rate, the "Change in the Dates" (with the price list's
+            change) and "Below List": sales below the list rate. "Rate by
+            Month" draws one line per customer and the price list dotted
+            ("Chart By" can be week or quarter). "By Customer" gives each
+            customer's times, qty, average and last rate, and "Price Changes"
+            the item's selling price list lines and party prices by date.
+          </li>
+          <li>
+            "Every Sale" lists each invoice line: "Date", "Invoice",
+            "Customer", "Salesman", "Qty", "Sold At", "List Rate", "Rate From"
+            ("Party price" or "Price list", both locked on the order, or
+            "Typed" when no price was found) and "vs List". For a typed rate,
+            "List Rate" is what the customer's price list gave on that day.
+            Filter by "Customer" and "Branch"; "Actions ▾" has "Print",
+            "Download PDF", "Export to Excel" and "Choose Columns…".
           </li>
         </ul>
         <h3>Accounts Receivable</h3>

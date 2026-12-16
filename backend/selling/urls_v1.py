@@ -19,6 +19,7 @@ from selling import (
     note_register,
     pallets,
     pick_lists,
+    price_history,
     receivables,
     receivables_pdf,
     register,
@@ -56,6 +57,16 @@ urlpatterns = [
         "companies/<int:pk>/sales-register/pdf/",
         register.SalesRegisterPdfView.as_view(),
         name="sales-register-pdf",
+    ),
+    path(
+        "companies/<int:pk>/sales-price-history/",
+        price_history.SalesPriceHistoryView.as_view(),
+        name="sales-price-history",
+    ),
+    path(
+        "companies/<int:pk>/sales-price-history/pdf/",
+        price_history.SalesPriceHistoryPdfView.as_view(),
+        name="sales-price-history-pdf",
     ),
     path(
         "companies/<int:pk>/gross-margin/",
