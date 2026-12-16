@@ -228,6 +228,11 @@ const SalesPriceHistoryPage = lazy(() =>
     default: m.SalesPriceHistoryPage,
   })),
 );
+const PaymentDueCashInflowPage = lazy(() =>
+  import("./PaymentDueCashInflow").then((m) => ({
+    default: m.PaymentDueCashInflowPage,
+  })),
+);
 const SalesmanSalesPage = lazy(() =>
   import("./SalesmanSales").then((m) => ({
     default: m.SalesmanSalesPage,
@@ -517,6 +522,7 @@ const REPORTS = [
   "sales-order-tracker",
   "order-delivery-bill-match",
   "salesman-sales",
+  "payment-due-cash-inflow",
   "sales-price-history",
   "gross-margin",
   "customer-sales-summary",
@@ -987,6 +993,10 @@ function Shell({
             canSeeSales ? (
             <SalesRegisterPage key={id} companyId={id} />
           ) : page === "companies" &&
+            id &&
+            sub === "payment-due-cash-inflow" &&
+            canSeeSales ? (
+            <PaymentDueCashInflowPage key={id} companyId={id} />          ) : page === "companies" &&
             id &&
             sub === "salesman-sales" &&
             canSeeSales ? (

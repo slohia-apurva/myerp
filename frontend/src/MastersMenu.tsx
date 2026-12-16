@@ -526,7 +526,11 @@ export function ReportsMenu(props: {
               `#/companies/${id}/accounts-receivable`,
               !!props.sales,
             ],
-            ["Payment Due and Cash Inflow", "", !!props.sales],
+            [
+              "Payment Due and Cash Inflow",
+              `#/companies/${id}/payment-due-cash-inflow`,
+              !!props.sales,
+            ],
           ],
         ],
         [
