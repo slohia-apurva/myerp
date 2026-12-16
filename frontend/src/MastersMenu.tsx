@@ -463,7 +463,12 @@ export function ReportsMenu(props: {
           "Item-wise",
           [
             ["Item-wise Sales Analysis", "", !!props.sales],
-            ["Gross Margin", "", !!props.sales],
+            // Shows costs: Owner and Accounts only (the server refuses others too).
+            [
+              "Gross Margin",
+              `#/companies/${id}/gross-margin`,
+              !!props.sales && !!props.books,
+            ],
             ["Sales Price History", "", !!props.sales],
             ["Rate Variance", "", !!props.sales],
           ],

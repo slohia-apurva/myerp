@@ -10653,14 +10653,14 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Register: every submitted invoice with its GST and e-invoice. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Register: every submitted invoice with its GST and e-invoice. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
           Click "Reports" in the top menu and point at "Sales". The sales
           reports sit in groups, each opening its own list to the right:
           "Orders and Despatch" (Pending Sales Orders, Pending Despatch),
-          "Registers" (Sales Register), "Item-wise", "Customer-wise", "Salesman-wise",
+          "Registers" (Sales Register), "Item-wise" (Gross Margin), "Customer-wise", "Salesman-wise",
           "Receivables" (Accounts Receivable), "GST and E-invoice" (GSTR-1 Return) and "MIS".
           A report shown greyed with "(coming next)" is not built yet. For
           example, Reports › Sales › Orders and Despatch › "Pending Sales
@@ -10798,6 +10798,44 @@ export const MANUAL: Chapter[] = [
             date and the ARN, and the screen shows "Filed on …". It does not
             stop entries in that month. People who may submit sales entries can
             mark it, change it or remove it.
+          </li>
+        </ul>
+        <h3>Gross Margin</h3>
+        <ul>
+          <li>
+            Reports › Sales › Item-wise › "Gross Margin" shows what was earned
+            on goods sold: "Sales" (value before GST) less "Cost of Goods Sold",
+            as "Gross Margin" and "Margin %". The cost is the cost of the very
+            batches that went out, carried by each invoice line from its
+            delivery note, so the totals match Cost of Goods Sold in the books.
+            Only the Owner and people whose role may see the books (Accounts)
+            can open it, since it shows costs.
+          </li>
+          <li>
+            Three tabs show the same figures: "By Item" (one line per item,
+            with "Last Year %" and "Change" in points), "By Invoice" (one line
+            per invoice, credit notes in minus, with a "Note" such as "Line
+            below cost") and "By Customer" (one line per customer with the
+            salesman and invoice count). Click ▸ on a line to see what is under
+            it, each figure under its own column: an item's invoice lines with
+            the batch, an invoice's items with the batch, a customer's
+            invoices.
+          </li>
+          <li>
+            Filter by "Item Group", "Customer", "Salesman" (the salesman on the
+            sales order) and "Branch". With "Include Credit Notes", goods that
+            came back take off the sales and their cost; goods not coming back
+            and rate differences take off the sales only. Freight and other
+            charges billed are left out.
+          </li>
+          <li>
+            The tiles count items and invoices below 10% margin and invoice
+            lines sold below cost. "Margin % by Month" draws this year against
+            the same months last year, and "Watch" names the weakest items,
+            lines sold below cost, customers 5 points or more under the average
+            margin and what credit notes took off. "Actions ▾" has "Print",
+            "Download PDF", "Export to Excel", "Choose Columns…" and "Schedule
+            Email…".
           </li>
         </ul>
         <h3>Accounts Receivable</h3>

@@ -215,6 +215,9 @@ const PendingSalesOrdersPage = lazy(() =>
 const Gstr1Page = lazy(() =>
   import("./Gstr1").then((m) => ({ default: m.Gstr1Page })),
 );
+const GrossMarginPage = lazy(() =>
+  import("./GrossMargin").then((m) => ({ default: m.GrossMarginPage })),
+);
 const SalesRegisterPage = lazy(() =>
   import("./SalesRegister").then((m) => ({
     default: m.SalesRegisterPage,
@@ -470,6 +473,7 @@ const REPORTS = [
   "pending-sales-orders",
   "pending-despatch",
   "sales-register",
+  "gross-margin",
   "gstr-1",
   "procurement-tracker",
   "purchase-register",
@@ -934,6 +938,11 @@ function Shell({
             sub === "sales-register" &&
             canSeeSales ? (
             <SalesRegisterPage key={id} companyId={id} />
+          ) : page === "companies" &&
+            id &&
+            sub === "gross-margin" &&
+            canSeeSales ? (
+            <GrossMarginPage key={id} companyId={id} />
           ) : page === "companies" &&
             id &&
             sub === "gstr-1" &&

@@ -6662,6 +6662,21 @@ table.report.year-table tr.year-fold > td.year-fold-label {
 table.report.year-table tr.year-fold.last > td {
   border-bottom: 2px solid var(--mint-line);
 }
+/* Fold-out lines that sit under the main column headings (Sidharth, 2026-12-16). */
+table.report tr.note-fold > td {
+  background: #f4faf6;
+  font-size: 13px;
+  border-bottom: 1px solid var(--mint-line);
+}
+table.report tr.note-fold > td.fold-indent {
+  padding-left: 22px;
+}
+table.report tr.note-fold.last > td {
+  border-bottom: 2px solid var(--mint-line);
+}
+table.report tr.note-fold.minus > td {
+  color: var(--red, #b42318);
+}
 .year-show {
   align-items: center;
   gap: 12px;
