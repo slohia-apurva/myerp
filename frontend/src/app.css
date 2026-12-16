@@ -7391,3 +7391,11 @@ table.pay-bills td .small {
 table.pay-bills td.num input {
   width: 96px;
 }
+
+/* Cheapest–dearest batch on a small second line under Cost / Unit, only when they differ
+   (Sidharth, 2026-12-16, preview mockups/batch-cost/6). */
+table.report.batch-cost .batch-cost-range {
+  display: block;
+  font-size: 12px;
+  margin-top: 2px;
+}
