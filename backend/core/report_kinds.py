@@ -488,6 +488,55 @@ register(
 )
 
 
+CUSTOMER_SALES_FILTERS = ("from", "to", "compare", "salesman", "state", "group", "branch")
+CUSTOMER_SALES_FILTERS += ("notes", "same_pan", "sort")
+
+
+def _customer_sales(run: Run) -> Built:
+    from selling.customer_summary import CustomerSummaryPdfView, CustomerSummaryView
+
+    params = {k: run.params.get(k) for k in CUSTOMER_SALES_FILTERS}
+    data = fetch(run.user, CustomerSummaryView, {**params, "all": "1"}, pk=run.company.pk).data
+    results, t = data["results"], data["totals"]
+    money = ("taxable", "gst", "notes", "net")
+    columns = ["Customer", "GSTIN", "State", "Salesman", "Invoices", "Taxable ₹", "GST ₹"]
+    columns += ["Credit Notes ₹", "Net Sales ₹", "Share %", "Change %", "Still Owed ₹"]
+    columns += ["Overdue ₹", "Last Invoice", "Grade"]
+    rows = [
+        [r["name"], r["gstin"], r["state"], r["salesman"], str(r["invoices"])]
+        + [rupees(r[k]) for k in money]
+        + [r["share"], r["change"] or "", rupees(r["owed"]), rupees(r["overdue"])]
+        + [dmy(r["last"]), r["grade"]]
+        for r in results
+    ]
+    rows.append(
+        ["Total", "", "", "", str(t["invoices"])]
+        + [rupees(t[k]) for k in money]
+        + ["", "", rupees(t["owed"]), rupees(t["overdue"]), "", ""]
+    )
+    pdf = fetch(run.user, CustomerSummaryPdfView, params, pk=run.company.pk).content
+    return Built(
+        scope=f"{data['company_name']} · {dmy(run.start)} to {dmy(run.end)}",
+        sheets=[_sheet("Customer-wise Sales Summary", columns, rows, [0, 1, 2, 3, 13, 14])],
+        rows=len(results),
+        pdf=pdf,
+        summary=f"{count(len(results), 'customer', 'customers')} · Net ₹{rupees(t['net'])}",
+    )
+
+
+register(
+    Report(
+        "customer-sales-summary",
+        "Customer-wise Sales Summary",
+        "customer-sales-summary",
+        _customer_sales,
+        SEE_SALES,
+        module="sales",
+        dates=("from", "to"),
+    )
+)
+
+
 ITEM_SALES_FILTERS = ("from", "to", "compare", "by", "group", "brand", "customer")
 ITEM_SALES_FILTERS += ("salesman", "branch", "notes", "sort")
 

@@ -5,6 +5,7 @@ from selling import (
     bill_and_hold,
     credit_notes,
     customer_mail,
+    customer_summary,
     delivery,
     einvoice_api,
     gstr1,
@@ -54,6 +55,16 @@ urlpatterns = [
         "companies/<int:pk>/sales-register/pdf/",
         register.SalesRegisterPdfView.as_view(),
         name="sales-register-pdf",
+    ),
+    path(
+        "companies/<int:pk>/customer-sales-summary/",
+        customer_summary.CustomerSummaryView.as_view(),
+        name="customer-sales-summary",
+    ),
+    path(
+        "companies/<int:pk>/customer-sales-summary/pdf/",
+        customer_summary.CustomerSummaryPdfView.as_view(),
+        name="customer-sales-summary-pdf",
     ),
     path(
         "companies/<int:pk>/item-sales-analysis/",

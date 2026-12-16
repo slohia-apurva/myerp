@@ -479,7 +479,11 @@ export function ReportsMenu(props: {
         [
           "Customer-wise",
           [
-            ["Customer-wise Sales Summary", "", !!props.sales],
+            [
+              "Customer-wise Sales Summary",
+              `#/companies/${id}/customer-sales-summary`,
+              !!props.sales,
+            ],
             ["Customers Gone Quiet", "", !!props.sales],
           ],
         ],
