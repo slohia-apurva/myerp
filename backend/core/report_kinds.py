@@ -529,6 +529,42 @@ def _gross_margin(run: Run) -> Built:
     )
 
 
+CUSTOMER_SALES_FILTERS = ("from", "to", "compare", "salesman", "state", "group", "branch")
+CUSTOMER_SALES_FILTERS += ("notes", "same_pan", "sort")
+
+
+def _customer_sales(run: Run) -> Built:
+    from selling.customer_summary import CustomerSummaryPdfView, CustomerSummaryView
+
+    params = {k: run.params.get(k) for k in CUSTOMER_SALES_FILTERS}
+    data = fetch(run.user, CustomerSummaryView, {**params, "all": "1"}, pk=run.company.pk).data
+    results, t = data["results"], data["totals"]
+    money = ("taxable", "gst", "notes", "net")
+    columns = ["Customer", "GSTIN", "State", "Salesman", "Invoices", "Taxable ₹", "GST ₹"]
+    columns += ["Credit Notes ₹", "Net Sales ₹", "Share %", "Change %", "Still Owed ₹"]
+    columns += ["Overdue ₹", "Last Invoice", "Grade"]
+    rows = [
+        [r["name"], r["gstin"], r["state"], r["salesman"], str(r["invoices"])]
+        + [rupees(r[k]) for k in money]
+        + [r["share"], r["change"] or "", rupees(r["owed"]), rupees(r["overdue"])]
+        + [dmy(r["last"]), r["grade"]]
+        for r in results
+    ]
+    rows.append(
+        ["Total", "", "", "", str(t["invoices"])]
+        + [rupees(t[k]) for k in money]
+        + ["", "", rupees(t["owed"]), rupees(t["overdue"]), "", ""]
+    )
+    pdf = fetch(run.user, CustomerSummaryPdfView, params, pk=run.company.pk).content
+    return Built(
+        scope=f"{data['company_name']} · {dmy(run.start)} to {dmy(run.end)}",
+        sheets=[_sheet("Customer-wise Sales Summary", columns, rows, [0, 1, 2, 3, 13, 14])],
+        rows=len(results),
+        pdf=pdf,
+        summary=f"{count(len(results), 'customer', 'customers')} · Net ₹{rupees(t['net'])}",
+    )
+
+
 register(
     Report(
         "gross-margin",
@@ -536,6 +572,63 @@ register(
         "gross-margin",
         _gross_margin,
         SEE_BOOKS,
+        module="sales",
+        dates=("from", "to"),
+    )
+)
+
+
+register(
+    Report(
+        "customer-sales-summary",
+        "Customer-wise Sales Summary",
+        "customer-sales-summary",
+        _customer_sales,
+        SEE_SALES,
+        module="sales",
+        dates=("from", "to"),
+    )
+)
+
+
+ITEM_SALES_FILTERS = ("from", "to", "compare", "by", "group", "brand", "customer")
+ITEM_SALES_FILTERS += ("salesman", "branch", "notes", "sort")
+
+
+def _item_sales(run: Run) -> Built:
+    from selling.item_analysis import ItemSalesAnalysisPdfView, ItemSalesAnalysisView
+
+    params = {k: run.params.get(k) for k in ITEM_SALES_FILTERS}
+    data = fetch(run.user, ItemSalesAnalysisView, {**params, "all": "1"}, pk=run.company.pk).data
+    results = data["results"]
+    columns = ["Code", "Name", "Group", "Qty Sold", "Unit", "Avg Rate ₹", "Last Rate ₹"]
+    columns += ["Sales Value ₹", "Share %", "Change %", "Customers", "Top Customer"]
+    rows = [
+        [r["code"], r["name"], r["group"], r["qty"] or "", r["unit"]]
+        + [rupees(r["avg"]) if r["avg"] else "", rupees(r["last_rate"]) if r["last_rate"] else ""]
+        + [rupees(r["value"]), r["share"], r["value_change"] or "", str(r["customers"])]
+        + [r["top_customer"]]
+        for r in results
+    ]
+    rows.append(["Total", "", "", "", "", "", "", rupees(data["totals"]["value"])] + [""] * 4)
+    pdf = fetch(run.user, ItemSalesAnalysisPdfView, params, pk=run.company.pk).content
+    return Built(
+        scope=f"{data['company_name']} · {dmy(run.start)} to {dmy(run.end)}",
+        sheets=[_sheet("Item-wise Sales Analysis", columns, rows, [0, 1, 2, 4, 11])],
+        rows=len(results),
+        pdf=pdf,
+        summary=f"{count(len(results), 'line', 'lines')} · "
+        f"Sales ₹{rupees(data['totals']['value'])}",
+    )
+
+
+register(
+    Report(
+        "item-sales-analysis",
+        "Item-wise Sales Analysis",
+        "item-sales-analysis",
+        _item_sales,
+        SEE_SALES,
         module="sales",
         dates=("from", "to"),
     )

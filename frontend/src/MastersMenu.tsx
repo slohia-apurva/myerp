@@ -466,7 +466,11 @@ export function ReportsMenu(props: {
         [
           "Item-wise",
           [
-            ["Item-wise Sales Analysis", "", !!props.sales],
+            [
+              "Item-wise Sales Analysis",
+              `#/companies/${id}/item-sales-analysis`,
+              !!props.sales,
+            ],
             // Shows costs: Owner and Accounts only (the server refuses others too).
             [
               "Gross Margin",
@@ -480,7 +484,11 @@ export function ReportsMenu(props: {
         [
           "Customer-wise",
           [
-            ["Customer-wise Sales Summary", "", !!props.sales],
+            [
+              "Customer-wise Sales Summary",
+              `#/companies/${id}/customer-sales-summary`,
+              !!props.sales,
+            ],
             ["Customers Gone Quiet", "", !!props.sales],
           ],
         ],

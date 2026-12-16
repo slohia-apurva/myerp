@@ -5,6 +5,7 @@ from selling import (
     bill_and_hold,
     credit_notes,
     customer_mail,
+    customer_summary,
     delivery,
     einvoice_api,
     gross_margin,
@@ -12,6 +13,7 @@ from selling import (
     held_mail,
     hold,
     invoices,
+    item_analysis,
     material_requests,
     not_sent,
     note_register,
@@ -64,6 +66,26 @@ urlpatterns = [
         "companies/<int:pk>/gross-margin/pdf/",
         gross_margin.GrossMarginPdfView.as_view(),
         name="gross-margin-pdf",
+    ),
+    path(
+        "companies/<int:pk>/customer-sales-summary/",
+        customer_summary.CustomerSummaryView.as_view(),
+        name="customer-sales-summary",
+    ),
+    path(
+        "companies/<int:pk>/customer-sales-summary/pdf/",
+        customer_summary.CustomerSummaryPdfView.as_view(),
+        name="customer-sales-summary-pdf",
+    ),
+    path(
+        "companies/<int:pk>/item-sales-analysis/",
+        item_analysis.ItemSalesAnalysisView.as_view(),
+        name="item-sales-analysis",
+    ),
+    path(
+        "companies/<int:pk>/item-sales-analysis/pdf/",
+        item_analysis.ItemSalesAnalysisPdfView.as_view(),
+        name="item-sales-analysis-pdf",
     ),
     path(
         "companies/<int:pk>/sales-returns-credit-notes/",

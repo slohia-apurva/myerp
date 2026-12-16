@@ -10653,14 +10653,14 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
           Click "Reports" in the top menu and point at "Sales". The sales
           reports sit in groups, each opening its own list to the right:
           "Orders and Despatch" (Pending Sales Orders, Pending Despatch),
-          "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Gross Margin), "Customer-wise", "Salesman-wise",
+          "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis, Gross Margin), "Customer-wise" (Customer-wise Sales Summary), "Salesman-wise",
           "Receivables" (Accounts Receivable), "GST and E-invoice" (GSTR-1 Return) and "MIS".
           A report shown greyed with "(coming next)" is not built yet. For
           example, Reports › Sales › Orders and Despatch › "Pending Sales
@@ -10872,6 +10872,73 @@ export const MANUAL: Chapter[] = [
             the same months last year, and "Watch" names the weakest items,
             lines sold below cost, customers 5 points or more under the average
             margin and what credit notes took off. "Actions ▾" has "Print",
+          </li>
+        </ul>
+        <h3>Item-wise Sales Analysis</h3>
+        <ul>
+          <li>
+            Reports › Sales › Item-wise › "Item-wise Sales Analysis" gives one
+            line per item sold in the dates ("Date From" and "To", by invoice
+            date): "Qty Sold (net)", "Avg Rate ₹" (value divided by qty), "Low –
+            High ₹", "Last Rate ₹", "Sales Value ₹" (before GST), "Share",
+            the change on the earlier period, "Customers" and "Top Customer".
+            An item sold in two units gives two lines.
+          </li>
+          <li>
+            "Include Credit Notes" takes goods that came back (or are not coming
+            back) off the qty and value, and a rate difference off the value.
+            "Compare With" is the same days last year, the period just before,
+            or none. "Group By" gives one line per "Item Group", "Brand" or
+            "HSN". Pick an "Item Group", "Brand", "Customer", "Salesman" or
+            "Branch" to see only those.
+          </li>
+          <li>
+            Click ▸ to see the invoices and credit notes behind a line; each one
+            sits under the main headings (qty under "Qty Sold", rate under "Avg
+            Rate", value under "Sales Value", customer under "Top Customer").
+            Under the list: "By Item Group" and "Watch" (rates down more than 5%,
+            items sold more than 60% to one customer, items in stock not sold
+            in 90 days, and the fastest growing items). "Actions ▾" has Choose
+            Columns, Print, Download PDF, Excel and "Schedule Email…".
+          </li>
+        </ul>
+        <h3>Customer-wise Sales Summary</h3>
+        <ul>
+          <li>
+            Reports › Sales › Customer-wise › "Customer-wise Sales Summary"
+            shows one line per customer for the dates picked: "Invoices",
+            "Taxable", "GST", "Credit Notes", "Net Sales", "Share" of all sales,
+            the change on the earlier period, "Still Owed" (today's open bills,
+            with the overdue part under it), "Last Invoice" and a "Grade".
+          </li>
+          <li>
+            "Compare With" picks the same days last year, the period of the
+            same length just before, or no comparison; a customer with nothing
+            in the earlier dates shows "new". Filter by "Salesman" (the
+            customer's own salesman), "State", "Item Group" and "Branch".
+            "Include Credit Notes" takes credit notes in the same dates off the
+            sales. "Same PAN as One Customer" adds up customers that share a
+            PAN (for example branches with their own GSTINs) into one line.
+          </li>
+          <li>
+            "Grade" scores each customer out of 100: paying on time 50 (the
+            part of what they owe that is not overdue), returns 30 (full marks
+            at 1% of sales or less, none at 5% or more) and growth 20 (full
+            marks when sales did not fall). A is 80 or more, B 60 or more,
+            else C. Point at the grade to see the marks.
+          </li>
+          <li>
+            Click ▸ on a line to see the items that customer bought, each
+            figure under its own column: the item under "Customer", its
+            quantity under "Salesman", then invoices, taxable, credit notes,
+            net and share. "Collapse All / Expand All" is at the top left.
+          </li>
+          <li>
+            Below the list, "By State" splits net sales by the customer's state
+            (your home state marked), and "Watch" lists customers whose sales
+            fell by 15% or more, customers with overdue bills, one customer
+            above 20% of sales, sales without a GSTIN (B2C) and customers who
+            bought in the earlier period but not now. "Actions ▾" has "Print",
             "Download PDF", "Export to Excel", "Choose Columns…" and "Schedule
             Email…".
           </li>

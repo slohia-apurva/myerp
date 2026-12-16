@@ -218,9 +218,19 @@ const Gstr1Page = lazy(() =>
 const GrossMarginPage = lazy(() =>
   import("./GrossMargin").then((m) => ({ default: m.GrossMarginPage })),
 );
+const CustomerSalesSummaryPage = lazy(() =>
+  import("./CustomerSalesSummary").then((m) => ({
+    default: m.CustomerSalesSummaryPage,
+  })),
+);
 const SalesRegisterPage = lazy(() =>
   import("./SalesRegister").then((m) => ({
     default: m.SalesRegisterPage,
+  })),
+);
+const ItemSalesAnalysisPage = lazy(() =>
+  import("./ItemSalesAnalysis").then((m) => ({
+    default: m.ItemSalesAnalysisPage,
   })),
 );
 const SalesReturnsCreditNotesPage = lazy(() =>
@@ -479,6 +489,8 @@ const REPORTS = [
   "pending-despatch",
   "sales-register",
   "gross-margin",
+  "customer-sales-summary",
+  "item-sales-analysis",
   "sales-returns-credit-notes",
   "gstr-1",
   "procurement-tracker",
@@ -949,6 +961,16 @@ function Shell({
             sub === "gross-margin" &&
             canSeeSales ? (
             <GrossMarginPage key={id} companyId={id} />
+          ) : page === "companies" &&
+            id &&
+            sub === "customer-sales-summary" &&
+            canSeeSales ? (
+            <CustomerSalesSummaryPage key={id} companyId={id} />
+          ) : page === "companies" &&
+            id &&
+            sub === "item-sales-analysis" &&
+            canSeeSales ? (
+            <ItemSalesAnalysisPage key={id} companyId={id} />
           ) : page === "companies" &&
             id &&
             sub === "sales-returns-credit-notes" &&
