@@ -228,6 +228,11 @@ const SalesPriceHistoryPage = lazy(() =>
     default: m.SalesPriceHistoryPage,
   })),
 );
+const SalesmanSalesPage = lazy(() =>
+  import("./SalesmanSales").then((m) => ({
+    default: m.SalesmanSalesPage,
+  })),
+);
 const OrderDeliveryBillMatchPage = lazy(() =>
   import("./OrderDeliveryBillMatch").then((m) => ({
     default: m.OrderDeliveryBillMatchPage,
@@ -511,6 +516,7 @@ const REPORTS = [
   "sales-rate-variance",
   "sales-order-tracker",
   "order-delivery-bill-match",
+  "salesman-sales",
   "sales-price-history",
   "gross-margin",
   "customer-sales-summary",
@@ -981,6 +987,10 @@ function Shell({
             canSeeSales ? (
             <SalesRegisterPage key={id} companyId={id} />
           ) : page === "companies" &&
+            id &&
+            sub === "salesman-sales" &&
+            canSeeSales ? (
+            <SalesmanSalesPage key={id} companyId={id} />          ) : page === "companies" &&
             id &&
             sub === "order-delivery-bill-match" &&
             canSeeSales ? (

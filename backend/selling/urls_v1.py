@@ -28,6 +28,7 @@ from selling import (
     register,
     sales_dashboard,
     sales_reports,
+    salesman_sales,
     scan_picking,
 )
 
@@ -60,6 +61,16 @@ urlpatterns = [
         "companies/<int:pk>/sales-register/pdf/",
         register.SalesRegisterPdfView.as_view(),
         name="sales-register-pdf",
+    ),
+    path(
+        "companies/<int:pk>/salesman-sales/",
+        salesman_sales.SalesmanSalesView.as_view(),
+        name="salesman-sales",
+    ),
+    path(
+        "companies/<int:pk>/salesman-sales/pdf/",
+        salesman_sales.SalesmanSalesPdfView.as_view(),
+        name="salesman-sales-pdf",
     ),
     path(
         "companies/<int:pk>/order-delivery-bill-match/",

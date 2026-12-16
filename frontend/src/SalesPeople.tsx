@@ -28,6 +28,8 @@ export type SalesPerson = {
   /** The stores (branches) a Stores person looks after: their Warehouse home page. */
   stores: number[];
   store_names: string[];
+  /** Salesmen: commission % and monthly target, each from a date (Sidharth, 2026-12-16). */
+  terms: Term[];
   mobile: string;
   email: string;
   user: number | null;
@@ -35,6 +37,17 @@ export type SalesPerson = {
   notes: string;
   is_active: boolean;
   party_count: number;
+};
+
+export type Term = { from_date: string; commission_pct: string; monthly_target: string };
+
+/** The line in force today, as "1% · ₹45,00,000 a month (from 01-04-2026)". */
+const termText = (terms: Term[] | undefined) => {
+  const today = new Date().toISOString().slice(0, 10);
+  const now = (terms ?? []).filter((t) => t.from_date <= today).at(-1);
+  if (!now) return "None set";
+  const target = Number(now.monthly_target) ? ` · ₹${Number(now.monthly_target).toLocaleString("en-IN")} a month` : "";
+  return `${Number(now.commission_pct)}%${target} (from ${now.from_date.split("-").reverse().join("-")})`;
 };
 
 /** One person as an entry form's picker gets them (sales-people/?search=1). */
@@ -247,6 +260,7 @@ function PeopleList(props: { session: SignedIn; canEdit: boolean }) {
                   ["Name", current.name],
                   ["Works As", worksAs(current)],
                   ...(current.is_stores ? ([["Stores", current.store_names.join(", ") || "None picked"]] as [string, string][]) : []),
+                  ...(current.is_salesman ? ([["Commission and Target", termText(current.terms)]] as [string, string][]) : []),
                   ["Mobile", current.mobile],
                   ["Email", current.email],
                   ["MyERP User", current.user_name || "None (no sign-in)"],
@@ -345,6 +359,7 @@ function PersonForm(props: {
   const [purchaser, setPurchaser] = useState(from ? from.is_purchaser : props.startAs === "purchaser");
   const [stores, setStores] = useState(from ? from.is_stores : props.startAs === "stores");
   const [places, setPlaces] = useState<number[]>(from?.stores ?? []);
+  const [terms, setTerms] = useState<Term[]>(from?.terms ?? []);
   const [storeChoices, setStoreChoices] = useState<{ id: number; name: string }[]>([]);
   const [mobile, setMobile] = useState(p?.mobile ?? "");
   const [email, setEmail] = useState(p?.email ?? "");
@@ -363,7 +378,7 @@ function PersonForm(props: {
     event.preventDefault();
     setError("");
     setBusy(true);
-    const body = { name, is_salesman: salesman, is_purchaser: purchaser, is_stores: stores, stores: stores ? places : [], mobile, email, user, notes };
+    const body = { name, is_salesman: salesman, is_purchaser: purchaser, is_stores: stores, stores: stores ? places : [], terms: salesman ? terms.filter((t) => t.from_date) : [], mobile, email, user, notes };
     try {
       if (p) {
         await api(`v1/sales-people/${p.id}/`, { ...body, is_active: !disabled }, "PATCH");
@@ -445,6 +460,53 @@ function PersonForm(props: {
             Tick at least one. A Salesman is offered on customers, a Purchaser on suppliers, Stores as "Received By" and "QC By" on goods receipts.
           </p>
         </fieldset>
+        {salesman && (
+          <fieldset className="item-checks">
+            <legend>Commission and Target</legend>
+            {terms.length > 0 && (
+              <table className="report">
+                <thead>
+                  <tr>
+                    <th>From Date</th>
+                    <th className="num">Commission %</th>
+                    <th className="num">Monthly Target ₹</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {terms.map((t, i) => {
+                    const set = (part: Partial<Term>) => setTerms(terms.map((x, k) => (k === i ? { ...x, ...part } : x)));
+                    return (
+                      <tr key={i}>
+                        <td>
+                          <input type="date" required aria-label="From Date" value={t.from_date} max="9999-12-31" onChange={(e) => set({ from_date: e.target.value })} />
+                        </td>
+                        <td className="num">
+                          <input type="number" aria-label="Commission %" min="0" max="100" step="0.01" value={t.commission_pct} onChange={(e) => set({ commission_pct: e.target.value })} />
+                        </td>
+                        <td className="num">
+                          <input type="number" aria-label="Monthly Target" min="0" step="1" value={t.monthly_target} onChange={(e) => set({ monthly_target: e.target.value })} />
+                        </td>
+                        <td>
+                          <button type="button" className="link danger" onClick={() => setTerms(terms.filter((_, k) => k !== i))}>
+                            Remove
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+            <button type="button" className="secondary" onClick={() => setTerms([...terms, { from_date: "", commission_pct: "0", monthly_target: "0" }])}>
+              Add Line
+            </button>
+            <p className="small">
+              Each line applies from its date until the next line: a change keeps the old figures for earlier months. Read by Reports › Sales › Salesman-wise Sales and Commission; nothing is
+              posted.
+            </p>
+          </fieldset>
+        )}
         {stores && (
           <fieldset className="item-checks">
             <legend>Stores Looked After</legend>

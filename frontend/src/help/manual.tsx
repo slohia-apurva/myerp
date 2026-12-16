@@ -3107,6 +3107,14 @@ export const MANUAL: Chapter[] = [
             home page shows the work of these stores.
           </li>
           <li>
+            For a Salesman, "Commission and Target" holds the commission % and
+            the monthly sales target ₹ ("Add Line" with "From Date", "Commission
+            %" and "Monthly Target ₹"). Each line applies from its date until the
+            next one, so a change keeps the old figures for earlier months. They
+            are read by Reports › Sales › Salesman-wise Sales and Commission;
+            nothing is posted.
+          </li>
+          <li>
             If the person also signs in to MyERP, pick them in "MyERP User".
             Otherwise leave it at "None (no sign-in)".
           </li>
@@ -10653,14 +10661,14 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Order Tracker: every order line from order to bill, with its stage and next step. Order, Delivery and Bill Match: each delivery note line against its order and invoice, with any gap. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Rate Variance: sales below the price list or party price and rate credit notes, with what they gave away. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Order Tracker: every order line from order to bill, with its stage and next step. Order, Delivery and Bill Match: each delivery note line against its order and invoice, with any gap. Salesman-wise Sales and Commission: each salesman's sales, target and commission. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Rate Variance: sales below the price list or party price and rate credit notes, with what they gave away. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
           Click "Reports" in the top menu and point at "Sales". The sales
           reports sit in groups, each opening its own list to the right:
           "Orders and Despatch" (Pending Sales Orders, Pending Despatch, Sales Order Tracker, Order, Delivery and Bill Match),
-          "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis, Gross Margin, Sales Price History, Rate Variance), "Customer-wise" (Customer-wise Sales Summary), "Salesman-wise",
+          "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis, Gross Margin, Sales Price History, Rate Variance), "Customer-wise" (Customer-wise Sales Summary), "Salesman-wise" (Salesman-wise Sales and Commission),
           "Receivables" (Accounts Receivable), "GST and E-invoice" (GSTR-1 Return) and "MIS".
           A report shown greyed with "(coming next)" is not built yet. For
           example, Reports › Sales › Orders and Despatch › "Pending Sales
@@ -10796,6 +10804,40 @@ export const MANUAL: Chapter[] = [
             invoices as rows under it, each quantity under "Ordered",
             "Delivered" or "Billed" and each rate under "Item". "Choose Columns"
             adds "Sales Order" and "Invoice No".
+          </li>
+        </ul>
+        <h3>Salesman-wise Sales and Commission</h3>
+        <ul>
+          <li>
+            Reports › Sales › Salesman-wise › "Salesman-wise Sales and
+            Commission" shows each salesman's sales for the period: "Customers",
+            "Invoices", "Sales ₹", "Credit Notes ₹", "Net Sales ₹", "Target ₹",
+            "Achieved", "Collected ₹", "Commission %" and "Commission ₹". Sales
+            from orders with no salesman show on a "No salesman" line.
+          </li>
+          <li>
+            The salesman of an invoice is the one on its sales order; a credit
+            note goes to its invoice's salesman. "Commission %" and the monthly
+            "Target ₹" come from Masters › People, "Commission and Target". Each
+            invoice uses the rate in force on its date (a * after the rate means
+            it changed in the period); the target adds each month's target, part
+            months by their days.
+          </li>
+          <li>
+            "Commission On" is "Net Sales" (sales less credit notes, before GST)
+            or "Collected". Collected amounts come with the Receipt entry, so
+            until it is built "Collected ₹" stays empty. Pick a "Salesman" (or
+            "No salesman") or a "Branch", or tick "Show Last Year" for a "Last
+            Year ₹" column of the same dates a year back.
+          </li>
+          <li>
+            The boxes at the top give "Net Sales ₹", "vs Target", "Collected ₹",
+            "Commission ₹", the "Top" salesman and the sales with "No Salesman".
+            "Net Sales by Month" draws the five biggest salesmen; "Watch" names
+            salesmen below target, with credit notes over 5% of their sales, sales
+            with no salesman, and salesmen with sales but no commission set.
+            Click ▸ on a salesman to see their customers as rows under the same
+            headings. The report posts nothing.
           </li>
         </ul>
         <h3>Sales Register</h3>
