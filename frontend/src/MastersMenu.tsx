@@ -443,7 +443,11 @@ export function ReportsMenu(props: {
               `#/companies/${id}/sales-order-tracker`,
               !!props.sales,
             ],
-            ["Order, Delivery and Bill Match", "", !!props.sales],
+            [
+              "Order, Delivery and Bill Match",
+              `#/companies/${id}/order-delivery-bill-match`,
+              !!props.sales,
+            ],
           ],
         ],
         [
