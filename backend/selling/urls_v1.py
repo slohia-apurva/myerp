@@ -17,6 +17,7 @@ from selling import (
     material_requests,
     not_sent,
     note_register,
+    order_tracker,
     pallets,
     pick_lists,
     price_history,
@@ -58,6 +59,16 @@ urlpatterns = [
         "companies/<int:pk>/sales-register/pdf/",
         register.SalesRegisterPdfView.as_view(),
         name="sales-register-pdf",
+    ),
+    path(
+        "companies/<int:pk>/sales-order-tracker/",
+        order_tracker.SalesOrderTrackerView.as_view(),
+        name="sales-order-tracker",
+    ),
+    path(
+        "companies/<int:pk>/sales-order-tracker/pdf/",
+        order_tracker.SalesOrderTrackerPdfView.as_view(),
+        name="sales-order-tracker-pdf",
     ),
     path(
         "companies/<int:pk>/sales-rate-variance/",
