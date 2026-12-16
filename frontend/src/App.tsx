@@ -223,6 +223,11 @@ const CustomerSalesSummaryPage = lazy(() =>
     default: m.CustomerSalesSummaryPage,
   })),
 );
+const SalesPriceHistoryPage = lazy(() =>
+  import("./SalesPriceHistory").then((m) => ({
+    default: m.SalesPriceHistoryPage,
+  })),
+);
 const SalesRegisterPage = lazy(() =>
   import("./SalesRegister").then((m) => ({
     default: m.SalesRegisterPage,
@@ -488,6 +493,7 @@ const REPORTS = [
   "pending-sales-orders",
   "pending-despatch",
   "sales-register",
+  "sales-price-history",
   "gross-margin",
   "customer-sales-summary",
   "item-sales-analysis",
@@ -956,6 +962,11 @@ function Shell({
             sub === "sales-register" &&
             canSeeSales ? (
             <SalesRegisterPage key={id} companyId={id} />
+          ) : page === "companies" &&
+            id &&
+            sub === "sales-price-history" &&
+            canSeeSales ? (
+            <SalesPriceHistoryPage key={id} companyId={id} />
           ) : page === "companies" &&
             id &&
             sub === "gross-margin" &&
