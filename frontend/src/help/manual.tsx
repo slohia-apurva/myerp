@@ -10653,14 +10653,14 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Rate Variance: sales below the price list or party price and rate credit notes, with what they gave away. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
           Click "Reports" in the top menu and point at "Sales". The sales
           reports sit in groups, each opening its own list to the right:
           "Orders and Despatch" (Pending Sales Orders, Pending Despatch),
-          "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis, Gross Margin, Sales Price History), "Customer-wise" (Customer-wise Sales Summary), "Salesman-wise",
+          "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis, Gross Margin, Sales Price History, Rate Variance), "Customer-wise" (Customer-wise Sales Summary), "Salesman-wise",
           "Receivables" (Accounts Receivable), "GST and E-invoice" (GSTR-1 Return) and "MIS".
           A report shown greyed with "(coming next)" is not built yet. For
           example, Reports › Sales › Orders and Despatch › "Pending Sales
@@ -10970,6 +10970,34 @@ export const MANUAL: Chapter[] = [
             "List Rate" is what the customer's price list gave on that day.
             Filter by "Customer" and "Branch"; "Actions ▾" has "Print",
             "Download PDF", "Export to Excel" and "Choose Columns…".
+          </li>
+        </ul>
+        <h3>Rate Variance</h3>
+        <ul>
+          <li>
+            Reports › Sales › Item-wise › "Rate Variance" lists every sale made
+            below the list rate, and every rate-difference credit note, with
+            "Given Away" = (list rate − rate sold at) × qty. Rates from a party
+            price or price list are locked on the order, so a sale goes below
+            list only where no price was found and the rate was "Typed", or by
+            a "Rate credit note" afterwards.
+          </li>
+          <li>
+            "Compare With" is "Price list on the day" (for a typed rate, what
+            the customer's price list gave on the invoice date) or "Last rate
+            to this customer" (the customer's previous sale of the item). Filter
+            by "Customer", "Salesman", "Item Group" and "Branch";
+            "Include Rate Credit Notes" adds the credit notes.
+          </li>
+          <li>
+            The tiles count lines below, what was given away, typed rates, rate
+            credit notes, sales above list and the average discount. Click ▸ on
+            a line to see its order (and where its rate came from) and the last
+            3 rates to this customer, each under its own heading. "By
+            Salesman" (with the share of their sales), "By Customer" and
+            "Watch" (rate credit notes, items with no price, expired party
+            prices) are below. "Actions ▾" has "Print", "Download PDF",
+            "Export to Excel" and "Choose Columns…".
           </li>
         </ul>
         <h3>Accounts Receivable</h3>

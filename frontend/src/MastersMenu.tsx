@@ -482,7 +482,11 @@ export function ReportsMenu(props: {
               `#/companies/${id}/sales-price-history`,
               !!props.sales,
             ],
-            ["Rate Variance", "", !!props.sales],
+            [
+              "Rate Variance",
+              `#/companies/${id}/sales-rate-variance`,
+              !!props.sales,
+            ],
           ],
         ],
         [

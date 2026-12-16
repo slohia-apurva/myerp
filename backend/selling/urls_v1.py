@@ -20,6 +20,7 @@ from selling import (
     pallets,
     pick_lists,
     price_history,
+    rate_variance,
     receivables,
     receivables_pdf,
     register,
@@ -57,6 +58,16 @@ urlpatterns = [
         "companies/<int:pk>/sales-register/pdf/",
         register.SalesRegisterPdfView.as_view(),
         name="sales-register-pdf",
+    ),
+    path(
+        "companies/<int:pk>/sales-rate-variance/",
+        rate_variance.SalesRateVarianceView.as_view(),
+        name="sales-rate-variance",
+    ),
+    path(
+        "companies/<int:pk>/sales-rate-variance/pdf/",
+        rate_variance.SalesRateVariancePdfView.as_view(),
+        name="sales-rate-variance-pdf",
     ),
     path(
         "companies/<int:pk>/sales-price-history/",
