@@ -532,6 +532,59 @@ register(
 )
 
 
+SALES_NOTE_FILTERS = ("from", "to", "branch", "kind", "reason", "customer", "salesman")
+SALES_NOTE_FILTERS += ("by", "cancelled", "sort")
+
+
+def _sales_returns(run: Run) -> Built:
+    from selling.note_register import SalesNoteRegisterPdfView, SalesNoteRegisterView
+
+    params = {k: run.params.get(k) for k in SALES_NOTE_FILTERS}
+    data = fetch(run.user, SalesNoteRegisterView, {**params, "all": "1"}, pk=run.company.pk).data
+    results, t = data["results"], data["totals"]
+    money = ("taxable", "gst", "total", "cost")
+    if data["by"] == "note":
+        columns = [
+            "Date", "Credit Note", "Customer", "GSTIN", "Against Invoice", "Kind", "Reason",
+            "Taxable ₹", "GST ₹", "Total ₹", "Goods Back at Cost ₹", "E-invoice",
+        ]  # fmt: skip
+        rows = [
+            [dmy(r["date"]), r["number"], r["customer"], r["gstin"], r["invoice"]]
+            + [r["kind_name"], r["reason_name"]]
+            + [rupees(r[k]) for k in money]
+            + [r["irn_label"]]
+            for r in results
+        ]
+        rows.append(["Total", "", "", "", "", "", ""] + [rupees(t[k]) for k in money] + [""])
+        text = list(range(7)) + [11]
+    else:
+        columns = ["Name", "Notes", "Taxable ₹", "GST ₹", "Total ₹", "Goods Back at Cost ₹"]
+        rows = [[r["name"], str(r["notes"])] + [rupees(r[k]) for k in money] for r in results]
+        rows.append(["Total", str(t["lines"])] + [rupees(t[k]) for k in money])
+        text = [0]
+    pdf = fetch(run.user, SalesNoteRegisterPdfView, params, pk=run.company.pk).content
+    return Built(
+        scope=f"{data['company_name']} · {dmy(run.start)} to {dmy(run.end)}",
+        sheets=[_sheet("Sales Returns and Credit Notes", columns, rows, text)],
+        rows=len(results),
+        pdf=pdf,
+        summary=f"{count(t['lines'], 'credit note', 'credit notes')} · Total ₹{rupees(t['total'])}",
+    )
+
+
+register(
+    Report(
+        "sales-returns-credit-notes",
+        "Sales Returns and Credit Notes",
+        "sales-returns-credit-notes",
+        _sales_returns,
+        SEE_SALES,
+        module="sales",
+        dates=("from", "to"),
+    )
+)
+
+
 register(
     Report(
         "customer-item-stock",
