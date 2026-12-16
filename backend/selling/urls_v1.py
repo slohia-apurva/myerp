@@ -3,6 +3,7 @@ from django.urls import path
 from selling import (
     api,
     bill_and_hold,
+    cash_inflow,
     credit_notes,
     customer_mail,
     customer_summary,
@@ -61,6 +62,16 @@ urlpatterns = [
         "companies/<int:pk>/sales-register/pdf/",
         register.SalesRegisterPdfView.as_view(),
         name="sales-register-pdf",
+    ),
+    path(
+        "companies/<int:pk>/payment-due-cash-inflow/",
+        cash_inflow.CashInflowView.as_view(),
+        name="payment-due-cash-inflow",
+    ),
+    path(
+        "companies/<int:pk>/payment-due-cash-inflow/pdf/",
+        cash_inflow.CashInflowPdfView.as_view(),
+        name="payment-due-cash-inflow-pdf",
     ),
     path(
         "companies/<int:pk>/salesman-sales/",

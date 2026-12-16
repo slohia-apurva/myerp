@@ -10661,7 +10661,7 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Order Tracker: every order line from order to bill, with its stage and next step. Order, Delivery and Bill Match: each delivery note line against its order and invoice, with any gap. Salesman-wise Sales and Commission: each salesman's sales, target and commission. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Rate Variance: sales below the price list or party price and rate credit notes, with what they gave away. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Order Tracker: every order line from order to bill, with its stage and next step. Order, Delivery and Bill Match: each delivery note line against its order and invoice, with any gap. Salesman-wise Sales and Commission: each salesman's sales, target and commission. Payment Due and Cash Inflow: the money customers should pay, week by week. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Rate Variance: sales below the price list or party price and rate credit notes, with what they gave away. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
@@ -10669,7 +10669,7 @@ export const MANUAL: Chapter[] = [
           reports sit in groups, each opening its own list to the right:
           "Orders and Despatch" (Pending Sales Orders, Pending Despatch, Sales Order Tracker, Order, Delivery and Bill Match),
           "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis, Gross Margin, Sales Price History, Rate Variance), "Customer-wise" (Customer-wise Sales Summary), "Salesman-wise" (Salesman-wise Sales and Commission),
-          "Receivables" (Accounts Receivable), "GST and E-invoice" (GSTR-1 Return) and "MIS".
+          "Receivables" (Accounts Receivable, Payment Due and Cash Inflow), "GST and E-invoice" (GSTR-1 Return) and "MIS".
           A report shown greyed with "(coming next)" is not built yet. For
           example, Reports › Sales › Orders and Despatch › "Pending Sales
           Orders". These reports show the company picked at the top right.
@@ -10838,6 +10838,40 @@ export const MANUAL: Chapter[] = [
             with no salesman, and salesmen with sales but no commission set.
             Click ▸ on a salesman to see their customers as rows under the same
             headings. The report posts nothing.
+          </li>
+        </ul>
+        <h3>Payment Due and Cash Inflow</h3>
+        <ul>
+          <li>
+            Reports › Sales › Receivables › "Payment Due and Cash Inflow" shows
+            the money customers should pay, week by week from "As On" for the
+            "Weeks" picked (4, 8, 13 or 26): one row per customer with
+            "Overdue ₹", the next six weeks one by one, "Rest ₹" for later weeks,
+            the total for the weeks and the customer's "Credit Days".
+          </li>
+          <li>
+            It adds three kinds ("By Kind"): "Invoices due" (what is still owed on
+            invoices and opening bills, on their due dates, as in Accounts
+            Receivable), "Delivered, not billed" (delivery notes not yet
+            invoiced, at the order rate with GST, due the credit days after the
+            note) and "Orders to bill" (what is still to send on open orders, due
+            the credit days after "Delivery By"; untick "Include Open Orders" to
+            leave them out). An estimate whose date has passed falls in the first
+            week.
+          </li>
+          <li>
+            The boxes at the top give "Overdue ₹", "Due This Week ₹", "Next 4
+            Weeks ₹" and the total. "With Payables" sets it against Payment Due
+            and Cash Outflow for the same weeks (for people who may see
+            Purchase). Receipts are not taken off until the Receipt entry is
+            built, and "Avg Days to Pay" waits for it too. "Money Coming In by
+            Week" draws each kind; "Watch" names money over 90 days overdue,
+            customers over their credit limit and the biggest week.
+          </li>
+          <li>
+            Pick a "Customer", "Salesman" (the customer's salesman) or "Branch".
+            Click ▸ on a customer to see their invoices, delivery notes and
+            orders as rows under it, each amount under its week.
           </li>
         </ul>
         <h3>Sales Register</h3>
