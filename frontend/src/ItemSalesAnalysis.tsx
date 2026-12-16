@@ -148,7 +148,7 @@ function LineRows({ companyId, url, columns }: { companyId: number; url: string;
         <tr key={`${x.kind}-${x.id}-${i}`} className={`note-fold${i === lines.length - 1 ? " last" : ""}${Number(x.value) < 0 ? " minus" : ""}`}>
           <td className="no-print" />
           {columns.map((c) => (
-            <td key={c.key} className={c.num ? "num" : undefined}>
+            <td key={c.key} className={c.num ? "num" : c.key === "item" ? "fold-indent" : undefined}>
               {cellOf(c.key, x)}
             </td>
           ))}

@@ -6668,7 +6668,7 @@ table.report tr.note-fold > td {
   font-size: 13px;
   border-bottom: 1px solid var(--mint-line);
 }
-table.report tr.note-fold > td:nth-child(2) {
+table.report tr.note-fold > td.fold-indent {
   padding-left: 22px;
 }
 table.report tr.note-fold.last > td {
