@@ -139,60 +139,80 @@ function Link({ href, children }: { href: string; children: React.ReactNode }) {
   );
 }
 
-/** The lines of one credit note: batch, the bin the goods went back into, bags and cost. */
-function LinesRow({ url, cols }: { url: string; cols: number }) {
+/** The lines of one credit note as rows of the main table, each figure under its own column
+ * heading (Sidharth, 2026-12-16: fold-outs line up with the headings above). */
+function LinesRows({ url, columns }: { url: string; columns: ReportColumn<Row>[] }) {
   const [data, setData] = useState<Line[] | null>(null);
   const [error, setError] = useState<unknown>("");
   useEffect(() => {
     api<{ lines: Line[] }>(url).then((d) => setData(d.lines), setError);
   }, [url]);
-  return (
-    <tr className="fold-out">
-      <td />
-      <td colSpan={cols - 1}>
-        <ErrorNote error={error} />
-        {data === null ? (
-          <span className="small">Loading…</span>
+  if (data === null || error)
+    return (
+      <tr className="note-fold last">
+        <td className="no-print" />
+        <td colSpan={columns.length}>{error ? <ErrorNote error={error} /> : <span className="small">Loading…</span>}</td>
+      </tr>
+    );
+  const cellOf = (key: string, x: Line): React.ReactNode => {
+    switch (key) {
+      case "number":
+        return (
+          <>
+            <Link href={`#/items?view=${x.item_id}`}>{x.code}</Link> {x.item}
+          </>
+        );
+      case "customer":
+        return x.batch || x.bin ? (
+          <>
+            {x.batch && (
+              <>
+                Batch <BatchLink id={x.batch_id} number={x.batch} />
+              </>
+            )}
+            {x.bin && <div className="small">Back into {x.bin}</div>}
+          </>
         ) : (
-          <table className="report inner">
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th>Batch</th>
-                <th>Back Into Bin</th>
-                <th className="num">Qty</th>
-                <th className="num">Rate ₹</th>
-                <th className="num">Taxable ₹</th>
-                <th className="num">GST %</th>
-                <th className="num">GST ₹</th>
-                <th className="num">Cost ₹</th>
-                <th>Bags</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((x, i) => (
-                <tr key={i}>
-                  <td>
-                    <Link href={`#/items?view=${x.item_id}`}>{x.code}</Link> {x.item}
-                  </td>
-                  <td>{x.batch && <BatchLink id={x.batch_id} number={x.batch} />}</td>
-                  <td>{x.bin}</td>
-                  <td className="num nowrap">
-                    {num(x.qty)} {x.unit}
-                  </td>
-                  <td className="num">{x.new_rate === null ? x.rate : `less ${x.rate} → ${x.new_rate}`}</td>
-                  <td className="num">{rupees(x.taxable)}</td>
-                  <td className="num">{x.gst_rate}</td>
-                  <td className="num">{blank(x.gst)}</td>
-                  <td className="num">{blank(x.cost)}</td>
-                  <td className="small">{x.bags.join(", ")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </td>
-    </tr>
+          ""
+        );
+      case "invoice":
+        return x.bags.length ? <span className="small">Bags {x.bags.join(", ")}</span> : "";
+      case "kind":
+        return (
+          <span className="nowrap">
+            {num(x.qty)} {x.unit} × {x.new_rate === null ? x.rate : `less ${x.rate} (now ${x.new_rate})`}
+          </span>
+        );
+      case "taxable":
+        return rupees(x.taxable);
+      case "gst":
+        return (
+          <>
+            {blank(x.gst)}
+            <div className="small">{x.gst_rate}%</div>
+          </>
+        );
+      case "total":
+        return rupees((Number(x.taxable) + Number(x.gst)).toFixed(2));
+      case "cost":
+        return blank(x.cost);
+      default:
+        return "";
+    }
+  };
+  return (
+    <>
+      {data.map((x, i) => (
+        <tr key={i} className={`note-fold${i === data.length - 1 ? " last" : ""}`}>
+          <td className="no-print" />
+          {columns.map((c) => (
+            <td key={c.key} className={c.num ? "num" : undefined}>
+              {cellOf(c.key, x)}
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
   );
 }
 
@@ -558,7 +578,7 @@ export function SalesReturnsCreditNotesPage({ companyId }: { companyId: number }
                     </td>
                   ))}
                 </tr>
-                {lines && folds.is(r.key) && <LinesRow url={`${base}?lines=${(r as Note).id}`} cols={cols} />}
+                {lines && folds.is(r.key) && <LinesRows url={`${base}?lines=${(r as Note).id}`} columns={shown} />}
               </Fragment>
             ))}
             {fits && rows.length > 0 && (

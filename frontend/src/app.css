@@ -7339,3 +7339,16 @@ span.fold-all.fold-all-over {
   grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
   gap: 12px;
 }
+
+/* Fold-out lines that sit under the main column headings (Sidharth, 2026-12-16). */
+table.report tr.note-fold > td {
+  background: #f4faf6;
+  font-size: 13px;
+  border-bottom: 1px solid var(--mint-line);
+}
+table.report tr.note-fold > td:nth-child(3) {
+  padding-left: 22px;
+}
+table.report tr.note-fold.last > td {
+  border-bottom: 2px solid var(--mint-line);
+}
