@@ -729,7 +729,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
             {!supplier && <p className="small">Pick the supplier: its open bills list here.</p>}
             {bills && (
               <div className="table-scroll">
-                <table className="grid po-lines">
+                <table className="grid po-lines pay-bills">
                   <thead>
                     <tr>
                       <th className="no-print">Pay</th>
@@ -771,10 +771,11 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
                             )}
                             {b.in_draft.length > 0 && <div className="small">in draft payment of {b.in_draft.map((d) => d.date).join(", ")}</div>}
                           </td>
-                          <td className="nowrap">{b.our_no === "Opening" ? "Opening bill" : b.our_no}</td>
+                          <td>{b.our_no === "Opening" ? "Opening bill" : b.our_no}</td>
                           <td className="nowrap">{dmy(b.bill_date)}</td>
                           <td className="nowrap">
-                            {dmy(b.due_date)} {b.late > 0 ? <span className="pill bad">{b.late} days</span> : <span className="pill on">Not Due</span>}
+                            {dmy(b.due_date)}
+                            <div>{b.late > 0 ? <span className="pill bad">{b.late} days</span> : <span className="pill on">Not Due</span>}</div>
                           </td>
                           <td className="num">{money(b.amount)}</td>
                           <td className="num">
