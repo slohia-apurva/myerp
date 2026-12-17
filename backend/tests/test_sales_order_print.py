@@ -91,3 +91,40 @@ def test_bank_ledgers_listed_for_the_picker(owner, world):  # noqa: F811
     call(owner, "patch", f"companies/{world['company']}/", {"payment_ledger": hdfc})
     shown = call(owner, "get", f"companies/{world['company']}/").json()
     assert shown["company"]["payment_ledger_name"] == "HDFC Current bank_accounts"
+
+
+def test_bill_from_and_ship_to_show_who_to_call(seller, world):  # noqa: F811
+    """Sidharth, 2026-12-17 (AL/SO/2627/00005): the contact printed under the
+    customer only; Bill From and Ship To showed none."""
+    import pypdfium2
+
+    from buying.po_pdf import order_pdf
+    from core.models import Branch, PartyContact
+
+    so = submit(seller, world, cases="1")
+    with use_tenant(world["tenant"]):
+        Branch.objects.filter(company_id=world["company"], is_head_office=True).update(
+            contact_person="Ankita Talukdar", phone="8697829595"
+        )
+        order = SalesOrder.objects.get(pk=so["id"])
+        person = PartyContact.objects.create(
+            party=order.customer.party, name="Rishi Jaiswal", phone="9331248686"
+        )
+        order.mail_to = [person.pk]
+        # A shipping address of its own, apart from the billing address.
+        order.ship_address = {"label": "Godown", "address": "Plot 7", "city": "Bhiwandi"}
+        order.save(update_fields=["mail_to", "ship_address"])
+        data = print_data(SalesOrder.objects.get(pk=so["id"]))
+    ship, ours = data["addresses"]["ship_to"], data["addresses"]["bill_from"]
+    assert (ship["contact"], ship["phone"], ship["address"]) == (
+        "Rishi Jaiswal",
+        "9331248686",
+        "Plot 7",
+    )
+    assert (ours["contact"], ours["phone"]) == ("Ankita Talukdar", "8697829595")
+    doc = pypdfium2.PdfDocument(order_pdf(data))
+    text = "\n".join(p.get_textpage().get_text_range() for p in doc)
+    # Customer and Ship To each name the customer's person; Bill From ours.
+    assert text.count("Rishi Jaiswal") == 2 and text.count("9331248686") == 2
+    assert "Ankita Talukdar" in text and "8697829595" in text
+    doc.close()

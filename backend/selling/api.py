@@ -224,7 +224,8 @@ def _addresses_out(o: SalesOrder) -> dict:
             "fssai": _party_fssai(party, bill.get("label", "")),
             **who,
         },
-        "ship_to": {"name": o.customer.name, **ship} if ship else None,
+        # The goods go to the same people the order went to.
+        "ship_to": {"name": o.customer.name, **who, **ship} if ship else None,
     }
 
 
