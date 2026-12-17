@@ -323,10 +323,10 @@ export function Bars({ bars, legend, label }: { bars: { label: string; pieces: {
   );
 }
 
-export function Change({ value }: { value: string | null }) {
+export function Change({ value, upIsGood = false }: { value: string | null; upIsGood?: boolean }) {
   if (!value) return null;
   const up = !value.startsWith("-");
-  return <span className={up ? "rate-up" : "rate-down"}>{up ? `▲ ${value}%` : `▼ ${value.slice(1)}%`}</span>;
+  return <span className={up === upIsGood ? "rate-down" : "rate-up"}>{up ? `▲ ${value}%` : `▼ ${value.slice(1)}%`}</span>;
 }
 
 /** Reports › Purchase › MIS › Purchase MIS. */

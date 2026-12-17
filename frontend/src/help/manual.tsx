@@ -10890,7 +10890,11 @@ export const MANUAL: Chapter[] = [
             "Period" picks this financial year, quarter or month, last month or
             last financial year, or type "From" and "To". "Compare With" sets
             the second line on "Net Sales by Month" and the "Last Year" column:
-            the same days last year, the period just before, or nothing. Pick a
+            the same days last year, the period just before, or nothing; "Last
+            2 years" to "Last 5 years" shows the same days of each earlier year
+            side by side (net sales, credit notes, output GST, invoices,
+            customers, items sold, average invoice, month by month and the top
+            customers by year). Pick a
             "Branch", or tick "All Group Companies" to add up every company you
             may see.
           </li>

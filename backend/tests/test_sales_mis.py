@@ -48,3 +48,19 @@ def test_sales_mis_figures(owner, seller, books):  # noqa: F811
     assert pdf.status_code == 200 and pdf["Content-Type"] == "application/pdf"
     group = mis(owner, w, group_companies="1")
     assert w["company_name"] in group["companies"] if "company_name" in w else group["companies"]
+
+
+def test_sales_mis_over_years(owner, seller, books):  # noqa: F811
+    w = books
+    billed(seller, w)
+    got = call(owner, "get", f"companies/{w['company']}/sales-mis/?compare=years_3")
+    assert got.status_code == 200, got.json()
+    body = got.json()
+    assert body["summary"] is None
+    y = body["years"]
+    assert y["count"] == 3 and len(y["years"]) == 3
+    assert y["years"][-1]["net"] == "22800.00" and y["years"][-1]["bills"] == 1
+    assert y["years"][0]["has"] is False  # before the books start
+    assert y["top_suppliers"][0]["values"][-1] == "22800.00"
+    pdf = call(owner, "get", f"companies/{w['company']}/sales-mis/pdf/?compare=years_3")
+    assert pdf.status_code == 200 and pdf["Content-Type"] == "application/pdf"
