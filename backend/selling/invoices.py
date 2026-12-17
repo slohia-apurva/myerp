@@ -2,8 +2,17 @@
 more submitted delivery notes (Sidharth, 2026-11-20, previews 14a/14b in
 mockups/sales).
 
-A draft is made from a note ("Create ▾ › Sales Invoice"); "Add Delivery Notes"
-puts more of the customer's unbilled notes on it, so they go on one invoice and
+Since 2026-12-17 (Sidharth, mockups/invoice-makes-delivery) people go Sales
+Order → Pick List → Sales Invoice: "Create ▾ › Sales Invoice" on a picked pick
+list makes a draft delivery note behind the invoice ("made_by_invoice"). The
+invoice's "Goods Going Out" box changes that note's bins, bags and "Why Not
+Sent"; the invoice's Submit submits the note first (same date, same transport)
+and its Cancel cancels the note too. The delivery note screens stay, hidden from
+the menus, for older notes, Bill and Hold and Goods Stay in Place.
+
+A draft can also be made from a submitted note ("Create ▾ › Sales Invoice"); "Add
+Pick Lists" (was "Add Delivery Notes") puts more of the customer's picked lists or
+unbilled notes on it, so they go on one invoice and
 one e-invoice. Notes go together only when they share the customer, Despatch
 From, Bill From, the billing and shipping addresses and the credit term
 (`match_key`). Quantities are what the notes sent; the rates, charges and
@@ -63,6 +72,7 @@ from selling import export_licences
 from selling.api import _charges, _company, _split, charges_gst, place_state
 from selling.models import (
     DeliveryNote,
+    PickList,
     SalesInvoice,
     SalesInvoiceCharge,
     SalesInvoiceDue,
@@ -227,6 +237,10 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
             for n in notes
         ],
         "delivery_note_number": _joined(n.number for n in notes),
+        # Made from picked lists (2026-12-17): the notes behind it are the invoice's own.
+        "made_by_invoice": any(n.made_by_invoice for n in notes),
+        "pick_lists": [{"id": n.pick_list_id, "number": n.pick_list.number} for n in notes],
+        "pick_list_number": _joined(n.pick_list.number for n in notes),
         "orders": [{"id": o.pk, "number": o.number} for o in orders],
         "order_number": _joined(o.number for o in orders),
         "customer_po_no": _joined(o.customer_po_no for o in orders),
@@ -319,6 +333,15 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
         rows = inv.lines.select_related("item", "unit", "note_line__order_line", "note_line__note")
         data["lines"] = [_line_out(ln) for ln in rows]
         data["charges"] = [_charge_out(c) for c in inv.charges.select_related("item")]
+        # The "Goods Going Out" box: the draft notes this invoice made, with
+        # their bins, batches and bags, as the delivery note form had them.
+        from selling.delivery import _notes as note_rows
+        from selling.delivery import note_out
+
+        drafts = [n.pk for n in own_drafts(inv)] if inv.status == SalesInvoice.DRAFT else []
+        data["goods"] = [
+            note_out(n) for n in note_rows(inv.company).filter(pk__in=drafts).order_by("pk")
+        ]
         # Whether the portal can be reached for this invoice (core/gst_portal.py):
         # the server's GSP keys and a saved login for the billing GSTIN.
         from core import gst_portal
@@ -670,11 +693,26 @@ class TransportSerializer(serializers.Serializer):
     )
 
 
+class GoodsSerializer(serializers.Serializer):
+    """The "Goods Going Out" box: one draft note made by this invoice."""
+
+    note = serializers.IntegerField()
+    bins = serializers.ListField(child=serializers.DictField(), required=False)
+    reasons = serializers.ListField(child=serializers.DictField(), required=False)
+    packages = serializers.IntegerField(required=False, allow_null=True, min_value=0)
+    gross_weight = serializers.DecimalField(
+        max_digits=18, decimal_places=6, required=False, allow_null=True, min_value=Decimal("0")
+    )
+
+
 class InvoiceSerializer(TransportSerializer):
     invoice_date = serializers.DateField()
     notes = serializers.CharField(required=False, allow_blank=True, default="")
-    # The delivery notes to bill (the ones on it, plus any "Add Delivery Notes" picks).
+    # The delivery notes to bill (the ones on it, plus any "Add Pick Lists" picks).
     delivery_notes = serializers.ListField(child=serializers.IntegerField(), required=False)
+    # Picked pick lists to add: each gets a draft note made by this invoice.
+    pick_lists = serializers.ListField(child=serializers.IntegerField(), required=False)
+    goods = GoodsSerializer(many=True, required=False)
     submit = serializers.BooleanField(required=False, default=False)
 
 
@@ -716,13 +754,16 @@ def _set_transport(inv: SalesInvoice, data: dict) -> None:
     inv.freight_amount = data.get("freight_amount")
 
 
-def _pick_notes(inv: SalesInvoice, ids: list[int]) -> list[DeliveryNote]:
+def _pick_notes(
+    inv: SalesInvoice, ids: list[int], made: list[DeliveryNote] = ()
+) -> list[DeliveryNote]:
     """The notes asked for, each on this invoice already or unbilled and
     matching it."""
-    if not ids:
-        raise ValidationError({"delivery_notes": ["Keep at least one delivery note."]})
     have = {n.pk: n for n in inv.delivery_notes.select_related("order", "customer__party")}
     free = {n.pk: n for n in unbilled(inv.company, inv.customer_id)}
+    free.update({n.pk: n for n in made})  # just made for added pick lists
+    if not ids:
+        raise ValidationError({"delivery_notes": ["Keep at least one pick list."]})
     first = next(iter(have.values()), None)
     key = match_key(first) if first else None
     picked, errors = [], []
@@ -742,11 +783,155 @@ def _pick_notes(inv: SalesInvoice, ids: list[int]) -> list[DeliveryNote]:
     return picked
 
 
-def _save(inv: SalesInvoice, data: dict) -> None:
-    if "delivery_notes" in data:
-        notes = _pick_notes(inv, data["delivery_notes"])
+def pick_key(p: PickList) -> tuple:
+    """`match_key` of the note a picked list would make."""
+    o = p.order
+    party = o.customer.party
+    term = o.credit_term or (party.credit_term if party else None)
+    return (
+        p.company_id,
+        o.customer_id,
+        p.branch_id,
+        o.bill_from_id,
+        _same(o.bill_address),
+        _same(o.ship_address),
+        o.interstate,
+        term.pk if term else None,
+    )
+
+
+def ready_lists(company, customer_id) -> list[PickList]:
+    """The customer's picked lists with no live delivery note yet."""
+    return list(
+        PickList.objects.filter(
+            company=company, order__customer_id=customer_id, status=PickList.PICKED
+        )
+        .exclude(delivery_notes__status__in=[DeliveryNote.DRAFT, DeliveryNote.SUBMITTED])
+        .filter(lines__isnull=False)
+        .distinct()
+        .select_related("order__customer__party", "order__credit_term")
+        .order_by("pk")
+    )
+
+
+def _note_for(p: PickList, user) -> DeliveryNote:
+    """The draft note behind the invoice for a picked list."""
+    from selling import delivery
+
+    n = delivery.make(p, user)
+    n.made_by_invoice = True
+    n.save(update_fields=["made_by_invoice"])
+    return n
+
+
+def from_pick_list(p: PickList, user) -> SalesInvoice:
+    """ "Create ▾ › Sales Invoice" on a picked list: its draft invoice (made if
+    new), with a draft delivery note behind it."""
+    from selling import delivery
+
+    if (n := delivery.live_note(p)) is not None:
+        if (inv := live_invoice(n)) is not None:
+            if inv.status == SalesInvoice.SUBMITTED:
+                raise ValidationError(
+                    {"detail": f"Pick list {p.number} is billed on {inv.number} already."}
+                )
+            return inv
+        if n.status == DeliveryNote.DRAFT:  # a draft made by hand: the invoice takes it over
+            n.made_by_invoice = True
+            n.save(update_fields=["made_by_invoice"])
+        return make(n, user)
+    if p.status != PickList.PICKED:
+        raise ValidationError(
+            {"detail": "Submit the pick list first: an invoice is made from a picked list."}
+        )
+    if not p.lines.exists():
+        raise ValidationError({"detail": "Nothing was picked on this list."})
+    return make(_note_for(p, user), user)
+
+
+def _goods(n: DeliveryNote, inv: SalesInvoice, row: dict | None) -> None:
+    """Keep a note made by the invoice in step: its date and transport are the
+    invoice's; `row` changes its bins, bags and reasons."""
+    from selling import delivery
+
+    data = {
+        "note_date": inv.invoice_date,
+        "transporter": inv.transporter_id,
+        "mode": inv.mode,
+        "vehicle_no": inv.vehicle_no,
+        "distance_km": inv.distance_km,
+        "lr_no": inv.lr_no,
+        "lr_date": inv.lr_date,
+        "packages": n.packages,
+        "gross_weight": n.gross_weight,
+        "notes": n.notes,
+    }
+    if row is not None:
+        if "packages" in row:
+            data["packages"] = row["packages"]
+        if "gross_weight" in row:
+            data["gross_weight"] = row["gross_weight"]
+        if "bins" in row:
+            bins = delivery.BinSerializer(data=row["bins"], many=True)
+            bins.is_valid(raise_exception=True)
+            data["bins"] = bins.validated_data
+        if "reasons" in row:
+            reasons = delivery.ReasonSerializer(data=row["reasons"], many=True)
+            reasons.is_valid(raise_exception=True)
+            data["reasons"] = reasons.validated_data
+    delivery._save(n, data)
+
+
+def own_drafts(inv: SalesInvoice) -> list[DeliveryNote]:
+    """The draft notes this invoice made and will submit."""
+    return [n for n in notes_of(inv) if n.made_by_invoice and n.status == DeliveryNote.DRAFT]
+
+
+def _save(inv: SalesInvoice, data: dict, user=None) -> None:
+    ids = data.get("delivery_notes")
+    if data.get("pick_lists"):
+        have = notes_of(inv)
+        key = match_key(have[0]) if have else None
+        ready = {p.pk: p for p in ready_lists(inv.company, inv.customer_id)}
+        ids = list(ids if ids is not None else [n.pk for n in have])
+        made = []
+        for pk in dict.fromkeys(data["pick_lists"]):
+            p = ready.get(pk)
+            if p is None:
+                raise ValidationError(
+                    {"pick_lists": ["Pick picked lists of this customer not billed yet."]}
+                )
+            if key is not None and pick_key(p) != key:
+                raise ValidationError(
+                    {
+                        "pick_lists": [
+                            f"{p.number} goes from another place, to another address or on "
+                            "another credit term, so it needs an invoice of its own."
+                        ]
+                    }
+                )
+            made.append(_note_for(p, user or inv.created_by))
+            ids.append(made[-1].pk)
+    else:
+        made = []
+    if ids is not None:
+        notes = _pick_notes(inv, ids, made)
         if {n.pk for n in notes} != set(inv.delivery_notes.values_list("pk", flat=True)):
+            dropped = inv.delivery_notes.exclude(pk__in=[n.pk for n in notes])
+            for n in dropped.filter(made_by_invoice=True, status=DeliveryNote.DRAFT):
+                n.status = DeliveryNote.CANCELLED  # its pick list is free to bill again
+                n.cancel_reason = "Taken off its draft invoice"
+                n.save(update_fields=["status", "cancel_reason"])
             _fill(inv, notes)
+    _set_transport(inv, data)
+    inv.invoice_date = data["invoice_date"]
+    drafts = own_drafts(inv)
+    if drafts:
+        rows = {g["note"]: g for g in data.get("goods") or []}
+        for n in drafts:
+            _goods(n, inv, rows.get(n.pk))
+        _fill(inv, notes_of(inv))
+        inv.invoice_date = data["invoice_date"]
     latest = max(n.note_date for n in inv.delivery_notes.all())
     if data["invoice_date"] < latest:
         raise ValidationError(
@@ -757,8 +942,6 @@ def _save(inv: SalesInvoice, data: dict) -> None:
                 ]
             }
         )
-    _set_transport(inv, data)
-    inv.invoice_date = data["invoice_date"]
     inv.notes = data.get("notes", "").strip()
     inv.save()
     tracking.sync(inv)
@@ -850,14 +1033,56 @@ def refused(inv: SalesInvoice, user) -> Response | None:
         return None
     if found := attachments.refuse_submit(inv, KIND):
         return found
+    from selling import delivery
+
+    for n in own_drafts(inv):  # the goods first, as Submit sends them first
+        if (answer := delivery.refused(n, user, by_invoice=True)) is not None:
+            answer.data["id"] = inv.pk
+            answer.data["note"] = n.pk
+            return answer
     if refusal := ledgers_refusal(inv, user):
         return Response({**refusal, "id": inv.pk}, status=400)
     return None
 
 
+def _send_goods(inv: SalesInvoice, user) -> None:
+    """Submit the draft notes this invoice made, dated with it, and take their
+    FIFO cost onto the invoice's lines. A refusal raises, so nothing is kept."""
+    from selling import delivery
+
+    drafts = own_drafts(inv)
+    if not drafts:
+        return
+    for n in DeliveryNote.objects.select_for_update().filter(pk__in=[n.pk for n in drafts]):
+        if n.note_date != inv.invoice_date:
+            n.note_date = inv.invoice_date
+            n.save(update_fields=["note_date"])
+        if not delivery._sending(n):
+            raise ValidationError(
+                {"detail": "Nothing is being sent: give a quantity on at least one line."}
+            )
+        if found := delivery.problems(n):
+            raise ValidationError(
+                {"detail": "This invoice cannot be submitted yet.", "problems": found}
+            )
+        delivery._submit(n, user, by_invoice=True)
+    for ln in inv.lines.select_related("note_line"):
+        if ln.note_line_id and ln.cost != ln.note_line.cost:
+            ln.cost = ln.note_line.cost
+            ln.save(update_fields=["cost"])
+    inv.cost_total = sum((n.cost_total for n in notes_of(inv)), ZERO)
+    inv.save(update_fields=["cost_total"])
+
+
 def _submit(inv: SalesInvoice, user) -> None:
     if not may(user, "submit"):
         raise PermissionDenied("Your role may save drafts but not submit them.")
+    attachments.require_file(inv, KIND)
+    if not inv.lines.exists():
+        raise ValidationError({"detail": "There is nothing to bill."})
+    if problems := export_problems(inv):
+        raise ValidationError({"detail": problems[0]})
+    _send_goods(inv, user)
     ids = list(inv.delivery_notes.values_list("pk", flat=True))
     for n in DeliveryNote.objects.select_for_update().filter(pk__in=ids).order_by("pk"):
         if n.status != DeliveryNote.SUBMITTED:
@@ -867,11 +1092,6 @@ def _submit(inv: SalesInvoice, user) -> None:
         billed = n.invoices.filter(status=SalesInvoice.SUBMITTED).exclude(pk=inv.pk)
         if billed.exists():
             raise ValidationError({"detail": f"Delivery note {n.number} is billed already."})
-    attachments.require_file(inv, KIND)
-    if not inv.lines.exists():
-        raise ValidationError({"detail": "There is nothing to bill."})
-    if problems := export_problems(inv):
-        raise ValidationError({"detail": problems[0]})
     from selling import in_place
 
     staying = in_place.is_in_place(inv)
@@ -920,6 +1140,12 @@ def _cancel(inv: SalesInvoice, user, reason: str) -> None:
     inv.status = SalesInvoice.CANCELLED
     inv.cancel_reason = reason[:200]
     inv.save()
+    from selling import delivery
+
+    # The notes it made go with it: the goods back in their bins, the pick list
+    # picked again, ready for a new invoice.
+    for n in inv.delivery_notes.filter(made_by_invoice=True).exclude(status=DeliveryNote.CANCELLED):
+        delivery._cancel(n, user, f"Sales invoice {inv.number or '(draft)'} cancelled: {reason}")
     tracking.sync(inv, user)
 
 
@@ -941,10 +1167,31 @@ def _posting_preview(inv: SalesInvoice) -> dict:
         ledgers[led.pk] = led
         return led.pk
 
-    for ln in inv.lines.select_related("item__item_group"):
+    from selling import delivery
+
+    # Goods still on a draft note this invoice made: its Submit sends them, so the
+    # cost goes straight from stock (through "Goods Delivered but Bills not Made",
+    # the same day) and is worked out now by FIFO.
+    stock: dict[object, Decimal] = defaultdict(lambda: ZERO)
+    used: dict[int, Decimal] = {}
+    short = []
+    for ln in inv.lines.select_related("item__item_group", "note_line__note").prefetch_related(
+        "note_line__bins"
+    ):
         sales[find(accounts.sales_ledger, ln.item, "Sales Ledger")] += ln.taxable
-        if ln.cost:
-            cogs[find(accounts.cogs_ledger, ln.item, "COGS/Expense Ledger")] += ln.cost
+        cost = ln.cost
+        nl = ln.note_line
+        if nl and nl.note.made_by_invoice and nl.note.status == DeliveryNote.DRAFT:
+            if ln.item.maintain_stock:
+                qty = sum((b.qty for b in nl.bins.all()), ZERO)
+                cost = delivery._fifo_cost(nl.note, ln.item, qty, used)
+                if cost is None:
+                    short.append(ln.item.name)
+                    continue
+                if cost:
+                    stock[find(accounts.stock_ledger, ln.item, "Stock Ledger")] += cost
+        if cost:
+            cogs[find(accounts.cogs_ledger, ln.item, "COGS/Expense Ledger")] += cost
     for c in inv.charges.select_related("item__item_group"):
         sales[find(accounts.sales_ledger, c.item, "Sales Ledger")] += c.amount
 
@@ -968,16 +1215,26 @@ def _posting_preview(inv: SalesInvoice) -> dict:
             else posting_api.ledger_row(led, debit=-inv.round_off)
         )
     cost = sum(cogs.values(), ZERO)
+    from_stock = sum(stock.values(), ZERO)
     if cost:
         rows += [row(k, debit=v) for k, v in cogs.items()]
-        gdnb = accounts.system_ledger(company, accounts.GOODS_DELIVERED_NOT_BILLED)
-        rows.append(posting_api.ledger_row(gdnb, credit=cost))
-    note = (
-        f"The cost (₹{_money(cost)}, FIFO) was set aside by the delivery note; the invoice "
-        "moves it to Cost of Goods Sold. "
-        if cost
-        else ""
-    )
+        rows += [row(k, credit=v) for k, v in stock.items() if v]
+        if cost - from_stock:
+            gdnb = accounts.system_ledger(company, accounts.GOODS_DELIVERED_NOT_BILLED)
+            rows.append(posting_api.ledger_row(gdnb, credit=cost - from_stock))
+    note = ""
+    if from_stock:
+        note += (
+            f"The goods' cost (₹{_money(from_stock)}, FIFO now) leaves stock when this invoice is "
+            'submitted; it passes through "Goods Delivered but Bills not Made" the same day. '
+        )
+    if cost - from_stock:
+        note += (
+            f"The cost (₹{_money(cost - from_stock)}, FIFO) was set aside by the delivery note; "
+            "the invoice moves it to Cost of Goods Sold. "
+        )
+    if short:
+        note = f"Not enough stock to cost {', '.join(short)} now. " + note
     return posting_api.preview(rows, note)
 
 
@@ -1356,9 +1613,28 @@ class InvoiceFromNoteView(APIView):
         return Response(_fresh(make(n, request.user)), status=status.HTTP_201_CREATED)
 
 
+class InvoiceFromPickView(APIView):
+    """POST: "Create ▾ › Sales Invoice" on a picked pick list: its draft invoice
+    (made if new) with the draft delivery note behind it (2026-12-17)."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        from selling.pick_lists import _pick
+
+        _check(request, "create")
+        p = _pick(request, pk, lock=True)
+        fresh = not p.delivery_notes.filter(invoices__status__in=LIVE).exists()
+        inv = from_pick_list(p, request.user)
+        return Response(
+            _fresh(inv), status=status.HTTP_201_CREATED if fresh else status.HTTP_200_OK
+        )
+
+
 class InvoiceMoreNotesView(APIView):
-    """GET: the customer's other unbilled delivery notes that can go on this
-    draft ("Add Delivery Notes")."""
+    """GET: the customer's other picked lists and unbilled delivery notes that can
+    go on this draft ("Add Pick Lists")."""
 
     permission_classes = [Signed]
 
@@ -1369,19 +1645,31 @@ class InvoiceMoreNotesView(APIView):
         if inv.status != SalesInvoice.DRAFT or not have:
             return Response([])
         key = match_key(have[0])
-        return Response(
-            [
-                {
-                    "id": n.pk,
-                    "number": n.number,
-                    "note_date": n.note_date,
-                    "order_number": n.order.number,
-                    "customer_po_no": n.order.customer_po_no,
-                }
-                for n in unbilled(inv.company, inv.customer_id)
-                if match_key(n) == key
-            ]
-        )
+        lists = [
+            {
+                "kind": "pick_list",
+                "id": p.pk,
+                "number": p.number,
+                "note_date": None,
+                "order_number": p.order.number,
+                "customer_po_no": p.order.customer_po_no,
+            }
+            for p in ready_lists(inv.company, inv.customer_id)
+            if pick_key(p) == key
+        ]
+        notes = [
+            {
+                "kind": "delivery_note",
+                "id": n.pk,
+                "number": n.number,
+                "note_date": n.note_date,
+                "order_number": n.order.number,
+                "customer_po_no": n.order.customer_po_no,
+            }
+            for n in unbilled(inv.company, inv.customer_id)
+            if match_key(n) == key
+        ]
+        return Response(lists + notes)
 
 
 class InvoiceDetailView(APIView):
@@ -1404,7 +1692,7 @@ class InvoiceDetailView(APIView):
         serializer = InvoiceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
-        _save(inv, data)
+        _save(inv, data, request.user)
         if data.get("submit"):
             if answer := refused(inv, request.user):
                 return answer

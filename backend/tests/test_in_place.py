@@ -124,12 +124,13 @@ def test_sale_makes_the_buyers_order_receipt_and_bill(owner, group):  # noqa: F8
         n = DeliveryNote.objects.get(order_id=so["id"])
         assert n.in_place and n.status == "draft" and n.transporter_id is None
     note = call(owner, "get", f"delivery-notes/{n.pk}/").json()
-    assert note["in_place"] is True
-    sent = call(owner, "patch", f"delivery-notes/{n.pk}/", note_body(note, submit=True))
-    assert sent.status_code == 200, sent.json()
+    assert note["in_place"] is True and note["made_by_invoice"] is True
+    # The draft invoice is made with the order (2026-12-17): the note is behind it.
     with use_tenant(g["tenant"]):
         inv = SalesInvoice.objects.get(delivery_notes=n)
         assert inv.status == "draft"
+    alone = call(owner, "patch", f"delivery-notes/{n.pk}/", note_body(note, submit=True))
+    assert alone.status_code == 400 and "Sales Invoice" in str(alone.json())
     done = call(owner, "post", f"sales-invoices/{inv.pk}/submit/", {})
     assert done.status_code == 200, done.json()
     si = done.json()
@@ -170,15 +171,15 @@ def test_sale_makes_the_buyers_order_receipt_and_bill(owner, group):  # noqa: F8
     view = call(owner, "get", f"purchase-invoices/{pi.pk}/").json()
     assert view["made_by"]["invoice_number"] == si["number"]
 
-    # Cancelling the invoice takes them back; then the note can go.
+    # Cancelling the invoice takes them back, and its note with it.
     back = call(owner, "post", f"sales-invoices/{inv.pk}/cancel/", {"reason": "Wrong rate"})
     assert back.status_code == 200, back.json()
     with use_tenant(g["tenant"]):
         assert PurchaseInvoice.objects.get(pk=pi.pk).status == "cancelled"
         assert GoodsReceipt.objects.get(pk=r.pk).status == "cancelled"
         assert PurchaseOrder.objects.get(pk=po.pk).status == "cancelled"
-    gone = call(owner, "post", f"delivery-notes/{n.pk}/cancel/", {"reason": "Wrong rate"})
-    assert gone.status_code == 200, gone.json()
+    with use_tenant(g["tenant"]):
+        assert DeliveryNote.objects.get(pk=n.pk).status == "cancelled"
 
 
 def test_bags_keep_their_numbers(owner, group):  # noqa: F811
@@ -196,8 +197,6 @@ def test_bags_keep_their_numbers(owner, group):  # noqa: F811
     so = in_place_order(owner, g).json()
     with use_tenant(g["tenant"]):
         n = DeliveryNote.objects.get(order_id=so["id"])
-    note = call(owner, "get", f"delivery-notes/{n.pk}/").json()
-    call(owner, "patch", f"delivery-notes/{n.pk}/", note_body(note, submit=True))
     with use_tenant(g["tenant"]):
         inv = SalesInvoice.objects.get(delivery_notes=n)
     done = call(owner, "post", f"sales-invoices/{inv.pk}/submit/", {})

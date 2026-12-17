@@ -414,6 +414,10 @@ class DeliveryNote(models.Model):
     bill_and_hold = models.BooleanField(default=False)
     # Goods Stay in Place: sold to a group company at shared premises; nothing moves.
     in_place = models.BooleanField(default=False)
+    # Made by "Create ▾ › Sales Invoice" on a picked pick list (Sidharth,
+    # 2026-12-17, mockups/invoice-makes-delivery): the invoice holds its goods,
+    # submits it with its own Submit and cancels it with its own Cancel.
+    made_by_invoice = models.BooleanField(default=False)
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     interstate = models.BooleanField(default=False)
     # At the order's rates, for the challan and the e-way bill.

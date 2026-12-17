@@ -143,7 +143,12 @@ def go_ahead(o: SalesOrder, user) -> None:
     n.in_place = True
     n.transporter = None
     n.notes = p.notes
+    # The draft invoice holds the note and submits it (2026-12-17).
+    n.made_by_invoice = True
     n.save()
+    from selling import invoices
+
+    invoices.make(n, user)
 
 
 # The delivery note and the invoice ------------------------------------------------
