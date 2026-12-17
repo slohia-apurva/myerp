@@ -159,6 +159,7 @@ function ListPage(props: { session: SignedIn; canEdit: boolean; lists: QualityCh
         <div className="side-main">
           <table className="pick">
             <thead>
+              <ColumnSearch key={columns.shown.map((c) => c.key).join(",")} />
               <tr>
                 {columns.shown.map((c) => (
                   <th key={c.key} className={c.num ? "num" : undefined}>
@@ -167,7 +168,6 @@ function ListPage(props: { session: SignedIn; canEdit: boolean; lists: QualityCh
                 ))}
                 <ActionHeads />
               </tr>
-              <ColumnSearch key={columns.shown.map((c) => c.key).join(",")} />
             </thead>
             <tbody>
               {lists.map((l) => (

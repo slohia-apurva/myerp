@@ -631,6 +631,7 @@ export function GoodsDueReorderPage({ companyId }: { companyId: number }) {
       <div className="report-scroll">
         <table className="report pick item-analysis" data-title={title}>
           <thead>
+            <ColumnSearch key={`${tab}-${shown.map((c) => c.key).join(",")}`} onSearch={onSearchShown} />
             <tr>
               <th className="no-print fold-all-cell" data-no-search="">
                 {due && <FoldAll onExpand={() => folds.all(rows.map((r) => r.key))} onCollapse={folds.none} />}
@@ -649,7 +650,6 @@ export function GoodsDueReorderPage({ companyId }: { companyId: number }) {
                 </th>
               ))}
             </tr>
-            <ColumnSearch key={`${tab}-${shown.map((c) => c.key).join(",")}`} onSearch={onSearchShown} />
           </thead>
           <tbody>
             {fits && rows.length === 0 && (

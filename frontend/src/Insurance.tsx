@@ -176,6 +176,7 @@ function PolicyList(props: { companyId: number; session: SignedIn; canEdit: bool
           ) : (
             <table className="pick">
               <thead>
+                <ColumnSearch key={columns.shown.map((c) => c.key).join(",")} />
                 <tr>
                   {columns.shown.map((c) => (
                     <th key={c.key} className={c.num ? "num" : undefined}>
@@ -184,7 +185,6 @@ function PolicyList(props: { companyId: number; session: SignedIn; canEdit: bool
                   ))}
                   <ActionHeads />
                 </tr>
-                <ColumnSearch key={columns.shown.map((c) => c.key).join(",")} />
               </thead>
               <tbody>
                 {policies.map((p) => (

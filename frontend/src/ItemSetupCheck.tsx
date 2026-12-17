@@ -308,6 +308,7 @@ export function ItemSetupCheckPage({ companyId, canEdit }: { companyId: number; 
       )}
       <table className="report pick" data-title={title}>
         <thead>
+          <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
           <tr>
             {shown.map((c) => (
               <th key={c.key} className={c.num ? "num" : undefined} data-no-search={c.search ? undefined : ""}>
@@ -316,7 +317,6 @@ export function ItemSetupCheckPage({ companyId, canEdit }: { companyId: number; 
             ))}
             <th className="no-print" data-no-search="" />
           </tr>
-          <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
         </thead>
         <tbody>
           {data && data.results.length === 0 && (

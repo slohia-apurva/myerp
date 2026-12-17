@@ -518,6 +518,7 @@ export function SalesPriceHistoryPage({ companyId }: { companyId: number }) {
           <div className="report-scroll">
             <table className="report pick item-analysis" data-title={title}>
               <thead>
+                <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
                 <tr>
                   {shown.map((c) => (
                     <th key={c.key} className={c.num ? "num" : undefined} data-no-search={c.search ? undefined : ""}>
@@ -525,7 +526,6 @@ export function SalesPriceHistoryPage({ companyId }: { companyId: number }) {
                     </th>
                   ))}
                 </tr>
-                <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
               </thead>
               <tbody>
                 {data && data.results.length === 0 && (

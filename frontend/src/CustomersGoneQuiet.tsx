@@ -267,6 +267,7 @@ export function CustomersGoneQuietPage({ companyId }: { companyId: number }) {
         <div className="report-scroll">
           <table className="report pick" data-title="Customers">
             <thead>
+              <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
               <tr>
                 {shown.map((c) => (
                   <th key={c.key} className={c.num ? "num" : c.key === "action" ? "no-print" : undefined} data-no-search={c.search ? undefined : ""}>
@@ -274,7 +275,6 @@ export function CustomersGoneQuietPage({ companyId }: { companyId: number }) {
                   </th>
                 ))}
               </tr>
-              <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
             </thead>
             <tbody>
               {data && data.results.length === 0 && (

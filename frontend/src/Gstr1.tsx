@@ -348,6 +348,7 @@ export function Gstr1Page({ companyId, canMark }: { companyId: number; canMark: 
           <div className="report-scroll">
             <table className="report" data-title={TABS.find((x) => x[0] === tab)?.[1]}>
               <thead>
+                <ColumnSearch key={tab} onSearch={onSearch} />
                 <tr>
                   {cols.map((c) => (
                     <th key={c[0]} className={c[2] && c[2] !== "date" && c[2] !== "doc" ? "num" : undefined}>
@@ -355,7 +356,6 @@ export function Gstr1Page({ companyId, canMark }: { companyId: number; canMark: 
                     </th>
                   ))}
                 </tr>
-                <ColumnSearch key={tab} onSearch={onSearch} />
               </thead>
               <tbody>
                 {data.results.length === 0 && (

@@ -147,6 +147,7 @@ function BatchList(props: { session: SignedIn; canEdit: boolean; batches: Batch[
           </div>
           <table className="pick">
             <thead>
+              <ColumnSearch key={columns.shown.map((c) => c.key).join(",")} />
               <tr>
                 {columns.shown.map((c) => (
                   <th key={c.key} className={c.num ? "num" : undefined}>
@@ -156,7 +157,6 @@ function BatchList(props: { session: SignedIn; canEdit: boolean; batches: Batch[
                 <ActionHeads />
                 {canTrace && <th />}
               </tr>
-              <ColumnSearch key={columns.shown.map((c) => c.key).join(",")} />
             </thead>
             <tbody>
               {shown.map((b) => (

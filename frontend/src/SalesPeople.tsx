@@ -206,6 +206,7 @@ function PeopleList(props: { session: SignedIn; canEdit: boolean }) {
         <div className="side-main">
           <table className="pick">
             <thead>
+              <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
               <tr>
                 {shown.map((c) => (
                   <th key={c.key} className={c.num ? "num" : undefined} data-no-search={c.search ? undefined : ""}>
@@ -214,7 +215,6 @@ function PeopleList(props: { session: SignedIn; canEdit: boolean }) {
                 ))}
                 <ActionHeads />
               </tr>
-              <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
             </thead>
             <tbody>
               {people.map((p) => (

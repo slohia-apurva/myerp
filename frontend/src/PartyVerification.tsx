@@ -445,6 +445,7 @@ export function PartyVerificationPage({ companyId }: { companyId: number }) {
       <div className="report-scroll">
         <table className="report pick" data-title={title}>
           <thead>
+            <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={searchColumns} />
             <tr>
               <th className="no-print" data-no-search="">
                 {canEdit && <input type="checkbox" aria-label="Tick every party on this page" checked={allTicked} onChange={(e) => rows.forEach((r) => tick(r.id, e.target.checked))} />}
@@ -456,7 +457,6 @@ export function PartyVerificationPage({ companyId }: { companyId: number }) {
               ))}
               <th className="no-print" />
             </tr>
-            <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={searchColumns} />
           </thead>
           <tbody>
             {data && rows.length === 0 && (

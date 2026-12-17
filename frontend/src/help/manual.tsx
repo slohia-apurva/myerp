@@ -207,8 +207,10 @@ export const MANUAL: Chapter[] = [
         <p>
           On the masters lists ("Items", "Units", "Brands", "Credit terms",
           "Price lists", "Terms", "Mail templates", "Batches", "Transporters",
-          "HSN codes", "Countries" and "PIN codes") there is a search box under
-          each column heading. Type in one or more of them: the list keeps only
+          "HSN codes", "Countries" and "PIN codes", and every entry list and
+          report with column searches) there is a search box above each column
+          heading, in a light-green strip, saying which column it searches (for
+          example "Search Item Code"). Type in one or more of them: the list keeps only
           the lines that match every box (and the search box above the list, if
           you used it too). Words can be in any order and capitals do not
           matter. Click the small cross in a box to empty it. If nothing is
@@ -1363,7 +1365,7 @@ export const MANUAL: Chapter[] = [
           the list and marked "inactive" (the tick is remembered in this
           browser). Under the list, "Showing 1–25 of 12,457 items" says where
           you are, and "‹ Previous", the page numbers and "Next ›" move between
-          pages. To find an item, type in the search boxes under the column
+          pages. To find an item, type in the search boxes above the column
           headings: they look through every item, not just the page you see, and
           the list goes back to page 1. The "Item No" box also finds an item by
           its barcode, and the "Item Group" box by the group's name. Columns
@@ -1882,7 +1884,7 @@ export const MANUAL: Chapter[] = [
           so they are the same in every company. You cannot change them, but you
           can search them: click "Masters" in the top menu, then "GST & Places",
           then "Countries" or "PIN codes", and type in the search box, or in the
-          box under a column heading ("PIN Code", "City", "State") to search
+          box above a column heading ("PIN Code", "City", "State") to search
           that column only. Click a line to see its details on the right; for a
           PIN code that includes the couriers that deliver there.
         </p>
@@ -2617,7 +2619,7 @@ export const MANUAL: Chapter[] = [
           <li>
             Or click "Reports" in the top menu, point at "Stock" and click
             "Batch Traceability" (or "Masters", then "Batches"). The Batches
-            list opens: find the batch with the search boxes under the headings
+            list opens: find the batch with the search boxes above the headings
             and click "Trace" on its row (or under "Batch Details" on the
             right).
           </li>
@@ -3033,7 +3035,7 @@ export const MANUAL: Chapter[] = [
           <li>
             The list shows each person's "Name", "Phone" (with the other phone
             after it), "Email" and the parties they are "Contact For". Type in
-            the boxes under the headings to search; under "Contact For", type
+            the boxes above the headings to search; under "Contact For", type
             part of a party's name.
           </li>
           <li>
@@ -3132,7 +3134,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 people a page; "Showing 1–25 of …" and the page
-          buttons under it move through the rest. Type in the boxes under the
+          buttons under it move through the rest. Type in the boxes above the
           headings to search a column (in "Works As", "sales", "purch" or
           "store"), click a heading to sort by it (click again for Z to A), and
           pick the columns you want with "Actions" › "Choose Columns…" ("Email"
@@ -3205,7 +3207,7 @@ export const MANUAL: Chapter[] = [
           form.
         </p>
         <p>
-          To find a group, type in the "Search" box under "Group" (or under
+          To find a group, type in the "Search" box above "Group" (or above
           "Notes"). Only the groups that hold every word you typed are shown,
           with the groups above them in grey so you can see where each one sits.
           The line above the list says how many match, for example "6 of 261
@@ -3793,7 +3795,7 @@ export const MANUAL: Chapter[] = [
             Fold groups with the arrows or "Show levels". Each group shows 25 of
             its ledgers at a time; under them, "Showing 1–25 of 4,001 ledgers in
             Sundry Creditors" and the page buttons ("‹ Previous", the page
-            numbers, "Next ›") move through the rest. Type in the box under
+            numbers, "Next ›") move through the rest. Type in the box above
             "Group / Ledger" to find a ledger by name, bank account number, or
             customer or vendor number (CUST-00012); every word typed must
             appear. Disabled ledgers are hidden: tick "Show Inactive Ledgers"
@@ -4257,7 +4259,7 @@ export const MANUAL: Chapter[] = [
         </ol>
         <p>
           The list shows 25 transporters a page; "Showing 1–25 of …" and the
-          page buttons under it move through the rest. Type in the boxes under
+          page buttons under it move through the rest. Type in the boxes above
           the headings to search a column, click a heading to sort by it (click
           again for Z to A), and pick the columns you want with "Actions" ›
           "Choose Columns…" ("City", "Phone", "Contact Person", "Email" and
@@ -4606,7 +4608,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 transfers a page, newest first, with the page
-          buttons under it. The "Search" box under each heading looks through
+          buttons under it. The "Search" box above each heading looks through
           all the transfers, not just this page: dates as they show (25-08-2026,
           08-2026 or Aug), amounts with or without commas. Click a heading to
           sort by it, again to reverse. Print or Download PDF under "Actions"
@@ -4880,7 +4882,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 entries a page, newest first, with the page buttons
-          under it. The "Search" box under each heading looks through all the
+          under it. The "Search" box above each heading looks through all the
           entries, not just this page: dates as they show (25-08-2026, 08-2026
           or Aug), amounts with or without commas. Click a heading to sort by
           it, again to reverse. Print or Download PDF under "Actions" holds
@@ -4990,7 +4992,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 entries a page, newest first, with the page buttons
-          under it. The "Search" box under each heading looks through all the
+          under it. The "Search" box above each heading looks through all the
           entries, not just this page: dates as they show (25-08-2026, 08-2026
           or Aug), amounts with or without commas. Click a heading to sort by
           it, again to reverse. Print or Download PDF under "Actions" holds
@@ -5349,7 +5351,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 orders a page, newest first, with the page buttons
-          under it. The "Search" box under each heading looks through all the
+          under it. The "Search" box above each heading looks through all the
           orders, not just this page: dates as they show (25-08-2026, 08-2026 or
           Aug), amounts with or without commas. Click a heading to sort by it,
           again to reverse. Print or Download PDF under "Actions" holds every
@@ -5717,7 +5719,7 @@ export const MANUAL: Chapter[] = [
           shows first; pick "Drafts", "Received or closed", "Cancelled" or "All"
           in the box above the list. The list shows 25 orders a page, newest
           first, with "Showing 1–25 of …" and the page buttons under it. Every
-          column has its own "Search" box under its heading, which looks through
+          column has its own "Search" box above its heading, which looks through
           all the orders, not just this page: type in as many as you like, and
           only orders matching all of them stay. Dates can be typed as they show
           (25-08-2026, 08-2026 or Aug), amounts with or without commas, and
@@ -6184,7 +6186,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 receipts a page, newest first, with the page buttons
-          under it. The "Search" box under each heading looks through all the
+          under it. The "Search" box above each heading looks through all the
           receipts, not just this page: dates as they show (25-08-2026, 08-2026
           or Aug), amounts with or without commas, "Draft" under "GRN No" for
           the drafts, and a number of days under "Days Waiting". Click a heading
@@ -6631,7 +6633,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list of invoices shows 25 a page, newest first, with the page
-          buttons under it. The "Search" box under each heading looks through
+          buttons under it. The "Search" box above each heading looks through
           all the invoices, not just this page: dates as they show (25-08-2026,
           08-2026 or Aug), amounts with or without commas, "Draft" under "PI
           No", and a receipt number, "Supplementary" or "No GRN" under "Goods
@@ -7048,7 +7050,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 returns a page, newest first, with the page buttons
-          under it. The "Search" box under each heading looks through all the
+          under it. The "Search" box above each heading looks through all the
           returns, not just this page (under "Debit Note" type, for example,
           "Pending" or "Waiting"). Click a heading to sort by it, again to
           reverse. The "Total" line adds up every return found, on all pages,
@@ -7114,7 +7116,7 @@ export const MANUAL: Chapter[] = [
             still due), "Done" (with the debit note numbers), "Waiting for Bill"
             (the supplier's bill is not entered yet) or "Not Needed (Billed for
             Actual Qty Recd.)" (the bill left the returned goods out). Type in
-            the search box under the heading to find, say, "pending". Click a
+            the search box above the heading to find, say, "pending". Click a
             pending return and "Make Debit Note" at the right opens the debit
             note for it.
           </li>
@@ -7663,7 +7665,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 debit notes a page, newest first, with the page
-          buttons under it. The "Search" box under each heading looks through
+          buttons under it. The "Search" box above each heading looks through
           all the debit notes, not just this page. Click a heading to sort by
           it, again to reverse. The "Total" line adds up every note found, on
           all pages, and Print or Download PDF under "Actions" holds them all.
@@ -7920,7 +7922,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 payments a page, newest first, with a "Search" box
-          under each heading and a click on a heading to sort. "Show" picks
+          above each heading and a click on a heading to sort. "Show" picks
           "Submitted", "Drafts", "Submitted, UTR Not Yet In", "Cancelled" or
           "All"; "Sent To Bank" gives the day a payment went into a bank file.
           Click a payment to see it at the right, with "Open" and "Print".
@@ -8004,7 +8006,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 adjustments a page, newest first, with the page
-          buttons under it. The "Search" box under each heading looks through
+          buttons under it. The "Search" box above each heading looks through
           all the adjustments, not just this page: dates as they show
           (25-08-2026, 08-2026 or Aug), amounts with or without commas. Click a
           heading to sort by it, again to reverse. Print or Download PDF under
@@ -8212,7 +8214,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 orders a page, newest first, with the page buttons
-          under it. The "Search" box under each heading looks through all the
+          under it. The "Search" box above each heading looks through all the
           orders, not just this page: dates as they show (25-08-2026, 08-2026 or
           Aug), amounts with or without commas. Click a heading to sort by it,
           again to reverse. Totals add up every entry found, on all pages, and
@@ -8499,7 +8501,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 pick lists a page, newest first, with the page
-          buttons under it. The "Search" box under each heading looks through
+          buttons under it. The "Search" box above each heading looks through
           all the pick lists, not just this page: dates as they show
           (25-08-2026, 08-2026 or Aug), amounts with or without commas. Click a
           heading to sort by it, again to reverse. Totals add up every entry
@@ -8689,7 +8691,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 delivery notes a page, newest first, with the page
-          buttons under it. The "Search" box under each heading looks through
+          buttons under it. The "Search" box above each heading looks through
           all the delivery notes, not just this page: dates as they show
           (25-08-2026, 08-2026 or Aug), amounts with or without commas. Click a
           heading to sort by it, again to reverse. Totals add up every entry
@@ -8855,7 +8857,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 invoices a page, newest first, with the page buttons
-          under it. The "Search" box under each heading looks through all the
+          under it. The "Search" box above each heading looks through all the
           invoices, not just this page: dates as they show (25-08-2026, 08-2026
           or Aug), amounts with or without commas. Click a heading to sort by
           it, again to reverse. Totals add up every entry found, on all pages,
@@ -9189,7 +9191,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 requests a page, newest first, with a "Search" box
-          under each heading; "Show" picks Open, Drafts, Submitted, Received,
+          above each heading; "Show" picks Open, Drafts, Submitted, Received,
           Cancelled or All. Each request has the "Attachments" box (for the
           customer's reply or challan) and the "Connections" box, which links
           the Sales Order, its Manufacturing Orders and the Stock Receipts
@@ -9224,7 +9226,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The list shows 25 credit notes a page, newest first, with the page
-          buttons under it. The "Search" box under each heading looks through
+          buttons under it. The "Search" box above each heading looks through
           all the credit notes, not just this page: dates as they show
           (25-08-2026, 08-2026 or Aug), amounts with or without commas. Click a
           heading to sort by it, again to reverse. Totals add up every entry
@@ -9445,8 +9447,8 @@ export const MANUAL: Chapter[] = [
             screens and prints.
           </li>
           <li>
-            Type in the "Search" box under any heading to keep only the items
-            that match. A search under "Batch", "Warehouse" or "Bin" keeps the
+            Type in the "Search" box above any heading to keep only the items
+            that match. A search in the "Batch", "Warehouse" or "Bin" box keeps the
             items that have a matching line, opens them on those lines only and
             totals just those lines. Searches in several columns all have to
             match.
@@ -9548,7 +9550,7 @@ export const MANUAL: Chapter[] = [
             has ("3 batches"). Click ▸ beside the item to see its batches, one
             line each, or ⇊ "Expand All" in the heading above the ▸ column to
             open every item (⇈ "Collapse All" folds them again). Type in the
-            search box under "Item" to find items by code or name, and under
+            search box above "Item" to find items by code or name, and above
             "Batch" to find batches by number: the items open to show only the
             matching batches.
           </li>
@@ -9701,7 +9703,7 @@ export const MANUAL: Chapter[] = [
             the order rate) and "Status" ("Ordered" or "Part received").
           </li>
           <li>
-            The list shows 25 orders a page. Type in the "Search" box under a
+            The list shows 25 orders a page. Type in the "Search" box above a
             heading to find orders (a date as 27-11-2026, or part of it), and
             click a heading to sort by it; click again to sort the other way.
             The "Total" line at the bottom adds up every page.
@@ -9734,7 +9736,7 @@ export const MANUAL: Chapter[] = [
             and "Closed Reason", and hide or move the others.
           </li>
           <li>
-            25 lines a page, a "Search" box under each heading, and a click on a
+            25 lines a page, a "Search" box above each heading, and a click on a
             heading sorts by it. Click a PO or GRN number to open it.
           </li>
         </ul>
@@ -9814,7 +9816,7 @@ export const MANUAL: Chapter[] = [
             "Round Off ₹".
           </li>
           <li>
-            25 lines a page, a "Search" box under each heading (a date as
+            25 lines a page, a "Search" box above each heading (a date as
             01-11-2026, or part of it) and a click on a heading sorts by it.
           </li>
           <li>
@@ -9852,7 +9854,7 @@ export const MANUAL: Chapter[] = [
             and overseas suppliers) and "GSTR-2B": "Matched" when the bill is in
             the uploaded 2B, "Not in 2B yet" for a registered supplier who has
             not filed it, or "Not in 2B (no GSTIN)" for a supplier who never
-            files one. A search box under each heading, a click on a heading
+            files one. A search box above each heading, a click on a heading
             sorts, and the total line is under the list.
           </li>
           <li>
@@ -10640,7 +10642,7 @@ export const MANUAL: Chapter[] = [
             draft payment says "in draft payment" under "Paid ₹".
           </li>
           <li>
-            Both views show 25 lines a page, with a "Search" box under each
+            Both views show 25 lines a page, with a "Search" box above each
             heading and a click on a heading to sort. "Actions ▾" holds "Choose
             Columns…", "Print", "Download PDF" and "Export to Excel" (every
             line, not only the page), and two prints for management: "Summary
@@ -11271,7 +11273,7 @@ export const MANUAL: Chapter[] = [
             the Receipt entry is built.
           </li>
           <li>
-            Both views show 25 lines a page, with a "Search" box under each
+            Both views show 25 lines a page, with a "Search" box above each
             heading and a click on a heading to sort. "Actions ▾" also holds two
             prints for management: "Summary with Ageing" (the ageing boxes and
             one line per customer with its credit limit) and "Summary with

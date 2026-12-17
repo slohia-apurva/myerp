@@ -2570,7 +2570,7 @@ table.unit-lines tr.sel td.row-actions {
   }
 }
 
-/* ...and so do the column headings, with the search boxes under them, right under that row. The page
+/* ...and so do the column headings, with the search boxes over them, right under that row. The page
    measures that row (--list-bar-h, set in PageHeader) so no list row shows between the two
    (Sidharth, 2026-11-15). */
 @media (min-width: 721px) {
@@ -2598,11 +2598,17 @@ table.unit-lines tr.sel td.row-actions {
   }
 }
 
-/* The search box under each column heading of a master list (ColumnSearch.tsx). */
+/* The search box over each column heading of a list (ColumnSearch.tsx), in a light-green strip
+   above the headings so the headings sit right on the rows they name (Sidharth, 2026-12-17). */
 table thead tr.col-search > th {
-  padding: 4px 6px 6px;
+  padding: 6px 6px 4px;
   text-transform: none;
   letter-spacing: 0;
+}
+table > thead > tr.col-search > th,
+.side-main table > thead > tr.col-search > th {
+  background: var(--mint);
+  border-bottom: 0;
 }
 table thead tr.col-search input {
   width: 100%;
@@ -2770,7 +2776,7 @@ table thead tr.col-search-none > th {
 }
 /* A list with a search box over every column */
 tr.col-search th {
-  padding: 4px 4px 6px;
+  padding: 6px 4px 4px;
 }
 tr.col-search input {
   width: 100%;
@@ -5267,7 +5273,7 @@ button.scan-pick {
   .table-scroll:has(> table.grid) {
     overflow-x: visible;
   }
-  table.pick > thead > tr:first-child,
+  table.pick > thead > tr:not(.col-search):not(.col-search-none),
   table.grid > thead > tr:first-child {
     display: none;
   }
@@ -5276,7 +5282,7 @@ button.scan-pick {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 4px 6px;
     padding: 8px 10px;
-    background: var(--mist);
+    background: var(--mint);
   }
   table.pick tr.col-search th {
     display: flex;

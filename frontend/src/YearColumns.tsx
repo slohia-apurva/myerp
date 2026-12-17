@@ -139,6 +139,7 @@ export function YearTable<R extends { key: string }>(props: {
     <div className="report-scroll">
       <table className="report pick year-table" data-title={props.title}>
         <thead>
+          <ColumnSearch key={`${lead.map((l) => l.label).join(",")}-${labels.length}`} onSearch={onBoxes} />
           <tr>
             <th className="no-print fold-all-cell" data-no-search="">
               <FoldAll onExpand={() => props.folds.all(props.rows.map((r) => r.key))} onCollapse={props.folds.none} />
@@ -152,7 +153,6 @@ export function YearTable<R extends { key: string }>(props: {
             <SortHead label="A Year" sortKey="growth" sort={props.sort} setSort={props.setSort} num />
             <SortHead label="Share" sortKey="share" sort={props.sort} setSort={props.setSort} num />
           </tr>
-          <ColumnSearch key={`${lead.map((l) => l.label).join(",")}-${labels.length}`} onSearch={onBoxes} />
         </thead>
         <tbody>
           {props.rows.length === 0 && (

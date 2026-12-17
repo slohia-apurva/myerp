@@ -498,6 +498,7 @@ export function Gstr2bPage({ companyId }: { companyId: number }) {
       ) : (
         <table className="report pick recon" data-title={title}>
           <thead>
+            <ColumnSearch key={`${canAct}-${shown.map((c) => c.key).join(",")}`} onSearch={onSearchCells} />
             <tr>
               {canAct && (
                 <th data-no-search="">
@@ -511,7 +512,6 @@ export function Gstr2bPage({ companyId }: { companyId: number }) {
               ))}
               {canAct && <th data-no-search="" />}
             </tr>
-            <ColumnSearch key={`${canAct}-${shown.map((c) => c.key).join(",")}`} onSearch={onSearchCells} />
           </thead>
           <tbody>
             {data && rows.length === 0 && (

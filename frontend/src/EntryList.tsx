@@ -19,7 +19,7 @@ const lastShown = new Map<string, unknown>();
 
 /**
  * An entry list (orders, receipts, invoices…) read 25 rows at a time from the server
- * (Sidharth, 2026-11-30: "make sure these listing screens load faster"): the search box under
+ * (Sidharth, 2026-11-30: "make sure these listing screens load faster"): the search box over
  * each column, the page and the sorted heading all go to the server, so the list stays quick
  * however many entries a company has. `url` is the list's address with its own filters (the
  * view picker); `name` keeps the page and searches when the person comes back.

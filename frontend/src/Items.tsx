@@ -547,6 +547,7 @@ function ItemList({ session, company, partyCompanyId }: { session: SignedIn; com
         <div className="side-main">
           <table className="pick">
             <thead>
+              <ColumnSearch key={(canEdit ? "tick," : "") + shown.map((c) => c.key).join(",")} onSearch={onSearchRow} />
               <tr>
                 {canEdit && (
                   <th className="no-print tick-col" data-no-search="">
@@ -564,7 +565,6 @@ function ItemList({ session, company, partyCompanyId }: { session: SignedIn; com
                   </th>
                 ))}
               </tr>
-              <ColumnSearch key={(canEdit ? "tick," : "") + shown.map((c) => c.key).join(",")} onSearch={onSearchRow} />
             </thead>
             <tbody onKeyDown={onListKey}>
               {data !== null && items.length === 0 && (

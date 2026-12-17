@@ -57,6 +57,7 @@ export function CountriesPage({ session }: { session: SignedIn }) {
           />
           <table className="pick">
             <thead>
+              <ColumnSearch key={columns.shown.map((c) => c.key).join(",")} />
               <tr>
                 {columns.shown.map((c) => (
                   <th key={c.key} className={c.num ? "num" : undefined}>
@@ -64,7 +65,6 @@ export function CountriesPage({ session }: { session: SignedIn }) {
                   </th>
                 ))}
                 </tr>
-              <ColumnSearch key={columns.shown.map((c) => c.key).join(",")} />
             </thead>
             <tbody>
               {shown.map((c) => (

@@ -561,6 +561,7 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
       <div className="report-scroll">
         <table className="report pick batch-cost" data-title={title}>
           <thead>
+            <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={(values) => onSearch(values.slice(1))} />
             <tr>
               <th className="no-print fold-all-cell" data-no-search="">
                 <FoldAll
@@ -581,7 +582,6 @@ export function BatchCostPage({ companyId }: { companyId: number }) {
                 </th>
               ))}
             </tr>
-            <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={(values) => onSearch(values.slice(1))} />
           </thead>
           <tbody>
             {data && data.results.length === 0 && (

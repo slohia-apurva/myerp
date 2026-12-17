@@ -188,6 +188,7 @@ function AccountList(props: { companyId: number; canEdit: boolean; session: Sign
             <>
               <table className="pick">
                 <thead>
+                  <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
                   <tr>
                     {shown.map((c) => (
                       <th key={c.key} className={c.num ? "num" : undefined} data-no-search={c.search ? undefined : ""}>
@@ -196,7 +197,6 @@ function AccountList(props: { companyId: number; canEdit: boolean; session: Sign
                     ))}
                     <ActionHeads />
                   </tr>
-                  <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
                 </thead>
                 <tbody>
                   {accounts.map((a) => (
