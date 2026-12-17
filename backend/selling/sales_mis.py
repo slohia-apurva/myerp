@@ -31,6 +31,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from buying import item_analysis as ia
+from buying import purchase_mis_years as py
 from buying.api import _letterhead
 from buying.payables import DUE_LABELS
 from buying.purchase_mis import _n, _pct, _shift, _span, fy_start, months
@@ -39,6 +40,7 @@ from core import print_sizes as S
 from core.api import Signed
 from core.companies import visible_companies
 from selling import customers_quiet, einvoice_status, gross_margin, salesman_sales
+from selling import sales_mis_years as sy
 from selling.api import VIEW, _check, _company
 from selling.item_analysis import _branch_q
 from selling.models import CreditNote, Gstr1Filing, SalesInvoice, SalesOrder, SalesOrderLine
@@ -239,9 +241,10 @@ def mis_data(request, company, params) -> dict:
     if end < start:
         raise ValidationError({"to": ["The end date is before the start date."]})
     how = params.get("compare", "last_year") or "last_year"
-    if how not in COMPARES:
-        raise ValidationError({"compare": [f"Pick one of {', '.join(sorted(COMPARES))}."]})
-    span = _span(start, end, how)
+    if how not in COMPARES and how not in py.YEARS:
+        allowed = sorted(COMPARES | set(py.YEARS))
+        raise ValidationError({"compare": [f"Pick one of {', '.join(allowed)}."]})
+    span = None if how in py.YEARS else _span(start, end, how)
     group = params.get("group_companies") == "1"
     branch = None
     if not group and (b := params.get("branch", "")):
@@ -253,6 +256,10 @@ def mis_data(request, company, params) -> dict:
         companies = [
             c for c in visible_companies(request.user).order_by("name") if "sales" in c.modules
         ]
+    base = {"start": start, "end": end, "how": how, "group": group, "companies": companies}
+    if how in py.YEARS:  # Last 2 to 5 years, as on Purchase MIS
+        years = py.years_summary(companies, start, end, py.YEARS[how], branch, year=sy.year)
+        return {**base, "years": years}
     margin = may_see_margin(request.user)
     figs = [company_figures(c, start, end, span, branch, margin) for c in companies]
     return {
@@ -505,7 +512,7 @@ def summary(a: dict) -> dict:
 
 
 class SalesMisView(APIView):
-    """GET companies/<id>/sales-mis/?from=&to=&compare=last_year|previous|none
+    """GET companies/<id>/sales-mis/?from=&to=&compare=last_year|previous|none|years_2..years_5
     &branch=&group_companies=1"""
 
     permission_classes = [Signed]
@@ -514,15 +521,19 @@ class SalesMisView(APIView):
         _check(request, VIEW)
         company = _company(request, pk)
         a = mis_data(request, company, request.query_params)
-        return Response(
-            {
-                "company_name": company.name,
-                "branches": [
-                    {"id": b.pk, "name": b.name} for b in company.branches.order_by("name")
-                ],
-                "summary": summary(a),
+        head = {
+            "company_name": company.name,
+            "branches": [{"id": b.pk, "name": b.name} for b in company.branches.order_by("name")],
+        }
+        if "years" in a:
+            years = {
+                **a["years"],
+                "start": a["start"],
+                "end": a["end"],
+                "companies": [c.name for c in a["companies"]],
             }
-        )
+            return Response({**head, "summary": None, "years": years})
+        return Response({**head, "summary": summary(a), "years": None})
 
 
 # The print ---------------------------------------------------------------------------------
@@ -541,6 +552,8 @@ def mis_pdf(request, company, params) -> bytes:
     from buying.payables_pdf import CARD, INK, LEAF, RED, SUB, _build, _grid, _heading, _Kit, _width
 
     a = mis_data(request, company, params)
+    if "years" in a:
+        return py.years_pdf(company, a, sy.WORDS)
     s = summary(a)
     kit = _Kit()
     kit.size, kit.pad = S.BODY, 3.6

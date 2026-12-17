@@ -8,6 +8,7 @@ import { openTab } from "./Master";
 import { useKept } from "./Keep";
 import { excelItem } from "./PurchaseReports";
 import { dmy, rupees } from "./Reports";
+import { YearsView, yearSheets, SALES_WORDS, type Years } from "./PurchaseMisYears";
 import { AMBER, Bars, Box, Change, Donut, GREEN, GREY, lakh, MonthLine, periods, RED, SLICES, shortMoney } from "./PurchaseMis";
 
 /** Reports › Sales › MIS › Sales MIS (Sidharth, 2026-12-16, preview mockups/sales-mis/1): the twin of Purchase MIS. */
@@ -62,13 +63,17 @@ type Summary = {
   salesmen: { name: string; net: string; target: string | null; achieved: string | null }[];
   watch: Watch[];
 };
-type Mis = { company_name: string; branches: { id: number; name: string }[]; summary: Summary };
+type Mis = { company_name: string; branches: { id: number; name: string }[]; summary: Summary | null; years: Years | null };
 
 const AGE_COLOURS = [GREEN, AMBER, AMBER, RED, RED];
 const WATCH_PILL: Record<string, string> = { margin: "warn", quiet: "solid-bad", late: "solid-bad", overdue: "warn", irn: "warn", down: "warn" };
 const COMPARES = [
   { value: "last_year", label: "Same period last year" },
   { value: "previous", label: "The period before" },
+  { value: "years_2", label: "Last 2 years" },
+  { value: "years_3", label: "Last 3 years" },
+  { value: "years_4", label: "Last 4 years" },
+  { value: "years_5", label: "Last 5 years" },
   { value: "none", label: "Nothing" },
 ];
 const REPORT_NAMES: Record<string, string> = {
@@ -94,6 +99,7 @@ export function SalesMisPage({ companyId }: { companyId: number }) {
   const [data, setData] = useState<Mis | null>(null);
   const [error, setError] = useState<unknown>("");
   const s = data?.summary ?? null;
+  const y = data?.years ?? null;
 
   const filters = useMemo(() => {
     const q = new URLSearchParams();
@@ -111,10 +117,15 @@ export function SalesMisPage({ companyId }: { companyId: number }) {
   }, [base, filters]);
 
   const who = group ? "All group companies" : (data?.company_name ?? "");
-  const scope = [who, s ? `${dmy(s.start)} to ${dmy(s.end)}` : ""].filter(Boolean).join(" · ");
+  const shown = s ?? y;
+  const scope = [who, shown ? `${dmy(shown.start)} to ${dmy(shown.end)}` : "", y ? `and the same days of the ${y.count - 1 === 1 ? "year" : `${y.count - 1} years`} before` : ""]
+    .filter(Boolean)
+    .join(" · ");
   const comparedHead = compare === "last_year" ? "Last Year ₹" : "Compared ₹";
   const load = useCallback(async (): Promise<PrintSheet["sheets"]> => {
-    const x = (await api<Mis>(`${base}?${filters}`)).summary;
+    const got = await api<Mis>(`${base}?${filters}`);
+    if (got.years) return yearSheets(got.years, SALES_WORDS);
+    const x = got.summary!;
     const figures: string[][] = [
       ["Net Sales ₹", rupees(x.net)],
       [comparedHead, x.was === null ? "" : rupees(x.was)],
@@ -256,7 +267,7 @@ export function SalesMisPage({ companyId }: { companyId: number }) {
               <span className="stat-note">
                 {s.was !== null ? (
                   <>
-                    <Change value={s.change} /> vs ₹{shortMoney(s.was)} {comparedWith}
+                    <Change upIsGood value={s.change} /> vs ₹{shortMoney(s.was)} {comparedWith}
                   </>
                 ) : (
                   "invoices less credit notes, before GST"
@@ -273,7 +284,7 @@ export function SalesMisPage({ companyId }: { companyId: number }) {
             <div className="stat">
               <span className="stat-label">Orders Booked ₹</span>
               <span className="stat-value">{rupees(s.booked)}</span>
-              <span className="stat-note">{s.booked_change ? <Change value={s.booked_change} /> : "sales orders in the period"}</span>
+              <span className="stat-note">{s.booked_change ? <Change upIsGood value={s.booked_change} /> : "sales orders in the period"}</span>
             </div>
             <div className={`stat ${Number(s.overdue) ? "warn" : ""}`}>
               <span className="stat-label">Receivables ₹</span>
@@ -326,7 +337,7 @@ export function SalesMisPage({ companyId }: { companyId: number }) {
                         <td>{c.name}</td>
                         <td className="num">{rupees(c.value)}</td>
                         <td className="num">{c.share}%</td>
-                        {s.was !== null && <td className="num nowrap">{c.new ? <span className="pill on">New</span> : <Change value={c.change} />}</td>}
+                        {s.was !== null && <td className="num nowrap">{c.new ? <span className="pill on">New</span> : <Change upIsGood value={c.change} />}</td>}
                       </tr>
                     ))}
                   </tbody>
@@ -436,7 +447,7 @@ export function SalesMisPage({ companyId }: { companyId: number }) {
                       {s.was !== null && <td className="num">{m.was === null ? "" : lakh(m.was)}</td>}
                       {s.was !== null && (
                         <td className="num nowrap">
-                          <Change value={m.change} />
+                          <Change upIsGood value={m.change} />
                         </td>
                       )}
                       <td className="num">{Number(m.notes) ? lakh(m.notes) : ""}</td>
@@ -451,7 +462,7 @@ export function SalesMisPage({ companyId }: { companyId: number }) {
                     {s.was !== null && <td className="num">{lakh(s.was)}</td>}
                     {s.was !== null && (
                       <td className="num nowrap">
-                        <Change value={s.change} />
+                        <Change upIsGood value={s.change} />
                       </td>
                     )}
                     <td className="num">{lakh(s.notes)}</td>
@@ -465,12 +476,28 @@ export function SalesMisPage({ companyId }: { companyId: number }) {
           </div>
         </>
       )}
+      {y && (
+        <>
+          {group && <p className="small">Companies: {y.companies.join(", ")}.</p>}
+          <YearsView
+            y={y}
+            w={SALES_WORDS}
+            companyId={companyId}
+            box={(title, body, report, link) => (
+              <Box key={title} title={title} report={report} link={link} companyId={companyId}>
+                {body}
+              </Box>
+            )}
+          />
+        </>
+      )}
       <p className="small no-print">
         Net sales are submitted sales invoices less credit notes, before GST, in the period (freight and other invoice charges included). "Compare With" sets the second line and the "Last Year"
-        column: the same days a year earlier, the period of the same length just before, or nothing. Gross margin is sales less the cost of the goods sent, as in Gross Margin, and shows only for
-        people who may see that report. Orders booked are sales orders dated in the period, before GST. Receivables are as on the To date, aged by days past the due date, as in Accounts Receivable;
-        "days of sales" is what is owed ÷ the period's daily net sales. Salesmen are as in Salesman-wise Sales, with their target for the period. "All Group Companies" adds up every company of the
-        group you may see. Each box's link opens its report. "Actions ▾" holds "Print", "Download PDF" and "Export to Excel" (each box on its own sheet).
+        column: the same days a year earlier, the period of the same length just before, or nothing; "Last 2 years" to "Last 5 years" puts the same days of each earlier year side by side (years before
+        the books start stay blank). Gross margin is sales less the cost of the goods sent, as in Gross Margin, and shows only for people who may see that report. Orders booked are sales orders dated
+        in the period, before GST. Receivables are as on the To date, aged by days past the due date, as in Accounts Receivable; "days of sales" is what is owed ÷ the period's daily net sales.
+        Salesmen are as in Salesman-wise Sales, with their target for the period. "All Group Companies" adds up every company of the group you may see. Each box's link opens its report. "Actions ▾"
+        holds "Print", "Download PDF" and "Export to Excel" (each box on its own sheet).
       </p>
     </section>
   );

@@ -102,11 +102,14 @@ def _growth(first, last, years: int) -> str | None:
     return str(Decimal(rate * 100).quantize(Decimal("0.1")))
 
 
-def years_summary(companies, start, end, n: int, branch) -> dict:
+def years_summary(companies, start, end, n: int, branch, year=None) -> dict:
+    """`year` gives one company's figures for one span (here bills and debit notes;
+    Sales MIS passes its own for invoices and credit notes, with the same keys)."""
+    year = year or _year
     spans = year_spans(start, end, n)
     years = []
     for a, b in spans:
-        figs = [_year(c, a, b, branch) for c in companies]
+        figs = [year(c, a, b, branch) for c in companies]
         months_: dict = defaultdict(lambda: {"bills": ZERO, "notes": ZERO, "count": 0})
         sups: dict = defaultdict(lambda: ZERO)
         for f in figs:
@@ -233,8 +236,23 @@ def years_summary(companies, start, end, n: int, branch) -> dict:
     }
 
 
-def years_pdf(company, a) -> bytes:
+PURCHASE_WORDS = {
+    "title": "Purchase MIS",
+    "money": "Purchases",
+    "notes": "Debit Notes",
+    "gst": "GST Input",
+    "docs": "Bills",
+    "parties": "Suppliers",
+    "party": "Supplier",
+    "avg": "Avg Bill",
+    "none": "No bills in these dates",
+    "up_is_good": False,
+}
+
+
+def years_pdf(company, a, words=None) -> bytes:
     """The 5-year page on paper: the year table, the month table and the top suppliers."""
+    w = words or PURCHASE_WORDS
     from reportlab.platypus import Spacer
 
     from buying.api import _letterhead
@@ -260,7 +278,8 @@ def years_pdf(company, a) -> bytes:
         )
 
     def pct(v):
-        return cell(f"{v}%" if v else "", True, RED if v and not v.startswith("-") else INK)
+        bad = v and (v.startswith("-") == w["up_is_good"])
+        return cell(f"{v}%" if v else "", True, RED if bad else INK)
 
     def m(v):
         return money(v) if v is not None else ""
@@ -269,7 +288,7 @@ def years_pdf(company, a) -> bytes:
         _heading(
             kit,
             _letterhead(company),
-            f"PURCHASE MIS, {y['count']} YEARS",
+            f"{w['title'].upper()}, {y['count']} YEARS",
             [
                 day,
                 "and the same days of each year before",
@@ -281,9 +300,9 @@ def years_pdf(company, a) -> bytes:
         Spacer(1, S.GAP),
         kit.p("YEAR BY YEAR ₹", **cap),
     ]
-    heads = [("Year", False), ("Purchases", True), ("Growth", True), ("Debit Notes", True)]
-    heads += [("GST Input", True), ("Bills", True), ("Suppliers", True), ("Items", True)]
-    heads += [("Avg Bill", True)]
+    heads = [("Year", False), (w["money"], True), ("Growth", True), (w["notes"], True)]
+    heads += [(w["gst"], True), (w["docs"], True), (w["parties"], True), ("Items", True)]
+    heads += [(w["avg"], True)]
     body = []
     for r in y["years"]:
         body.append(
@@ -330,18 +349,18 @@ def years_pdf(company, a) -> bytes:
     )
     cols = len(heads)
     story += [_grid(kit, heads, body, [width / cols] * cols), Spacer(1, S.GAP)]
-    story.append(kit.p("TOP SUPPLIERS ₹", **cap))
-    heads = [("Supplier", False)] + [(x, True) for x in y["labels"]] + [("A Year", True)]
+    story.append(kit.p(f"TOP {w['parties'].upper()} ₹", **cap))
+    heads = [(w["party"], False)] + [(x, True) for x in y["labels"]] + [("A Year", True)]
     body = [
         [cell(r["name"])] + [cell(m(v), True) for v in r["values"]] + [pct(r["growth"])]
         for r in y["top_suppliers"]
-    ] or [[cell("No bills in these dates")] + [cell("")] * (cols - 1)]
+    ] or [[cell(w["none"])] + [cell("")] * (cols - 1)]
     widths = [width * 0.28] + [width * 0.72 / (cols - 1)] * (cols - 1)
     story.append(_grid(kit, heads, body, widths, total=False))
     return _build(
         story,
         landscape=True,
-        footer_text=f"Purchase MIS, {y['count']} years · {who} · {day}",
+        footer_text=f"{w['title']}, {y['count']} years · {who} · {day}",
         mark=print_mark.mark(company),
-        title="Purchase MIS",
+        title=w["title"],
     )
