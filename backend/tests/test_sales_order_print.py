@@ -108,8 +108,12 @@ def test_bill_from_and_ship_to_show_who_to_call(seller, world):  # noqa: F811
         )
         order = SalesOrder.objects.get(pk=so["id"])
         person = PartyContact.objects.create(
-            party=order.customer.party, name="Rishi Jaiswal", phone="9331248686"
+            party=order.customer.party,
+            name="Rishi Jaiswal",
+            phone="9331248686",
+            email="rishi@example.com",
         )
+        gstin = order.customer.party.gstin
         order.mail_to = [person.pk]
         # A shipping address of its own, apart from the billing address.
         order.ship_address = {"label": "Godown", "address": "Plot 7", "city": "Bhiwandi"}
@@ -122,9 +126,38 @@ def test_bill_from_and_ship_to_show_who_to_call(seller, world):  # noqa: F811
         "Plot 7",
     )
     assert (ours["contact"], ours["phone"]) == ("Ankita Talukdar", "8697829595")
+    # Ship To also has the email and the customer's GSTIN (2026-12-17).
+    assert ship["email"] == "rishi@example.com" and gstin and ship["gstin"] == gstin
     doc = pypdfium2.PdfDocument(order_pdf(data))
     text = "\n".join(p.get_textpage().get_text_range() for p in doc)
     # Customer and Ship To each name the customer's person; Bill From ours.
     assert text.count("Rishi Jaiswal") == 2 and text.count("9331248686") == 2
+    assert text.count("rishi@example.com") == 2 and text.count(gstin) == 2
     assert "Ankita Talukdar" in text and "8697829595" in text
     doc.close()
+
+
+def test_swift_code_for_customers_abroad(owner, world):  # noqa: F811
+    """Sidharth, 2026-12-17: export orders need the bank's SWIFT code."""
+    from django.core.exceptions import ValidationError
+
+    from core import payment
+
+    hdfc = bank(world)
+    with use_tenant(world["tenant"]):
+        ledger = Ledger.objects.get(pk=hdfc)
+        ledger.swift_code = "hdfc"
+        with pytest.raises(ValidationError):
+            ledger.full_clean()
+        ledger.swift_code = "hdfcinbbxxx"
+        ledger.full_clean()
+        ledger.save()
+        assert ledger.swift_code == "HDFCINBBXXX"
+        Company.objects.filter(pk=world["company"]).update(payment_ledger=ledger)
+        company = Company.objects.get(pk=world["company"])
+        home = dict(payment.details(company)["rows"])
+        abroad = dict(payment.details(company, abroad=True)["rows"])
+    assert "SWIFT Code" not in home
+    assert abroad["SWIFT Code"] == "HDFCINBBXXX" and abroad["IFSC"] == "HDFC0000123"
+    got = call(owner, "get", f"ledgers/{hdfc}/")
+    assert got.status_code == 200 and got.json()["swift_code"] == "HDFCINBBXXX"

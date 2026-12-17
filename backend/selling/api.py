@@ -224,9 +224,19 @@ def _addresses_out(o: SalesOrder) -> dict:
             "fssai": _party_fssai(party, bill.get("label", "")),
             **who,
         },
-        # The goods go to the same people the order went to.
-        "ship_to": {"name": o.customer.name, **who, **ship} if ship else None,
+        "ship_to": ship_place(o.customer.name, party, ship, who) if ship else None,
     }
+
+
+def ship_place(name: str, party, ship: dict, who: dict) -> dict:
+    """The shipping address as printed: the people the order went to, and the
+    customer's GSTIN when the address keeps none of its own but lies in the
+    GSTIN's state (Sidharth, 2026-12-17)."""
+    gstin = ship.get("gstin") or ""
+    main = (party.gstin if party else "") or ""
+    if not gstin and main and ship.get("state_code", main[:2]) in ("", main[:2]):
+        gstin = main
+    return {"name": name, **who, **ship, "gstin": gstin}
 
 
 def _order_out(o: SalesOrder, lines: bool = True) -> dict:

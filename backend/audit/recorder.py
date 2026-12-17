@@ -59,6 +59,7 @@ LABELS = {
     "affects_gross_profit": "Affects gross profit",
     "bank_branch": "Bank branch",
     "ifsc": "IFSC",
+    "swift_code": "SWIFT code",
     "opening_amount": "Opening balance (₹)",
     "opening_side": "Opening Dr/Cr",
     "bill_wise": "Bill by bill",

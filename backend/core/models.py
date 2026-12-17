@@ -576,6 +576,9 @@ class Ledger(models.Model):
     account_number = models.CharField(max_length=34, blank=True)
     ifsc = models.CharField(max_length=11, blank=True)
     bank_branch = models.CharField(max_length=100, blank=True)
+    # For payments from abroad: printed on export sales orders and invoices
+    # (Sidharth, 2026-12-17).
+    swift_code = models.CharField(max_length=11, blank=True)
     opening_amount = models.DecimalField(
         max_digits=18, decimal_places=2, default=Decimal("0"), validators=[MinValueValidator(0)]
     )
@@ -673,11 +676,18 @@ class Ledger(models.Model):
 
     def clean(self):
         self.ifsc = self.ifsc.strip().upper()
+        self.swift_code = self.swift_code.strip().upper()
         self.account_number = self.account_number.strip()
         if self.group.company_id != self.company_id:
             raise ValidationError({"group": "Choose a group of this company."})
         if self.ifsc and not re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", self.ifsc):
             raise ValidationError({"ifsc": "An IFSC is 11 characters like HDFC0001234."})
+        if self.swift_code and not re.fullmatch(
+            r"[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?", self.swift_code
+        ):
+            raise ValidationError(
+                {"swift_code": "A SWIFT code is 8 or 11 characters like HDFCINBB or HDFCINBBXXX."}
+            )
 
     @property
     def opening_signed(self) -> Decimal:

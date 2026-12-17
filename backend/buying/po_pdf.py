@@ -438,7 +438,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
                 s3 or "",
                 (ab.get("ship_to") or {}).get("name") or party_name,
                 ab.get("ship_to"),
-                ["gstin", "contact", "phone"],
+                ["gstin", "contact", "phone", "email"],
                 label=bool(o.get("ship_ours")),
             ),
         ]
