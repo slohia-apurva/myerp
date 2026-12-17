@@ -10662,14 +10662,14 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Order Tracker: every order line from order to bill, with its stage and next step. Order, Delivery and Bill Match: each delivery note line against its order and invoice, with any gap. Salesman-wise Sales and Commission: each salesman's sales, target and commission. Payment Due and Cash Inflow: the money customers should pay, week by week. E-invoice and E-way Bill Status: each invoice's IRN and e-way bill, and what needs action. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Rate Variance: sales below the price list or party price and rate credit notes, with what they gave away. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Order Tracker: every order line from order to bill, with its stage and next step. Order, Delivery and Bill Match: each delivery note line against its order and invoice, with any gap. Salesman-wise Sales and Commission: each salesman's sales, target and commission. Payment Due and Cash Inflow: the money customers should pay, week by week. E-invoice and E-way Bill Status: each invoice's IRN and e-way bill, and what needs action. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Customers Gone Quiet: customers who have not ordered for much longer than they usually do. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Rate Variance: sales below the price list or party price and rate credit notes, with what they gave away. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
           Click "Reports" in the top menu and point at "Sales". The sales
           reports sit in groups, each opening its own list to the right:
           "Orders and Despatch" (Pending Sales Orders, Pending Despatch, Sales Order Tracker, Order, Delivery and Bill Match),
-          "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis, Gross Margin, Sales Price History, Rate Variance), "Customer-wise" (Customer-wise Sales Summary), "Salesman-wise" (Salesman-wise Sales and Commission),
+          "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis, Gross Margin, Sales Price History, Rate Variance), "Customer-wise" (Customer-wise Sales Summary, Customers Gone Quiet), "Salesman-wise" (Salesman-wise Sales and Commission),
           "Receivables" (Accounts Receivable, Payment Due and Cash Inflow), "GST and E-invoice" (GSTR-1 Return, E-invoice and E-way Bill Status) and "MIS".
           A report shown greyed with "(coming next)" is not built yet. For
           example, Reports › Sales › Orders and Despatch › "Pending Sales
@@ -10873,6 +10873,38 @@ export const MANUAL: Chapter[] = [
             Pick a "Customer", "Salesman" (the customer's salesman) or "Branch".
             Click ▸ on a customer to see their invoices, delivery notes and
             orders as rows under it, each amount under its week.
+          </li>
+        </ul>
+        <h3>Customers Gone Quiet</h3>
+        <ul>
+          <li>
+            Reports › Sales › Customer-wise › "Customers Gone Quiet" lists the
+            customers who have not ordered for much longer than they usually
+            do: "Customer", "Salesman", "Last Order", "Days Since", "Usual Gap
+            (Days)", "Overdue By", "Last 12 Months ₹" and "Used to Buy" (their
+            two biggest items).
+          </li>
+          <li>
+            "Usual Gap" is the middle (median) number of days between the
+            customer's orders in the 12 months up to "As On"; a customer needs
+            at least 3 orders there. "Quiet When" says how far past it counts as
+            quiet ("1.5× usual gap", "2× usual gap", "3× usual gap"), and
+            "Overdue By" is "Days Since" divided by the usual gap. "Last 12
+            Months ₹" is what was invoiced less credit notes; customers below
+            "Min Yearly Sales ₹" are left out (₹50,000 to start with; type 0 for
+            all).
+          </li>
+          <li>
+            "Salesman" is the salesman on the customer's ledger, else the one on
+            their latest order; "Customer Group" is the group the customer's
+            ledger sits in. "Share With …" shares the customer with that
+            salesman, who gets a bell notice and sees the customer on their home
+            page. "Gone Quiet by Salesman" counts each salesman's quiet
+            customers; "Also" names customers "Slowing" (the last 3 months 40%
+            or more below the same months last year), a "Lost item" (an item
+            bought in 3 or more months but not in the last 90 days) and "New"
+            customers (first order this quarter). "Schedule Email…" mails it,
+            for example weekly to each salesman.
           </li>
         </ul>
         <h3>E-invoice and E-way Bill Status</h3>

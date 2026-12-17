@@ -591,6 +591,45 @@ register(
 )
 
 
+QUIET_FILTERS = ("as_on", "times", "min", "salesman", "group", "sort")
+
+
+def _customers_quiet(run: Run) -> Built:
+    from selling.customers_quiet import CustomersQuietPdfView, CustomersQuietView
+
+    params = {k: run.params.get(k) for k in QUIET_FILTERS}
+    data = fetch(run.user, CustomersQuietView, {**params, "all": "1"}, pk=run.company.pk).data
+    results, s = data["results"], data["summary"]
+    columns = ["Customer", "Salesman", "Last Order", "Days Since", "Usual Gap (Days)"]
+    columns += ["Overdue By", "Last 12 Months ₹", "Used to Buy"]
+    rows = [
+        [r["name"], r["salesman"], dmy(r["last"]), str(r["days"]), str(r["gap"])]
+        + [f"{r['overdue']}×", rupees(r["sales"]), r["used"]]
+        for r in results
+    ]
+    rows.append(["Total", "", "", "", "", "", rupees(data["totals"]["sales"]), ""])
+    pdf = fetch(run.user, CustomersQuietPdfView, params, pk=run.company.pk).content
+    return Built(
+        scope=f"{data['company_name']} · as on {dmy(run.end)}",
+        sheets=[_sheet("Customers Gone Quiet", columns, rows, [0, 1, 2, 7])],
+        rows=len(results),
+        pdf=pdf,
+        summary=f"{count(len(results), 'customer', 'customers')} gone quiet of {s['buying']}",
+    )
+
+
+register(
+    Report(
+        "customers-gone-quiet",
+        "Customers Gone Quiet",
+        "customers-gone-quiet",
+        _customers_quiet,
+        SEE_SALES,
+        module="sales",
+    )
+)
+
+
 ITEM_SALES_FILTERS = ("from", "to", "compare", "by", "group", "brand", "customer")
 ITEM_SALES_FILTERS += ("salesman", "branch", "notes", "sort")
 
