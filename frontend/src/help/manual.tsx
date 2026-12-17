@@ -729,7 +729,7 @@ export const MANUAL: Chapter[] = [
             ],
             [
               "Printing",
-              'Tick "Print a small Lord Ganesha image…" to print a small image at the top centre of the first page of every printout: purchase orders, reports and all other prints. "Use our own image…" puts your own PNG or JPG (up to 300 KB) in its place; "Use the standard image" brings the standard one back. The image is saved as soon as it is chosen. When editing a saved company, "Bank Account for Payment" picks one of the company\'s bank ledgers and "UPI ID" takes an ID like apurvam@hdfcbank: sales orders then print a "Payment Details" box with the bank, account number and IFSC, and a "Scan to pay" QR code that opens the customer\'s UPI app with the order total filled in.',
+              'Tick "Print a small Lord Ganesha image…" to print a small image at the top centre of the first page of every printout: purchase orders, reports and all other prints. "Use our own image…" puts your own PNG or JPG (up to 300 KB) in its place; "Use the standard image" brings the standard one back. The image is saved as soon as it is chosen. When editing a saved company, "Bank Account for Payment" picks one of the company\'s bank ledgers and "UPI ID" takes an ID like apurvam@hdfcbank: sales orders then print a "Payment Details" box with the bank, account number and IFSC (and the bank ledger\'s "SWIFT Code" for overseas customers), and a "Scan to pay" QR code that opens the customer\'s UPI app with the order total filled in.',
             ],
             [
               "Production",
@@ -3838,7 +3838,10 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             For a bank ledger, fill in the bank, account number, IFSC and
-            branch.
+            branch. "SWIFT Code" (8 or 11 characters, like HDFCINBBXXX) is
+            needed only when customers abroad pay into this account: it
+            prints under "Payment Details" on sales orders and invoices to
+            overseas customers.
           </li>
           <li>
             For an expense ledger, "TDS Section" is the section a purchase bill

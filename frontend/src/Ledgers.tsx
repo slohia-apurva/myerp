@@ -36,6 +36,7 @@ export type Ledger = {
   bank_name: string;
   account_number: string;
   ifsc: string;
+  swift_code: string;
   bank_branch: string;
   opening_amount: string;
   opening_side: Side;
@@ -583,6 +584,7 @@ function LedgerPanels(props: { ledger: Ledger; companyId: number }) {
             ["Bank", l.bank_name],
             ["Account Number", l.account_number],
             ["IFSC", l.ifsc],
+            ["SWIFT Code", l.swift_code],
             ["Branch", l.bank_branch],
             ["In Use", l.lock?.in_use.join(", ") ?? ""],
             ["Disabled", l.is_active ? "No" : "Yes"],
@@ -700,6 +702,7 @@ function LedgerForm(props: {
   const [accountNumber, setAccountNumber] = useState(l?.account_number ?? "");
   const [ifsc, setIfsc] = useState(from?.ifsc ?? "");
   const [bankBranch, setBankBranch] = useState(from?.bank_branch ?? "");
+  const [swiftCode, setSwiftCode] = useState(from?.swift_code ?? "");
   const [openingAmount, setOpeningAmount] = useState(l && Number(l.opening_amount) ? l.opening_amount : "");
   const [openingSide, setOpeningSide] = useState<Side>(l?.opening_side ?? "dr");
   const groupOf = (id: string) => props.groups.find((g) => String(g.group.id) === id)?.group;
@@ -805,6 +808,7 @@ function LedgerForm(props: {
       account_number: accountNumber,
       ifsc,
       bank_branch: bankBranch,
+      swift_code: swiftCode,
       bill_wise: billWise,
       currency: foreign ? currency : null,
       ...(isParty
@@ -1199,6 +1203,10 @@ function LedgerForm(props: {
             <label>
               Branch
               <input value={bankBranch} onChange={(e) => setBankBranch(e.target.value)} />
+            </label>
+            <label>
+              SWIFT Code
+              <input value={swiftCode} maxLength={11} onChange={(e) => setSwiftCode(e.target.value.toUpperCase())} />
             </label>
           </div>,
         )}

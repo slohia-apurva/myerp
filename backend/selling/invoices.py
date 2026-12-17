@@ -1918,7 +1918,8 @@ def print_data(inv: SalesInvoice) -> dict:
     """The invoice in the shape of the sales order print (buying.po_pdf)."""
     from core.models import TermsSet
     from core.terms import terms_for
-    from selling.api import _addresses_out
+    from selling.api import _addresses_out, ship_place
+    from selling.export_licences import is_export
 
     data = _fresh(inv)
     party = inv.customer.party
@@ -1938,7 +1939,11 @@ def print_data(inv: SalesInvoice) -> dict:
     # The customer's contact goes with the goods to a separate shipping address too.
     customer = data["addresses"]["customer"]
     who = {k: customer.get(k, "") for k in ("contact", "phone", "email")}
-    data["addresses"]["ship_to"] = {"name": inv.customer.name, **who, **(ship or customer)}
+    data["addresses"]["ship_to"] = (
+        ship_place(inv.customer.name, party, ship, who)
+        if ship
+        else {"name": inv.customer.name, **customer}
+    )
     po = _joined(
         o.customer_po_no + (f" of {o.customer_po_date:%d-%m-%Y}" if o.customer_po_date else "")
         for o in orders
@@ -1965,7 +1970,9 @@ def print_data(inv: SalesInvoice) -> dict:
     ]
     data["meta_inline"], data["meta_wide"], data["payment_beside"] = True, ("IRN",), True
     data["lines"] = _print_lines(data["lines"], inv)
-    data["payment"] = payment.details(inv.company, inv.total, inv.number or "")
+    data["payment"] = payment.details(
+        inv.company, inv.total, inv.number or "", abroad=is_export(party)
+    )
     data["signed_qr"] = inv.signed_qr
     # Until the IRN is in, the QR's place says so (an e-invoice must carry it).
     data["qr_pending"] = (

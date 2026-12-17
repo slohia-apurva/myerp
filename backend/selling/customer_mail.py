@@ -29,13 +29,17 @@ def print_data(o: SalesOrder) -> dict:
     stock unit with the next unit up under them, rates per stock unit, goods
     shipped to the billing address when the order names no other, and the
     company's bank account and UPI QR to pay into."""
+    from selling.export_licences import is_export
+
     data = _fresh(o)
     items = {i.pk: i for i in Item.objects.filter(pk__in=[ln["item"] for ln in data["lines"]])}
     data["lines"] = [print_units.in_stock_unit(ln, items[ln["item"]]) for ln in data["lines"]]
     ab = data.get("addresses") or {}
     if not ab.get("ship_to") and ab.get("customer"):
         ab["ship_to"] = {**ab["customer"], "name": o.customer.name}
-    data["payment"] = payment.details(o.company, Decimal(data["total"]), o.number or "")
+    data["payment"] = payment.details(
+        o.company, Decimal(data["total"]), o.number or "", abroad=is_export(o.customer.party)
+    )
     return data
 
 

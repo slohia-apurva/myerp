@@ -16,9 +16,12 @@ def _indian(amount: Decimal) -> str:
     return _indian_int(f"{amount.quantize(Decimal('0.01')):f}")
 
 
-def details(company: Company, amount: Decimal | None = None, reference: str = "") -> dict | None:
+def details(
+    company: Company, amount: Decimal | None = None, reference: str = "", abroad: bool = False
+) -> dict | None:
     """The "Payment Details" box of a print, or None when the company has set
-    neither a bank ledger nor a UPI ID."""
+    neither a bank ledger nor a UPI ID. A customer `abroad` also gets the bank's
+    SWIFT code (Sidharth, 2026-12-17)."""
     bank = company.payment_ledger
     if bank is None and not company.upi_id:
         return None
@@ -31,6 +34,8 @@ def details(company: Company, amount: Decimal | None = None, reference: str = ""
             ("Account No", bank.account_number),
             ("IFSC", bank.ifsc),
         ]
+        if abroad:
+            rows.append(("SWIFT Code", bank.swift_code))
     out = {"rows": rows}
     if company.upi_id:
         rows.append(("UPI ID", company.upi_id))

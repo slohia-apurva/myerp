@@ -264,7 +264,7 @@ class LedgerGroupSerializer(serializers.ModelSerializer):
         return group.is_under(BILL_WISE_GROUP_CODES)
 
 
-BANK_FIELDS = ["bank_name", "account_number", "ifsc", "bank_branch"]
+BANK_FIELDS = ["bank_name", "account_number", "ifsc", "bank_branch", "swift_code"]
 
 
 class OpeningBillSerializer(serializers.ModelSerializer):
