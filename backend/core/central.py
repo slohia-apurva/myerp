@@ -31,6 +31,7 @@ from tenancy.models import (
     GstUnit,
     HsnCode,
     PinCode,
+    Port,
     TdsSection,
     Tenant,
     TenantDocument,
@@ -49,6 +50,13 @@ CENTRAL_TABLES = [
         "PIN codes with their city and state, picked on an Indian address.",
         PinCode,
         "#/pin-codes",
+    ),
+    (
+        "ports",
+        "Ports",
+        "Sea ports, airports and container depots export documents name.",
+        Port,
+        "#/ports",
     ),
     (
         "gst_rates",

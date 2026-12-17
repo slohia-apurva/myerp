@@ -262,6 +262,7 @@ class ItemSerializer(serializers.ModelSerializer):
             "brand",
             "brand_name",
             "sales_description",
+            "export_description",
             "sales_unit",
             "sales_unit_name",
             "purchase_description",
@@ -565,6 +566,7 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
         "hsn",
         "delivery_hsn",
         "sales_description",
+        "export_description",
         "sales_unit",
         "purchase_description",
         "purchase_unit",
@@ -678,7 +680,7 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
         ]
         _resolve_chain(item.stock_unit, existing)
     # Plain text (Sidharth, 2026-11-15): no formatting; prints smaller under the item name.
-    for field in ("sales_description", "purchase_description"):
+    for field in ("sales_description", "purchase_description", "export_description"):
         lines = [line.rstrip() for line in (getattr(item, field) or "").splitlines()]
         text = "\n".join(lines).strip()
         if len(text) > DESCRIPTION_MAX:
@@ -1078,6 +1080,7 @@ exchange.register(
             "qc_required": "Quality check on receipt",
             "qc_check_list": "Quality check list",
             "sales_description": "Sales description",
+            "export_description": "Export description",
             "sales_unit": "Default sales unit",
             "purchase_description": "Purchase description",
             "purchase_unit": "Default purchase unit",

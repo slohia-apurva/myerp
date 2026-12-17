@@ -9,6 +9,9 @@ from django.db.models.functions import Lower
 
 from core import india, modules
 
+# A bank's SWIFT (BIC) code: 8 or 11 characters.
+SWIFT_RE = r"[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?"
+
 
 class Currency(models.Model):
     """A currency the tenant deals in, e.g. USD. INR is the base currency of
@@ -96,6 +99,10 @@ class Company(models.Model):
         "Ledger", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     upi_id = models.CharField("UPI ID", max_length=100, blank=True)
+    # Exports (Sidharth, 2026-12-17, mockups/export-docs/1): the company claims RoDTEP
+    # on its exports; the export invoice's declaration and the customs agent's
+    # Shipping Instructions say so.
+    claim_rodtep = models.BooleanField("claim RoDTEP on exports", default=False)
     # The checks before any production starts (Sidharth, 2026-12-12, preview 10c): one per line,
     # copied onto each Manufacturing Order with the BOM version's own Cleaning Notes.
     cleaning_checklist = models.TextField("pre-production cleaning", blank=True)
@@ -404,7 +411,7 @@ class Certificate(models.Model):
     be reminded. Never deleted: a renewed certificate is a new row and the
     old one stays as history."""
 
-    FSSAI, UDYAM, IEC, ORGANIC, ISO, FSSC, LUT, FACTORY, POLLUTION, TRADE, OTHER = (
+    FSSAI, UDYAM, IEC, ORGANIC, ISO, FSSC, LUT, RCMC, FACTORY, POLLUTION, TRADE, OTHER = (
         "fssai",
         "udyam",
         "iec",
@@ -412,6 +419,7 @@ class Certificate(models.Model):
         "iso",
         "fssc",
         "lut",
+        "rcmc",
         "factory",
         "pollution",
         "trade",
@@ -425,6 +433,7 @@ class Certificate(models.Model):
         (ISO, "ISO certificate"),
         (FSSC, "FSSC 22000"),
         (LUT, "LUT for exports"),
+        (RCMC, "RCMC (export promotion council)"),
         (FACTORY, "Factory licence"),
         (POLLUTION, "Pollution control consent"),
         (TRADE, "Shop / trade licence"),
@@ -579,6 +588,13 @@ class Ledger(models.Model):
     # For payments from abroad: printed on export sales orders and invoices
     # (Sidharth, 2026-12-17).
     swift_code = models.CharField(max_length=11, blank=True)
+    # Exports (Sidharth, 2026-12-17, mockups/export-docs/1): the bank's AD code (the
+    # authorised dealer code customs and the shipping bill need), and the bank abroad
+    # that receives foreign currency for it, printed for buyers who pay by wire.
+    ad_code = models.CharField("AD code", max_length=14, blank=True)
+    correspondent_bank = models.CharField(max_length=100, blank=True)
+    correspondent_swift = models.CharField(max_length=11, blank=True)
+    correspondent_account = models.CharField(max_length=34, blank=True)
     opening_amount = models.DecimalField(
         max_digits=18, decimal_places=2, default=Decimal("0"), validators=[MinValueValidator(0)]
     )
@@ -677,6 +693,8 @@ class Ledger(models.Model):
     def clean(self):
         self.ifsc = self.ifsc.strip().upper()
         self.swift_code = self.swift_code.strip().upper()
+        self.correspondent_swift = self.correspondent_swift.strip().upper()
+        self.ad_code = self.ad_code.strip()
         self.account_number = self.account_number.strip()
         if self.group.company_id != self.company_id:
             raise ValidationError({"group": "Choose a group of this company."})
@@ -687,6 +705,14 @@ class Ledger(models.Model):
         ):
             raise ValidationError(
                 {"swift_code": "A SWIFT code is 8 or 11 characters like HDFCINBB or HDFCINBBXXX."}
+            )
+        if self.correspondent_swift and not re.fullmatch(SWIFT_RE, self.correspondent_swift):
+            raise ValidationError(
+                {"correspondent_swift": "A SWIFT code is 8 or 11 characters like CITIUS33."}
+            )
+        if self.ad_code and not re.fullmatch(r"[0-9]{7}|[0-9]{14}", self.ad_code):
+            raise ValidationError(
+                {"ad_code": "An AD code is 7 or 14 digits, as the bank gives it."}
             )
 
     @property
@@ -1115,6 +1141,9 @@ class Item(models.Model):
     # the invoice and e-invoice. Blank unless item_type is service and maintain_stock.
     delivery_hsn = models.CharField(max_length=8, blank=True)
     sales_description = models.TextField(blank=True)
+    # The customs wording on export documents (Sidharth, 2026-12-17): "Indian Black
+    # Tea (Assam CTC) in 2 g paper tubes". Blank: the sales name.
+    export_description = models.TextField(blank=True)
     sales_unit = models.ForeignKey(
         "Unit", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
@@ -1563,6 +1592,65 @@ class Party(models.Model):
     # A goods transport agency that charges GST on its own bill (forward charge,
     # 12% or 18%): its bills are normal bills, not reverse charge.
     forward_charge = models.BooleanField(default=False)
+    # Suppliers who handle our exports (Sidharth, 2026-12-17): the customs agent (CHA)
+    # who files the shipping bill and the freight forwarder who books the ship. Only
+    # these are offered on an export invoice.
+    customs_agent = models.BooleanField(default=False)
+    freight_forwarder = models.BooleanField(default=False)
+    # Export (overseas customers; Sidharth, 2026-12-17, mockups/export-docs/1): filled
+    # once, they fill each order and print on the export documents.
+    INCOTERMS = [
+        ("EXW", "EXW · Ex Works"),
+        ("FCA", "FCA · Free Carrier"),
+        ("CPT", "CPT · Carriage Paid To"),
+        ("CIP", "CIP · Carriage And Insurance Paid To"),
+        ("DAP", "DAP · Delivered At Place"),
+        ("DPU", "DPU · Delivered At Place Unloaded"),
+        ("DDP", "DDP · Delivered Duty Paid"),
+        ("FAS", "FAS · Free Alongside Ship"),
+        ("FOB", "FOB · Free On Board"),
+        ("CFR", "CFR · Cost And Freight"),
+        ("CIF", "CIF · Cost, Insurance And Freight"),
+    ]
+    ADVANCE, DP, DA, LC, OPEN = "advance", "dp", "da", "lc", "open"
+    EXPORT_PAYMENTS = [
+        (ADVANCE, "Full advance"),
+        (DP, "D/P · documents against payment"),
+        (DA, "D/A · documents against acceptance"),
+        (LC, "Letter of credit"),
+        (OPEN, "Open account"),
+    ]
+    EXPORT_DOCUMENTS = [
+        ("origin", "Certificate of origin"),
+        ("phyto", "Phytosanitary certificate"),
+        ("health", "Health certificate"),
+        ("insurance", "Insurance certificate"),
+    ]
+    export_currency = models.ForeignKey(
+        Currency, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    incoterm = models.CharField(max_length=3, choices=INCOTERMS, blank=True)
+    incoterm_place = models.CharField(max_length=60, blank=True)  # CIF "Hamburg"
+    # "30% advance, balance D/P": the advance share, then how the rest is paid; days for
+    # D/A, a usance LC or open account.
+    advance_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)]
+    )
+    export_payment = models.CharField(max_length=8, choices=EXPORT_PAYMENTS, blank=True)
+    export_payment_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Central port codes (tenancy.Port), kept as text: the list is in the platform database.
+    port_of_discharge = models.CharField(max_length=6, blank=True)
+    final_destination = models.CharField(max_length=60, blank=True)
+    notify_party = models.TextField(blank=True)  # name and address
+    # The bill of lading's consignee: blank = the buyer; else e.g. "To Order of Deutsche Bank AG".
+    bl_consignee = models.CharField("consignee on bill of lading", max_length=150, blank=True)
+    bl_originals = models.PositiveSmallIntegerField(default=3)
+    # The buyer's bank, where documents go for collection (D/P, D/A).
+    buyer_bank = models.TextField(blank=True)  # name and address
+    buyer_bank_swift = models.CharField(max_length=11, blank=True)
+    # Printed on cartons and documents; {order} and {cartons} fill in per shipment.
+    shipping_marks = models.TextField(blank=True)
+    export_documents = models.JSONField(default=list, blank=True)
 
     class Meta:
         verbose_name_plural = "parties"

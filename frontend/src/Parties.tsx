@@ -19,6 +19,7 @@ import { PriceTable, rowFromServer, type PriceRow } from "./PriceLines";
 import { money, type Company, StateSelect, useStates, type State } from "./Companies";
 import { useReturns } from "./Refresh";
 import { checkListOptions, useCheckLists } from "./QualityCheckLists";
+import { ExportBox, exportRows, type PartyExport } from "./ExportMasters";
 
 /** Customer or supplier details kept beside a debtor or creditor ledger. */
 export type PartyAddress = {
@@ -77,7 +78,7 @@ export const CONTACT_KINDS: [string, string][] = [
   ["sales", "Sales"],
 ];
 const kindLabel = (code: string) => CONTACT_KINDS.find(([k]) => k === code)?.[1] ?? code;
-export type Party = {
+export type Party = PartyExport & {
   id?: number;
   name?: string;
   /** Companies that have a ledger for this party (shared by the group). */
@@ -94,6 +95,9 @@ export type Party = {
   transporter_declaration?: boolean;
   /** A transporter that charges GST on its own bill: its bills are not reverse charge. */
   forward_charge?: boolean;
+  /** Suppliers who handle our exports: offered on export invoices (Sidharth, 2026-12-17). */
+  customs_agent?: boolean;
+  freight_forwarder?: boolean;
   state_code: string;
   country: string;
   /** An overseas party's own tax number (VAT number, ABN, LEI, EIN, USCC…); blank for Indian ones. */
@@ -965,6 +969,21 @@ export function PartyFields({
         )}
         {supplier && (
           <div className="panel-card">
+            <h4>Exports</h4>
+            <label className="check">
+              <input type="checkbox" checked={!!p.customs_agent} onChange={(e) => set({ customs_agent: e.target.checked })} />
+              Customs Agent (CHA)
+              <span className="small">Files our shipping bills; offered as the customs agent on export invoices.</span>
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={!!p.freight_forwarder} onChange={(e) => set({ freight_forwarder: e.target.checked })} />
+              Freight Forwarder
+              <span className="small">Books the ship or flight; offered as the forwarder on export invoices.</span>
+            </label>
+          </div>
+        )}
+        {supplier && (
+          <div className="panel-card">
             <h4>Reverse Charge</h4>
             <label className="check">
               <input type="checkbox" checked={!!p.forward_charge} onChange={(e) => set({ forward_charge: e.target.checked })} />
@@ -974,6 +993,7 @@ export function PartyFields({
           </div>
         )}
       </div>
+      {overseas && !supplier && <ExportBox party={p} onChange={set} />}
       {supplier && <TdsCertificates partyId={p.id} companyId={companyId} pan={p.pan} />}
       </PanelBox>
 
@@ -1371,6 +1391,9 @@ export function PartySummary({ party: p, states, supplier }: { party: Party; sta
           ["Deductee Type", DEDUCTEE_TYPES.find((t) => t.value === p.deductee_type)?.label ?? `From the PAN${panType(p.pan) ? `: ${panType(p.pan)}` : ""}`],
           ...(p.transporter_declaration ? ([["Transporter Declaration", "Given: no TDS under 194C"]] as [string, string][]) : []),
           ...(p.forward_charge ? ([["Reverse Charge", "Charges GST on his own bill (forward charge)"]] as [string, string][]) : []),
+          ...(p.customs_agent || p.freight_forwarder
+            ? ([["Exports", [p.customs_agent && "Customs agent", p.freight_forwarder && "Freight forwarder"].filter(Boolean).join(", ")]] as [string, string][])
+            : []),
         ] as [string, string][])
       : []),
     ...(p.preferred_transporter_name ? ([["Preferred Transporter", p.preferred_transporter_name]] as [string, string][]) : []),
@@ -1384,6 +1407,11 @@ export function PartySummary({ party: p, states, supplier }: { party: Party; sta
       <SidePanel title="GST And Credit">
         <SideRows rows={[...gstRows, ...creditRows]} />
       </SidePanel>
+      {!supplier && p.gst_type === "overseas" && exportRows(p).length > 0 && (
+        <SidePanel title="Export">
+          <SideRows rows={exportRows(p)} />
+        </SidePanel>
+      )}
       {p.addresses.length > 0 && (
         <SidePanel title="Addresses">
           <ul className="address-list cards-2">

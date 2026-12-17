@@ -11,6 +11,7 @@ another company already has; `also_in` adds the party's ledger to more
 companies.
 """
 
+import re
 from datetime import datetime
 from decimal import Decimal
 
@@ -24,7 +25,9 @@ from core.locks import lock_status, refuse_key_changes
 from core.models import (
     BILL_WISE_GROUP_CODES,
     CONTACT_KINDS,
+    SWIFT_RE,
     CreditTerm,
+    Currency,
     Item,
     Ledger,
     Party,
@@ -40,11 +43,61 @@ from core.models import (
 )
 from core.numbering import next_number
 from shipping.models import CourierAccount
-from tenancy.models import PinCode
+from tenancy.models import PinCode, Port
 
 
 def _upper(value: str) -> str:
     return value.strip().upper()
+
+
+# An overseas customer's Export box (Sidharth, 2026-12-17, mockups/export-docs/1).
+EXPORT_FIELDS = [
+    "export_currency",
+    "incoterm",
+    "incoterm_place",
+    "advance_percent",
+    "export_payment",
+    "export_payment_days",
+    "port_of_discharge",
+    "final_destination",
+    "notify_party",
+    "bl_consignee",
+    "bl_originals",
+    "buyer_bank",
+    "buyer_bank_swift",
+    "shipping_marks",
+    "export_documents",
+]
+
+
+def _check_export(party: Party, data: dict) -> None:
+    """Tidies and checks the Export box: a port from the central list, a SWIFT code
+    of the right shape, an advance of 100% at most, days only where they count."""
+    errors = {}
+    if "port_of_discharge" in data:
+        code = (data["port_of_discharge"] or "").strip().upper()
+        data["port_of_discharge"] = code
+        if code and not Port.objects.filter(code=code, is_active=True).exists():
+            errors["port_of_discharge"] = [
+                f"{code} is not in the ports list. Pick one, or Request Addition."
+            ]
+    if "buyer_bank_swift" in data:
+        swift = (data["buyer_bank_swift"] or "").strip().upper()
+        data["buyer_bank_swift"] = swift
+        if swift and not re.fullmatch(SWIFT_RE, swift):
+            errors["buyer_bank_swift"] = ["A SWIFT code is 8 or 11 characters like DEUTDEHH."]
+    if data.get("export_currency") is not None and data["export_currency"].code == "INR":
+        errors["export_currency"] = ["An overseas customer is billed in a foreign currency."]
+    advance = data.get("advance_percent")
+    if advance is not None and advance > 100:
+        errors["advance_percent"] = ["The advance is 100% at most."]
+    payment = data.get("export_payment", party.export_payment)
+    if payment == Party.ADVANCE:
+        data["advance_percent"] = Decimal("100")
+    if payment not in (Party.DA, Party.LC, Party.OPEN) and "export_payment" in data:
+        data["export_payment_days"] = None
+    if errors:
+        raise ValidationError({"party": errors})
 
 
 class PartyAddressSerializer(serializers.ModelSerializer):
@@ -224,6 +277,13 @@ class PartySerializer(serializers.ModelSerializer):
         queryset=QualityCheckList.objects.all(), allow_null=True, required=False
     )
     qc_extra_checks_name = serializers.CharField(source="qc_extra_checks.name", read_only=True)
+    # Export box (overseas customers): the currency by its code, as the exchange file writes it.
+    export_currency = serializers.SlugRelatedField(
+        slug_field="code", queryset=Currency.objects.all(), allow_null=True, required=False
+    )
+    export_documents = serializers.ListField(
+        child=serializers.ChoiceField(choices=Party.EXPORT_DOCUMENTS), required=False
+    )
     # Given on Save when blank; may be typed over, but stay unique.
     customer_number = serializers.CharField(max_length=20, allow_blank=True, required=False)
     vendor_number = serializers.CharField(max_length=20, allow_blank=True, required=False)
@@ -254,6 +314,8 @@ class PartySerializer(serializers.ModelSerializer):
             "deductee_type",
             "transporter_declaration",
             "forward_charge",
+            "customs_agent",
+            "freight_forwarder",
             "state_code",
             "country",
             "tax_number",
@@ -275,6 +337,7 @@ class PartySerializer(serializers.ModelSerializer):
             "salesman",
             "preferred_transporter",
             "no_auto_reminders",
+            *EXPORT_FIELDS,
             "addresses",
             "contacts",
             "bank_accounts",
@@ -315,6 +378,9 @@ NULLABLE = (
     "sales_terms",
     "qc_extra_checks",
     "qc_extra_until",
+    "export_currency",
+    "advance_percent",
+    "export_payment_days",
 )
 
 _NOT_PARTY_FIELDS = (
@@ -495,6 +561,7 @@ def save_party(
                 }
             }
         )
+    _check_export(party, data)
     for field in PARTY_FIELDS:
         if field in data:
             value = data[field]

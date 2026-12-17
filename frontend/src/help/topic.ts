@@ -12,6 +12,7 @@ export function helpTopicFor(hash: string): string {
   if (page === "request-addition") return "hsn";
   if (page === "bins") return "goods-receipts";
   if (page === "countries" || page === "pin-codes") return "places";
+  if (page === "ports") return "export-masters";
   if (page !== "companies") return "start";
   if (!id) return "companies";
   if (sub === "ledgers") return "ledgers";

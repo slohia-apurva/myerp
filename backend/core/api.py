@@ -160,6 +160,7 @@ class CompanySerializer(serializers.ModelSerializer):
             "payment_ledger",
             "payment_ledger_name",
             "upi_id",
+            "claim_rodtep",
             "cleaning_checklist",
             "attachments_required",
             "attachment_types",
@@ -264,7 +265,17 @@ class LedgerGroupSerializer(serializers.ModelSerializer):
         return group.is_under(BILL_WISE_GROUP_CODES)
 
 
-BANK_FIELDS = ["bank_name", "account_number", "ifsc", "bank_branch", "swift_code"]
+BANK_FIELDS = [
+    "bank_name",
+    "account_number",
+    "ifsc",
+    "bank_branch",
+    "swift_code",
+    "ad_code",
+    "correspondent_bank",
+    "correspondent_swift",
+    "correspondent_account",
+]
 
 
 class OpeningBillSerializer(serializers.ModelSerializer):
@@ -654,6 +665,7 @@ class CompanyDetailView(APIView):
             "print_ganesha",
             "payment_ledger",
             "upi_id",
+            "claim_rodtep",
             "cleaning_checklist",
             "attachments_required",
             "deduct_194q",

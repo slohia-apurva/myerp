@@ -7328,6 +7328,78 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "export-masters",
+    title: "Export details in the masters",
+    summary:
+      "What an export needs filled once: ports, the customer's Export box, customs agents and forwarders, export descriptions, the bank's AD code, RoDTEP and RCMC.",
+    body: (
+      <>
+        <p>
+          Export documents (proforma invoice, export invoice, packing list, the
+          customs agent's instructions and the bank's papers) print what is
+          filled here once, so nobody types it again on each shipment.
+        </p>
+        <h3>Ports</h3>
+        <p>
+          Click "Masters" in the top menu, then "ImExp", then "Ports". MyERP
+          keeps one list of sea ports, airports and inland container depots for
+          everyone. Indian ports carry their customs code ("INCCU1 · Kolkata
+          Sea"), others their UN/LOCODE ("DEHAM · Hamburg"). If a port is
+          missing, click "Request Addition", pick the "List" "Port", type the
+          code and the port's name and click "Send Request".
+        </p>
+        <h3>A customer abroad: the "Export" box</h3>
+        <p>
+          On a customer whose "GST type" is "Overseas", the "Details" part has
+          an "Export" box under "Credit":
+        </p>
+        <Fields
+          rows={[
+            ["Currency", "The currency this buyer is billed in, e.g. USD."],
+            ["Terms Of Delivery and Place", 'The Incoterm and its place, printed together as "CIF Hamburg".'],
+            ["Advance % and Payment", 'How the buyer pays, e.g. 30% advance and the balance "D/P"; "Days" shows for D/A, a letter of credit or open account. The documents print it as "30% advance, balance D/P at sight".'],
+            ["Port Of Discharge", 'Picked from the "Ports" list.'],
+            ["Final Destination", "Where the goods end up, if not the port."],
+            ["Notify Party", "Who the shipping line tells on arrival (name and address)."],
+            ["Consignee On Bill Of Lading", 'Blank for the buyer; for D/P or a letter of credit often "To Order of" the buyer\'s bank.'],
+            ["Original Bills Of Lading", "How many originals the buyer wants (usually 3)."],
+            ["Buyer's Bank and SWIFT", "Where our bank sends the documents for D/P or D/A."],
+            ["Shipping Marks", "Printed on cartons and documents. {order} becomes the buyer's order number and {cartons} the carton numbers."],
+            ["Documents The Buyer Needs", "Ticks for a certificate of origin, phytosanitary or health certificate and insurance certificate."],
+          ]}
+        />
+        <p>The right-hand column shows the filled fields in an "Export" box.</p>
+        <h3>Customs agents and forwarders</h3>
+        <p>
+          On a supplier, the "Exports" box has two ticks: "Customs Agent (CHA)"
+          for the agent who files the shipping bills, and "Freight Forwarder"
+          for the one who books the ship or flight. Only ticked suppliers are
+          offered on export invoices.
+        </p>
+        <h3>Items, bank and company</h3>
+        <p>
+          On an item's "Sales" part, "Export Description" is the wording for
+          customs, e.g. "Indian Black Tea (Assam CTC) in 2 g paper tubes"; left
+          blank, the documents print the sales name. Carton weights and sizes
+          come from the item's units, as before.
+        </p>
+        <p>
+          On a bank ledger, "AD Code" is the authorised dealer code the bank
+          gives for exports (7 or 14 digits). "Correspondent Bank",
+          "Correspondent SWIFT" and "Account With Correspondent" name the bank
+          abroad that receives foreign currency for this account, for buyers
+          who pay by wire.
+        </p>
+        <p>
+          In the company's "Printing" box, tick "Claim RoDTEP On Exports" if the
+          company claims RoDTEP. Under "Licences and Certificates", the kind
+          "RCMC (export promotion council)" keeps the RCMC, e.g. from the Tea
+          Board, next to the IEC and the LUT.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "advance-licences",
     title: "Advance licences",
     summary:
