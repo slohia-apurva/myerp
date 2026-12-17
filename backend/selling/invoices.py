@@ -1935,10 +1935,10 @@ def print_data(inv: SalesInvoice) -> dict:
     data["addresses"]["bill_from"] = _branch_address(inv.bill_from or inv.branch)
     data["addresses"]["customer"].update(inv.bill_address or {})
     # Shipped to the billing address when the note names no other.
-    data["addresses"]["ship_to"] = {
-        "name": inv.customer.name,
-        **(ship or data["addresses"]["customer"]),
-    }
+    # The customer's contact goes with the goods to a separate shipping address too.
+    customer = data["addresses"]["customer"]
+    who = {k: customer.get(k, "") for k in ("contact", "phone", "email")}
+    data["addresses"]["ship_to"] = {"name": inv.customer.name, **who, **(ship or customer)}
     po = _joined(
         o.customer_po_no + (f" of {o.customer_po_date:%d-%m-%Y}" if o.customer_po_date else "")
         for o in orders

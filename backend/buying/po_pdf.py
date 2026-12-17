@@ -424,13 +424,21 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         boxes = [
             card(s1, party_name, ab.get("customer"), k_sup),
             "",
-            card(s2, lh["name"], ab.get("bill_from"), ["gstin", "fssai"], label=True),
+            # Our branch and the place the goods go both carry the person to
+            # call, as the customer box does (Sidharth, 2026-12-17).
+            card(
+                s2,
+                lh["name"],
+                ab.get("bill_from"),
+                ["gstin", "fssai", "contact", "phone", "email"],
+                label=True,
+            ),
             "",
             card(
                 s3 or "",
                 (ab.get("ship_to") or {}).get("name") or party_name,
                 ab.get("ship_to"),
-                ["gstin"],
+                ["gstin", "contact", "phone"],
                 label=bool(o.get("ship_ours")),
             ),
         ]
