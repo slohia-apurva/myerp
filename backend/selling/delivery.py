@@ -205,6 +205,7 @@ def note_out(n: DeliveryNote, lines: bool = True) -> dict:
         "notes": n.notes,
         "bill_and_hold": n.bill_and_hold,
         "in_place": n.in_place,
+        "made_by_invoice": n.made_by_invoice,
         "stock_receipts": [
             {"id": e.pk, "number": e.number, "status": e.status} for e in n.stock_receipts.all()
         ],
@@ -691,12 +692,13 @@ def _numbered(n: DeliveryNote) -> list[tuple[int, object]]:
     return [(ln.position, ln.item) for ln in _sending(n)]
 
 
-def refused(n: DeliveryNote, user) -> Response | None:
+def refused(n: DeliveryNote, user, by_invoice: bool = False) -> Response | None:
     """Why Submit cannot go ahead, answered without raising so a draft just
-    saved is kept ("id")."""
+    saved is kept ("id"). `by_invoice`: asked by the Sales Invoice that made the
+    note, whose own file check stands instead."""
     if not may(user, "submit"):
         return None
-    if found := attachments.refuse_submit(n, KIND):
+    if not by_invoice and (found := attachments.refuse_submit(n, KIND)):
         return found
     lines = _sending(n)
     if not lines:
@@ -718,12 +720,15 @@ def refused(n: DeliveryNote, user) -> Response | None:
     return None
 
 
-def _submit(n: DeliveryNote, user) -> None:
+def _submit(n: DeliveryNote, user, by_invoice: bool = False) -> None:
+    """Submit the note. `by_invoice`: its Sales Invoice's Submit does it (a note
+    made by the invoice), so the invoice's own file and hold checks stand."""
     if not may(user, "submit"):
         raise PermissionDenied("Your role may save drafts but not submit them.")
     if n.pick_list.status != PickList.PICKED:
         raise ValidationError({"detail": f"Pick list {n.pick_list.number} is not picked."})
-    attachments.require_file(n, KIND)
+    if not by_invoice:
+        attachments.require_file(n, KIND)
     lines = _sending(n)
     if not lines:
         raise ValidationError(
@@ -917,6 +922,18 @@ def _posting_preview(n: DeliveryNote) -> dict:
 # Views -----------------------------------------------------------------------
 
 
+def refuse_by_invoice(n: DeliveryNote) -> None:
+    """A draft made by a Sales Invoice is changed and submitted only there."""
+    if n.made_by_invoice and n.status == DeliveryNote.DRAFT:
+        from selling.invoices import live_invoice
+
+        inv = live_invoice(n)
+        name = f"Sales Invoice {inv.number}" if inv and inv.number else "its draft Sales Invoice"
+        raise ValidationError(
+            {"detail": f"This note is made by {name}: change the goods there and Submit it."}
+        )
+
+
 def _note(request, pk: int, lock: bool = False) -> DeliveryNote:
     rows = DeliveryNote.objects.filter(pk=pk, company__in=visible_companies(request.user))
     if lock:
@@ -1050,6 +1067,7 @@ class NoteDetailView(APIView):
             raise ValidationError(
                 {"detail": "A submitted note cannot be changed. Cancel it and make a new one."}
             )
+        refuse_by_invoice(n)
         serializer = NoteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
@@ -1072,6 +1090,7 @@ class NoteSubmitView(APIView):
         n = _note(request, pk, lock=True)
         if n.status != DeliveryNote.DRAFT:
             raise ValidationError({"detail": "This note is not a draft."})
+        refuse_by_invoice(n)
         if answer := refused(n, request.user):
             return answer
         _submit(n, request.user)

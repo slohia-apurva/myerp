@@ -318,6 +318,11 @@ urlpatterns = [
         name="pick-list-delivery-note",
     ),
     path(
+        "pick-lists/<int:pk>/sales-invoice/",
+        invoices.InvoiceFromPickView.as_view(),
+        name="pick-list-sales-invoice",
+    ),
+    path(
         "companies/<int:pk>/delivery-notes/", delivery.NoteListView.as_view(), name="delivery-notes"
     ),
     path("delivery-notes/<int:pk>/", delivery.NoteDetailView.as_view(), name="delivery-note"),

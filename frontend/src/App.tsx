@@ -1087,10 +1087,7 @@ function Shell({
             <PendingDespatchPage
               key={id}
               companyId={id}
-              canMake={
-                session.permissions.includes("sales.create") ||
-                session.permissions.includes("stock.create")
-              }
+              canMake={session.permissions.includes("sales.create")}
             />
           ) : page === "companies" &&
             id &&

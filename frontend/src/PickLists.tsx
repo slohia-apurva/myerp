@@ -7,7 +7,7 @@ import { PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { longDate } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
-import { makeDeliveryNote } from "./DeliveryNotes";
+import { makeInvoiceFromPick } from "./SalesInvoices";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
 import { Cells, ListHeads, type Column } from "./Columns";
@@ -401,11 +401,13 @@ function PickView({ companyId, id, session }: { companyId: number; id: number; s
                 label="Create"
                 main
                 items={[
-                  draftOr(companyId, drafts, "delivery_note", {
-                    label: "Delivery Note",
-                    onClick: () => makeDeliveryNote(companyId, pick.id).catch((err) => setError(err)),
-                    disabled: pick.status !== "picked" || !can(session, "create"),
-                    title: pick.status === "delivered" ? "This list has gone out on a delivery note" : undefined,
+                  // Pick List straight to Sales Invoice (Sidharth, 2026-12-17): the invoice makes the
+                  // delivery note behind it and sends the goods on its Submit.
+                  draftOr(companyId, drafts, "sales_invoice", {
+                    label: "Sales Invoice",
+                    onClick: () => makeInvoiceFromPick(companyId, pick.id).catch((err) => setError(err)),
+                    disabled: pick.status !== "picked" || !session.permissions.includes("sales.create"),
+                    title: pick.status === "delivered" ? "This list has gone out and is billed" : undefined,
                   }),
                 ]}
               />

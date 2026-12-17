@@ -70,7 +70,7 @@ type Line = {
   cost: string;
   bins: Bin[];
 } & LineLicences;
-type Note = {
+export type Note = {
   id: number;
   company: number;
   number: string;
@@ -108,6 +108,8 @@ type Note = {
   bill_and_hold?: boolean;
   /** Goods Stay in Place (Sidharth, 2026-12-04): sold to a group company at shared premises. */
   in_place?: boolean;
+  /** Made by "Create ▾ › Sales Invoice" on a pick list (2026-12-17): changed and submitted on that invoice. */
+  made_by_invoice?: boolean;
   stock_receipts?: { id: number; number: string; status: string }[];
   interstate: boolean;
   taxable_total: string;
@@ -138,7 +140,7 @@ type Spot = {
   expiry: string | null;
   free: string;
 };
-type Problem = { line: number; text: string };
+export type Problem = { line: number; text: string };
 
 const VIEWS: [string, string][] = [
   ["all", "All"],
@@ -392,7 +394,8 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
     api<Note>(`v1/delivery-notes/${id}/`).then(take, (err) => setError(err));
   }, [id, take]);
   const draft = note?.status === "draft";
-  const mayEdit = draft && can(session, "create");
+  // A note made by a Sales Invoice is changed and submitted there (2026-12-17).
+  const mayEdit = draft && !note?.made_by_invoice && can(session, "create");
   useEffect(() => {
     if (!note || !mayEdit) return;
     for (const l of note.lines ?? [])
@@ -571,7 +574,14 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
               </span>
             </p>
           </div>
-          {draft && <p className="ok-note">Filled from the picked list: every bin, batch and quantity the stores picked. Lower a quantity to send less; the rest stays pending on the order.</p>}
+          {draft && note.made_by_invoice && (
+            <p className="ok-note">
+              Made by{" "}
+              {note.invoice ? <a href={`${invoiceBase(companyId)}?view=${note.invoice.id}`}>{note.invoice.number ? `Sales Invoice ${note.invoice.number}` : "its draft Sales Invoice"}</a> : "its Sales Invoice"}
+              : change the goods in its "Goods Going Out" box. The invoice's Submit sends them on this note.
+            </p>
+          )}
+          {draft && !note.made_by_invoice && <p className="ok-note">Filled from the picked list: every bin, batch and quantity the stores picked. Lower a quantity to send less; the rest stays pending on the order.</p>}
           {note.status === "cancelled" && <p className="use-note">Cancelled: {note.cancel_reason}</p>}
           {note.bill_and_hold && (
             <p className="ok-note">
@@ -1022,11 +1032,13 @@ function BinRows(p: {
 }
 
 /** Everything that stopped Submit, each with "Go to line" (as on the goods receipt). */
-function ProblemsPopup(props: { problems: Problem[]; onGo: (line: number) => void; onClose: () => void }) {
+export function ProblemsPopup(props: { problems: Problem[]; onGo: (line: number) => void; onClose: () => void; what?: string }) {
   return (
     <div className="popup-back" role="presentation">
-      <div className="popup grn-check" role="dialog" aria-modal="true" aria-label="This note cannot be submitted yet">
-        <h3>This note cannot be submitted yet ({props.problems.length})</h3>
+      <div className="popup grn-check" role="dialog" aria-modal="true" aria-label={`${props.what ?? "This note"} cannot be submitted yet`}>
+        <h3>
+          {props.what ?? "This note"} cannot be submitted yet ({props.problems.length})
+        </h3>
         <table className="grid">
           <tbody>
             {props.problems.map((p) => (
@@ -1050,5 +1062,175 @@ function ProblemsPopup(props: { problems: Problem[]; onGo: (line: number) => voi
         </div>
       </div>
     </div>
+  );
+}
+
+/** The "Goods Going Out" box of a Sales Invoice made from a pick list (Sidharth, 2026-12-17,
+ * preview mockups/invoice-makes-delivery/2): the bins, batches and bags of the delivery note behind
+ * the invoice, what is sent and why anything picked is not. The invoice's Submit sends them. */
+export type GoodsValue = { bins: DraftBin[]; reasons: Record<number, string>; others: Record<number, boolean>; packages: string; gross_weight: string };
+
+export const goodsValueOf = (n: Note): GoodsValue => ({
+  bins: binsOf(n),
+  reasons: Object.fromEntries((n.lines ?? []).map((l) => [l.id, l.short_reason ?? ""])),
+  others: Object.fromEntries((n.lines ?? []).map((l) => [l.id, !!l.short_reason && !SHORT_REASONS.includes(l.short_reason)])),
+  packages: n.packages == null ? "" : String(n.packages),
+  gross_weight: n.gross_weight || "",
+});
+
+export const goodsBody = (n: Note, v: GoodsValue) => ({
+  note: n.id,
+  bins: v.bins
+    .filter((b) => b.spot)
+    .map((b) => {
+      const [location, batch, pkg] = b.spot.split("-");
+      return { line: b.line, location: Number(location), batch: batch ? Number(batch) : null, package: pkg ? Number(pkg) : null, qty: b.qty || "0" };
+    }),
+  reasons: Object.entries(v.reasons).map(([line, reason]) => ({ line: Number(line), reason })),
+  packages: v.packages ? Number(v.packages) : null,
+  gross_weight: v.gross_weight || null,
+});
+
+export function GoodsGoingOut(p: { companyId: number; note: Note; edit: boolean; value: GoodsValue; onChange: (v: GoodsValue) => void; openLine: number | null; setOpenLine: (id: number | null) => void }) {
+  const { note, value: v, edit } = p;
+  const [spots, setSpots] = useState<Record<number, Spot[]>>({});
+  useEffect(() => {
+    if (!edit) return;
+    for (const l of note.lines ?? []) api<Spot[]>(`v1/delivery-notes/${note.id}/places/?item=${l.item}`).then((s) => setSpots((all) => ({ ...all, [l.item]: s })), () => undefined);
+    // Only once per note: the places do not change while the page is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note.id, edit]);
+  const setBins = (f: (b: DraftBin[]) => DraftBin[]) => p.onChange({ ...v, bins: f(v.bins) });
+  const lines = note.lines ?? [];
+  const sentOf = (l: Line) => (l.not_sent ? Number(l.qty) : v.bins.filter((b) => b.line === l.id).reduce((s, b) => s + (Number(b.qty) || 0), 0) / Number(l.factor));
+  const shortOf = (l: Line) => (l.not_sent ? 0 : Math.max(Number(l.picked) - sentOf(l), 0));
+  const shorts = lines.filter((l) => shortOf(l) > 1e-9);
+  return (
+    <>
+      <p className="small">
+        From Pick List{" "}
+        <a href={`#/companies/${p.companyId}/pick-lists?view=${note.pick_list}`}>{note.pick_list_number}</a> · {note.despatch_from} · Order {note.order_number}
+      </p>
+      <div className="table-scroll">
+        <table className="grid po-lines">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Item</th>
+              <th className="num">Picked</th>
+              <th className="num">Sending</th>
+              <th className="num">Not Sent</th>
+              <th>Unit</th>
+              <th>Bins</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.flatMap((l) => {
+              const mine = v.bins.filter((b) => b.line === l.id);
+              const sent = sentOf(l);
+              const over = !l.not_sent && sent > Number(l.pending) + 1e-9;
+              const count = mine.filter((b) => Number(b.qty) > 0).length;
+              const isOpen = p.openLine === l.id;
+              const short = shortOf(l);
+              const rows = [
+                <tr key={l.id} id={`dn-line-${l.position}`}>
+                  <td>{l.position}</td>
+                  <td>
+                    <b>{l.item_name}</b>
+                    <div className="small">
+                      {l.item_number && `${l.item_number} · `}HSN {l.hsn}
+                    </div>
+                    {l.not_sent && <span className="tag" title="Billed on this invoice; kept by the supplier, so it is not picked and does not travel">Not Sent</span>}
+                  </td>
+                  <td className="num">{l.picked}</td>
+                  <td className="num">{over ? <b className="error">{plain(sent)}</b> : <b>{plain(sent)}</b>}</td>
+                  <td className="num">{short > 1e-9 ? <b>{plain(short)}</b> : "0"}</td>
+                  <td>{l.unit_name}</td>
+                  <td className="nowrap">
+                    {l.not_sent ? (
+                      <span className="small">No bins</span>
+                    ) : (
+                      <>
+                        <button type="button" className="link" aria-expanded={isOpen} onClick={() => p.setOpenLine(isOpen ? null : l.id)}>
+                          {isOpen ? "▾" : "▸"} {count} {count === 1 ? "bin" : "bins"}
+                        </button>{" "}
+                        {over ? <span className="bad-note">✕</span> : <span className="ok-note">✓</span>}
+                      </>
+                    )}
+                  </td>
+                </tr>,
+              ];
+              if (short > 1e-9) {
+                const why = v.reasons[l.id] ?? "";
+                const other = v.others[l.id] ?? false;
+                rows.push(
+                  <tr key={`${l.id}-why`} className="dn-bins">
+                    <td />
+                    <td colSpan={6}>
+                      <div className="item-fields">
+                        <label>
+                          <span className="req">
+                            Why Not Sent ({plain(short)} {l.unit_name})
+                          </span>
+                          <Combobox
+                            ariaLabel={`Why not sent, line ${l.position}`}
+                            value={other ? OTHER : why}
+                            placeholder="Choose a reason…"
+                            options={[...SHORT_REASONS, OTHER].map((r) => ({ value: r, label: r }))}
+                            onChange={(x) => {
+                              if (!edit) return;
+                              p.onChange({ ...v, others: { ...v.others, [l.id]: x === OTHER }, reasons: { ...v.reasons, [l.id]: x === OTHER ? "" : x } });
+                            }}
+                          />
+                        </label>
+                        {other && (
+                          <label>
+                            <span className="req">Other Reason</span>
+                            <input value={why} maxLength={200} disabled={!edit} onChange={(e) => p.onChange({ ...v, reasons: { ...v.reasons, [l.id]: e.target.value } })} />
+                          </label>
+                        )}
+                      </div>
+                    </td>
+                  </tr>,
+                );
+              }
+              if (isOpen)
+                rows.push(
+                  <tr key={`${l.id}-bins`} className="dn-bins">
+                    <td />
+                    <td colSpan={6}>
+                      <BinRows line={l} rows={mine} edit={edit} spots={spots[l.item] ?? []} setBins={setBins} onDone={() => p.setOpenLine(null)} />
+                    </td>
+                  </tr>,
+                );
+              return rows;
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="item-fields">
+        <label>
+          Packages
+          <input className="num" inputMode="numeric" disabled={!edit} value={v.packages} onChange={(e) => p.onChange({ ...v, packages: e.target.value.replace(/\D/g, "") })} />
+        </label>
+        <label>
+          Gross Weight (kg)
+          <input className="num" inputMode="decimal" disabled={!edit} value={v.gross_weight} onChange={(e) => p.onChange({ ...v, gross_weight: e.target.value })} />
+        </label>
+      </div>
+      {shorts.length > 0 && (
+        <Section title="What Happens To What Is Not Sent">
+          <ul className="small">
+            {shorts.map((l) => (
+              <li key={l.id}>
+                Line {l.position}, {l.item_name}: {plain(shortOf(l))} {l.unit_name} stay pending on order {note.order_number}.
+              </li>
+            ))}
+            <li>On "Submit" a new pick list is made for it at once, already "Picked", holding the same bins, batches and bags. It gets its own invoice later.</li>
+            <li>If the goods went back to the rack, use "Pick again" on that list. If the customer does not want the rest, use "Close Line" on the order instead.</li>
+          </ul>
+        </Section>
+      )}
+    </>
   );
 }

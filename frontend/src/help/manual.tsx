@@ -8429,9 +8429,9 @@ export const MANUAL: Chapter[] = [
           says whether every item was found in stock, with "Open Pick List", and
           the boxes under it count the pick lists, delivery notes and invoices
           made from the order. "Create ▾" holds "Pick List" (a new one, when the
-          order has none that is open or picked) and "Delivery Note" (once the
-          pick list is submitted; see "Delivery notes"); the Sales Invoice joins
-          it when it is built. The "Delivered" box shows, per item, what was
+          order has none that is open or picked) and "Sales Invoice" (once the
+          pick list is submitted: the invoice sends the goods; see "Sales
+          invoices"). The "Delivered" box shows, per item, what was
           ordered, sent and still to go; "Close Line" (with a reason) closes a
           balance that will not be sent, and "Reopen Line" opens it again.
           "Close Order…" at the top closes every line still to go at once, with
@@ -8497,7 +8497,8 @@ export const MANUAL: Chapter[] = [
           A pick list tells the stores where to take an order's goods from: the
           bin, the batch and how much, item by item. It is made by itself when a
           sales order is submitted. It posts nothing to the books or to stock;
-          the delivery note moves the goods.
+          once it is "Picked", "Create ▾" and "Sales Invoice" bill it, and the
+          invoice's Submit moves the goods.
         </p>
         <p>
           The list shows 25 pick lists a page, newest first, with the page
@@ -8680,9 +8681,22 @@ export const MANUAL: Chapter[] = [
     id: "delivery-notes",
     title: "Delivery notes",
     summary:
-      "The goods going out to the customer: made from a picked pick list, takes the stock out of its bins and posts its cost.",
+      "The goods going out to the customer: made by the sales invoice from a picked pick list, takes the stock out of its bins and posts its cost.",
     body: (
       <>
+        <p>
+          <b>Since 17-12-2026 the delivery note is no longer a step of its own.</b>{" "}
+          On a picked pick list click "Create ▾" and "Sales Invoice": the
+          invoice makes the delivery note behind it, its "Goods Going Out" box
+          holds the note's bins, batches and bags, and the invoice's "Submit"
+          sends the goods on the note (same date and transport) before it books
+          the sale. "Cancel Invoice" cancels the note with it. Such a note says
+          "Made by" its invoice and cannot be changed or submitted on its own
+          screen. The menu no longer shows "Delivery Note"; the notes are still
+          opened from their invoice, pick list, order and "Connections". What
+          follows is how older notes, Bill and Hold and Goods Stay in Place
+          notes work.
+        </p>
         <p>
           A delivery note is the goods leaving for the customer. It is made from
           a pick list once the list is submitted ("Picked"), and starts with
@@ -8843,9 +8857,54 @@ export const MANUAL: Chapter[] = [
     id: "sales-invoices",
     title: "Sales invoices",
     summary:
-      "The tax invoice for one or more delivery notes: books the sale and GST, gives the e-invoice JSON and keeps the e-invoice and e-way bill numbers.",
+      "The tax invoice for one or more picked pick lists: sends the goods, books the sale and GST, gives the e-invoice JSON and keeps the e-invoice and e-way bill numbers.",
     body: (
       <>
+        <h3>Straight from the pick list (from 17-12-2026)</h3>
+        <ol>
+          <li>
+            On a submitted ("Picked") pick list, or on its sales order, click
+            "Create ▾" and "Sales Invoice". The invoice opens as a draft with
+            every bin, batch and bag that was picked. Doing it again opens the
+            same draft ("Open Saved Draft: Sales Invoice"). The Pending
+            Despatch report and the Warehouse home page have "Make Sales
+            Invoice" for the same.
+          </li>
+          <li>
+            "Pick Lists" shows the lists on the invoice. "Add Pick Lists" lists
+            the customer's other picked lists (and older delivery notes) not
+            billed yet, from the same place to the same address on the same
+            credit term; "Add" puts one on this invoice, "Remove" takes it off
+            and frees it for another invoice.
+          </li>
+          <li>
+            "Goods Going Out" shows each line's "Picked", "Sending" and "Not
+            Sent". Click "▸ bins" to send less, or to send from another bin or
+            batch that has the stock free. When a line sends less than was
+            picked, choose "Why Not Sent" ("Truck Full", "Customer Asked Part
+            Now", "Damaged at Packing" or "Other"). Fill in "Packages" and
+            "Gross Weight (kg)". "Save" brings the quantities to "Items".
+          </li>
+          <li>
+            "Transport (for the e-way bill)" is filled in on the invoice only.
+          </li>
+          <li>
+            "Submit" first checks the goods (bins still holding the bags, no
+            negative stock, ledgers set); anything wrong shows in a popup with
+            "Go to line" and nothing is posted. Then it makes the Delivery Note
+            (its number from the DC series, the invoice's date) which takes the
+            goods out of their bins at FIFO cost, marks the bags used up and
+            makes a picked pick list for anything not sent, and then books the
+            sale. "Ledger Posting" on the draft shows the cost going from stock
+            to Cost of Goods Sold, worked out by FIFO now.
+          </li>
+          <li>
+            "Cancel Invoice" also cancels its delivery note: the goods go back
+            to their bins and bags and the pick list is "Picked" again, ready
+            for a new invoice. It is refused while the balance of what was not
+            sent has gone out on another invoice.
+          </li>
+        </ol>
         <p>
           A sales invoice is the tax invoice for the goods on one or more
           submitted delivery notes of a customer, so several despatches can go
