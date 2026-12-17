@@ -179,17 +179,17 @@ function CheckList({ companyId, session }: { companyId: number; session: SignedI
           </div>
           <table className="pick po-list">
             <thead>
+              <tr className="col-search no-print">
+                {COLUMNS.map(([key, label]) => (
+                  <th key={key}>
+                    <input type="search" aria-label={`Search ${label}`} placeholder={`Search ${label}`} value={search[key] ?? ""} onChange={(e) => setSearch({ ...search, [key]: e.target.value })} />
+                  </th>
+                ))}
+              </tr>
               <tr>
                 {COLUMNS.map(([key, label, , isNum]) => (
                   <th key={key} className={isNum ? "num" : undefined}>
                     {label}
-                  </th>
-                ))}
-              </tr>
-              <tr className="col-search no-print">
-                {COLUMNS.map(([key, label]) => (
-                  <th key={key}>
-                    <input type="search" aria-label={`Search ${label}`} placeholder="Search" value={search[key] ?? ""} onChange={(e) => setSearch({ ...search, [key]: e.target.value })} />
                   </th>
                 ))}
               </tr>

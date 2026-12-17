@@ -220,6 +220,7 @@ function AssetList(props: { companyId: number; session: SignedIn; canEdit: boole
         <div className="side-main">
           <table className="pick">
             <thead>
+              <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
               <tr>
                 {shown.map((c) => (
                   <th key={c.key} className={c.num ? "num" : undefined} data-no-search={c.search ? undefined : ""}>
@@ -228,7 +229,6 @@ function AssetList(props: { companyId: number; session: SignedIn; canEdit: boole
                 ))}
                 <ActionHeads />
               </tr>
-              <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearch} />
             </thead>
             <tbody>
               {assets.map((a) => (

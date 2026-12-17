@@ -359,6 +359,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
       {data && (
         <table className="report stock-summary" data-title="Stock Summary">
           <thead>
+            <ColumnSearch onSearch={setSearch} />
             <tr>
               <th className="no-print fold-all-cell" data-no-search="">
                 <FoldAll
@@ -378,7 +379,6 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                 </th>
               ))}
             </tr>
-            <ColumnSearch onSearch={setSearch} />
           </thead>
           <tbody>
             {shown.length === 0 && (

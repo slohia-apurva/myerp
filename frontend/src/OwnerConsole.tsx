@@ -307,6 +307,12 @@ function Customers() {
       )}
       <table className="list owner-table">
         <thead>
+          <ColumnSearch
+            onSearch={(values) => {
+              setSearch(values);
+              setPage(1);
+            }}
+          />
           <tr>
             <th>Name</th>
             <th>Short Name</th>
@@ -331,12 +337,6 @@ function Customers() {
             <th data-no-search>Start Date</th>
             <th data-no-search>Migration Tools</th>
           </tr>
-          <ColumnSearch
-            onSearch={(values) => {
-              setSearch(values);
-              setPage(1);
-            }}
-          />
         </thead>
         <tbody>
           {data?.results.length === 0 && (

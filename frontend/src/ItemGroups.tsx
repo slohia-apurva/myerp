@@ -155,7 +155,7 @@ function GroupList(props: { session: SignedIn; canEdit: boolean }) {
   const selected = detail && detail.id === selectedId ? detail : listed;
   const edit = (what: number | string) => openTab(`#/item-groups?form=${what}`);
 
-  // Search boxes under the headings (Group, Notes): the groups that match every word typed,
+  // Search boxes over the headings (Group, Notes): the groups that match every word typed,
   // shown in the tree with the groups above them, which are greyed (Sidharth, 2026-11-26).
   const [find, setFind] = useKept<{ name: string; notes: string }>("ItemGroups.find", { name: "", notes: "" });
   const searching = find.name.trim() !== "" || find.notes.trim() !== "";
@@ -262,18 +262,12 @@ function GroupList(props: { session: SignedIn; canEdit: boolean }) {
           </div>
           <table className="groups">
             <thead>
-              <tr>
-                <th>Group</th>
-                <th>Notes</th>
-                <th className="num">Items</th>
-                <th />
-              </tr>
               <tr className="col-search no-print">
                 <th>
-                  <input type="search" placeholder="Search" aria-label="Search Group" value={find.name} onChange={(e) => setFind({ ...find, name: e.target.value })} />
+                  <input type="search" placeholder="Search Group" aria-label="Search Group" value={find.name} onChange={(e) => setFind({ ...find, name: e.target.value })} />
                 </th>
                 <th>
-                  <input type="search" placeholder="Search" aria-label="Search Notes" value={find.notes} onChange={(e) => setFind({ ...find, notes: e.target.value })} />
+                  <input type="search" placeholder="Search Notes" aria-label="Search Notes" value={find.notes} onChange={(e) => setFind({ ...find, notes: e.target.value })} />
                 </th>
                 <th />
                 <th />
@@ -285,6 +279,12 @@ function GroupList(props: { session: SignedIn; canEdit: boolean }) {
                   </th>
                 </tr>
               )}
+              <tr>
+                <th>Group</th>
+                <th>Notes</th>
+                <th className="num">Items</th>
+                <th />
+              </tr>
             </thead>
             <tbody>{(children.get(null) ?? []).flatMap((g) => rows(g, 0))}</tbody>
           </table>

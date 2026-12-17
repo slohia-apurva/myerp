@@ -226,14 +226,16 @@ export function readTables(page: Element, title: string): PrintSheet["sheets"] {
   const out: PrintSheet["sheets"] = [];
   for (const table of Array.from(page.querySelectorAll("table"))) {
     if (table.closest("form, .card, .no-print, .print-sheet, .actions-panel")) continue;
-    const heads = Array.from(table.querySelectorAll(":scope > thead > tr:first-child > th"));
+    // The headings row: the first row of the head that is not the search boxes over it.
+    const headRow = table.querySelector(":scope > thead > tr:not(.col-search):not(.col-search-none)");
+    const heads = Array.from(headRow?.querySelectorAll(":scope > th") ?? []);
     const keep = heads.map((th) => cellText(th) !== "");
     if (!keep.some(Boolean)) continue;
     const columns = heads.map(cellText).filter((_, i) => keep[i]);
     const rows: string[][] = [];
     for (const tr of Array.from(table.querySelectorAll(":scope > tbody > tr"))) {
       const cells = Array.from(tr.children);
-      // Rows hidden by the search boxes under the headings are left out too.
+      // Rows hidden by the search boxes over the headings are left out too.
       if (cells.length !== heads.length || tr.querySelector("form") || (tr as HTMLElement).hidden) continue;
       rows.push(cells.map(cellText).filter((_, i) => keep[i]));
     }

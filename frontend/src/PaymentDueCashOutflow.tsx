@@ -530,6 +530,7 @@ export function PaymentDueCashOutflowPage({ companyId, canPay }: { companyId: nu
       <div className="report-scroll">
         <table className="report pick item-analysis" data-title={title}>
           <thead>
+            <ColumnSearch key={`${tab}-${shown.map((c) => c.key).join(",")}`} onSearch={onSearchShown} />
             <tr>
               {payments && (
                 <th className="no-print" data-no-search="">
@@ -551,7 +552,6 @@ export function PaymentDueCashOutflowPage({ companyId, canPay }: { companyId: nu
                 </th>
               ))}
             </tr>
-            <ColumnSearch key={`${tab}-${shown.map((c) => c.key).join(",")}`} onSearch={onSearchShown} />
           </thead>
           <tbody>
             {fits && rows.length === 0 && (

@@ -398,17 +398,6 @@ function ScheduleList() {
       <ErrorNote error={error} />
       <table className="list">
         <thead>
-          <tr>
-            <th>Schedule Name</th>
-            <th>Report</th>
-            <th>Company</th>
-            <th>Period</th>
-            <th>How Often</th>
-            <th>Send To</th>
-            <th>Next Mail</th>
-            <th>Last Mail</th>
-            <th>Made By</th>
-          </tr>
           <tr className="col-search no-print">
             {(["name", "report", "company", "", "", "send_to", "", "", "made_by"] as const).map((k, i) =>
               k ? (
@@ -416,7 +405,7 @@ function ScheduleList() {
                   <input
                     type="search"
                     aria-label={`Search ${SEARCHES.find(([x]) => x === k)?.[1]}`}
-                    placeholder="Search"
+                    placeholder={`Search ${SEARCHES.find(([x]) => x === k)?.[1]}`}
                     value={search[k] ?? ""}
                     onChange={(e) => {
                       setSearch({ ...search, [k]: e.target.value });
@@ -428,6 +417,17 @@ function ScheduleList() {
                 <th key={i} />
               ),
             )}
+          </tr>
+          <tr>
+            <th>Schedule Name</th>
+            <th>Report</th>
+            <th>Company</th>
+            <th>Period</th>
+            <th>How Often</th>
+            <th>Send To</th>
+            <th>Next Mail</th>
+            <th>Last Mail</th>
+            <th>Made By</th>
           </tr>
         </thead>
         <tbody>

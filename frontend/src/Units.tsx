@@ -134,6 +134,7 @@ function UnitList(props: { session: SignedIn; canEdit: boolean; units: Unit[]; r
         <div className="side-main">
           <table className="pick">
             <thead>
+              <ColumnSearch key={columns.shown.map((c) => c.key).join(",")} />
               <tr>
                 {columns.shown.map((c) => (
                   <th key={c.key} className={c.num ? "num" : undefined}>
@@ -142,7 +143,6 @@ function UnitList(props: { session: SignedIn; canEdit: boolean; units: Unit[]; r
                 ))}
                 <ActionHeads />
               </tr>
-              <ColumnSearch key={columns.shown.map((c) => c.key).join(",")} />
             </thead>
             <tbody>
               {units.map((u) => (

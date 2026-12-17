@@ -456,6 +456,7 @@ export function PayablesPage({ companyId, canMail, canPay }: { companyId: number
         <div className="side-main">
           <table className="report pick" data-title={title}>
             <thead>
+              <ColumnSearch key={`${view}:${shown.map((c) => c.key).join(",")}`} onSearch={onBoxes} />
               <tr>
                 {bills && (
                   <th className="no-print tick-col" data-no-search="">
@@ -473,7 +474,6 @@ export function PayablesPage({ companyId, canMail, canPay }: { companyId: number
                   </th>
                 ))}
               </tr>
-              <ColumnSearch key={`${view}:${shown.map((c) => c.key).join(",")}`} onSearch={onBoxes} />
             </thead>
             <tbody>
               {data && data.results.length === 0 && (

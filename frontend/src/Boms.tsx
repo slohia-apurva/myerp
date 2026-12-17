@@ -186,6 +186,7 @@ function BomList({ session, canEdit }: { session: SignedIn; canEdit: boolean }) 
         <div className="side-main">
           <table className="pick">
             <thead>
+              <ColumnSearch key={columns.shown.map((c) => c.key).join(",")} />
               <tr>
                 {columns.shown.map((c) => (
                   <th key={c.key} className={c.num ? "num" : undefined}>
@@ -194,7 +195,6 @@ function BomList({ session, canEdit }: { session: SignedIn; canEdit: boolean }) 
                 ))}
                 <ActionHeads />
               </tr>
-              <ColumnSearch key={columns.shown.map((c) => c.key).join(",")} />
             </thead>
             <tbody>
               {boms.length === 0 && (

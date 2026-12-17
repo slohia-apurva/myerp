@@ -510,6 +510,7 @@ export function ReceiptMatchPage({ companyId }: { companyId: number }) {
       <div className="report-scroll">
         <table className="report pick item-analysis" data-title={title}>
           <thead>
+            <ColumnSearch key={`${by}-${shown.map((c) => c.key).join(",")}`} onSearch={onSearchShown} />
             <tr>
               {lines && (
                 <th className="no-print fold-all-cell" data-no-search="">
@@ -522,7 +523,6 @@ export function ReceiptMatchPage({ companyId }: { companyId: number }) {
                 </th>
               ))}
             </tr>
-            <ColumnSearch key={`${by}-${shown.map((c) => c.key).join(",")}`} onSearch={onSearchShown} />
           </thead>
           <tbody>
             {data && data.results.length === 0 && (

@@ -146,7 +146,7 @@ function LedgerList(props: { companyId: number; groupId?: number; session: Signe
     loadDetail();
   }, [loadDetail]);
 
-  // The search box under the heading asks the server, a moment after typing stops.
+  // The search box over the heading asks the server, a moment after typing stops.
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setName(typed.trim());
@@ -339,6 +339,7 @@ function LedgerList(props: { companyId: number; groupId?: number; session: Signe
           </div>
           <table className="pick by-group">
             <thead>
+              <ColumnSearch onSearch={onSearch} />
               <tr>
                 <th>Group / Ledger</th>
                 <th className="num" data-no-search="">
@@ -346,7 +347,6 @@ function LedgerList(props: { companyId: number; groupId?: number; session: Signe
                 </th>
                 <th />
               </tr>
-              <ColumnSearch onSearch={onSearch} />
             </thead>
             <tbody onKeyDown={onListKey}>
               {data !== null && tree.rows.length === 0 && (

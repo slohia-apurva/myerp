@@ -15,7 +15,7 @@ export type Column<T> = {
   /** Keep the cell on one line (dates). */
   nowrap?: boolean;
   search?: string;
-  /** Lists that search on the screen: the words a search box under this column matches. */
+  /** Lists that search on the screen: the words a search box over this column matches. */
   text?: (row: T) => string;
   /** Added up in the list's Total line (amounts). */
   total?: (row: T) => number;
@@ -213,7 +213,7 @@ export function matching<T>(rows: T[], all: Column<T>[], search: Record<string, 
   }));
 }
 
-/** The headings of a list that searches on the screen, with a search box under each shown column. */
+/** The headings of a list that searches on the screen, with a search box above each shown column. */
 export function ListHeads<T>(props: {
   shown: Column<T>[];
   search: Record<string, string>;
@@ -222,13 +222,6 @@ export function ListHeads<T>(props: {
 }) {
   return (
     <>
-      <tr>
-        {props.shown.map((c) => (
-          <th key={c.key} className={c.num ? "num" : undefined}>
-            {props.heading ? props.heading(c) : c.label}
-          </th>
-        ))}
-      </tr>
       <tr className="col-search no-print">
         {props.shown.map((c) => (
           <th key={c.key}>
@@ -236,11 +229,18 @@ export function ListHeads<T>(props: {
               <input
                 type="search"
                 aria-label={`Search ${c.label}`}
-                placeholder="Search"
+                placeholder={`Search ${c.label}`}
                 value={props.search[c.key] ?? ""}
                 onChange={(e) => props.setSearch({ ...props.search, [c.key]: e.target.value })}
               />
             )}
+          </th>
+        ))}
+      </tr>
+      <tr>
+        {props.shown.map((c) => (
+          <th key={c.key} className={c.num ? "num" : undefined}>
+            {props.heading ? props.heading(c) : c.label}
           </th>
         ))}
       </tr>

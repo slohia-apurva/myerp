@@ -450,6 +450,7 @@ export function ItemSalesAnalysisPage({ companyId }: { companyId: number }) {
       <div className="report-scroll">
         <table className="report pick item-analysis" data-title={title}>
           <thead>
+            <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearchShown} />
             <tr>
               <th className="no-print fold-all-cell" data-no-search="">
                 <FoldAll onExpand={() => folds.all((data?.results ?? []).map((r) => r.key))} onCollapse={folds.none} />
@@ -460,7 +461,6 @@ export function ItemSalesAnalysisPage({ companyId }: { companyId: number }) {
                 </th>
               ))}
             </tr>
-            <ColumnSearch key={shown.map((c) => c.key).join(",")} onSearch={onSearchShown} />
           </thead>
           <tbody>
             {data && data.results.length === 0 && (

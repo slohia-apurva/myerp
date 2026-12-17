@@ -11,10 +11,11 @@ const matches = (text: string, typed: string) => {
 };
 
 /**
- * The row of search boxes under a master list's column headings (Sidharth, 2026-11-15). Put it in
- * the table's `<thead>`, right after the headings row: it adds a box under every column that has a
- * heading, and the list keeps only the rows that match every box (with the search box above the
- * list too). Rows are hidden, not dropped, so printing leaves them out as well.
+ * The row of search boxes above a list's column headings (Sidharth, 2026-11-15; moved above the
+ * headings 2026-12-17, so the headings sit right on the rows they name). Put it first in the
+ * table's `<thead>`, right before the headings row: it adds a box over every column that has a
+ * heading, each saying "Search <heading>", and the list keeps only the rows that match every box.
+ * Rows are hidden, not dropped, so printing leaves them out as well.
  *
  * A list that only holds the first rows of a long central list (HSN, PIN codes) passes `onSearch`
  * instead: the boxes then ask the server, and nothing is hidden here.
@@ -22,16 +23,21 @@ const matches = (text: string, typed: string) => {
 export function ColumnSearch(props: { onSearch?: (values: string[]) => void }) {
   const row = useRef<HTMLTableRowElement>(null);
   const [heads, setHeads] = useState<boolean[]>([]);
+  const [names, setNames] = useState<string[]>([]);
   const [values, setValues] = useState<string[]>([]);
   // What was typed is kept for when "Close" comes back to the list (Keep.ts), under the
   // column headings, so two lists on one screen keep theirs apart.
   const [keepAs, setKeepAs] = useState("");
   const [none, setNone] = useState(false);
 
-  // Which columns have a heading: the headings row is the one just above.
+  // Which columns have a heading: the headings row is the one just below (past the
+  // "Nothing matches" line when that shows).
   useLayoutEffect(() => {
-    const above = row.current?.previousElementSibling;
+    let above = row.current?.nextElementSibling;
+    while (above?.classList.contains("col-search-none")) above = above.nextElementSibling;
     if (!above) return;
+    // The heading's words, without the sort arrows (Columns.tsx).
+    setNames(Array.from(above.children).map((th) => (th.textContent ?? "").replace(/[⇅▲▼]/g, "").replace(/\s+/g, " ").trim()));
     // A heading marked `data-no-search` (a figure the server cannot search, like In Stock) gets no box.
     setHeads(Array.from(above.children).map((th) => (th.textContent ?? "").trim() !== "" && !(th as HTMLElement).hasAttribute("data-no-search")));
     const name = `cols:${Array.from(above.children)
@@ -86,8 +92,8 @@ export function ColumnSearch(props: { onSearch?: (values: string[]) => void }) {
             {on && (
               <input
                 type="search"
-                placeholder="Search"
-                aria-label={`Search ${(row.current?.previousElementSibling?.children[i]?.textContent ?? "").trim()}`}
+                placeholder={names[i] ? `Search ${names[i]}` : "Search"}
+                aria-label={names[i] ? `Search ${names[i]}` : "Search"}
                 value={values[i] ?? ""}
                 onChange={(e) => {
                   const next = heads.map((_, j) => values[j] ?? "");

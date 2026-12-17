@@ -264,7 +264,7 @@ function findLine(n: number): HTMLElement | null {
   const want = String(n);
   for (const table of Array.from(pageRoot().querySelectorAll("table"))) {
     if (table.closest(".popup")) continue;
-    const first = table.querySelector("thead th");
+    const first = table.querySelector("thead tr:not(.col-search) th");
     if (!first || first.textContent?.trim() !== "#") continue;
     for (const row of Array.from(table.querySelectorAll<HTMLElement>(":scope > tbody > tr")))
       if (row.firstElementChild?.textContent?.trim() === want) return row;

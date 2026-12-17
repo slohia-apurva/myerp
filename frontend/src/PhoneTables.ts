@@ -9,8 +9,13 @@
 const PHONE = "(max-width: 768px)";
 const TABLES = "table.pick, table.grid";
 
+/** The column headings row: the first row of the table's head that is not the search boxes over it. */
+function headRow(table: HTMLTableElement): HTMLTableRowElement | undefined {
+  return Array.from(table.tHead?.rows ?? []).find((r) => !r.classList.contains("col-search") && !r.classList.contains("col-search-none"));
+}
+
 function headings(table: HTMLTableElement): string[] {
-  const row = table.tHead?.rows[0];
+  const row = headRow(table);
   if (!row) return [];
   const out: string[] = [];
   for (const th of Array.from(row.cells)) {
@@ -23,7 +28,7 @@ function headings(table: HTMLTableElement): string[] {
 function label(table: HTMLTableElement) {
   const heads = headings(table);
   if (heads.length === 0) return;
-  const rows = [...Array.from(table.tBodies).flatMap((b) => Array.from(b.rows)), ...Array.from(table.tHead?.rows ?? []).slice(1)];
+  const rows = [...Array.from(table.tBodies).flatMap((b) => Array.from(b.rows)), ...Array.from(table.tHead?.rows ?? []).filter((r) => r !== headRow(table))];
   for (const row of rows) {
     let col = 0;
     for (const cell of Array.from(row.cells)) {

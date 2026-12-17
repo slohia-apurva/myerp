@@ -110,6 +110,7 @@ function TemplateList(props: { session: SignedIn; canEdit: boolean; templates: M
         <div className="side-main">
           <table className="pick">
             <thead>
+              <ColumnSearch key={columns.shown.map((c) => c.key).join(",")} />
               <tr>
                 {columns.shown.map((c) => (
                   <th key={c.key} className={c.num ? "num" : undefined}>
@@ -118,7 +119,6 @@ function TemplateList(props: { session: SignedIn; canEdit: boolean; templates: M
                 ))}
                 <ActionHeads />
               </tr>
-              <ColumnSearch key={columns.shown.map((c) => c.key).join(",")} />
             </thead>
             <tbody>
               {templates.map((t) => (
