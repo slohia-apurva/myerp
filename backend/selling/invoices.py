@@ -233,6 +233,9 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
                 "order": n.order_id,
                 "order_number": n.order.number,
                 "cost_total": str(n.cost_total),
+                "status": n.status,
+                "pick_list": n.pick_list_id,
+                "pick_list_number": n.pick_list.number,
             }
             for n in notes
         ],

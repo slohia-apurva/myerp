@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
-import { deliveryBase, makeDeliveryNote } from "./DeliveryNotes";
-import { openTab } from "./Master";
+import { makeInvoiceFromPick } from "./SalesInvoices";
 import { useScheduleEmail } from "./ReportSchedules";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
@@ -267,7 +266,7 @@ export function PendingSalesOrdersPage({ companyId }: { companyId: number }) {
       </table>
       <Pager data={data} noun="lines" onPage={setPage} />
       <p className="small no-print">
-        Click an order number to open the order, or the pick list number to open the list. "State": "Waiting for Stock" is a line on no pick list, "To Pick" is on an open pick list, "Picked" is ready for its delivery note.
+        Click an order number to open the order, or the pick list number to open the list. "State": "Waiting for Stock" is a line on no pick list, "To Pick" is on an open pick list, "Picked" is ready for its sales invoice.
         Days Late counts from the order's Delivery By date to today. Pending Value is the quantity still to send at the order rate, before GST. The figures and the total cover every page.
       </p>
     </section>
@@ -347,7 +346,7 @@ export function PendingDespatchPage({ companyId, canMake }: { companyId: number;
       { key: "value", label: "Value ₹", standard: true, sort: false, num: true, cell: (r) => rupees(r.value), text: (r) => rupees(r.value) },
       {
         key: "note",
-        label: "Delivery Note",
+        label: "Sales Invoice",
         standard: true,
         sort: false,
         cell: (r) => (r.draft ? <span className="pill warn">Draft</span> : <span className="small">None yet</span>),
@@ -403,7 +402,7 @@ export function PendingDespatchPage({ companyId, canMake }: { companyId: number;
     <section className="page">
       <PageHeader
         title={title}
-        sub={`${data?.company_name ?? ""}: pick lists picked whose goods have not gone out on a delivery note yet, oldest picked first.`}
+        sub={`${data?.company_name ?? ""}: pick lists picked whose goods have not gone out on a sales invoice yet, oldest picked first.`}
         actions={printing.menu([columns.item, ...printing.items, excel, schedule.item])}
       />
       {printing.panel}
@@ -448,7 +447,7 @@ export function PendingDespatchPage({ companyId, canMake }: { companyId: number;
           <div className="stat">
             <span className="stat-label">Draft Notes</span>
             <span className="stat-value">{t.drafts}</span>
-            <span className="stat-note">delivery note saved, not submitted</span>
+            <span className="stat-note">invoice saved, not submitted</span>
           </div>
         </div>
       )}
@@ -482,13 +481,13 @@ export function PendingDespatchPage({ companyId, canMake }: { companyId: number;
               ))}
               <td className="no-print">
                 {r.draft ? (
-                  <button type="button" className="secondary" title="A draft is already saved: open it to finish and Submit" onClick={() => openTab(`${deliveryBase(companyId)}?view=${r.draft}`)}>
+                  <button type="button" className="secondary" title="A draft is already saved: open it to finish and Submit" onClick={() => makeInvoiceFromPick(companyId, r.id).catch((err) => setError(err))}>
                     Open Saved Draft
                   </button>
                 ) : (
                   canMake && (
-                    <button type="button" onClick={() => makeDeliveryNote(companyId, r.id).catch((err) => setError(err))}>
-                      Make Delivery Note
+                    <button type="button" onClick={() => makeInvoiceFromPick(companyId, r.id).catch((err) => setError(err))}>
+                      Make Sales Invoice
                     </button>
                   )
                 )}
@@ -509,7 +508,7 @@ export function PendingDespatchPage({ companyId, canMake }: { companyId: number;
       </table>
       <Pager data={data} noun="pick lists" onPage={setPage} />
       <p className="small no-print">
-        A pick list shows here from its Submit ("Picked") until its delivery note is submitted. "Waiting" counts the days since it was picked. Qty shows when the list holds one item.
+        A pick list shows here from its Submit ("Picked") until its sales invoice is submitted (which sends the goods). "Waiting" counts the days since it was picked. Qty shows when the list holds one item.
         Value is the picked quantity at the order rate, before GST. The figures and the total cover every page.
       </p>
     </section>

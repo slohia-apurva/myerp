@@ -286,7 +286,7 @@ function ScanList({ companyId, id, session }: { companyId: number; id: number; s
     try {
       await api(`v1/pick-lists/${id}/submit/`, {});
       load();
-      setReply({ result: "ok", message: "Submitted: the list is Picked. The Delivery Note can be made from it." });
+      setReply({ result: "ok", message: "Submitted: the list is Picked. The Sales Invoice can be made from it." });
     } catch (err) {
       setError(err);
     }
@@ -372,7 +372,7 @@ function ScanList({ companyId, id, session }: { companyId: number; id: number; s
                 Submit as Picked
               </button>
             )}
-            <p className="small">Same as &quot;Submit&quot; on the pick list: the list becomes Picked and the Delivery Note can be made from it.</p>
+            <p className="small">Same as &quot;Submit&quot; on the pick list: the list becomes Picked and the Sales Invoice can be made from it.</p>
           </>
         )}
         <label className="scan-show">

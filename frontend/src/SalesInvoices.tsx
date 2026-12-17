@@ -23,6 +23,8 @@ import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { HeldMail } from "./SupplierMail";
 import { ExportCountedBox, LineLicenceNote, type ExportCountedRow, type LineLicences } from "./ExportLicences";
 import { FoldAllBoxes } from "./FoldAll";
+import { GoodsGoingOut, goodsBody, goodsValueOf, ProblemsPopup, type GoodsValue, type Note, type Problem } from "./DeliveryNotes";
+import { ApiError } from "./api";
 
 /** Entry > Sales > Sales Invoice: the tax invoice for one or more submitted delivery notes of a
  * customer (Sidharth, 2026-11-20, previews 14a/14b in mockups/sales). Quantities are what the notes
@@ -103,11 +105,20 @@ type Invoice = {
     id: number;
     number: string;
     note_date: string;
+    status?: string;
+    pick_list?: number;
+    pick_list_number?: string;
     order: number;
     order_number: string;
     cost_total: string;
   }[];
   delivery_note_number: string;
+  /** Made from picked lists (2026-12-17): the delivery notes behind it are its own. */
+  made_by_invoice?: boolean;
+  pick_lists?: { id: number; number: string }[];
+  pick_list_number?: string;
+  /** "Goods Going Out": the draft notes this invoice made, with their bins and bags. */
+  goods?: Note[];
   orders: { id: number; number: string }[];
   order_number: string;
   customer_po_no: string;
@@ -213,6 +224,7 @@ type TrackingHead = {
   connected: string[];
 };
 type MoreNote = {
+  kind?: "pick_list" | "delivery_note";
   id: number;
   number: string;
   note_date: string;
@@ -308,6 +320,13 @@ const localInput = (iso: string | null) => {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
+
+/** "Create ▾ › Sales Invoice" on a picked pick list (Sidharth, 2026-12-17): its draft invoice (made
+ * if new, with the delivery note behind it), opened in the same tab. */
+export async function makeInvoiceFromPick(companyId: number, pickId: number): Promise<void> {
+  const inv = await api<Invoice>(`v1/pick-lists/${pickId}/sales-invoice/`, {});
+  openTab(`${invoiceBase(companyId)}?view=${inv.id}`);
+}
 
 /** "Create ▾ › Sales Invoice" on a submitted delivery note: the note's draft invoice (made if new),
  * opened in a new tab. */
@@ -578,6 +597,9 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
   const [date, setDate] = useState("");
   const [notes, setNotes] = useState("");
   const [more, setMore] = useState<MoreNote[] | null>(null);
+  const [goods, setGoods] = useState<Record<number, GoodsValue>>({});
+  const [openLine, setOpenLine] = useState<number | null>(null);
+  const [problems, setProblems] = useState<Problem[] | null>(null);
   const portalFile = useRef<HTMLInputElement>(null);
   const [transport, setTransport] = useState<Transport | null>(null);
   // Transporters come from the server as the person types (useTransporterSearch), never all at once.
@@ -609,6 +631,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
     setDate(i.invoice_date);
     setNotes(i.notes);
     setMore(null);
+    setGoods(Object.fromEntries((i.goods ?? []).map((n) => [n.id, goodsValueOf(n)])));
     setTransport(transportOf(i));
     setEditTransport(shipParam.current && i.status === "submitted");
     setJump(shipParam.current);
@@ -668,9 +691,11 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
   const refusal = (err: unknown) => {
     const missing = missingLedgersOf(err);
     if (missing) return setNoLedgers(missing);
+    const data = err instanceof ApiError ? (err.data as { problems?: Problem[] } | undefined) : undefined;
+    if (data?.problems?.length) return setProblems(data.problems);
     setError(err);
   };
-  const save = async (submit: boolean, noteIds?: number[]) => {
+  const save = async (submit: boolean, noteIds?: number[], pickIds?: number[]) => {
     if (!inv || !transport) return;
     setError("");
     setBusy(true);
@@ -680,6 +705,8 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
         notes,
         ...transportBody(transport),
         delivery_notes: noteIds ?? inv.delivery_notes.map((n) => n.id),
+        ...(pickIds ? { pick_lists: pickIds } : {}),
+        goods: (inv.goods ?? []).filter((n) => goods[n.id]).map((n) => goodsBody(n, goods[n.id])),
         submit,
       };
       const got = await api<Invoice>(`v1/sales-invoices/${id}/`, body, "PATCH");
@@ -734,7 +761,9 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
           inv.submitted_at
             ? `Submitted as ${inv.number} on ${at(inv.submitted_at)}`
             : draft
-              ? `Draft made from ${several ? "Delivery Notes" : "Delivery Note"} ${inv.delivery_note_number} on ${at(inv.created_at)} · nothing posted yet`
+              ? inv.made_by_invoice
+                ? `Draft made from ${several ? "Pick Lists" : "Pick List"} ${inv.pick_list_number} on ${at(inv.created_at)} · nothing posted yet`
+                : `Draft made from ${several ? "Delivery Notes" : "Delivery Note"} ${inv.delivery_note_number} on ${at(inv.created_at)} · nothing posted yet`
               : undefined
         }
         crumbs={[{ label: CRUMB, href: invoiceBase(companyId) }]}
@@ -779,8 +808,20 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                 </span>
               )}
               {submitted && inv.first_due && <span className="tag">Due {shortDate(inv.first_due)}</span>}
+              {inv.made_by_invoice && (
+                <span className="tag">
+                  From Pick List{" "}
+                  {(inv.pick_lists ?? []).map((pl, k) => (
+                    <span key={pl.id}>
+                      {k > 0 && ", "}
+                      <a href={`#/companies/${companyId}/pick-lists?view=${pl.id}`}>{pl.number}</a>
+                    </span>
+                  ))}
+                </span>
+              )}
+              {(!inv.made_by_invoice || !draft) && (
               <span className="tag">
-                From{" "}
+                {inv.made_by_invoice ? "Goods Sent On" : "From"}{" "}
                 {inv.delivery_notes.map((n, k) => (
                   <span key={n.id}>
                     {k > 0 && ", "}
@@ -790,6 +831,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                   </span>
                 ))}
               </span>
+              )}
               <span className="tag">
                 Against{" "}
                 {inv.orders.map((o, k) => (
@@ -804,10 +846,17 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
               <span className="tag">{inv.interstate ? "Interstate · IGST" : "Same state · CGST + SGST"}</span>
             </p>
           </div>
-          {draft && (
+          {draft && inv.made_by_invoice && (
+            <p className="ok-note">
+              Filled from the picked {several ? "lists" : "list"}: every bin, batch and bag, at the order's rates, with the order's charges and credit term. In "Goods Going Out", lower a
+              quantity to send less (say why); "Save" brings it to the items. "Submit" sends the goods and books the sale together, on the invoice date. To bill more of this customer's
+              picked lists on this one invoice, use "Add Pick Lists".
+            </p>
+          )}
+          {draft && !inv.made_by_invoice && (
             <p className="ok-note">
               Filled from the delivery {several ? "notes: the quantities they" : "note: the quantities it"} sent, at the order's rates, with the order's charges and credit term. To bill more of this
-              customer's delivery notes on this one invoice, use "Add Delivery Notes".
+              customer's delivery notes on this one invoice, use "Add Pick Lists".
             </p>
           )}
           {inv.status === "cancelled" && <p className="use-note">Cancelled: {inv.cancel_reason}</p>}
@@ -818,7 +867,11 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                 <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Wrong rate" />
               </label>
               <p className="small">
-                {submitted
+                {inv.made_by_invoice
+                  ? submitted
+                    ? `The entries are reversed, the goods go back into their bins and bags on the pick list, and its Delivery Note ${inv.delivery_note_number} is cancelled with it.${inv.irn && !inv.irn_cancelled_at ? (inv.portal_ready ? ' Cancel the e-way bill and e-invoice first with the buttons in "e-Invoice and e-Way Bill" (allowed within 24 hours).' : " Cancel the e-invoice on the portal too (allowed within 24 hours).") : ""}`
+                    : "The draft is set aside; the pick list stays picked, ready for a new invoice."
+                  : submitted
                   ? `The entries are reversed and ${several ? "Delivery Notes" : "Delivery Note"} ${inv.delivery_note_number} can be billed again.${inv.irn && !inv.irn_cancelled_at ? (inv.portal_ready ? ' Cancel the e-way bill and e-invoice first with the buttons in "e-Invoice and e-Way Bill" (allowed within 24 hours).' : " Cancel the e-invoice on the portal too (allowed within 24 hours).") : ""}`
                   : "The draft is set aside; the delivery note stays unbilled."}
               </p>
@@ -1143,11 +1196,12 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
               ]}
             />
           </Fold>
-          <Fold title="Delivery Notes" open={!submitted} summary={inv.delivery_note_number}>
+          <Fold title={inv.made_by_invoice ? "Pick Lists" : "Delivery Notes"} open={!submitted} summary={inv.made_by_invoice ? inv.pick_list_number : inv.delivery_note_number}>
             <div className="table-scroll">
               <table className="grid">
                 <thead>
                   <tr>
+                    {inv.made_by_invoice && <th>Pick List</th>}
                     <th>Delivery Note</th>
                     <th>Date</th>
                     <th>Sales Order</th>
@@ -1158,10 +1212,19 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                 <tbody>
                   {inv.delivery_notes.map((n) => (
                     <tr key={n.id}>
+                      {inv.made_by_invoice && (
+                        <td>
+                          <a href={`#/companies/${companyId}/pick-lists?view=${n.pick_list}`}>{n.pick_list_number}</a>
+                        </td>
+                      )}
                       <td>
-                        <a href={`#/companies/${companyId}/delivery-notes?view=${n.id}`}>
-                          {n.number}
-                        </a>
+                        {n.status === "draft" ? (
+                          <span className="small">Made on Submit</span>
+                        ) : (
+                          <a href={`#/companies/${companyId}/delivery-notes?view=${n.id}`}>
+                            {n.number}
+                          </a>
+                        )}
                       </td>
                       <td>{shortDate(n.note_date)}</td>
                       <td>{n.order_number}</td>
@@ -1192,14 +1255,14 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
               <>
                 <p className="small">
                   {more.length
-                    ? "This customer's other delivery notes not billed yet, from the same place to the same address on the same credit term:"
-                    : "No other delivery note of this customer can go on this invoice (unbilled, from the same place to the same address, on the same credit term)."}
+                    ? "This customer's other picked lists (and older delivery notes) not billed yet, from the same place to the same address on the same credit term:"
+                    : "No other picked list of this customer can go on this invoice (not billed, from the same place to the same address, on the same credit term)."}
                 </p>
                 {more.length > 0 && (
                   <table className="grid">
                     <thead>
                       <tr>
-                        <th>Delivery Note</th>
+                        <th>Pick List or Note</th>
                         <th>Date</th>
                         <th>Sales Order</th>
                         <th>Customer's PO</th>
@@ -1208,13 +1271,13 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                     </thead>
                     <tbody>
                       {more.map((n) => (
-                        <tr key={n.id}>
+                        <tr key={`${n.kind}-${n.id}`}>
                           <td>{n.number}</td>
                           <td>{shortDate(n.note_date)}</td>
                           <td>{n.order_number}</td>
                           <td>{n.customer_po_no}</td>
                           <td>
-                            <button type="button" className="link" disabled={busy} onClick={() => save(false, [...noteIds, n.id])}>
+                            <button type="button" className="link" disabled={busy} onClick={() => (n.kind === "pick_list" ? save(false, noteIds, [n.id]) : save(false, [...noteIds, n.id]))}>
                               Add
                             </button>
                           </td>
@@ -1233,13 +1296,32 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                   </button>
                 ) : (
                   <button type="button" className="link" onClick={findMore}>
-                    Add Delivery Notes
+                    Add Pick Lists
                   </button>
                 )}
               </div>
             )}
-            <p className="small">Several delivery notes on one invoice make one e-invoice and one e-way bill. Adding or removing a note saves the draft.</p>
+            <p className="small">Several pick lists on one invoice make one e-invoice and one e-way bill. Adding or removing one saves the draft.</p>
           </Fold>
+          {(inv.goods ?? []).length > 0 && (
+            <Fold title="Goods Going Out" open summary={`${(inv.goods ?? []).length} ${(inv.goods ?? []).length === 1 ? "pick list" : "pick lists"}`}>
+              {(inv.goods ?? []).map((n) =>
+                goods[n.id] ? (
+                  <GoodsGoingOut
+                    key={n.id}
+                    companyId={companyId}
+                    note={n}
+                    edit={!!mayEdit && !n.in_place}
+                    value={goods[n.id]}
+                    onChange={(v) => setGoods((all) => ({ ...all, [n.id]: v }))}
+                    openLine={openLine}
+                    setOpenLine={setOpenLine}
+                  />
+                ) : null,
+              )}
+              {mayEdit && <p className="small">Open a line's bins to send less, or to send from another bin or batch that has the stock free. "Save" brings the quantities to "Items" below.</p>}
+            </Fold>
+          )}
           <Fold title="Payment" open={!submitted} summary={[inv.credit_term_name, inv.first_due && `due ${shortDate(inv.first_due)}`].filter(Boolean).join(" · ") || "Due on the invoice date"}>
             <Facts rows={[["Credit Term", [inv.credit_term_name || "None (due on the invoice date)", inv.credit_term_summary && `(${inv.credit_term_summary})`].filter(Boolean).join(" ")]]} />
             <table className="grid">
@@ -1591,6 +1673,19 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
         </DocSide>
       </div>
       {noLedgers && <MissingLedgersPopup refusal={noLedgers} document={`the sales invoice to ${inv.customer_name}`} onClose={() => setNoLedgers(null)} />}
+      {problems && (
+        <ProblemsPopup
+          what="This invoice"
+          problems={problems}
+          onGo={(position) => {
+            setProblems(null);
+            const line = (inv.goods ?? []).flatMap((n) => n.lines ?? []).find((l) => l.position === position);
+            if (line) setOpenLine(line.id);
+            window.setTimeout(() => document.getElementById(`dn-line-${position}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+          }}
+          onClose={() => setProblems(null)}
+        />
+      )}
     </section>
   );
 }

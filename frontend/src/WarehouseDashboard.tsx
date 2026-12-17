@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
-import { deliveryBase, makeDeliveryNote } from "./DeliveryNotes";
+import { makeInvoiceFromPick } from "./SalesInvoices";
 import { ErrorNote } from "./ErrorNote";
 import { openTab } from "./Master";
 import { useKept } from "./Keep";
@@ -182,7 +182,7 @@ export function WarehouseDashboard({ session, companyId, tabs }: { session: Sign
             <div className={`stat ${f.picked ? "warn" : ""}`}>
               <span className="stat-label">Pending Despatch</span>
               <span className={`stat-value ${f.picked ? "warn" : ""}`}>{f.picked}</span>
-              <span className="stat-note">picked, no delivery note yet</span>
+              <span className="stat-note">picked, not invoiced yet</span>
             </div>
             <div className="stat">
               <span className="stat-label">Transfers Arriving</span>
@@ -308,13 +308,13 @@ export function WarehouseDashboard({ session, companyId, tabs }: { session: Sign
                           <span className={`pill ${p.status === "picked" ? "on" : "info"}`}>{p.status === "picked" ? "Picked" : "Open"}</span>
                           {p.status === "picked" &&
                             (p.draft ? (
-                              <button type="button" className="secondary" title="A draft is already saved: open it to finish and Submit" onClick={() => openTab(`${deliveryBase(companyId)}?view=${p.draft}`)}>
+                              <button type="button" className="secondary" title="A draft is already saved: open it to finish and Submit" onClick={() => makeInvoiceFromPick(companyId, p.id).catch((err) => setError(err))}>
                                 Open Saved Draft
                               </button>
                             ) : (
-                              (may("sales.create") || may("stock.create")) && (
-                                <button type="button" onClick={() => makeDeliveryNote(companyId, p.id).catch((err) => setError(err))}>
-                                  Make Delivery Note
+                              may("sales.create") && (
+                                <button type="button" onClick={() => makeInvoiceFromPick(companyId, p.id).catch((err) => setError(err))}>
+                                  Make Sales Invoice
                                 </button>
                               )
                             ))}

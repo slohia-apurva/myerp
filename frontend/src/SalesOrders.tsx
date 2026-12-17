@@ -1,4 +1,5 @@
-import { deliveryBase, makeDeliveryNote } from "./DeliveryNotes";
+import { deliveryBase } from "./DeliveryNotes";
+import { makeInvoiceFromPick } from "./SalesInvoices";
 import { HoldBanner, useHold } from "./HoldBanner";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useTransporterSearch } from "./Shipments";
@@ -331,12 +332,6 @@ const nextDocs = (makePick: (() => void) | null, makeNote: (() => void) | null, 
     title: makePick ? undefined : "The order already has a pick list (cancel it to make a new one)",
   },
   {
-    label: "Delivery Note",
-    onClick: () => makeNote?.(),
-    disabled: !makeNote,
-    title: makeNote ? undefined : "Made from a picked pick list: submit the pick list first",
-  },
-  {
     label: "Purchase Orders for Shortages",
     onClick: () => planShort?.(),
     disabled: !planShort,
@@ -344,9 +339,9 @@ const nextDocs = (makePick: (() => void) | null, makeNote: (() => void) | null, 
   },
   {
     label: "Sales Invoice",
-    onClick: () => billNotSent?.(),
-    disabled: !billNotSent,
-    title: billNotSent ? "Bills the lines that are not sent (no pick list or delivery for them)" : "Made from the Delivery Note",
+    onClick: () => (makeNote ?? billNotSent)?.(),
+    disabled: !makeNote && !billNotSent,
+    title: makeNote ? "Bills the picked list; its Submit sends the goods" : billNotSent ? "Bills the lines that are not sent (no pick list or delivery for them)" : "Made from a picked pick list: submit the pick list first",
   },
 ];
 
@@ -1455,7 +1450,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const lastNote = notes[notes.length - 1];
   const makeNote =
     livePick?.status === "picked" && can("create")
-      ? () => makeDeliveryNote(companyId, livePick.id).catch((err) => setError(err))
+      ? () => makeInvoiceFromPick(companyId, livePick.id).catch((err) => setError(err))
       : null;
   const pickHref = (pid: number) => `#/companies/${companyId}/pick-lists?view=${pid}`;
   const poHref = (pid: number) => `#/companies/${companyId}/purchase-orders?view=${pid}`;
@@ -1596,10 +1591,10 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                   const draftNote = notes.find((n) => n.status === "draft");
                   if (item.label === "Pick List" && livePick?.status === "open")
                     return { label: "Open Saved Draft: Pick List", onClick: () => openTab(pickHref(livePick.id)) };
+                  if (item.label === "Sales Invoice" && draftNote && makeNote)
+                    return { label: "Open Saved Draft: Sales Invoice", onClick: makeNote };
                   if (item.label === "Sales Invoice" && order.not_sent_draft)
                     return { label: "Open Saved Draft: Sales Invoice", onClick: () => openTab(`#/companies/${companyId}/sales-invoices?view=${order.not_sent_draft}`) };
-                  if (item.label === "Delivery Note" && draftNote)
-                    return { label: "Open Saved Draft: Delivery Note", onClick: () => openTab(`#/companies/${companyId}/delivery-notes?view=${draftNote.id}`) };
                   return item;
                 })}
               />

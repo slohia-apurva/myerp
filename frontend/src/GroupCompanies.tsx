@@ -103,11 +103,8 @@ export function GroupCompaniesPage({ companyId, companyName }: { companyId: numb
                 <b>Sales Order</b> to the other company, with "Goods Stay in Place" ticked. No pick list.
               </li>
               <li>
-                <b>Delivery Note</b>: bins, batches and bags chosen as usual; no transporter and no e-way bill. Its Submit makes a draft Sales
-                Invoice.
-              </li>
-              <li>
-                <b>Sales Invoice</b>: checked and submitted by a person; e-invoice as usual.
+                <b>Sales Invoice</b>: made as a draft with the order, holding the bins, batches and bags; no transporter and no e-way bill.
+                Checked and submitted by a person (its Submit also makes the Delivery Note); e-invoice as usual.
               </li>
               <li>
                 <b>In the other company, by itself</b>: a Goods Receipt into the same bins with the same batches and bag labels, and a Purchase
