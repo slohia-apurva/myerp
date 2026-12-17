@@ -553,7 +553,7 @@ export function ReportsMenu(props: {
             ["TDS Deducted by Customers", "", !!props.sales],
           ],
         ],
-        ["MIS", [["Sales MIS", "", !!props.sales]]],
+        ["MIS", [["Sales MIS", `#/companies/${id}/sales-mis`, !!props.sales]]],
       ],
     ],
     [
