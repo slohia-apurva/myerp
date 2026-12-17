@@ -10662,7 +10662,7 @@ export const MANUAL: Chapter[] = [
     id: "sales-reports",
     title: "Sales reports",
     summary:
-      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Order Tracker: every order line from order to bill, with its stage and next step. Order, Delivery and Bill Match: each delivery note line against its order and invoice, with any gap. Salesman-wise Sales and Commission: each salesman's sales, target and commission. Payment Due and Cash Inflow: the money customers should pay, week by week. E-invoice and E-way Bill Status: each invoice's IRN and e-way bill, and what needs action. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Customers Gone Quiet: customers who have not ordered for much longer than they usually do. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Rate Variance: sales below the price list or party price and rate credit notes, with what they gave away. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
+      "Pending Sales Orders: every order line still to send and what is next for it. Pending Despatch: pick lists picked but not yet sent. Sales Order Tracker: every order line from order to bill, with its stage and next step. Order, Delivery and Bill Match: each delivery note line against its order and invoice, with any gap. Salesman-wise Sales and Commission: each salesman's sales, target and commission. Payment Due and Cash Inflow: the money customers should pay, week by week. E-invoice and E-way Bill Status: each invoice's IRN and e-way bill, and what needs action. Sales Register: every submitted invoice with its GST and e-invoice. Sales Returns and Credit Notes: every credit note, why it was given, the GST taken back and the goods that came back. GSTR-1 Return: a GSTIN's month in the portal's tables, checked, as a JSON file to upload. Customer-wise Sales Summary: what each customer bought, net of credit notes, with what they still owe and a grade. Customers Gone Quiet: customers who have not ordered for much longer than they usually do. Sales MIS: the period on one page for the owner. Gross Margin: sales less the batch cost of the goods sent, by item, invoice or customer (Owner and Accounts). Sales Price History: every rate an item was sold at, customer by customer, against the price list. Rate Variance: sales below the price list or party price and rate credit notes, with what they gave away. Accounts Receivable: what each customer owes, invoice by invoice, aged, with the customer's credit limit.",
     body: (
       <>
         <p>
@@ -10670,7 +10670,7 @@ export const MANUAL: Chapter[] = [
           reports sit in groups, each opening its own list to the right:
           "Orders and Despatch" (Pending Sales Orders, Pending Despatch, Sales Order Tracker, Order, Delivery and Bill Match),
           "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis, Gross Margin, Sales Price History, Rate Variance), "Customer-wise" (Customer-wise Sales Summary, Customers Gone Quiet), "Salesman-wise" (Salesman-wise Sales and Commission),
-          "Receivables" (Accounts Receivable, Payment Due and Cash Inflow), "GST and E-invoice" (GSTR-1 Return, E-invoice and E-way Bill Status) and "MIS".
+          "Receivables" (Accounts Receivable, Payment Due and Cash Inflow), "GST and E-invoice" (GSTR-1 Return, E-invoice and E-way Bill Status) and "MIS" (Sales MIS).
           A report shown greyed with "(coming next)" is not built yet. For
           example, Reports › Sales › Orders and Despatch › "Pending Sales
           Orders". These reports show the company picked at the top right.
@@ -10873,6 +10873,36 @@ export const MANUAL: Chapter[] = [
             Pick a "Customer", "Salesman" (the customer's salesman) or "Branch".
             Click ▸ on a customer to see their invoices, delivery notes and
             orders as rows under it, each amount under its week.
+          </li>
+        </ul>
+        <h3>Sales MIS</h3>
+        <ul>
+          <li>
+            Reports › Sales › MIS › "Sales MIS" puts the period on one page:
+            "Net Sales ₹" (invoices less credit notes, before GST, against the
+            comparison), "Gross Margin" (only for people who may see the Gross
+            Margin report), "Orders Booked ₹", "Receivables ₹" (with how many
+            days of sales they are and the overdue part), "Returns" (credit
+            notes as a share of sales) and "Customers Buying" (with the new
+            ones).
+          </li>
+          <li>
+            "Period" picks this financial year, quarter or month, last month or
+            last financial year, or type "From" and "To". "Compare With" sets
+            the second line on "Net Sales by Month" and the "Last Year" column:
+            the same days last year, the period just before, or nothing. Pick a
+            "Branch", or tick "All Group Companies" to add up every company you
+            may see.
+          </li>
+          <li>
+            The boxes: "Net Sales by Month", "By Item Group", "Top 10
+            Customers", "Receivables Age", "Salesmen" (net sales and how much
+            of the target), "GST and E-invoice" (output GST, the latest month
+            marked filed in GSTR-1, credit notes GST back, IRN missing),
+            "Watch" (margin down, customers gone quiet, late orders, more than
+            90 days overdue, IRN missing, sales down) and "Month by Month".
+            Each box's link opens its report. "Actions ▾" holds "Print",
+            "Download PDF" and "Export to Excel".
           </li>
         </ul>
         <h3>Customers Gone Quiet</h3>

@@ -14,7 +14,7 @@ import { YearsView, yearSheets, type Years } from "./PurchaseMisYears";
  * mockups/purchase-mis/1): purchases, suppliers, items, GST input and payables at a glance. */
 
 type Month = { month: string; label: string; short: string; value: string; was: string | null; change: string | null; notes: string; gst: string; gst_in: string; gst_out: string; gst_awaited: string; bills: number; part: boolean };
-type Named = { name: string; value: string; share: string };
+export type Named = { name: string; value: string; share: string };
 type Watch = { kind: string; label: string; report: string; text: string };
 type Summary = {
   start: string;
@@ -53,10 +53,10 @@ type Summary = {
 };
 type Mis = { company_name: string; branches: { id: number; name: string }[]; summary: Summary | null; years: Years | null };
 
-const GREEN = "#2e9e62";
-const BLUE = "#2b6cb0";
-const AMBER = "#c98a00";
-const RED = "#b42318";
+export const GREEN = "#2e9e62";
+export const BLUE = "#2b6cb0";
+export const AMBER = "#c98a00";
+export const RED = "#b42318";
 export const GREY = "#9aa5b1";
 export const SLICES = [GREEN, BLUE, AMBER, "#7b4fa0", "#d9822b", GREY];
 const AGE_COLOURS = [GREEN, AMBER, AMBER, RED, RED];
@@ -82,7 +82,7 @@ const REPORT_NAMES: Record<string, string> = {
 };
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const lakh = (v: string | number) => (Number(v) / 100000).toLocaleString("en-IN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+export const lakh = (v: string | number) => (Number(v) / 100000).toLocaleString("en-IN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 /** A chart's scale line: one decimal, or two where the scale is small. */
 const tick = (v: number, top: number) => (v / 100000).toLocaleString("en-IN", { minimumFractionDigits: top < 200000 ? 2 : 1, maximumFractionDigits: top < 200000 ? 2 : 1 });
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
@@ -96,7 +96,7 @@ const niceTop = (peak: number) => {
 };
 
 /** The period picks: each gives From and To; "Custom" keeps what is typed. */
-function periods(today: Date) {
+export function periods(today: Date) {
   const y = today.getMonth() >= 3 ? today.getFullYear() : today.getFullYear() - 1;
   const q = Math.floor(((today.getMonth() + 9) % 12) / 3); // 0 = April to June
   const qStart = new Date(y, 3 + q * 3, 1);
@@ -113,7 +113,7 @@ function periods(today: Date) {
 }
 
 /** A box with its heading and the link to the report behind it. */
-function Box({ title, report, link, companyId, children }: { title: string; report?: string; link?: string; companyId: number; children: React.ReactNode }) {
+export function Box({ title, report, link, companyId, children }: { title: string; report?: string; link?: string; companyId: number; children: React.ReactNode }) {
   return (
     <div className="panel-card mis-box">
       <div className="mis-head">
@@ -137,7 +137,8 @@ function Box({ title, report, link, companyId, children }: { title: string; repo
 }
 
 /** Purchases by month as a line, the comparison as a dotted grey line. */
-function MonthLine({ s }: { s: Summary }) {
+export type LineSummary = { months: Pick<Month, "month" | "value" | "was" | "short" | "part">[]; compare: string; start: string; end: string; span_label: string };
+export function MonthLine({ s, label = "Purchases by month" }: { s: LineSummary; label?: string }) {
   const rows = s.months;
   const W = 900;
   const H = 230;
@@ -169,7 +170,7 @@ function MonthLine({ s }: { s: Summary }) {
           </span>
         )}
       </div>
-      <svg viewBox={`0 0 ${W} ${H + pad + 30}`} role="img" aria-label="Purchases by month">
+      <svg viewBox={`0 0 ${W} ${H + pad + 30}`} role="img" aria-label={label}>
         {[0, 0.25, 0.5, 0.75, 1].map((f) => (
           <g key={f}>
             <line x1={left} x2={W - 6} y1={y(f * top)} y2={y(f * top)} stroke="#e7ebef" />
@@ -240,7 +241,7 @@ export function Donut({ slices, middle, note, empty }: { slices: { label: string
 }
 
 /** Ranked names with a bar each (top suppliers, top items). */
-function Ranked({ rows, colour, empty }: { rows: Named[]; colour: string; empty: string }) {
+export function Ranked({ rows, colour, empty }: { rows: Named[]; colour: string; empty: string }) {
   if (!rows.length) return <p className="small">{empty}</p>;
   const peak = Math.max(...rows.map((r) => Number(r.value)), 1);
   return (
@@ -261,7 +262,7 @@ function Ranked({ rows, colour, empty }: { rows: Named[]; colour: string; empty:
 }
 
 /** Upright bars: each bar one or more stacked pieces. */
-function Bars({ bars, legend, label }: { bars: { label: string; pieces: { v: number; c: string }[] }[]; legend?: { label: string; colour: string }[]; label: string }) {
+export function Bars({ bars, legend, label }: { bars: { label: string; pieces: { v: number; c: string }[] }[]; legend?: { label: string; colour: string }[]; label: string }) {
   const W = 520;
   const H = 170;
   const pad = 20;
@@ -322,7 +323,7 @@ function Bars({ bars, legend, label }: { bars: { label: string; pieces: { v: num
   );
 }
 
-function Change({ value }: { value: string | null }) {
+export function Change({ value }: { value: string | null }) {
   if (!value) return null;
   const up = !value.startsWith("-");
   return <span className={up ? "rate-up" : "rate-down"}>{up ? `▲ ${value}%` : `▼ ${value.slice(1)}%`}</span>;

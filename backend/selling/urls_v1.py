@@ -30,6 +30,7 @@ from selling import (
     receivables_pdf,
     register,
     sales_dashboard,
+    sales_mis,
     sales_reports,
     salesman_sales,
     scan_picking,
@@ -64,6 +65,16 @@ urlpatterns = [
         "companies/<int:pk>/sales-register/pdf/",
         register.SalesRegisterPdfView.as_view(),
         name="sales-register-pdf",
+    ),
+    path(
+        "companies/<int:pk>/sales-mis/",
+        sales_mis.SalesMisView.as_view(),
+        name="sales-mis",
+    ),
+    path(
+        "companies/<int:pk>/sales-mis/pdf/",
+        sales_mis.SalesMisPdfView.as_view(),
+        name="sales-mis-pdf",
     ),
     path(
         "companies/<int:pk>/customers-gone-quiet/",
