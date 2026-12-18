@@ -136,6 +136,20 @@ class SalesOrder(models.Model):
     # the invoice's Submit makes and submits the other company's purchase order,
     # goods receipt (same bins, batches, bags) and bill (selling/in_place.py).
     in_place = models.BooleanField(default=False)
+    # An overseas customer is sold to in their own currency (Sidharth, 2026-12-17,
+    # mockups/export-docs/2): the rate typed on each line is in `currency`, kept
+    # as fc_rate / fc_amount, and fc_total is the order's value in it. Every
+    # other amount stays in rupees at `exchange_rate`, the rate expected when
+    # booking, so reports read it like any order. The invoice reprices the lines
+    # at the customs rate (selling/order_currency.py).
+    currency = models.CharField(max_length=3, default="INR")
+    exchange_rate = models.DecimalField(max_digits=18, decimal_places=9, null=True, blank=True)
+    fc_total = models.DecimalField(**MONEY, default=Decimal("0"))
+    # Shipment and payment terms printed on the Proforma Invoice, filled from the
+    # customer's Export box: incoterm, incoterm_place, port_of_loading,
+    # port_of_discharge, final_destination, mode, shipment_by, valid_till,
+    # advance_percent, payment, payment_days, freight, insurance (order_currency.py).
+    export_details = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ["-order_date", "-id"]
@@ -168,6 +182,10 @@ class SalesOrderLine(models.Model):
     sgst = models.DecimalField(**MONEY, default=Decimal("0"))
     igst = models.DecimalField(**MONEY, default=Decimal("0"))
     amount = models.DecimalField(**MONEY)
+    # A foreign currency order's line: the rate typed and its value in the
+    # order's currency (rate and taxable above are rupees at the booking rate).
+    fc_rate = models.DecimalField(**QTY, null=True, blank=True)
+    fc_amount = models.DecimalField(**MONEY, null=True, blank=True)
     # Filled by delivery notes, when they are built.
     delivered_qty = models.DecimalField(**QTY, default=Decimal("0"))
     # "Close Line": the rest will not be sent. A closed line has nothing pending.

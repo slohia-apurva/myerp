@@ -29,6 +29,7 @@ import { Connections } from "./Connections";
 import { priceExpired, RateBox, RateSource, useExpiredPrices } from "./RateLock";
 import { ExportLicenceBoxes, ExportLicencePicker, LineLicenceNote, partsOf, useExportLicences, type ExportSummary, type LineLicences, type Part } from "./ExportLicences";
 import { FoldAllBoxes } from "./FoldAll";
+import { OrderExportBox, orderExportRows, type OrderExport } from "./ExportMasters";
 
 /** Entry > Sales > Sales Order: what a customer asked the company for. A draft can be
  * changed; Submit gives it its number and fixes it. Nothing here posts to the books.
@@ -51,6 +52,9 @@ type Line = LineLicences & {
   taxable: string;
   gst_rate: string;
   amount: string;
+  /** An order in the customer's currency: the rate typed and the value in it. */
+  fc_rate?: string | null;
+  fc_amount?: string | null;
   delivered_qty: string;
   pending_qty: string;
   stock: boolean;
@@ -85,6 +89,11 @@ type Charge = {
 type SalesOrder = {
   /** Export orders: what the lines take from advance and EPCG licences. */
   export_licences?: ExportSummary;
+  /** Sold in the customer's currency (USD …); the other amounts are rupees at the booking rate. */
+  order_currency?: string;
+  exchange_rate?: string | null;
+  fc_total?: string;
+  export_details?: OrderExport;
   id: number;
   number: string;
   status: string;
@@ -317,8 +326,10 @@ export function SalesOrdersPage({ companyId, session }: { companyId: number; ses
 }
 
 /** "Print ▾": the order's layouts (each in its own tab), then the PDF to save. */
-const printMenu = (id: number | null) => [
+const printMenu = (id: number | null, foreign = false) => [
   { label: "Sales order", onClick: () => id && openTab(`/api/v1/sales-orders/${id}/pdf/`) },
+  // An order in the customer's currency prints a Proforma Invoice for their advance (Sidharth, 2026-12-17).
+  ...(foreign ? [{ label: "Proforma Invoice", onClick: () => id && openTab(`/api/v1/sales-orders/${id}/proforma/`) }] : []),
   { label: "Download PDF", onClick: () => id && openTab(`/api/v1/sales-orders/${id}/pdf/?download=1`) },
 ];
 
@@ -620,6 +631,12 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   const [termsEdited, setTermsEdited] = useState(!!from);
   const [fillTerms, setFillTerms] = useState(!from);
   const [notes, setNotes] = useState(from?.notes ?? "");
+  // An overseas customer sold to in their currency (Sidharth, 2026-12-17): its code, the
+  // booking rate and the Export Details for the Proforma Invoice.
+  const [currency, setCurrency] = useState(from?.order_currency ?? "INR");
+  const [bookRate, setBookRate] = useState(from?.exchange_rate ?? "");
+  const [exportDetails, setExportDetails] = useState<OrderExport>(from?.export_details ?? {});
+  const foreign = currency !== "INR";
   const [lines, setLines] = useState<Draft[]>(() => [
     ...(from?.lines ?? []).map((l) => ({
       key: nextKey++,
@@ -627,7 +644,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
       description: l.description ?? "",
       unit: String(l.unit),
       qty: l.qty,
-      rate: l.rate,
+      rate: l.fc_rate ?? l.rate,
       rateTyped: true,
       source: l.rate_locked ? l.rate_source : "",
       locked: !!l.rate_locked,
@@ -730,6 +747,14 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
       else setTermsText("");
     }
     setLines((ls) => ls.map((l) => (l.rateTyped && !l.locked ? l : { ...l, rate: "", source: "", locked: false })));
+    // The currency the customer is sold in, and their Export box for a new order's terms.
+    api<{ currency: string; export_details: OrderExport }>(`v1/companies/${companyId}/sales-orders/export-start/?customer=${value}`).then(
+      (r) => {
+        setCurrency(r.currency);
+        setExportDetails(r.currency === "INR" ? {} : r.export_details);
+      },
+      () => setCurrency("INR"),
+    );
   };
 
   // A rate from the customer's own price or price list is locked; with none, the line
@@ -792,7 +817,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   const totalQty = filled.reduce((s, l) => s + (Number(l.qty) || 0), 0);
   const chargeItem = (c: ChargeDraft) => setup?.charge_items.find((x) => String(x.id) === c.item);
   const chargeRows = charges
-    .filter((c) => c.item)
+    .filter((c) => c.item && !foreign)
     .map((c) => {
       const r = Number(c.rate) || 0;
       const amount = c.basis === "fixed" ? round2(r) : c.basis === "percent" ? round2((itemsValue * r) / 100) : lineUnits.size > 1 ? 0 : round2(totalQty * r);
@@ -803,7 +828,9 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   const taxable = itemsValue + chargesValue;
   const tax = itemsTax + chargeRows.reduce((s, r) => s + r.tax, 0);
   const exact = round2(taxable + tax);
-  const rounded = Math.round(exact);
+  // An order in the customer's currency is not rounded; its rupees are at the booking rate.
+  const rounded = foreign ? exact : Math.round(exact);
+  const inRupees = (v: number) => (foreign ? round2(v * (Number(bookRate) || 0)) : v);
   const billBranch = setup?.branches.find((b) => String(b.id) === billFrom);
   const billPlace = cust?.addresses.find((a) => a.label === billAddr);
   const supplyState = billPlace?.state_code || cust?.state_code || "";
@@ -815,7 +842,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   useEffect(() => {
     if (!customer || !cust) return setWarning("");
     const t = setTimeout(() => {
-      api<{ warning: string }>(`v1/companies/${companyId}/sales-orders/credit/?customer=${customer}&total=${rounded}`).then(
+      api<{ warning: string }>(`v1/companies/${companyId}/sales-orders/credit/?customer=${customer}&total=${Math.round(inRupees(rounded))}`).then(
         (r) => setWarning(r.warning),
         () => setWarning(""),
       );
@@ -853,6 +880,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
       terms_set: termsSet ? Number(termsSet) : null,
       terms: termsText,
       notes,
+      ...(foreign ? { exchange_rate: bookRate || null, export_details: exportDetails } : {}),
       lines: filled.map((l) => ({
         item: Number(l.item),
         description: l.description,
@@ -914,7 +942,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
             <button type="button" className="link" onClick={close}>
               Close
             </button>
-            <ActionsMenu label="Print" items={printMenu(draftId)} disabled={!draftId} title={draftId ? undefined : "Save the order first; a draft prints with the DRAFT mark"} />
+            <ActionsMenu label="Print" items={printMenu(draftId, foreign)} disabled={!draftId} title={draftId ? undefined : "Save the order first; a draft prints with the DRAFT mark"} />
             <button type="submit" form="so-form" className={canSubmit ? "secondary" : undefined} disabled={busy}>
               Save
             </button>
@@ -1115,10 +1143,10 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                     <th>Item</th>
                     <th className="num">Qty</th>
                     <th>Unit</th>
-                    <th className="num">Rate ₹</th>
-                    <th className="num">Taxable ₹</th>
+                    <th className="num">Rate {foreign ? currency : "₹"}</th>
+                    <th className="num">Taxable {foreign ? currency : "₹"}</th>
                     <th className="num">GST %</th>
-                    <th className="num">Amount ₹</th>
+                    <th className="num">Amount {foreign ? currency : "₹"}</th>
                     <th className="num">In Stock</th>
                     <th />
                   </tr>
@@ -1236,7 +1264,18 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
             </div>
           </Fold>
           {exporting && <ExportLicenceBoxes summary={licences.summary} />}
-          <Fold title="Charges" open={charges.length > 0} summary={chargeRows.length ? `${chargeRows.length} · ₹${money(chargesValue)}${withGst ? " + GST" : ""}` : "None"}>
+          {foreign && (
+            <Fold title="Export Details" open summary={[currency, exportDetails.incoterm, exportDetails.port_of_discharge].filter(Boolean).join(" · ")}>
+              <OrderExportBox
+                currency={currency}
+                rate={bookRate}
+                onRate={setBookRate}
+                details={exportDetails}
+                onChange={(change) => setExportDetails((d) => ({ ...d, ...change }))}
+              />
+            </Fold>
+          )}
+          {!foreign && <Fold title="Charges" open={charges.length > 0} summary={chargeRows.length ? `${chargeRows.length} · ₹${money(chargesValue)}${withGst ? " + GST" : ""}` : "None"}>
             <p className="small">Freight, packing and other charges billed to the customer: service items ticked "Use as Sales Charge" in the Items master.</p>
             {charges.length > 0 && (
               <div className="table-scroll">
@@ -1324,7 +1363,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                 + Add charge
               </button>
             </p>
-          </Fold>
+          </Fold>}
           <Fold title="Terms and Notes" summary="Terms for the customer, internal note" open={!!(termsText || notes)}>
             <div className="item-fields">
               <label>
@@ -1369,15 +1408,17 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
             igst={interstate ? tax : 0}
             roundOff={rounded - exact}
             total={rounded}
+            symbol={foreign ? `${currency} ` : undefined}
             note={!cust ? "" : !withGst ? "No GST: an export." : interstate ? "Customer in another state, so IGST." : "Same state as the customer, so CGST + SGST."}
-            more={
-              cust && Number(cust.min_order_value)
-                ? [["Minimum Order", `₹${money(cust.min_order_value)}`, itemsValue < Number(cust.min_order_value) ? "error" : ""]]
-                : undefined
-            }
+            more={[
+              ...(foreign && Number(bookRate) ? ([["In Rupees", `₹${money(inRupees(rounded))} at ${bookRate}`, ""]] as [string, string, string][]) : []),
+              ...(cust && Number(cust.min_order_value)
+                ? ([["Minimum Order", `₹${money(cust.min_order_value)}`, inRupees(itemsValue) < Number(cust.min_order_value) ? "error" : ""]] as [string, string, string][])
+                : []),
+            ]}
             warning={
-              cust && Number(cust.min_order_value) && itemsValue < Number(cust.min_order_value)
-                ? `Items come to ₹${money(itemsValue)} before GST, below the customer's minimum. Submit will put the order On Hold and mail the customer and the salesman.`
+              cust && Number(cust.min_order_value) && inRupees(itemsValue) < Number(cust.min_order_value)
+                ? `Items come to ₹${money(inRupees(itemsValue))} before GST, below the customer's minimum. Submit will put the order On Hold and mail the customer and the salesman.`
                 : ""
             }
           />
@@ -1441,6 +1482,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
       </section>
     );
   const draft = order.status === "draft";
+  const viewFc = (order.order_currency ?? "INR") !== "INR";
   const held = order.status === "on_hold";
   const open = order.status === "ordered" || order.status === "part_delivered";
   const picks = order.pick_lists ?? [];
@@ -1555,7 +1597,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                 Email Customer
               </button>
             )}
-            <ActionsMenu label="Print" items={printMenu(order.id)} />
+            <ActionsMenu label="Print" items={printMenu(order.id, viewFc)} />
             {held && can("create") && (
               <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=${order.id}`)}>
                 Edit Order
@@ -1885,7 +1927,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                     <th>HSN</th>
                     <th className="num">Qty</th>
                     <th>Unit</th>
-                    <th className="num">Rate ₹</th>
+                    <th className="num">Rate {viewFc ? order.order_currency : "₹"}</th>
                     <th className="num">Taxable ₹</th>
                     <th className="num">GST %</th>
                     <th className="num">Amount ₹</th>
@@ -1913,7 +1955,8 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                         <td className="num">{l.qty}</td>
                         <td>{l.unit_name}</td>
                         <td className="num">
-                          {money(l.rate)}
+                          {viewFc ? l.fc_rate : money(l.rate)}
+                          {viewFc && <div className="small">₹{money(l.rate)} at {order.exchange_rate}</div>}
                           {l.rate_source && <div className={priceExpired(l.rate_source) ? "small rate-from expired" : "small"}>{l.rate_source}</div>}
                         </td>
                         <td className="num">{money(l.taxable)}</td>
@@ -1974,6 +2017,11 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
             </div>
           </Fold>
           {order.export_licences && <ExportLicenceBoxes summary={order.export_licences} />}
+          {viewFc && (
+            <Fold title="Export Details" open>
+              <SideRows rows={[...orderExportRows(order.order_currency ?? "", order.exchange_rate ?? null, order.export_details ?? {}), ["Total", `${order.order_currency} ${money(order.fc_total ?? 0)}`]]} />
+            </Fold>
+          )}
           {!draft && order.status !== "cancelled" && (order.lines ?? []).some((l) => l.stock) && (
             <DeliveredBox
               order={order}

@@ -8399,6 +8399,42 @@ export const MANUAL: Chapter[] = [
             give the order its number. "Close" brings you back to the list.
           </li>
         </ol>
+        <h3>Orders in the customer's currency and the Proforma Invoice</h3>
+        <p>
+          An overseas customer whose "Export" box (Masters › Parties) names a
+          currency, say USD, is sold to in that currency:
+        </p>
+        <ul>
+          <li>
+            The rates on the lines are typed in it ("Rate USD"), and the totals
+            show in it. The order takes no "Charges": on a CIF sale, freight and
+            insurance are in the price.
+          </li>
+          <li>
+            "Export Details" asks for the "Booking Rate ₹", the rupees you expect
+            for one unit of the currency now. Reports value the order at it; the
+            sales invoice later uses the customs rate typed under its own
+            "Export Details", and prices its lines again at that rate.
+          </li>
+          <li>
+            The other fields ("Terms Of Delivery" and "Place", "Advance %",
+            "Payment", "Port Of Loading", "Port Of Discharge", "Final
+            Destination", "Shipment By", "Mode", "Containers", "Valid Till",
+            "Freight (est.)" and "Insurance (est.)") fill in from the
+            customer's "Export" box and the last order to them, and can be
+            changed for this order.
+          </li>
+          <li>
+            "Print ▾ › Proforma Invoice" prints the order for the buyer's
+            advance and import permits: Buyer, Consignee and Notify Party,
+            the shipment terms, each item by its "Export Description" with our
+            code under it, prices in the currency, the advance due now, the
+            packing (cartons, net and gross weight, CBM, from the items' unit
+            weights and sizes), and our bank for the remittance with its SWIFT,
+            "AD Code" and correspondent bank (the bank ledger chosen under
+            Company › Printing). It is not a tax invoice and posts nothing.
+          </li>
+        </ul>
         <h3>Export orders under advance and EPCG licences</h3>
         <p>
           When the customer is an overseas party, each line gets two more

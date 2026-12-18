@@ -25,6 +25,7 @@ from selling import (
     pallets,
     pick_lists,
     price_history,
+    proforma,
     rate_variance,
     receivables,
     receivables_pdf,
@@ -217,6 +218,11 @@ urlpatterns = [
         name="sales-order-export-licences",
     ),
     path(
+        "companies/<int:pk>/sales-orders/export-start/",
+        api.ExportStartView.as_view(),
+        name="sales-order-export-start",
+    ),
+    path(
         "companies/<int:pk>/sales-orders/credit/",
         api.CreditView.as_view(),
         name="sales-order-credit",
@@ -268,6 +274,11 @@ urlpatterns = [
     ),
     path(
         "sales-orders/<int:pk>/pdf/", customer_mail.OrderPdfView.as_view(), name="sales-order-pdf"
+    ),
+    path(
+        "sales-orders/<int:pk>/proforma/",
+        proforma.ProformaPdfView.as_view(),
+        name="sales-order-proforma",
     ),
     path(
         "sales-orders/<int:pk>/mail/",

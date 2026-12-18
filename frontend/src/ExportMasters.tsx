@@ -248,3 +248,164 @@ export function exportRows(p: PartyExport): [string, string][] {
   ];
   return rows.filter(([, v]) => v);
 }
+
+/** How goods go; keep in step with MODES (selling/order_currency.py). */
+export const SHIP_MODES = [
+  { value: "sea_fcl", label: "Sea (FCL)" },
+  { value: "sea_lcl", label: "Sea (LCL)" },
+  { value: "air", label: "Air" },
+  { value: "road", label: "Road" },
+  { value: "courier", label: "Courier" },
+];
+
+/** A sales order's Export Details (Sidharth, 2026-12-17, mockups/export-docs/2): shipment
+ * and payment terms for the Proforma Invoice, filled from the customer's Export box. */
+export type OrderExport = {
+  incoterm?: string;
+  incoterm_place?: string;
+  port_of_loading?: string;
+  port_of_discharge?: string;
+  final_destination?: string;
+  mode?: string;
+  containers?: string;
+  shipment_by?: string;
+  valid_till?: string;
+  advance_percent?: string | null;
+  payment?: string;
+  payment_days?: number | null;
+  freight?: string;
+  insurance?: string;
+};
+
+/** The order's Export Details as the party's Export box names them, for paymentTerms(). */
+const asParty = (d: OrderExport): PartyExport => ({ export_payment: d.payment, export_payment_days: d.payment_days, advance_percent: d.advance_percent });
+
+/** "Export Details" on an overseas customer's order sold in their currency. */
+export function OrderExportBox(props: {
+  currency: string;
+  rate: string;
+  onRate: (rate: string) => void;
+  details: OrderExport;
+  onChange: (change: OrderExport) => void;
+}) {
+  const d = props.details;
+  const set = props.onChange;
+  const terms = paymentTerms(asParty(d));
+  return (
+    <>
+      <div className="row">
+        <label>
+          Currency
+          <input value={props.currency} disabled />
+          <span className="small">The customer's currency (Export box). Rates on the lines are typed in it.</span>
+        </label>
+        <label>
+          Booking Rate ₹ <span className="req-star">*</span>
+          <input className="num" inputMode="decimal" value={props.rate} placeholder="88.25" onChange={(e) => props.onRate(e.target.value)} />
+          <span className="small">Rupees for one {props.currency}, as expected now. Reports value the order at it; the invoice uses the customs rate.</span>
+        </label>
+        <label>
+          Valid Till
+          <input type="date" value={d.valid_till ?? ""} onChange={(e) => set({ valid_till: e.target.value })} />
+        </label>
+      </div>
+      <div className="row">
+        <label>
+          Terms Of Delivery
+          <Combobox value={d.incoterm ?? ""} empty="None" options={INCOTERMS} onChange={(v) => set({ incoterm: v })} />
+        </label>
+        <label>
+          Place
+          <input value={d.incoterm_place ?? ""} placeholder="Hamburg" maxLength={60} onChange={(e) => set({ incoterm_place: e.target.value })} />
+        </label>
+        <label>
+          Advance %
+          <input
+            type="number"
+            min={0}
+            max={100}
+            value={d.advance_percent ?? ""}
+            disabled={d.payment === "advance"}
+            onChange={(e) => set({ advance_percent: e.target.value || null })}
+          />
+        </label>
+        <label>
+          {Number(d.advance_percent ?? 0) > 0 && d.payment !== "advance" ? "Balance Paid By" : "Payment"}
+          <Combobox
+            value={d.payment ?? ""}
+            empty="None"
+            options={EXPORT_PAYMENTS}
+            onChange={(v) => set({ payment: v, ...(v === "advance" ? { advance_percent: "100" } : {}), ...(WITH_DAYS.includes(v) ? {} : { payment_days: null }) })}
+          />
+          {!!terms && <span className="small">Prints as "{terms}".</span>}
+        </label>
+        {WITH_DAYS.includes(d.payment ?? "") && (
+          <label>
+            Days
+            <input type="number" min={0} value={d.payment_days ?? ""} onChange={(e) => set({ payment_days: e.target.value ? Number(e.target.value) : null })} />
+          </label>
+        )}
+      </div>
+      <div className="row">
+        <label>
+          Port Of Loading
+          <PortPicker value={d.port_of_loading ?? ""} onChange={(v) => set({ port_of_loading: v })} />
+        </label>
+        <label>
+          Port Of Discharge
+          <PortPicker value={d.port_of_discharge ?? ""} onChange={(v) => set({ port_of_discharge: v })} />
+          <RequestAdditionLink kind="port" />
+        </label>
+        <label>
+          Final Destination
+          <input value={d.final_destination ?? ""} placeholder="Hamburg, Germany" maxLength={60} onChange={(e) => set({ final_destination: e.target.value })} />
+        </label>
+      </div>
+      <div className="row">
+        <label>
+          Shipment By
+          <input type="date" value={d.shipment_by ?? ""} onChange={(e) => set({ shipment_by: e.target.value })} />
+          <span className="small">Blank: the delivery date.</span>
+        </label>
+        <label>
+          Mode
+          <Combobox value={d.mode ?? ""} empty="None" options={SHIP_MODES} onChange={(v) => set({ mode: v })} />
+        </label>
+        <label>
+          Containers
+          <input value={d.containers ?? ""} placeholder="1 × 40' HC" maxLength={60} onChange={(e) => set({ containers: e.target.value })} />
+        </label>
+      </div>
+      <div className="row">
+        <label>
+          Freight (est.) {props.currency}
+          <input className="num" inputMode="decimal" value={d.freight ?? ""} onChange={(e) => set({ freight: e.target.value })} />
+          <span className="small">Part of the price on CIF or CFR; printed "of which".</span>
+        </label>
+        <label>
+          Insurance (est.) {props.currency}
+          <input className="num" inputMode="decimal" value={d.insurance ?? ""} onChange={(e) => set({ insurance: e.target.value })} />
+        </label>
+      </div>
+    </>
+  );
+}
+
+/** The order's Export Details as rows, for the order's view. */
+export function orderExportRows(currency: string, rate: string | null, d: OrderExport): [string, string][] {
+  const port = (code?: string) => code ?? "";
+  const rows: [string, string][] = [
+    ["Currency", currency],
+    ["Booking Rate", rate ? `₹${rate} a ${currency}` : ""],
+    ["Terms Of Delivery", [d.incoterm, d.incoterm_place].filter(Boolean).join(" ")],
+    ["Payment Terms", paymentTerms(asParty(d))],
+    ["Port Of Loading", port(d.port_of_loading)],
+    ["Port Of Discharge", port(d.port_of_discharge)],
+    ["Final Destination", d.final_destination ?? ""],
+    ["Shipment By", [d.shipment_by, SHIP_MODES.find((m) => m.value === d.mode)?.label, d.containers].filter(Boolean).join(" · ")],
+    ["Valid Till", d.valid_till ?? ""],
+    ["Freight (est.)", d.freight ? `${currency} ${d.freight}` : ""],
+    ["Insurance (est.)", d.insurance ? `${currency} ${d.insurance}` : ""],
+  ];
+  return rows.filter(([, v]) => v);
+}

@@ -437,6 +437,16 @@ def set_export(inv: SalesInvoice, data: dict) -> None:
         errors["shipping_bill_date"] = ["The shipping bill is dated before the invoice."]
     elif day and day > timezone.localdate():
         errors["shipping_bill_date"] = ["The shipping bill date is in the future."]
+    ordered = order_currency_of(inv)
+    if ordered and currency and currency != ordered:
+        errors["currency"] = [f"The order is in {ordered}; the invoice is in it too."]
+    if (
+        ordered
+        and inv.status != SalesInvoice.DRAFT
+        and inv.export_rate is not None
+        and rate != inv.export_rate
+    ):
+        errors["rate"] = ["The lines were priced at this rate on Submit; it cannot change now."]
     if errors:
         raise ValidationError(errors)
     inv.export_currency, inv.export_rate = currency, rate
@@ -448,11 +458,25 @@ def set_export(inv: SalesInvoice, data: dict) -> None:
     inv.shipping_bill_date = day if sb else None
     from selling.export_licences import invoice_fob
 
+    if inv.status == SalesInvoice.DRAFT:
+        from selling.order_currency import reprice
+
+        reprice(inv)
     fob, _ = invoice_fob(inv)
     if fob is not None and fob <= 0 and inv.total > 0:
         raise ValidationError(
             {"freight": ["Freight and insurance come to the whole invoice value."]}
         )
+
+
+def order_currency_of(inv: SalesInvoice) -> str:
+    """The foreign currency the invoice's orders were priced in, or ""."""
+    found = (
+        inv.lines.exclude(note_line__order_line__fc_rate=None)
+        .values_list("note_line__note__order__currency", flat=True)
+        .first()
+    )
+    return found if found and found != "INR" else ""
 
 
 def export_problems(inv: SalesInvoice) -> list[str]:
@@ -602,6 +626,26 @@ def make(n: DeliveryNote, user) -> SalesInvoice:
         interstate=n.interstate,
         created_by=user,
     )
+    if o.currency != "INR":
+        # Sold in the customer's currency: the invoice is in it, and its ports and
+        # terms start from the order's (the customs rate is typed on the invoice).
+        d = o.export_details or {}
+        inv.export_currency = o.currency
+        inv.export_terms = (
+            d.get("incoterm", "")
+            if d.get("incoterm") in {c for c, _ in SalesInvoice.EXPORT_TERMS}
+            else ""
+        )
+        inv.port_of_loading = d.get("port_of_loading", "")
+        inv.port_of_discharge = d.get("port_of_discharge", "")
+        inv.save(
+            update_fields=[
+                "export_currency",
+                "export_terms",
+                "port_of_loading",
+                "port_of_discharge",
+            ]
+        )
     _fill(inv, [n])
     return inv
 
@@ -647,6 +691,9 @@ def _fill(inv: SalesInvoice, notes: list[DeliveryNote]) -> None:
         inv.invoice_date = latest
     _totals(inv, lines, charges)
     inv.save()
+    from selling.order_currency import reprice
+
+    reprice(inv)
 
 
 def _order_charges(inv: SalesInvoice, o, given: list[dict], lines: list, before: int) -> list:
