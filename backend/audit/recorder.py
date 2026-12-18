@@ -251,6 +251,7 @@ def _register() -> None:
         Company,
         Contact,
         CreditTerm,
+        ExportDeclaration,
         FiscalYear,
         Item,
         ItemGroup,
@@ -570,6 +571,7 @@ def _register() -> None:
             ItemGroup: Tracked("item_group", "Item group", lambda r: None),
             Batch: Tracked("batch", "Batch", lambda r: None),
             Brand: Tracked("brand", "Brand", lambda r: None),
+            ExportDeclaration: Tracked("export_declaration", "Export declaration", lambda r: None),
             MailTemplate: Tracked("mail_template", "Mail template", lambda r: None),
             ReminderSchedule: Tracked(
                 "reminder_schedule",

@@ -1648,6 +1648,8 @@ class Party(models.Model):
     # Printed on cartons and documents; {order} and {cartons} fill in per shipment.
     shipping_marks = models.TextField(blank=True)
     export_documents = models.JSONField(default=list, blank=True)
+    # Export Declarations this buyer asks for (ids; mockups/export-docs/8).
+    export_declarations = models.JSONField(default=list, blank=True)
 
     class Meta:
         verbose_name_plural = "parties"
@@ -2802,6 +2804,63 @@ class QualityCheck(models.Model):
 
     class Meta:
         ordering = ["id"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class ExportDeclaration(models.Model):
+    """Masters > ImExp > Export Declarations (Sidharth, 2026-12-17, previews
+    mockups/export-docs/8-9): a page of our own wording, written once, with
+    blanks such as {invoice_no} filled from the invoice. "Print With" decides
+    when it prints from an export invoice ("Print ▾ › Declarations"); a
+    customer's Export box ticks the ones that buyer asks for. One list for the
+    whole group; never deleted, only disabled."""
+
+    CUSTOMS, BUYER, BOTH = "customs", "buyer", "both"
+    ADDRESSED = [(CUSTOMS, "Customs"), (BUYER, "Buyer"), (BOTH, "Buyer / Customs")]
+    ALWAYS, ASKED, FACTORY, LICENCE, COUNTRIES = (
+        "always",
+        "asked",
+        "factory",
+        "licence",
+        "countries",
+    )
+    PRINT_WITH = [
+        (ALWAYS, "Every export invoice"),
+        (ASKED, "When the customer asks"),
+        (FACTORY, "When factory stuffed"),
+        (LICENCE, "When a line is under a licence"),
+        (COUNTRIES, "For chosen countries"),
+    ]
+    NONE, ITEMS, BATCHES = "none", "items", "batches"
+    TABLES = [
+        (NONE, "No items table"),
+        (ITEMS, "Description, HS Code, Qty"),
+        (BATCHES, "Description, HS Code, Qty, Batch"),
+    ]
+    SIGNER, BLANK = "signer", "blank"
+    SIGNED_BY = [
+        (SIGNER, "Authorised Signatory (person who prints)"),
+        (BLANK, "Authorised Signatory (name left blank)"),
+    ]
+
+    name = models.CharField(max_length=100)
+    addressed_to = models.CharField(max_length=10, choices=ADDRESSED, default=CUSTOMS)
+    print_with = models.CharField(max_length=10, choices=PRINT_WITH, default=ASKED)
+    # For "For chosen countries": country names, one per line.
+    countries = models.TextField(blank=True)
+    text = models.TextField()
+    items_table = models.CharField(max_length=10, choices=TABLES, default=ITEMS)
+    signed_by = models.CharField(max_length=10, choices=SIGNED_BY, default=SIGNER)
+    copies = models.PositiveSmallIntegerField(default=1)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(Lower("name"), name="export_declaration_name_unique")
+        ]
 
     def __str__(self) -> str:
         return self.name

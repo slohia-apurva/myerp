@@ -19,7 +19,7 @@ import { PriceTable, rowFromServer, type PriceRow } from "./PriceLines";
 import { money, type Company, StateSelect, useStates, type State } from "./Companies";
 import { useReturns } from "./Refresh";
 import { checkListOptions, useCheckLists } from "./QualityCheckLists";
-import { ExportBox, exportRows, type PartyExport } from "./ExportMasters";
+import { ExportBox, exportRows, useDeclarations, type PartyExport } from "./ExportMasters";
 
 /** Customer or supplier details kept beside a debtor or creditor ledger. */
 export type PartyAddress = {
@@ -1370,6 +1370,7 @@ export function PartyFields({
 
 /** Party details in the ledger side panel. */
 export function PartySummary({ party: p, states, supplier }: { party: Party; states?: State[]; supplier?: boolean }) {
+  const declarations = useDeclarations();
   const gstType = GST_TYPES.find(([code]) => code === p.gst_type)?.[1] ?? p.gst_type;
   const stateName = (code: string) => states?.find((s) => s.code === code)?.name ?? code;
   const place = p.gst_type === "overseas" ? p.country : stateName(p.state_code);
@@ -1409,7 +1410,7 @@ export function PartySummary({ party: p, states, supplier }: { party: Party; sta
       </SidePanel>
       {!supplier && p.gst_type === "overseas" && exportRows(p).length > 0 && (
         <SidePanel title="Export">
-          <SideRows rows={exportRows(p)} />
+          <SideRows rows={exportRows(p, declarations)} />
         </SidePanel>
       )}
       {p.addresses.length > 0 && (

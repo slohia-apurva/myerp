@@ -8,6 +8,7 @@ from selling import (
     customer_mail,
     customer_summary,
     customers_quiet,
+    declarations,
     delivery,
     delivery_match,
     einvoice_api,
@@ -459,6 +460,11 @@ urlpatterns = [
         "sales-invoices/<int:pk>/export-print/",
         export_invoice.ExportPrintView.as_view(),
         name="sales-invoice-export-print",
+    ),
+    path(
+        "sales-invoices/<int:pk>/declarations/",
+        declarations.DeclarationsView.as_view(),
+        name="sales-invoice-declarations",
     ),
     path(
         "sales-invoices/<int:pk>/shipping-instructions/",

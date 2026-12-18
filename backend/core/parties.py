@@ -67,6 +67,7 @@ EXPORT_FIELDS = [
     "buyer_bank_swift",
     "shipping_marks",
     "export_documents",
+    "export_declarations",
 ]
 
 
@@ -74,6 +75,14 @@ def _check_export(party: Party, data: dict) -> None:
     """Tidies and checks the Export box: a port from the central list, a SWIFT code
     of the right shape, an advance of 100% at most, days only where they count."""
     errors = {}
+    if "export_declarations" in data:
+        from core.models import ExportDeclaration
+
+        ids = list(dict.fromkeys(data["export_declarations"] or []))
+        known = set(ExportDeclaration.objects.filter(pk__in=ids).values_list("pk", flat=True))
+        if set(ids) - known:
+            errors["export_declarations"] = ["Pick declarations from Export Declarations."]
+        data["export_declarations"] = ids
     if "port_of_discharge" in data:
         code = (data["port_of_discharge"] or "").strip().upper()
         data["port_of_discharge"] = code
@@ -284,6 +293,7 @@ class PartySerializer(serializers.ModelSerializer):
     export_documents = serializers.ListField(
         child=serializers.ChoiceField(choices=Party.EXPORT_DOCUMENTS), required=False
     )
+    export_declarations = serializers.ListField(child=serializers.IntegerField(), required=False)
     # Given on Save when blank; may be typed over, but stay unique.
     customer_number = serializers.CharField(max_length=20, allow_blank=True, required=False)
     vendor_number = serializers.CharField(max_length=20, allow_blank=True, required=False)

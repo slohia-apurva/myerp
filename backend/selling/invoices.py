@@ -365,6 +365,7 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
 
 def export_out(inv: SalesInvoice) -> dict:
     """The invoice's Export Details (overseas customers only)."""
+    from selling.declarations import applying
     from selling.export_invoice import shipment_out
     from selling.export_letters import COLLECTION, _order_terms
     from selling.export_licences import invoice_fob
@@ -389,6 +390,8 @@ def export_out(inv: SalesInvoice) -> dict:
         "shipment": shipment_out(inv),
         # D/P, D/A or LC: the bank's covering letter and bill of exchange print.
         "collection": _order_terms(inv)[0].get("payment") in COLLECTION,
+        # Export Declarations that print with this invoice (selling/declarations.py).
+        "declarations": [{"id": d.pk, "name": d.name} for d in applying(inv)],
     }
 
 

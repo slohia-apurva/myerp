@@ -137,6 +137,7 @@ const OwnerConsolePage = lazy(() =>
   import("./OwnerConsole").then((m) => ({ default: m.OwnerConsolePage })),
 );
 const PortsPage = lazy(() => import("./Ports").then((m) => ({ default: m.PortsPage })));
+const ExportDeclarationsPage = lazy(() => import("./ExportDeclarations").then((m) => ({ default: m.ExportDeclarationsPage })));
 const CountriesPage = lazy(() =>
   import("./Countries").then((m) => ({ default: m.CountriesPage })),
 );
@@ -515,6 +516,7 @@ type Page =
   | "request-addition"
   | "countries"
   | "ports"
+  | "export-declarations"
   | "pin-codes"
   | "help"
   | "bins"
@@ -625,6 +627,7 @@ function routeFromHash(): Route {
       page === "request-addition" ||
       page === "countries" ||
       page === "ports" ||
+      page === "export-declarations" ||
       page === "pin-codes"
         ? page
         : "home",
@@ -788,6 +791,7 @@ function Shell({
                 page === "item-groups" ||
                 page === "brands" ||
                 page === "quality-check-lists" ||
+                page === "export-declarations" ||
                 page === "sales-people" ||
                 page === "contacts" ||
                 page === "batches" ||
@@ -1539,6 +1543,8 @@ function Shell({
             <CountriesPage session={session} />
           ) : page === "ports" && canSeeMasters ? (
             <PortsPage session={session} />
+          ) : page === "export-declarations" && canSeeMasters ? (
+            <ExportDeclarationsPage session={session} />
           ) : page === "pin-codes" && canSeeMasters ? (
             <PinCodesPage session={session} />
           ) : page === "hsn" && canSeeMasters ? (

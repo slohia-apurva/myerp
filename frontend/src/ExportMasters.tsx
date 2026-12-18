@@ -78,6 +78,28 @@ export type PartyExport = {
   buyer_bank_swift?: string;
   shipping_marks?: string;
   export_documents?: string[];
+  export_declarations?: number[];
+};
+
+/** An export declaration as the customer's ticks need it (Masters › ImExp › Export Declarations). */
+export type DeclarationName = { id: number; name: string; print_with: string; is_active: boolean };
+let declarations: Promise<DeclarationName[]> | null = null;
+
+/** The export declarations, loaded once. */
+export function useDeclarations(): DeclarationName[] {
+  const [list, setList] = useState<DeclarationName[]>([]);
+  useEffect(() => {
+    declarations ??= api<{ declarations: DeclarationName[] }>("v1/export-declarations/").then((r) => r.declarations);
+    declarations.then(setList, () => (declarations = null));
+  }, []);
+  return list;
+}
+
+const RULE_NOTE: Record<string, string> = {
+  always: "printed with every export invoice",
+  factory: "printed when factory stuffed",
+  licence: "printed when a line is under a licence",
+  countries: "printed for its countries",
 };
 
 type Currency = { code: string; name: string };
@@ -107,6 +129,8 @@ export function ExportBox(props: { party: PartyExport; onChange: (change: PartyE
     api<Currency[]>("v1/currencies/").then(setCurrencies, () => setCurrencies([]));
   }, []);
   const docs = p.export_documents ?? [];
+  const ticked = p.export_declarations ?? [];
+  const decls = useDeclarations().filter((d) => d.is_active || ticked.includes(d.id));
   return (
     <div className="panel-card">
       <h4>Export</h4>
@@ -227,12 +251,30 @@ export function ExportBox(props: { party: PartyExport; onChange: (change: PartyE
           ))}
         </fieldset>
       </div>
+      {decls.length > 0 && (
+        <fieldset className="item-checks">
+          <legend>Declarations This Buyer Needs</legend>
+          {decls.map((d) => (
+            <label key={d.id} className="check">
+              <input
+                type="checkbox"
+                checked={ticked.includes(d.id)}
+                onChange={(e) =>
+                  set({ export_declarations: e.target.checked ? [...ticked, d.id] : ticked.filter((x) => x !== d.id) })
+                }
+              />
+              {d.name}
+              {RULE_NOTE[d.print_with] && <span className="small"> ({RULE_NOTE[d.print_with]} anyway)</span>}
+            </label>
+          ))}
+        </fieldset>
+      )}
     </div>
   );
 }
 
 /** The Export box as rows for the side panel. */
-export function exportRows(p: PartyExport): [string, string][] {
+export function exportRows(p: PartyExport, decls: DeclarationName[] = []): [string, string][] {
   const term = INCOTERMS.find((t) => t.value === p.incoterm)?.value ?? "";
   const docs = (p.export_documents ?? []).map((d) => EXPORT_DOCUMENTS.find(([c]) => c === d)?.[1] ?? d);
   const rows: [string, string][] = [
@@ -245,6 +287,10 @@ export function exportRows(p: PartyExport): [string, string][] {
     ["Consignee On Bill Of Lading", p.bl_consignee || "The buyer"],
     ["Buyer's Bank", [(p.buyer_bank ?? "").split("\n")[0], p.buyer_bank_swift].filter(Boolean).join(" · ")],
     ["Documents Needed", docs.join(", ")],
+    [
+      "Declarations",
+      (p.export_declarations ?? []).map((id) => decls.find((d) => d.id === id)?.name ?? "").filter(Boolean).join(", "),
+    ],
   ];
   return rows.filter(([, v]) => v);
 }
