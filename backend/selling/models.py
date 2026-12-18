@@ -624,6 +624,13 @@ class SalesInvoice(models.Model):
     # booking_no, customs_agent and forwarder (supplier party ids). Printed on
     # the Export and Commercial invoices; posts nothing (selling/export_invoice.py).
     shipment = models.JSONField(default=dict, blank=True)
+    # Pallet Load (Sidharth, 2026-12-17, previews mockups/export-docs/10-12): moved
+    # here from the Delivery Note. Goods go on pallets (P-01 …) or, stuffed loose,
+    # in loading lines (L-01 …); rows in SalesInvoicePallet. Posts nothing.
+    LOAD_TYPES = [("pallet", "Palletised"), ("loose", "Loose")]
+    load_type = models.CharField(max_length=10, choices=LOAD_TYPES, default="pallet")
+    pallet_kg = models.DecimalField(**QTY, null=True, blank=True)  # an empty pallet
+    pallet_sizes = models.JSONField(default=dict, blank=True)  # {"1": "120x80x150"} cm
     # The note's FIFO cost, moved to Cost of Goods Sold on Submit.
     cost_total = models.DecimalField(**MONEY, default=Decimal("0"))
     # From the government portal, typed in after Submit.
@@ -688,6 +695,28 @@ class SalesInvoiceLine(models.Model):
 
     def __str__(self) -> str:
         return f"{self.item} × {self.qty}"
+
+
+class SalesInvoicePallet(models.Model):
+    """One row of an invoice's Pallet Load: so much of a delivery note line, from
+    one batch, on pallet (or loading line) n. Qty in the item's stock unit. Held
+    against the note line, which stays put when the draft invoice is saved again."""
+
+    invoice = models.ForeignKey(SalesInvoice, on_delete=models.CASCADE, related_name="pallets")
+    pallet_no = models.PositiveSmallIntegerField()
+    note_line = models.ForeignKey(
+        DeliveryNoteLine, on_delete=models.CASCADE, related_name="invoice_pallets"
+    )
+    batch = models.ForeignKey(
+        Batch, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    qty = models.DecimalField(**QTY)
+
+    class Meta:
+        ordering = ["pallet_no", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.pallet_no:02d} {self.note_line.item} × {self.qty}"
 
 
 class SalesInvoiceCharge(models.Model):

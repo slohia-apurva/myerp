@@ -25,6 +25,7 @@ import { ExportCountedBox, LineLicenceNote, type ExportCountedRow, type LineLice
 import { FoldAllBoxes } from "./FoldAll";
 import { GoodsGoingOut, goodsBody, goodsValueOf, ProblemsPopup, type GoodsValue, type Note, type Problem } from "./DeliveryNotes";
 import { ApiError } from "./api";
+import { InvoicePalletLoad, type InvoiceLoad } from "./PalletLoad";
 
 /** Entry > Sales > Sales Invoice: the tax invoice for one or more submitted delivery notes of a
  * customer (Sidharth, 2026-11-20, previews 14a/14b in mockups/sales). Quantities are what the notes
@@ -152,6 +153,8 @@ type Invoice = {
   // Bill and Hold: the goods stay with us as the customer's; "Email Customer" tells them.
   bill_and_hold?: boolean;
   export?: ExportDetails;
+  /** Pallet Load: rows by pallet or loading line, carton numbers, kg (selling/invoice_pallets.py). */
+  pallet_load?: InvoiceLoad;
   export_rows?: ExportCountedRow[];
   /** Goods Stay in Place (Sidharth, 2026-12-04): what the invoice made in the buying group company. */
   in_place?: boolean;
@@ -320,27 +323,33 @@ const when = (iso: string | null) => (iso ? at(iso) : "");
 const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" ? "pill warn" : "pill");
 const can = (session: SignedIn, action: string) => session.permissions.includes(`sales.${action}`);
 const pdf = (id: number, layout: string, download = false) => openTab(`/api/v1/sales-invoices/${id}/pdf/?layout=${layout}${download ? "&download=1" : ""}`);
-const printItems = (id: number, held = false, exported = false) => [
-  // An overseas customer's invoice: the aligned Export Invoice and the buyer's Commercial Invoice.
-  ...(exported
-    ? [
-        { label: "Export Invoice", onClick: () => openTab(`/api/v1/sales-invoices/${id}/export-print/`) },
-        { label: "Commercial Invoice (for the buyer)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/export-print/?kind=commercial`) },
-      ]
-    : []),
-  {
-    label: "Tax Invoice (Original for Recipient)",
-    onClick: () => pdf(id, "invoice"),
-  },
-  {
-    label: "Tax Invoice (3 copies: Original, Duplicate, Triplicate)",
-    onClick: () => pdf(id, "copies"),
-  },
-  { label: "e-Way Bill", onClick: () => pdf(id, "eway") },
-  { label: "Office Copy (with postings)", onClick: () => pdf(id, "office") },
-  ...(held ? [{ label: "Held Stock Statement", onClick: () => openTab(`/api/v1/sales-invoices/${id}/held-stock/`) }] : []),
-  { label: "Download PDF", onClick: () => pdf(id, "invoice", true) },
-];
+const printItems = (id: number, held = false, exported = false, loaded = 0) => {
+  const notLoaded = loaded === 0 ? 'Fill "Pallet Load" and save it first' : undefined;
+  return [
+    // An overseas customer's invoice: the aligned Export Invoice and the buyer's Commercial Invoice.
+    ...(exported
+      ? [
+          { label: "Export Invoice", onClick: () => openTab(`/api/v1/sales-invoices/${id}/export-print/`) },
+          { label: "Commercial Invoice (for the buyer)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/export-print/?kind=commercial`) },
+          { label: "Packing List (by pallet)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/packing-list/`), disabled: !loaded, title: notLoaded },
+          { label: "Unloading Sheet (for the buyer)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/unloading-sheet/`), disabled: !loaded, title: notLoaded },
+        ]
+      : []),
+    { label: "Pallet Labels (A5, one per pallet)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/pallet-labels/`), disabled: !loaded, title: notLoaded },
+    {
+      label: "Tax Invoice (Original for Recipient)",
+      onClick: () => pdf(id, "invoice"),
+    },
+    {
+      label: "Tax Invoice (3 copies: Original, Duplicate, Triplicate)",
+      onClick: () => pdf(id, "copies"),
+    },
+    { label: "e-Way Bill", onClick: () => pdf(id, "eway") },
+    { label: "Office Copy (with postings)", onClick: () => pdf(id, "office") },
+    ...(held ? [{ label: "Held Stock Statement", onClick: () => openTab(`/api/v1/sales-invoices/${id}/held-stock/`) }] : []),
+    { label: "Download PDF", onClick: () => pdf(id, "invoice", true) },
+  ];
+};
 /** "Create ▾" on a submitted invoice: the documents that follow from it, built one by one. */
 const next = (companyId: number, id: number, onError: (e: unknown) => void) => [
   { label: "Credit Note (sales return or rate difference)", onClick: () => makeCreditNote(companyId, id).catch(onError) },
@@ -811,7 +820,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                 Cancel Invoice
               </button>
             )}
-            <ActionsMenu label="Print" items={printItems(inv.id, inv.bill_and_hold, !!inv.export)} />
+            <ActionsMenu label="Print" items={printItems(inv.id, inv.bill_and_hold, !!inv.export, inv.pallet_load?.rows.length ?? 0)} />
             {mayEdit && (
               <button type="button" className="link" disabled={busy} onClick={() => save(false)}>
                 Save
@@ -1355,6 +1364,22 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
               )}
               {mayEdit && <p className="small">Open a line's bins to send less, or to send from another bin or batch that has the stock free. "Save" brings the quantities to "Items" below.</p>}
             </Fold>
+          )}
+          {inv.pallet_load && lines.length > 0 && (
+            <InvoicePalletLoad
+              load={inv.pallet_load}
+              edit={can(session, "create") && inv.status !== "cancelled"}
+              onSave={async (body) => {
+                setError("");
+                try {
+                  done(await api<Invoice>(`v1/sales-invoices/${inv.id}/pallets/`, body, "POST"));
+                  return true;
+                } catch (err) {
+                  setError(err);
+                  return false;
+                }
+              }}
+            />
           )}
           <Fold title="Payment" open={!submitted} summary={[inv.credit_term_name, inv.first_due && `due ${shortDate(inv.first_due)}`].filter(Boolean).join(" · ") || "Due on the invoice date"}>
             <Facts rows={[["Credit Term", [inv.credit_term_name || "None (due on the invoice date)", inv.credit_term_summary && `(${inv.credit_term_summary})`].filter(Boolean).join(" ")]]} />

@@ -9209,7 +9209,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           "Print ▾" then has two more layouts, both in the aligned export form
-          (boxes 1 to 23): "Export Invoice", the invoice for customs and GST
+          (the boxes carry no numbers): "Export Invoice", the invoice for customs and GST
           (our GSTIN, IRN and QR code, the LUT sentence with its ARN from Company
           › Certificates, AD code, shipping bill, exchange rate, licences under
           each line, the rupee value of each line, FOB in the currency and in
@@ -9221,6 +9221,37 @@ export const MANUAL: Chapter[] = [
           "Export" box. When the lines run past the first page, the page ends
           "Carried forward" and the next starts "Brought forward"; the totals,
           the LUT sentence and the signature are on the last page.
+        </p>
+        <h3>Pallet Load on the invoice</h3>
+        <p>
+          The "Pallet Load" box on the invoice says how the goods are packed
+          into the truck or container. It posts nothing, so it can be filled and
+          changed after Submit too; it keeps its own "Save Pallet Load" button.
+          Pick the "Load Type": "Palletised" (pallets P-01, P-02 …, with the
+          empty "Pallet Weight Kg" added to each pallet's gross and a size per
+          pallet) or "Loose" (loading lines L-01, L-02 …, L-01 being the first
+          stack inside the container).
+        </p>
+        <p>
+          "+ Add Pallet" (or "+ Add Loading Line"), then pick the item and its
+          batch: the quantity fills with what is still left of that batch, in
+          the item's stock unit. One item or batch may spread over several
+          pallets, and "+ Add Item to …" puts more on the same pallet. Cartons,
+          net and gross kg come from the item's units (Items › Units). After
+          saving, cartons are numbered 1, 2, 3 … in pallet order ("Carton
+          Nos"); the export invoice then shows these numbers against each line.
+          The table under it shows, per item, what is going out, what is loaded
+          and what is left. Saving refuses more than goes out of an item or a
+          batch, and so does Submit if the lines were changed after loading.
+        </p>
+        <p>
+          "Print ▾" then gives "Pallet Labels (A5, one per pallet)" for any
+          invoice, and for exports "Packing List (by pallet)" (each pallet with
+          its carton numbers, items, batches and best before dates, its own
+          total, then item and batch totals) and "Unloading Sheet (for the
+          buyer)" (pallets in the order they come out of the container, the
+          last loaded first, with a "Received" tick box for each). The labels
+          carry the customer's shipping marks with that pallet's carton numbers.
         </p>
         <h3>Transport and Shipment</h3>
         <p>
