@@ -679,10 +679,12 @@ def submit(inv: PurchaseInvoice, user) -> None:
             landed_cost.booked_to(inv) if landed_cost.loads(ln.item) else None
         ) or _line_ledger(inv.company, ln)
         ln.save(update_fields=["booked_to"])
-    inv.number = numbering.next_document_number(inv.company, KIND, inv.posting_date, inv.branch)
+    inv.number = numbering.next_document_number(
+        inv.company, KIND, inv.posting_date, inv.branch, doc=inv
+    )
     if inv.reverse_charge and reverse_charge.needs_self_invoice(inv.supplier.party):
         inv.self_invoice_no = numbering.next_document_number(
-            inv.company, "self_invoice", inv.posting_date, inv.branch
+            inv.company, "self_invoice", inv.posting_date, inv.branch, doc=inv
         )
     else:
         inv.self_invoice_no = ""

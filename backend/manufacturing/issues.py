@@ -742,7 +742,7 @@ def _submit_issue(e: MaterialIssue, user) -> None:
         raise ValidationError({"detail": "This entry cannot be submitted yet.", "problems": errors})
     rows = list(e.rows.select_related("item__item_group", "item__stock_unit", "location", "batch"))
     accounts.require_accounts(e.company, user, _valued_items(rows, mo), needs=(accounts.STOCK,))
-    e.number = numbering.next_document_number(e.company, ISSUE, e.issue_date, e.branch)
+    e.number = numbering.next_document_number(e.company, ISSUE, e.issue_date, e.branch, doc=e)
     out = [
         StockLine(
             r.item, r.location, -r.qty, batch=r.batch,
@@ -817,7 +817,7 @@ def _submit_return(e: MaterialReturn, user) -> None:
         raise ValidationError({"detail": "This entry cannot be submitted yet.", "problems": errors})
     rows = list(e.rows.select_related("item__item_group", "item__stock_unit", "location", "batch"))
     accounts.require_accounts(e.company, user, _valued_items(rows, mo), needs=(accounts.STOCK,))
-    e.number = numbering.next_document_number(e.company, RETURN, e.return_date, e.branch)
+    e.number = numbering.next_document_number(e.company, RETURN, e.return_date, e.branch, doc=e)
     lines = []
     for r in rows:
         owner = owner_of(mo, r.item)

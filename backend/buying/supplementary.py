@@ -210,7 +210,9 @@ def submit(inv: PurchaseInvoice, user) -> None:
             raise ValidationError(
                 {"lines": [f"{ln.item.name}: only {_plain(kept)} was billed and kept."]}
             )
-    inv.number = numbering.next_document_number(inv.company, KIND, inv.posting_date, inv.branch)
+    inv.number = numbering.next_document_number(
+        inv.company, KIND, inv.posting_date, inv.branch, doc=inv
+    )
     inv.save(update_fields=["number", "posting_date"])
     tds.refresh(inv)
     gl, revalue, per_line = plan(inv)

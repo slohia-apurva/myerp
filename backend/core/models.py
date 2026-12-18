@@ -2033,40 +2033,67 @@ class NumberSeries(models.Model):
 
 
 class NumberFormat(models.Model):
-    """How one kind of document of a company is numbered: PREFIX + zero-padded
-    count, e.g. AO/SI/2627/00001. `{YY}` in the prefix becomes the fiscal year
-    (2627) and `{FY}` its name (2026-27). Each year has its own counter, so a
-    series restarts at 0001 in a new year (spec 01). A format with a branch
-    overrides the company's own for that branch. Use
-    core.numbering.next_document_number()."""
+    """One number series of a kind of document of a company: PREFIX + zero-
+    padded count, e.g. AO/SI/2627/00001. `{YY}` in the prefix becomes the
+    fiscal year (2627) and `{FY}` its name (2026-27). Each year has its own
+    counter, so a series restarts at 0001 in a new year (spec 01).
+
+    A kind of document has one Default series (rule "") and any number of
+    series with a rule (Sidharth, 2026-12-18, mockups/number-series/1): at
+    Submit the first active series whose rule fits the entry, in `position`
+    order, gives the number, else the Default. Nobody picks a series on the
+    entry. Use core.numbering.next_document_number()."""
+
+    DEFAULT, BRANCH, EXPORT, PARTY, ITEM_GROUP = "", "branch", "export", "party", "item_group"
+    RULES = [
+        (DEFAULT, "Everything else"),
+        (BRANCH, "Branch is"),
+        (EXPORT, "Export (party outside India)"),
+        (PARTY, "Customer or supplier is"),
+        (ITEM_GROUP, "Every line's item is in item group"),
+    ]
 
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="number_formats")
     doc_type = models.CharField(max_length=30)
+    name = models.CharField(max_length=60, blank=True)
+    rule = models.CharField(max_length=20, choices=RULES, default=DEFAULT, blank=True)
     branch = models.ForeignKey(
         Branch, null=True, blank=True, on_delete=models.PROTECT, related_name="number_formats"
     )
+    party = models.ForeignKey(
+        "Party", null=True, blank=True, on_delete=models.PROTECT, related_name="number_formats"
+    )
+    item_group = models.ForeignKey(
+        ItemGroup, null=True, blank=True, on_delete=models.PROTECT, related_name="number_formats"
+    )
+    # Rules are tried from the lowest position up; the Default comes last.
+    position = models.PositiveSmallIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
     prefix = models.CharField(max_length=20)
     width = models.PositiveSmallIntegerField(default=5)
 
     class Meta:
-        ordering = ["company", "doc_type", "branch_id"]
+        ordering = ["company", "doc_type", "position", "id"]
         constraints = [
             models.UniqueConstraint(
                 fields=["company", "doc_type"],
-                condition=models.Q(branch__isnull=True),
-                name="number_format_one_per_company",
+                condition=models.Q(rule=""),
+                name="number_format_one_default",
             ),
             models.UniqueConstraint(
                 fields=["company", "doc_type", "branch"],
-                condition=models.Q(branch__isnull=False),
+                condition=models.Q(rule="branch"),
                 name="number_format_one_per_branch",
+            ),
+            models.UniqueConstraint(
+                "company", "doc_type", Lower("name"), name="number_format_name_unique"
             ),
             # Two series must never hand out the same number.
             models.UniqueConstraint("company", Lower("prefix"), name="number_format_prefix_unique"),
         ]
 
     def __str__(self) -> str:
-        return f"{self.doc_type} ({self.branch or 'company'})"
+        return f"{self.doc_type} ({self.name or 'Default'})"
 
 
 class NumberCounter(models.Model):

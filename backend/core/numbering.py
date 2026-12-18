@@ -4,7 +4,15 @@ import re
 
 from rest_framework.exceptions import ValidationError
 
-from core.models import FiscalYear, NumberCounter, NumberFormat, NumberSeries
+from core.models import (
+    FiscalYear,
+    Item,
+    ItemGroup,
+    NumberCounter,
+    NumberFormat,
+    NumberSeries,
+    Party,
+)
 
 DEFAULTS = {
     "customer": "CUST-",
@@ -152,15 +160,17 @@ def check_format(doc_type: str, prefix: str, width: int, year_name: str = "2026-
 
 
 def ensure_formats(company) -> None:
-    """Give a company the standard format of every kind of document."""
+    """Give a company the standard Default series of every kind of document."""
     have = set(
-        NumberFormat.objects.filter(company=company, branch__isnull=True).values_list(
+        NumberFormat.objects.filter(company=company, rule=NumberFormat.DEFAULT).values_list(
             "doc_type", flat=True
         )
     )
     for code, *_ in DOCUMENT_TYPES:
         if code not in have:
-            NumberFormat.objects.create(company=company, doc_type=code, **_default(company, code))
+            NumberFormat.objects.create(
+                company=company, doc_type=code, name="Default", **_default(company, code)
+            )
 
 
 def _default(company, doc_type: str) -> dict:
@@ -178,29 +188,86 @@ def _default(company, doc_type: str) -> dict:
     return {"prefix": f"{short}/{{YY}}/", "width": 3}
 
 
-def format_for(company, doc_type: str, branch=None) -> NumberFormat:
-    """The branch's own format if it has one, else the company's."""
+def facts(doc) -> dict:
+    """What the series rules look at in an entry: its party (the customer or
+    supplier, through its ledger, or the order it was made from) and the items
+    of its lines."""
+    party = None
+    for source in (doc, getattr(doc, "order", None)):
+        if source is None:
+            continue
+        for attr in ("party", "customer", "supplier"):
+            value = getattr(source, attr, None)
+            if value is not None:
+                party = value if isinstance(value, Party) else getattr(value, "party", None)
+                break
+        if party is not None:
+            break
+    groups = []
+    lines = getattr(doc, "lines", None) if getattr(doc, "pk", None) else None
+    if lines is not None and hasattr(lines, "all"):
+        ids = {ln.item_id for ln in lines.all() if getattr(ln, "item_id", None)}
+        groups = list(Item.objects.filter(pk__in=ids).values_list("item_group_id", flat=True))
+    return {"party": party, "item_groups": groups}
+
+
+def _under(group_id: int | None, top_id: int, parents: dict) -> bool:
+    seen = set()
+    while group_id is not None and group_id not in seen:
+        if group_id == top_id:
+            return True
+        seen.add(group_id)
+        group_id = parents.get(group_id)
+    return False
+
+
+def fits(fmt: NumberFormat, branch, found: dict) -> bool:
+    """Whether a series' rule fits an entry of this branch with these facts."""
+    party, groups = found.get("party"), found.get("item_groups") or []
+    if fmt.rule == NumberFormat.BRANCH:
+        return branch is not None and fmt.branch_id == branch.pk
+    if fmt.rule == NumberFormat.EXPORT:
+        return party is not None and party.gst_type == Party.OVERSEAS
+    if fmt.rule == NumberFormat.PARTY:
+        return party is not None and fmt.party_id == party.pk
+    if fmt.rule == NumberFormat.ITEM_GROUP:
+        if not groups:
+            return False
+        parents = dict(ItemGroup.objects.values_list("id", "parent_id"))
+        return all(_under(g, fmt.item_group_id, parents) for g in groups)
+    return False
+
+
+def format_for(company, doc_type: str, branch=None, doc=None) -> NumberFormat:
+    """The first active series whose rule fits the entry, else the Default."""
     if doc_type not in DOC_TYPES:
         raise ValueError(f"Unknown kind of document {doc_type!r}.")
     ensure_formats(company)
-    if branch is not None:
-        own = NumberFormat.objects.filter(company=company, doc_type=doc_type, branch=branch).first()
-        if own:
-            return own
-    return NumberFormat.objects.get(company=company, doc_type=doc_type, branch__isnull=True)
+    ruled = list(
+        NumberFormat.objects.filter(company=company, doc_type=doc_type, is_active=True)
+        .exclude(rule=NumberFormat.DEFAULT)
+        .order_by("position", "id")
+    )
+    if ruled:
+        found = facts(doc) if doc is not None else {}
+        for fmt in ruled:
+            if fits(fmt, branch, found):
+                return fmt
+    return NumberFormat.objects.get(company=company, doc_type=doc_type, rule=NumberFormat.DEFAULT)
 
 
-def next_document_number(company, doc_type: str, day, branch=None) -> str:
+def next_document_number(company, doc_type: str, day, branch=None, doc=None) -> str:
     """The next number of this kind of document for an entry dated `day`;
-    each fiscal year counts from 0001. Call inside tenant_atomic: the row
-    lock keeps two saves from getting the same number. (Check the date with
-    fiscal.assert_open first.)"""
+    each fiscal year counts from 0001. `doc` is the entry itself, so that a
+    series with a rule (export, customer, item group) can be picked. Call
+    inside tenant_atomic: the row lock keeps two saves from getting the same
+    number. (Check the date with fiscal.assert_open first.)"""
     year = FiscalYear.objects.filter(
         company=company, is_active=True, start_date__lte=day, end_date__gte=day
     ).first()
     if year is None:
         raise ValidationError({"date": [f"No fiscal year is set up for {day:%d-%m-%Y}."]})
-    fmt = format_for(company, doc_type, branch)
+    fmt = format_for(company, doc_type, branch, doc)
     NumberCounter.objects.get_or_create(format=fmt, year=year)
     counter = NumberCounter.objects.select_for_update().get(format=fmt, year=year)
     counter.last += 1

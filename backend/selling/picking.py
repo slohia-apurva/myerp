@@ -328,7 +328,7 @@ def make(order: SalesOrder, user) -> PickList | None:
         branch=order.branch,
         area=order.area,
         number=numbering.next_document_number(
-            order.company, "pick_list", order.order_date, order.branch
+            order.company, "pick_list", order.order_date, order.branch, doc=order
         ),
         created_by=user,
     )

@@ -480,7 +480,9 @@ def _dispatch(t: StockTransfer, user) -> None:
             {"detail": "This transfer cannot be dispatched yet.", "problems": found}
         )
     lines = _lines(t)
-    t.number = numbering.next_document_number(t.company, NUMBERS, t.transfer_date, t.from_branch)
+    t.number = numbering.next_document_number(
+        t.company, NUMBERS, t.transfer_date, t.from_branch, doc=t
+    )
     transit = transit_place(t.to_branch)
     owners: list[tuple[StockTransferLine, StockTransferBin]] = []
     out: list[StockLine] = []

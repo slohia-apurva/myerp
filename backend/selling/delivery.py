@@ -664,7 +664,9 @@ def _balance(n: DeliveryNote, user) -> PickList | None:
             order=o,
             branch=old.branch,
             area=old.area,
-            number=numbering.next_document_number(n.company, "pick_list", o.order_date, old.branch),
+            number=numbering.next_document_number(
+                n.company, "pick_list", o.order_date, old.branch, doc=n
+            ),
             status=PickList.PICKED,
             notes=f"Balance not sent on {n.number}.",
             balance_of=n,
@@ -738,7 +740,7 @@ def _submit(n: DeliveryNote, user, by_invoice: bool = False) -> None:
         raise ValidationError({"detail": "This note cannot be submitted yet.", "problems": found})
     accounts.require_accounts(n.company, user, _numbered(n))
 
-    n.number = numbering.next_document_number(n.company, NUMBERS, n.note_date, n.branch)
+    n.number = numbering.next_document_number(n.company, NUMBERS, n.note_date, n.branch, doc=n)
     owners: list[tuple[DeliveryNoteLine, DeliveryNoteBin]] = []
     moves: list[StockLine] = []
     for ln in lines:

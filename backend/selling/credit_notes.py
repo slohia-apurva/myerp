@@ -787,7 +787,7 @@ def _submit(note: CreditNote, user) -> None:
         ln.position = k
     _totals(note, lines)
     note.number = numbering.next_document_number(
-        note.company, KIND, note.note_date, note.bill_from or note.branch
+        note.company, KIND, note.note_date, note.bill_from or note.branch, doc=note
     )
     back = [ln for ln in lines if _comes_back(note, ln)]
     moves = [

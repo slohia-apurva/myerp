@@ -447,7 +447,7 @@ def _submit(e: OpeningStock, user) -> None:
     lines = list(e.lines.select_related("item__customer", "item__item_group", "location", "batch"))
     if not lines:
         raise ValidationError({"detail": "Add at least one line."})
-    e.number = numbering.next_document_number(e.company, KIND, e.entry_date, e.branch)
+    e.number = numbering.next_document_number(e.company, KIND, e.entry_date, e.branch, doc=e)
     stock = []
     for ln in lines:
         if ln.item.batch_tracked and ln.batch_id is None:

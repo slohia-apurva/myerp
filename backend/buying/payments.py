@@ -594,7 +594,7 @@ def _submit(p: Payment, user) -> None:
         raise ValidationError(
             {"advances": ["An advance changed since this was saved: Save again."]}
         )
-    p.number = numbering.next_document_number(p.company, KIND, p.pay_date, p.branch)
+    p.number = numbering.next_document_number(p.company, KIND, p.pay_date, p.branch, doc=p)
     p.save()
     if gl := _plan(p):
         voucher = Voucher(p.company, p.branch, p.pay_date, KIND, p.pk, p.number, user)

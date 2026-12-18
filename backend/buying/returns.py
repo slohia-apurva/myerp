@@ -523,7 +523,7 @@ def _submit(r: PurchaseReturn, user) -> None:
                     {"lines": [f"{ln.item.name}: {bag.number} no longer holds that much in "
                                f"{ln.location}. Open the return and pick the bag again."]}
                 )  # fmt: skip
-    r.number = numbering.next_document_number(r.company, KIND, r.return_date, r.branch)
+    r.number = numbering.next_document_number(r.company, KIND, r.return_date, r.branch, doc=r)
     r.save(update_fields=["number"])
 
     stock = [

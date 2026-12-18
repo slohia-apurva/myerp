@@ -296,7 +296,7 @@ def _submit(p: TdsPayment, user) -> None:
             ],
         },
     )
-    p.number = numbering.next_document_number(p.company, KIND, p.pay_date, p.branch)
+    p.number = numbering.next_document_number(p.company, KIND, p.pay_date, p.branch, doc=p)
     p.save()
     voucher = Voucher(p.company, p.branch, p.pay_date, KIND, p.pk, p.number, user)
     service.post(voucher, gl=_plan(p))

@@ -414,7 +414,9 @@ class SubmitView(APIView):
         if not req.lines.exists():
             raise ValidationError({"lines": ["Add at least one item."]})
         attachments.require_file(req, KIND)
-        req.number = numbering.next_document_number(req.company, KIND, req.request_date, req.branch)
+        req.number = numbering.next_document_number(
+            req.company, KIND, req.request_date, req.branch, doc=req
+        )
         req.status = R.SUBMITTED
         req.submitted_at = timezone.now()
         req.submitted_by = request.user

@@ -1233,12 +1233,12 @@ def _submit(e: BillOfEntry, user) -> None:
             raise ValidationError({"lines": [f"{ln.label}: {why}"]})
     if kind == INTO:
         # Into bond: no duty yet and nothing posted.
-        e.number = numbering.next_document_number(e.company, KIND, e.boe_date, e.branch)
+        e.number = numbering.next_document_number(e.company, KIND, e.boe_date, e.branch, doc=e)
         _submitted(e, user)
         return
     stock_needs = [(ln.position, ln.item) for ln in lines if ln.item_id]
     accounts.require_accounts(e.company, user, stock_needs, needs=(accounts.STOCK,))
-    e.number = numbering.next_document_number(e.company, KIND, e.boe_date, e.branch)
+    e.number = numbering.next_document_number(e.company, KIND, e.boe_date, e.branch, doc=e)
     e.save(update_fields=["number"])
     gl, revalue, per_line = _plan(e)
     into_bins = _move_out_of_bond(e, lines, user) if kind == EX else []
