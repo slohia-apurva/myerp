@@ -9869,6 +9869,18 @@ export const MANUAL: Chapter[] = [
             different rate shows as a "(rate change)" line that changes only the
             value.
           </li>
+          <li>
+            Tick "Show Held Stock" to see, under "Closing", the stock kept aside
+            today under "Held Today": one line for each pick list or
+            manufacturing order still holding the item, with its sales order and
+            customer, batch, bin and bags, and the quantity held in "Out". "Open"
+            means the pick list is made but the goods are not picked yet;
+            "Picked" means the goods are picked and wait for the delivery note.
+            The last line, "Free to Use", is Closing less everything held. It
+            follows the "Warehouse", "Batch" and "Bin" choices, and shows only
+            when "To" is today. Held stock is still in the balance and value
+            until it is delivered or issued.
+          </li>
         </ul>
         <h3>Batch Cost</h3>
         <ul>
