@@ -732,7 +732,7 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
         if old is not None:
             kept_ids.add(old.pk)
         unit_row = ItemUnit.objects.filter(item=item, unit_id=line["unit"]).first()
-        if item.pk not in allowed and not o.lines.filter(item=item).exists():
+        if item.pk not in allowed and not (o.pk and o.lines.filter(item=item).exists()):
             problems.append(f"{item.name} is not bought from this supplier.")
         if unit_row is None:
             problems.append(f"Pick one of the units of {item.name}.")
