@@ -100,6 +100,22 @@ def test_items_to_make_or_without_supplier_are_noted_and_submit_goes_on(seller, 
     assert so["lines"][0]["cover"]["kind"] == "no_supplier"
 
 
+def test_preferred_supplier_not_listing_the_item_is_noted_and_submit_goes_on(seller, planned):  # noqa: F811
+    """Staging 2026-12-18: Submit failed with HTTP 500 when the item's Preferred
+    Supplier lists its products and this item is not one of them."""
+    from core.models import PartyProduct
+
+    w = planned
+    with use_tenant(w["tenant"]):
+        leaf = Item.objects.get(pk=w["tea"]).preferred_supplier
+        PartyProduct.objects.create(party=leaf, item_id=w["loose"])  # lists another item only
+    so = submit(seller, w, "25")
+    assert so["status"] == "ordered" and so["purchase_orders"] == []
+    [note] = so["shortages"]
+    assert note["action"] == "failed"
+    assert "is not bought from this supplier" in note["message"]
+
+
 def test_items_to_make_get_draft_orders_and_their_materials_are_planned(seller, owner, planned):  # noqa: F811, E501
     """Sidharth, 2026-12-08: a made item gets a draft manufacturing order (no Max
     Stock or Min Order Qty: the shortage plus Retention Sample Qty); its short
