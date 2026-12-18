@@ -136,6 +136,7 @@ const ItemGroupsPage = lazy(() =>
 const OwnerConsolePage = lazy(() =>
   import("./OwnerConsole").then((m) => ({ default: m.OwnerConsolePage })),
 );
+const PortsPage = lazy(() => import("./Ports").then((m) => ({ default: m.PortsPage })));
 const CountriesPage = lazy(() =>
   import("./Countries").then((m) => ({ default: m.CountriesPage })),
 );
@@ -513,6 +514,7 @@ type Page =
   | "migration"
   | "request-addition"
   | "countries"
+  | "ports"
   | "pin-codes"
   | "help"
   | "bins"
@@ -622,6 +624,7 @@ function routeFromHash(): Route {
       page === "migration" ||
       page === "request-addition" ||
       page === "countries" ||
+      page === "ports" ||
       page === "pin-codes"
         ? page
         : "home",
@@ -1533,6 +1536,8 @@ function Shell({
             <RequestAdditionPage />
           ) : page === "countries" && canSeeMasters ? (
             <CountriesPage session={session} />
+          ) : page === "ports" && canSeeMasters ? (
+            <PortsPage session={session} />
           ) : page === "pin-codes" && canSeeMasters ? (
             <PinCodesPage session={session} />
           ) : page === "hsn" && canSeeMasters ? (

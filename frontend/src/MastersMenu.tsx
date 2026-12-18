@@ -231,6 +231,7 @@ export function MastersMenu(props: {
           own && !!props.canSeePurchase,
         ],
         ["EPCG Licences", at("epcg-licences"), own && !!props.canSeePurchase],
+        ["Ports", "#/ports", see],
       ],
     ],
   ];

@@ -65,6 +65,8 @@ export type Item = {
   brand: number | null;
   brand_name: string | null;
   sales_description: string;
+  /** The customs wording on export documents; blank prints the sales name (Sidharth, 2026-12-17). */
+  export_description?: string;
   sales_unit: number | null;
   sales_unit_name: string | null;
   purchase_description: string;
@@ -981,6 +983,9 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                     ]}
                   />
                   {i.sales_description && <div className="rich">{i.sales_description}</div>}
+                  {i.export_description && (
+                    <SideRows rows={[["Export Description", i.export_description]]} />
+                  )}
                   <ViewNames rows={i.party_names} kind="Customer" />
                 </Fold>
                 <PricesView item={i} side="customer" />
@@ -1414,6 +1419,7 @@ function ItemForm(props: {
   const [notes, setNotes] = useState(from?.notes ?? "");
   const changeName = (v: string) => setName(v);
   const [salesText, setSalesText] = useState(from?.sales_description ?? "");
+  const [exportText, setExportText] = useState(from?.export_description ?? "");
   const [salesUnit, setSalesUnit] = useState(from?.sales_unit == null ? "" : String(from.sales_unit));
   const [buyText, setBuyText] = useState(from?.purchase_description ?? "");
   const [buyUnit, setBuyUnit] = useState(from?.purchase_unit == null ? "" : String(from.purchase_unit));
@@ -1616,6 +1622,7 @@ function ItemForm(props: {
       stock_report_customer: requestType !== "customer_provided" && reportTo ? Number(reportTo) : null,
       notes,
       sales_description: salesText,
+      export_description: exportText,
       sales_unit: salesUnit ? Number(salesUnit) : null,
       purchase_description: buyText,
       purchase_unit: buyUnit ? Number(buyUnit) : null,
@@ -2039,6 +2046,11 @@ function ItemForm(props: {
                 Sales Description
                 <textarea rows={5} maxLength={5000} value={salesText} onChange={(e) => setSalesText(e.target.value)} />
                 <span className="small">The wording customers see for this item on quotations, orders and sales bills. Plain text: on print it shows smaller, under the item name.</span>
+              </label>
+              <label className="wide">
+                Export Description
+                <textarea rows={2} maxLength={5000} value={exportText} onChange={(e) => setExportText(e.target.value)} />
+                <span className="small">The wording for customs on export invoices and packing lists, e.g. "Indian Black Tea (Assam CTC) in 2 g paper tubes". Blank: the sales name.</span>
               </label>
               <div className="item-switches wide">
                 <label className="check">

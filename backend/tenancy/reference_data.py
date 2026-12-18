@@ -315,3 +315,100 @@ def seed_reference(State, Country) -> None:
     State.objects.bulk_create([State(code=c, name=n) for c, n in STATES if c not in have])
     have = set(Country.objects.values_list("code", flat=True))
     Country.objects.bulk_create([Country(code=c, name=n) for c, n in COUNTRIES if c not in have])
+
+
+# A starter list of ports (Sidharth, 2026-12-17, export documents): Indian ports by
+# their customs code (1 sea, 2 land, 4 air, 6 inland container depot) and the
+# usual foreign ports by UN/LOCODE. Missing ones come through "Request Addition".
+PORTS = [
+    ("INNSA1", "Nhava Sheva (JNPT)", "sea"),
+    ("INBOM1", "Mumbai Sea", "sea"),
+    ("INMUN1", "Mundra", "sea"),
+    ("INKDL1", "Kandla (Deendayal)", "sea"),
+    ("INPAV1", "Pipavav", "sea"),
+    ("INHZA1", "Hazira", "sea"),
+    ("INCCU1", "Kolkata Sea", "sea"),
+    ("INHAL1", "Haldia", "sea"),
+    ("INMAA1", "Chennai Sea", "sea"),
+    ("INENR1", "Ennore (Kamarajar)", "sea"),
+    ("INKAT1", "Kattupalli", "sea"),
+    ("INVTZ1", "Visakhapatnam", "sea"),
+    ("INKRI1", "Krishnapatnam", "sea"),
+    ("INPRT1", "Paradip", "sea"),
+    ("INCOK1", "Cochin Sea", "sea"),
+    ("INTUT1", "Tuticorin", "sea"),
+    ("INMRM1", "Mormugao", "sea"),
+    ("INNML1", "New Mangalore", "sea"),
+    ("INDEL4", "Delhi Air", "air"),
+    ("INBOM4", "Mumbai Air", "air"),
+    ("INMAA4", "Chennai Air", "air"),
+    ("INCCU4", "Kolkata Air", "air"),
+    ("INBLR4", "Bengaluru Air", "air"),
+    ("INHYD4", "Hyderabad Air", "air"),
+    ("INAMD4", "Ahmedabad Air", "air"),
+    ("INCOK4", "Cochin Air", "air"),
+    ("INTKD6", "ICD Tughlakabad", "icd"),
+    ("INPPG6", "ICD Patparganj", "icd"),
+    ("INDER6", "ICD Dadri", "icd"),
+    ("INWFD6", "ICD Whitefield", "icd"),
+    ("INPTL2", "Petrapole", "land"),
+    ("INRXL2", "Raxaul", "land"),
+    ("DEHAM", "Hamburg", "sea"),
+    ("DEBRV", "Bremerhaven", "sea"),
+    ("DEFRA", "Frankfurt Airport", "air"),
+    ("NLRTM", "Rotterdam", "sea"),
+    ("BEANR", "Antwerp", "sea"),
+    ("GBFXT", "Felixstowe", "sea"),
+    ("GBLGP", "London Gateway", "sea"),
+    ("GBLHR", "London Heathrow Airport", "air"),
+    ("FRLEH", "Le Havre", "sea"),
+    ("ITGOA", "Genoa", "sea"),
+    ("ESVLC", "Valencia", "sea"),
+    ("ESBCN", "Barcelona", "sea"),
+    ("PLGDN", "Gdansk", "sea"),
+    ("TRMER", "Mersin", "sea"),
+    ("RUNVS", "Novorossiysk", "sea"),
+    ("RULED", "Saint Petersburg", "sea"),
+    ("AEJEA", "Jebel Ali", "sea"),
+    ("AEDXB", "Dubai", "air"),
+    ("SAJED", "Jeddah", "sea"),
+    ("OMSLL", "Salalah", "sea"),
+    ("IRBND", "Bandar Abbas", "sea"),
+    ("PKKHI", "Karachi", "sea"),
+    ("EGPSD", "Port Said", "sea"),
+    ("KEMBA", "Mombasa", "sea"),
+    ("ZADUR", "Durban", "sea"),
+    ("USNYC", "New York", "sea"),
+    ("USJFK", "New York JFK Airport", "air"),
+    ("USSAV", "Savannah", "sea"),
+    ("USHOU", "Houston", "sea"),
+    ("USLAX", "Los Angeles", "sea"),
+    ("USLGB", "Long Beach", "sea"),
+    ("CAVAN", "Vancouver", "sea"),
+    ("CAMTR", "Montreal", "sea"),
+    ("CNSHA", "Shanghai", "sea"),
+    ("CNNGB", "Ningbo", "sea"),
+    ("HKHKG", "Hong Kong", "sea"),
+    ("SGSIN", "Singapore", "sea"),
+    ("MYPKG", "Port Klang", "sea"),
+    ("LKCMB", "Colombo", "sea"),
+    ("BDCGP", "Chittagong", "sea"),
+    ("JPTYO", "Tokyo", "sea"),
+    ("JPYOK", "Yokohama", "sea"),
+    ("KRPUS", "Busan", "sea"),
+    ("AUSYD", "Sydney", "sea"),
+    ("AUMEL", "Melbourne", "sea"),
+    ("NZAKL", "Auckland", "sea"),
+]
+
+
+def seed_ports(Country, Port) -> None:
+    countries = dict(Country.objects.values_list("code", "pk"))
+    have = set(Port.objects.values_list("code", flat=True))
+    Port.objects.bulk_create(
+        [
+            Port(code=c, name=n, kind=k, country_id=countries[c[:2]])
+            for c, n, k in PORTS
+            if c not in have and c[:2] in countries
+        ]
+    )

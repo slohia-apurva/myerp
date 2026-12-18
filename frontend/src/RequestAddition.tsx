@@ -23,13 +23,14 @@ export type AdditionRequest = {
   seen: boolean;
 };
 
-export type Kind = "hsn" | "gst_rate" | "country" | "pin";
+export type Kind = "hsn" | "gst_rate" | "country" | "pin" | "port";
 
 export const REQUEST_LISTS = [
   { value: "hsn", label: "HSN or SAC code" },
   { value: "gst_rate", label: "GST rate" },
   { value: "country", label: "Country" },
   { value: "pin", label: "PIN code" },
+  { value: "port", label: "Port" },
 ];
 
 /** Opens the "Request Addition" screen in a new tab, the list (and a typed entry) filled in. */
@@ -51,6 +52,7 @@ const ENTRY_LABEL: Record<string, string> = {
   gst_rate: "GST Rate (%)",
   country: "Country Name",
   pin: "PIN Code",
+  port: "Port Code (e.g. DEHAM, INCCU1)",
 };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -131,12 +133,12 @@ export function RequestAdditionPage() {
                 <span className="req">{ENTRY_LABEL[kind]}</span>
                 <input required value={entry} onChange={(e) => setEntry(e.target.value)} />
               </label>
-              {(kind === "hsn" || kind === "country") && (
+              {(kind === "hsn" || kind === "country" || kind === "port") && (
                 <label>
-                  <span className="req">{kind === "hsn" ? "Description" : "2-Letter Country Code"}</span>
+                  <span className="req">{{ hsn: "Description", country: "2-Letter Country Code", port: "Port Name" }[kind]}</span>
                   <input
                     required
-                    maxLength={kind === "hsn" ? 500 : 2}
+                    maxLength={{ hsn: 500, country: 2, port: 100 }[kind]}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                   />

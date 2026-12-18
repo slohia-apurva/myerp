@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from core.api import EDIT, VIEW, Signed, _check
 from tenancy.context import require_tenant
-from tenancy.models import CentralRequest, Country, GstRate, HsnCode, PinCode, State
+from tenancy.models import CentralRequest, Country, GstRate, HsnCode, PinCode, Port, State
 
 
 class CentralRequestSerializer(serializers.ModelSerializer):
@@ -63,6 +63,19 @@ def clean_entry(data: dict) -> dict:
         if Country.objects.filter(code=code).exists():
             raise ValidationError({"description": [f"The code {code} is already in use."]})
         return {"entry": entry, "description": code}
+    if kind == CentralRequest.PORT:
+        code = entry.upper().replace(" ", "")
+        if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{3,4}", code):
+            raise ValidationError(
+                {"entry": ["A port code is 5 or 6 characters, such as DEHAM or INCCU1."]}
+            )
+        if not Country.objects.filter(code=code[:2]).exists():
+            raise ValidationError({"entry": [f"{code[:2]} is not a country code in the list."]})
+        if Port.objects.filter(code=code).exists():
+            raise ValidationError({"entry": [f"{code} is already in the ports list."]})
+        if not description:
+            raise ValidationError({"description": ["Give the port's name, such as Hamburg."]})
+        return {"entry": code, "description": description[:100]}
     if kind == CentralRequest.PIN:
         if not re.fullmatch(r"[1-9][0-9]{5}", entry):
             raise ValidationError({"entry": ["A PIN code is 6 digits."]})
@@ -144,6 +157,14 @@ def add_to_list(row: CentralRequest) -> None:
         )
     elif row.kind == CentralRequest.COUNTRY:
         Country.objects.get_or_create(code=row.description.upper(), defaults={"name": row.entry})
+    elif row.kind == CentralRequest.PORT:
+        Port.objects.get_or_create(
+            code=row.entry,
+            defaults={
+                "name": row.description.strip()[:100],
+                "country": Country.objects.get(code=row.entry[:2]),
+            },
+        )
     elif row.kind == CentralRequest.PIN:
         PinCode.objects.get_or_create(
             pin=row.entry,

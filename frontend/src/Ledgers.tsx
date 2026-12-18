@@ -37,6 +37,11 @@ export type Ledger = {
   account_number: string;
   ifsc: string;
   swift_code: string;
+  /** Exports (Sidharth, 2026-12-17): the bank's AD code and the bank abroad that receives foreign currency for it. */
+  ad_code?: string;
+  correspondent_bank?: string;
+  correspondent_swift?: string;
+  correspondent_account?: string;
   bank_branch: string;
   opening_amount: string;
   opening_side: Side;
@@ -585,6 +590,13 @@ function LedgerPanels(props: { ledger: Ledger; companyId: number }) {
             ["Account Number", l.account_number],
             ["IFSC", l.ifsc],
             ["SWIFT Code", l.swift_code],
+            ["AD Code", l.ad_code ?? ""],
+            [
+              "Correspondent Bank",
+              [l.correspondent_bank, l.correspondent_swift && `SWIFT ${l.correspondent_swift}`, l.correspondent_account && `A/c ${l.correspondent_account}`]
+                .filter(Boolean)
+                .join(" · "),
+            ],
             ["Branch", l.bank_branch],
             ["In Use", l.lock?.in_use.join(", ") ?? ""],
             ["Disabled", l.is_active ? "No" : "Yes"],
@@ -703,6 +715,10 @@ function LedgerForm(props: {
   const [ifsc, setIfsc] = useState(from?.ifsc ?? "");
   const [bankBranch, setBankBranch] = useState(from?.bank_branch ?? "");
   const [swiftCode, setSwiftCode] = useState(from?.swift_code ?? "");
+  const [adCode, setAdCode] = useState(from?.ad_code ?? "");
+  const [corrBank, setCorrBank] = useState(from?.correspondent_bank ?? "");
+  const [corrSwift, setCorrSwift] = useState(from?.correspondent_swift ?? "");
+  const [corrAccount, setCorrAccount] = useState(from?.correspondent_account ?? "");
   const [openingAmount, setOpeningAmount] = useState(l && Number(l.opening_amount) ? l.opening_amount : "");
   const [openingSide, setOpeningSide] = useState<Side>(l?.opening_side ?? "dr");
   const groupOf = (id: string) => props.groups.find((g) => String(g.group.id) === id)?.group;
@@ -809,6 +825,10 @@ function LedgerForm(props: {
       ifsc,
       bank_branch: bankBranch,
       swift_code: swiftCode,
+      ad_code: adCode,
+      correspondent_bank: corrBank,
+      correspondent_swift: corrSwift,
+      correspondent_account: corrAccount,
       bill_wise: billWise,
       currency: foreign ? currency : null,
       ...(isParty
@@ -1207,6 +1227,24 @@ function LedgerForm(props: {
             <label>
               SWIFT Code
               <input value={swiftCode} maxLength={11} onChange={(e) => setSwiftCode(e.target.value.toUpperCase())} />
+            </label>
+            <label>
+              AD Code
+              <input value={adCode} maxLength={14} inputMode="numeric" onChange={(e) => setAdCode(e.target.value.replace(/\D/g, ""))} />
+              <span className="small">For exports: the authorised dealer code the bank gives (7 or 14 digits).</span>
+            </label>
+            <label>
+              Correspondent Bank
+              <input value={corrBank} maxLength={100} placeholder="Citibank N.A. New York" onChange={(e) => setCorrBank(e.target.value)} />
+              <span className="small">The bank abroad that receives foreign currency for this account; printed for buyers who pay by wire.</span>
+            </label>
+            <label>
+              Correspondent SWIFT
+              <input value={corrSwift} maxLength={11} onChange={(e) => setCorrSwift(e.target.value.toUpperCase())} />
+            </label>
+            <label>
+              Account With Correspondent
+              <input value={corrAccount} maxLength={34} onChange={(e) => setCorrAccount(e.target.value)} />
             </label>
           </div>,
         )}

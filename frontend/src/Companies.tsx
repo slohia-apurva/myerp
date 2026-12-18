@@ -144,6 +144,8 @@ export type Company = Contact & {
   payment_ledger_name: string;
   /** For the "Scan to pay" UPI QR code on sales orders. */
   upi_id: string;
+  /** Exports (Sidharth, 2026-12-17): the company claims RoDTEP; the export papers say so. */
+  claim_rodtep?: boolean;
   /** Entry types that cannot be submitted without an attachment. */
   attachments_required: string[];
   cleaning_checklist: string;
@@ -351,6 +353,7 @@ const CERTIFICATE_KINDS: [string, string][] = [
   ["iso", "ISO certificate"],
   ["fssc", "FSSC 22000"],
   ["lut", "LUT for exports"],
+  ["rcmc", "RCMC (export promotion council)"],
   ["factory", "Factory licence"],
   ["pollution", "Pollution control consent"],
   ["trade", "Shop / trade licence"],
@@ -645,6 +648,7 @@ function CompanyForm(props: {
   const [printGanesha, setPrintGanesha] = useState(from?.print_ganesha ?? false);
   const [payLedger, setPayLedger] = useState(c?.payment_ledger ? String(c.payment_ledger) : "");
   const [upiId, setUpiId] = useState(c?.upi_id ?? "");
+  const [claimRodtep, setClaimRodtep] = useState(!!c?.claim_rodtep);
   const [cleaning, setCleaning] = useState(c?.cleaning_checklist ?? "");
   const [banks, setBanks] = useState<{ value: string; label: string }[]>([]);
   const loadBanks = useCallback(
@@ -695,7 +699,7 @@ function CompanyForm(props: {
       multi_currency: multiCurrency,
       print_ganesha: printGanesha,
       deduct_194q: deduct194q,
-      ...(c ? { attachments_required: needFile, payment_ledger: payLedger ? Number(payLedger) : null, upi_id: upiId, cleaning_checklist: cleaning } : {}),
+      ...(c ? { attachments_required: needFile, payment_ledger: payLedger ? Number(payLedger) : null, upi_id: upiId, claim_rodtep: claimRodtep, cleaning_checklist: cleaning } : {}),
       ...(!c && modules ? { modules } : {}),
       ...(c ? {} : abbr ? { abbr } : {}),
     };
@@ -879,6 +883,14 @@ function CompanyForm(props: {
             <p className="small">
               Sales orders print this bank account (bank, account number, IFSC) under "Payment Details",
               with a "Scan to pay" QR code for the UPI ID that fills in the order total.
+            </p>
+            <label className="check">
+              <input type="checkbox" checked={claimRodtep} onChange={(e) => setClaimRodtep(e.target.checked)} />
+              Claim RoDTEP On Exports
+            </label>
+            <p className="small">
+              Export invoices then declare that RoDTEP is claimed, and the customs agent's Shipping Instructions say
+              "RoDTEP: Yes".
             </p>
           </>
         )}
@@ -1299,6 +1311,10 @@ function Overview({ detail }: { detail: Detail }) {
               <dd>
                 {[c.payment_ledger_name, c.upi_id && `UPI ${c.upi_id}`].filter(Boolean).join(" · ") || "Not printed"}
               </dd>
+            </div>
+            <div>
+              <dt>Claim RoDTEP On Exports</dt>
+              <dd>{c.claim_rodtep ? "Yes" : "No"}</dd>
             </div>
             {c.modules.includes("production") && (
               <div>

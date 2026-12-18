@@ -128,6 +128,34 @@ class Country(models.Model):
         return self.name
 
 
+class Port(models.Model):
+    """A sea port, airport, inland container depot or land border post that goods
+    are shipped from or to (Sidharth, 2026-12-17, export documents). One central
+    list for every tenant. Indian ports carry their customs code (INCCU1 Kolkata
+    Sea, INDEL4 Delhi Air); others their UN/LOCODE (DEHAM Hamburg). Both start
+    with the country's 2-letter code."""
+
+    SEA, AIR, ICD, LAND = "sea", "air", "icd", "land"
+    KINDS = [
+        (SEA, "Sea port"),
+        (AIR, "Airport"),
+        (ICD, "Inland container depot"),
+        (LAND, "Land border"),
+    ]
+
+    code = models.CharField(max_length=6, unique=True)
+    name = models.CharField(max_length=100)
+    country = models.ForeignKey(Country, on_delete=models.PROTECT, related_name="ports")
+    kind = models.CharField(max_length=4, choices=KINDS, default=SEA)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["code"]
+
+    def __str__(self) -> str:
+        return f"{self.code} · {self.name}"
+
+
 class PinCode(models.Model):
     """An Indian PIN code with its city and state. One central list for every
     tenant; typing a PIN on a party form fills the state from it. Loaded with
@@ -333,20 +361,22 @@ class CentralRequest(models.Model):
     team adds the entry on the Central screen and marks the request Added."""
 
     HSN, GST_RATE = "hsn", "gst_rate"
-    COUNTRY, PIN = "country", "pin"
+    COUNTRY, PIN, PORT = "country", "pin", "port"
     KINDS = [
         (HSN, "HSN or SAC code"),
         (GST_RATE, "GST rate"),
         (COUNTRY, "Country"),
         (PIN, "PIN code"),
+        (PORT, "Port"),
     ]
     OPEN, ADDED, DECLINED = "open", "added", "declined"
     STATUSES = [(OPEN, "Open"), (ADDED, "Added to the list"), (DECLINED, "Not needed")]
 
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="central_requests")
     kind = models.CharField(max_length=12, choices=KINDS)
-    # The HSN code, GST rate, country name or PIN asked for. A country's 2-letter code is
-    # kept in `description`; a PIN's city and GST state code in `city` and `state_code`.
+    # The HSN code, GST rate, country name, PIN or port code asked for. A country's 2-letter
+    # code is kept in `description`, as is a port's name; a PIN's city and GST state code in
+    # `city` and `state_code`.
     entry = models.CharField(max_length=40)
     description = models.CharField(max_length=500, blank=True)
     note = models.TextField(blank=True)

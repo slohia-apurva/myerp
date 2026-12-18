@@ -1,4 +1,4 @@
-"""Places as tenants see them: countries and PIN codes, kept centrally in the
+"""Places as tenants see them: countries, ports and PIN codes, kept centrally in the
 platform database (read-only here). A PIN lookup gives the city, the state and
 the couriers that deliver there, to fill a party's address as it is typed."""
 
@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.api import VIEW, Signed, _check
-from tenancy.models import Country, PinCode
+from tenancy.models import Country, PinCode, Port
 
 
 class CountryListView(APIView):
@@ -20,6 +20,33 @@ class CountryListView(APIView):
         _check(request, VIEW)
         rows = Country.objects.filter(is_active=True)
         return Response([{"code": c.code, "name": c.name} for c in rows])
+
+
+class PortListView(APIView):
+    """GET ?q=words: the central ports list (Sidharth, 2026-12-17), searched by code,
+    name or country; every active port when nothing is typed (the list is short)."""
+
+    permission_classes = [Signed]
+
+    def get(self, request):
+        _check(request, VIEW)
+        rows = Port.objects.filter(is_active=True).select_related("country")
+        for word in request.query_params.get("q", "").split():
+            rows = rows.filter(
+                Q(code__icontains=word) | Q(name__icontains=word) | Q(country__name__icontains=word)
+            )
+        return Response(
+            [
+                {
+                    "code": p.code,
+                    "name": p.name,
+                    "country": p.country.name,
+                    "kind": p.kind,
+                    "kind_label": p.get_kind_display(),
+                }
+                for p in rows[:LIST_LIMIT]
+            ]
+        )
 
 
 PICK_LIMIT = 30
