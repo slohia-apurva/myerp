@@ -48,6 +48,9 @@ RCM_IGST = "rcm_igst"
 GST_GOODS_NOT_RECEIVED = "gst_goods_not_received"
 EXCHANGE_DIFFERENCE = "exchange_difference"
 BANK_CHARGES = "bank_charges"
+# TDS our customers deducted on what they paid us: claimed against our own tax
+# once it shows in Form 26AS (Receipt entry, 2026-12-18).
+TDS_RECEIVABLE = "tds_receivable"
 # Duty and import IGST on a bill of entry, until the ICEGATE challan is paid.
 CUSTOMS_DUTY_PAYABLE = "customs_duty_payable"
 
@@ -75,6 +78,7 @@ SYSTEM_LEDGERS = {
     GST_GOODS_NOT_RECEIVED: ("Input GST on Goods not Received", "other_current_assets"),
     EXCHANGE_DIFFERENCE: ("Exchange Gain or Loss", "other_expenses"),
     BANK_CHARGES: ("Bank Charges", "finance_costs"),
+    TDS_RECEIVABLE: ("TDS Receivable", "loans_advances_asset"),
 }
 
 # Made with every company; their names cannot change, their group can.

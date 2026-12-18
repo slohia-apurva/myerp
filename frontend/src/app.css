@@ -7399,6 +7399,14 @@ table.pay-bills td .small {
 table.pay-bills td.num input {
   width: 96px;
 }
+/* Receipt "Invoices Received": the TDS cell holds the section picker over its amount. */
+table.pay-bills td.tds-cell {
+  min-width: 190px;
+}
+table.pay-bills td.tds-cell input {
+  width: 100%;
+  margin-top: 4px;
+}
 
 /* Cheapest–dearest batch on a small second line under Cost / Unit, only when they differ
    (Sidharth, 2026-12-16, preview mockups/batch-cost/6). */

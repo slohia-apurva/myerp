@@ -1201,6 +1201,12 @@ def _cancel(inv: SalesInvoice, user, reason: str) -> None:
         raise ValidationError(
             {"detail": f"Cancel credit note {numbers} first: it is against this invoice."}
         )
+    from selling.receipts import covering as received_by
+
+    if received := received_by(inv):
+        raise ValidationError(
+            {"detail": f"Receipt {received} is against this invoice; cancel it first."}
+        )
     inv.credit_notes.filter(status=CreditNote.DRAFT).update(
         status=CreditNote.CANCELLED, cancel_reason=f"Invoice cancelled: {reason}"[:200]
     )

@@ -96,3 +96,15 @@ locks.register("unit", lambda unit: _line_credit_notes(unit=unit))
 locks.register("ledger", lambda ledger: _credit_notes(customer=ledger))
 locks.register("party", lambda party: _credit_notes(customer__party=party))
 locks.register("branch", lambda branch: _credit_notes(bill_from=branch))
+
+
+def _receipts(**where) -> str:
+    from selling.models import Receipt
+
+    rows = Receipt.objects.filter(**where).exclude(status=Receipt.DRAFT)
+    return locks._count(rows.distinct(), "receipt")
+
+
+locks.register("ledger", lambda ledger: _receipts(customer=ledger))
+locks.register("ledger", lambda ledger: _receipts(received_in=ledger))
+locks.register("branch", lambda branch: _receipts(branch=branch))

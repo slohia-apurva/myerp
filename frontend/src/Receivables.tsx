@@ -13,6 +13,7 @@ import { Pager, type Paged } from "./Pager";
 import { FragmentRows, StatementMail } from "./Payables";
 import { excelItem, useServerSearch, type ReportColumn } from "./PurchaseReports";
 import { dmy, rupees } from "./Reports";
+import { makeReceipt } from "./Receipts";
 
 /** Reports › Sales › Accounts Receivable (Sidharth, 2026-11-28, previews mockups/accounts-receivable/1
  * to 4): what each customer owes the company, invoice by invoice, aged by days past the due date, with
@@ -85,7 +86,7 @@ const amount = (v: string) => (Number(v) ? rupees(v) : "");
 const days = (n: number) => (n > 60 ? <span className="late">{n}</span> : n || "");
 const bucketName = (labels: string[], i: number, byBill: boolean) => (i === 0 && !byBill ? labels[0] : `${labels[i]} days`);
 
-export function ReceivablesPage({ companyId, canMail }: { companyId: number; canMail: boolean }) {
+export function ReceivablesPage({ companyId, canMail, canReceive = false }: { companyId: number; canMail: boolean; canReceive?: boolean }) {
   const [asOn, setAsOn] = useKept("Receivables.asOn", today());
   const [view, setView] = useKept("Receivables.view", "customers");
   const [ageBy, setAgeBy] = useKept("Receivables.ageBy", "due");
@@ -101,6 +102,7 @@ export function ReceivablesPage({ companyId, canMail }: { companyId: number; can
   const [picked, setPicked] = useKept<number | null>("Receivables.picked", null);
   // Invoices ticked to receive: id -> balance, kept across pages.
   const [ticked, setTicked] = useKept<Record<string, string>>("Receivables.ticked", {});
+  const [making, setMaking] = useState(false);
   // The report is kept with the view it was read for: right after the View changes, the rows
   // still on hand have the other view's shape, and drawing them as this view's crashed the screen.
   const [got, setGot] = useState<{ view: string; report: Report<CustomerRow | BillRow> } | null>(null);
@@ -470,7 +472,21 @@ export function ReceivablesPage({ companyId, canMail }: { companyId: number; can
           <button type="button" className="link" onClick={() => setTicked({})}>
             Clear Ticks
           </button>
-          <button type="button" disabled title="Comes with the Receipt entry">
+          <button
+            type="button"
+            disabled={!canReceive || making}
+            title={canReceive ? "A draft receipt for the ticked invoices of one customer" : "Your role does not make receipts"}
+            onClick={async () => {
+              setMaking(true);
+              setError("");
+              try {
+                await makeReceipt(companyId, tickedIds);
+              } catch (err) {
+                setError(err);
+              }
+              setMaking(false);
+            }}
+          >
             Make Receipt
           </button>
         </div>
@@ -545,7 +561,7 @@ export function ReceivablesPage({ companyId, canMail }: { companyId: number; can
           <Pager data={data} noun={bills ? "bills" : "customers"} onPage={setPage} />
           <p className="small no-print">
             {bills
-              ? 'Tick invoices to see what they come to; "Make Receipt" will use the ticks once the Receipt entry is built. The grey line under an amount names what made it: the credit note numbers, and later the receipts with any TDS the customer deducted. Click an invoice number to open the sales invoice.'
+              ? 'Tick invoices of one customer and click "Make Receipt" for a draft receipt against them. The grey line under an amount names what made it: the credit note numbers, and the receipts with any TDS the customer deducted. Click an invoice number to open the sales invoice.'
               : 'Click a customer to see its ageing at the right. Due dates come from each invoice\'s credit term. Balance is the invoice amount less credit notes and receipts set against it; bills brought from the old books are included. "Over Limit" marks a customer whose Total Due is above the credit limit on its ledger. The totals cover every page.'}
           </p>
         </div>

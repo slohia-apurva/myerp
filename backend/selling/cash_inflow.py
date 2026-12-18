@@ -14,9 +14,9 @@ weeks ahead, in three kinds:
   orders, valued the same way, due the credit days after "Delivery By".
 
 Invoices whose date has passed are "Overdue"; an estimate whose date has passed
-falls in the first week. Lines due after the weeks asked for are "Later". Receipts
-come with the Receipt entry: until then nothing is taken off for money received,
-and "Avg Days to Pay" waits for it too.
+falls in the first week. Lines due after the weeks asked for are "Later". Money
+received (selling/receipts.py, with the customer's TDS) comes off the invoices
+as on Accounts Receivable; "Avg Days to Pay" is still to come.
 
 One row per customer against the weeks (25 a page, searches, sorts, ?all=1 for
 Print, PDF and Excel); ?lines=<customer> gives that customer's lines.

@@ -36,6 +36,13 @@ def _credit_notes(company):
     return rows.filter(company=company) if company else rows
 
 
+def _receipts(company):
+    from selling.models import Receipt
+
+    rows = Receipt.objects.all()
+    return rows.filter(company=company) if company else rows
+
+
 def _material_requests(company):
     rows = MaterialRequest.objects.all()
     return rows.filter(company=company) if company else rows
@@ -47,6 +54,8 @@ register_entries(
     lambda c: _material_requests(c).count(),
     lambda c: _material_requests(c).delete(),
 )
+# Receipts point at invoices, so they go before them.
+register_entries("Receipts", lambda c: _receipts(c).count(), lambda c: _receipts(c).delete())
 # Credit notes point at invoices, invoices at delivery notes, notes at pick lists,
 # and those at sales orders,
 # so they go first.

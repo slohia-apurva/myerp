@@ -34,6 +34,7 @@ SEE = {
     "quality_inspection": ("quality.view", "purchase.view", "stock.view"),
     "tds_adjustment": ("accounts.view",),
     "payment": ("accounts.view",),
+    "receipt": ("accounts.view",),
     "tds_payment": ("accounts.view",),
     "sales_order": ("sales.view",),
     "pick_list": ("sales.view", "stock.view"),
@@ -76,6 +77,7 @@ SHORT = {
     "quality_inspection": "QC",
     "tds_adjustment": "TDS Adjustment",
     "payment": "Payment",
+    "receipt": "Receipt",
     "tds_payment": "TDS Payment",
     "sales_order": "SO",
     "pick_list": "Pick List",
@@ -100,7 +102,6 @@ PURCHASE_CHAIN = [
     "debit_note",
 ]
 SALES_CHAIN = ["sales_order", "pick_list", "delivery_note", "sales_invoice", "credit_note"]
-RECEIPT_LATER = "not built yet: money received against this invoice will show here"
 
 
 def _date(obj):
@@ -489,7 +490,7 @@ def _so(o):
             "Returns and Receipts",
             [
                 ("credit_note", CreditNote.objects.filter(invoice__in=invoices)),
-                ("later", "Receipt", RECEIPT_LATER),
+                ("receipt", _receipts_for(invoices)),
             ],
         ),
     ]
@@ -542,9 +543,26 @@ def _si(inv):
         ),
         (
             "Returns and Receipts",
-            [("credit_note", inv.credit_notes.all()), ("later", "Receipt", RECEIPT_LATER)],
+            [("credit_note", inv.credit_notes.all()), ("receipt", _receipts_for([inv]))],
         ),
         _expense_group(inv),
+    ]
+
+
+def _receipts_for(invoices):
+    from selling.models import Receipt
+
+    return Receipt.objects.filter(lines__invoice__in=invoices).distinct()
+
+
+def _rv(r):
+    from selling.models import SalesInvoice
+
+    return [], [
+        (
+            "For Invoices",
+            [("sales_invoice", SalesInvoice.objects.filter(receipt_lines__receipt=r).distinct())],
+        )
     ]
 
 
@@ -661,6 +679,7 @@ def _models():
         DeliveryNote,
         MaterialRequest,
         PickList,
+        Receipt,
         SalesInvoice,
         SalesOrder,
     )
@@ -678,6 +697,7 @@ def _models():
         "debit_note": (DebitNote, _dn_buy),
         "tds_adjustment": (TdsAdjustment, _tdsa),
         "payment": (Payment, _pv),
+        "receipt": (Receipt, _rv),
         "tds_payment": (TdsPayment, lambda p: ([], [])),
         "sales_order": (SalesOrder, _so),
         "pick_list": (PickList, _pick),
@@ -794,7 +814,7 @@ def _party_groups(company, party):
     )
     from core.models import Ledger
     from manufacturing.models import ManufacturingOrder
-    from selling.models import CreditNote, DeliveryNote, SalesInvoice, SalesOrder
+    from selling.models import CreditNote, DeliveryNote, Receipt, SalesInvoice, SalesOrder
     from stock.models import CustomerStock
 
     ledgers = list(Ledger.objects.filter(company=company, party=party))
@@ -838,7 +858,7 @@ def _party_groups(company, party):
                 ),
                 ("tds_adjustment", by(TdsAdjustment, "supplier"), "supplier"),
                 ("payment", by(Payment, "supplier"), "supplier"),
-                ("later", "Receipt", "not built yet"),
+                ("receipt", by(Receipt, "customer"), "customer"),
             ],
         ),
     ]

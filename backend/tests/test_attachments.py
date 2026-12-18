@@ -136,6 +136,7 @@ def test_a_company_can_need_a_file_before_submit(owner, buyer, world, alpha):  #
         "sales_invoice",
         "credit_note",
         "material_request",
+        "receipt",
         "stock_transfer",
         "stock_receipt",
         "stock_delivery",
