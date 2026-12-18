@@ -54,7 +54,7 @@ from core.price_lists import TYPED, check_rate, find_price, find_rate, is_locked
 from core.price_lists import source_words as price_source_words
 from core.terms import terms_for
 from posting.models import GLEntry
-from selling import closing, export_licences, stock
+from selling import closing, export_licences, order_currency, stock
 from selling.models import (
     DeliveryNote,
     DeliveryNoteLine,
@@ -155,6 +155,9 @@ def _line_out(ln: SalesOrderLine, held: dict[int, Decimal] | None = None) -> dic
         "sgst": str(ln.sgst),
         "igst": str(ln.igst),
         "amount": str(ln.amount),
+        # An order in the customer's currency: the rate typed and the value in it.
+        "fc_rate": _plain(ln.fc_rate) if ln.fc_rate is not None else None,
+        "fc_amount": str(ln.fc_amount) if ln.fc_amount is not None else None,
         "delivered_qty": _plain(ln.delivered_qty),
         "pending_qty": _plain(ZERO if ln.closed_at else max(ln.qty - ln.delivered_qty, ZERO)),
         "stock": ln.item.maintain_stock,
@@ -290,6 +293,12 @@ def _order_out(o: SalesOrder, lines: bool = True) -> dict:
         "total": str(o.total),
         "currency": "INR",
         "currency_symbol": "₹",
+        # Sold in the customer's currency (selling/order_currency.py): the amounts
+        # above are rupees at the booking rate.
+        "order_currency": o.currency,
+        "exchange_rate": _plain(o.exchange_rate) if o.exchange_rate is not None else None,
+        "fc_total": str(o.fc_total),
+        "export_details": o.export_details,
         "cancel_reason": o.cancel_reason,
         "created_by_name": o.created_by.display_name if o.created_by else "",
         "created_by_email": o.created_by.email if o.created_by else "",
@@ -552,6 +561,12 @@ class OrderSerializer(serializers.Serializer):
     notes = serializers.CharField(required=False, allow_blank=True)
     lines = LineSerializer(many=True)
     charges = ChargeSerializer(many=True, required=False)
+    # Overseas customers sold to in their currency: rupees for one unit of it,
+    # as expected at booking, and the shipment terms for the Proforma Invoice.
+    exchange_rate = serializers.DecimalField(
+        max_digits=18, decimal_places=9, required=False, allow_null=True
+    )
+    export_details = serializers.DictField(required=False, default=dict)
     in_place = serializers.BooleanField(required=False, default=False)
     submit = serializers.BooleanField(required=False, default=False)
 
@@ -655,6 +670,25 @@ def _save_order(o: SalesOrder, data: dict) -> None:
     if errors:
         raise ValidationError(errors)
 
+    currency = order_currency.order_currency(customer)
+    foreign = currency != "INR"
+    booking = data.get("exchange_rate") if foreign else None
+    if foreign:
+        why = order_currency.check_rate(currency, booking)
+        if why:
+            errors["exchange_rate"] = why
+        if data.get("charges"):
+            errors["charges"] = [
+                f"An order in {currency} takes no charges: put freight and insurance in the "
+                'price and their estimates under "Export Details".'
+            ]
+        try:
+            details = order_currency.clean(data.get("export_details") or {}, data["order_date"])
+        except ValidationError as e:
+            errors.update(e.detail)
+    if errors:
+        raise ValidationError(errors)
+
     with_gst = charges_gst(party)
     bill = _party_address(bill_place) if bill_place else {}
     supply = place_state(party.state_code, bill)
@@ -700,7 +734,14 @@ def _save_order(o: SalesOrder, data: dict) -> None:
         if problems:
             line_errors.append(f"Line {n}: " + " ".join(problems))
             continue
-        taxable = _money(line["qty"] * line["rate"])
+        fc_rate = fc_amount = None
+        rate = line["rate"]
+        if foreign:
+            # The rate is typed in the order's currency; rupees at the booking rate.
+            fc_rate = line["rate"]
+            rate, taxable, fc_amount = order_currency.to_rupees(fc_rate, line["qty"], booking)
+        else:
+            taxable = _money(line["qty"] * rate)
         tax = _money(taxable * gst / 100)
         cgst, sgst, igst = _split(tax, interstate)
         rows.append(
@@ -710,7 +751,9 @@ def _save_order(o: SalesOrder, data: dict) -> None:
                 description=_description(line.get("description"), item),
                 unit_id=line["unit"],
                 qty=line["qty"],
-                rate=line["rate"],
+                rate=rate,
+                fc_rate=fc_rate,
+                fc_amount=fc_amount,
                 rate_source=source[:80],
                 taxable=taxable,
                 gst_rate=gst,
@@ -770,6 +813,9 @@ def _save_order(o: SalesOrder, data: dict) -> None:
     o.interstate = interstate
     o.bill_and_hold = bool(data.get("bill_and_hold"))
     o.in_place = bool(data.get("in_place"))
+    o.currency, o.exchange_rate = currency, booking
+    o.export_details = details if foreign else {}
+    o.fc_total = sum((r.fc_amount for r in rows), ZERO) if foreign else ZERO
     if o.in_place:
         from selling import in_place
 
@@ -1647,3 +1693,21 @@ class CreditView(APIView):
         except ArithmeticError:
             total = ZERO
         return Response({"warning": credit_note(customer, total)})
+
+
+class ExportStartView(APIView):
+    """GET ?customer=ID: the currency an order to this customer is in, and the
+    Export Details a new order to them starts with (selling/order_currency.py)."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, VIEW)
+        company = _company(request, pk)
+        customer = _customer(company, request.query_params.get("customer"))
+        return Response(
+            {
+                "currency": order_currency.order_currency(customer),
+                "export_details": order_currency.prefill(customer, company.pk),
+            }
+        )

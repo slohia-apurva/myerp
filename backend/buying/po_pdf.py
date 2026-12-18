@@ -253,6 +253,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     for pairs in (
         [("GSTIN", lh.get("gstin")), ("PAN", lh.get("pan"))],
         [("CIN", lh.get("cin")), ("FSSAI", lh.get("fssai")), ("IEC", is_import and lh.get("iec"))],
+        [("RCMC", is_import and lh.get("rcmc"))],
     ):
         if f := facts(pairs):
             lh_html.append(f)
@@ -264,6 +265,10 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             style("no", S.NUMBER, 13, bold, INK, "right"),
         ),
         Paragraph(f"Date {_dmy(o['order_date'])}", style("dt", S.DATE, 13, align="right")),
+        *(
+            Paragraph(t(x), style("tl", S.DATE, 13, align="right"))
+            for x in o.get("title_lines") or []
+        ),
     ]
     if o.get("revision") and o.get("revised_at"):
         # Changed after Submit (Sidharth, 2026-12-07): "Revised 1 · 07-12-2026".
@@ -419,7 +424,11 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         k_sup = k_bill = k_ship = ["gstin", "fssai", "contact", "phone", "email"]
     gap = 10
     cw = (width - 2 * gap) / 3
-    if sale:
+    if o.get("cards"):
+        # Three boxes of the print's own choosing: (title, name, place, keys),
+        # e.g. a proforma's Buyer, Consignee and Notify Party.
+        boxes = [card(*o["cards"][0]), "", card(*o["cards"][1]), "", card(*o["cards"][2])]
+    elif sale:
         s1, s2, s3 = o.get("box_titles") or ("Customer", "Bill From", "Ship To")
         boxes = [
             card(s1, party_name, ab.get("customer"), k_sup),
@@ -491,7 +500,10 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     def il(k):
         return imp.get(f"{k}_label") or ""
 
-    if is_import:
+    if o.get("print_meta") is not None:
+        meta = [(k, t(v)) for k, v in o["print_meta"]]
+        per_row = 4
+    elif is_import:
         meta = [
             ("Currency", t(f"{o['currency']} ({sym})")),
             (
@@ -509,9 +521,6 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             ("Insurance By", t(il("insurance_by"))),
             ("Our Contact", our),
         ]
-        per_row = 4
-    elif o.get("print_meta") is not None:
-        meta = [(k, t(v)) for k, v in o["print_meta"]]
         per_row = 4
     elif sale:
         po = o.get("customer_po_no") or ""
@@ -822,7 +831,12 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             Spacer(1, S.GAP),
             _payment_box(o["payment"], left_w + 100, t, style, lab, c, bold, compact=True),
         ]
-    if is_import:
+    if o.get("after_words"):
+        # More paragraphs under the amount in words (a proforma's advance due).
+        for label, text in o["after_words"]:
+            left_parts += [Spacer(1, S.GAP), Paragraph(t(label).upper(), lab)]
+            left_parts.append(Paragraph(t(text), body))
+    if is_import and not sale:
         left_parts.append(
             Paragraph(
                 "No GST on this order: import IGST and customs duty are paid on the bill of entry.",
@@ -1328,7 +1342,7 @@ def _payment_box(pay: dict, width: float, t, style, lab, c, bold: str, compact=F
             ]
         )
     )
-    words = [Paragraph("PAYMENT DETAILS", lab), Spacer(1, 3), facts]
+    words = [Paragraph(t(pay.get("title") or "PAYMENT DETAILS"), lab), Spacer(1, 3), facts]
     qr_cell = ""
     if pay.get("upi_url"):
         qr = QrCodeWidget(pay["upi_url"])

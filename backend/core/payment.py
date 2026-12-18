@@ -35,9 +35,22 @@ def details(
             ("IFSC", bank.ifsc),
         ]
         if abroad:
+            # A buyer abroad wires the money: SWIFT, our bank's AD code and the
+            # correspondent bank the payment goes through (Sidharth, 2026-12-17).
             rows.append(("SWIFT Code", bank.swift_code))
+            rows.append(("AD Code", bank.ad_code))
+            via = " · ".join(
+                x
+                for x in [
+                    bank.correspondent_bank,
+                    bank.correspondent_swift and f"SWIFT {bank.correspondent_swift}",
+                    bank.correspondent_account and f"A/c {bank.correspondent_account}",
+                ]
+                if x
+            )
+            rows.append(("Correspondent", via))
     out = {"rows": rows}
-    if company.upi_id:
+    if company.upi_id and not abroad:
         rows.append(("UPI ID", company.upi_id))
         query = {"pa": company.upi_id, "pn": company.name[:50], "cu": "INR"}
         if amount and amount > 0:
