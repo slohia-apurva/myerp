@@ -1692,6 +1692,16 @@ export const MANUAL: Chapter[] = [
           before.
         </p>
         <p>
+          Use the 8-digit HSN code wherever there is one; it is the code that
+          prints on orders, receipts, bills and invoices. Once an item has
+          entries its "HSN code" is locked, with one exception: a shorter code
+          (such as 090240) can still move to an 8-digit code that starts with
+          the same digits (such as 09024020), on the form or by "Export to
+          Excel", changing the "HSN" column and "Import from Excel". Entries
+          already made keep the code they were made with; new entries use the
+          8-digit code. Any other change to the code is refused.
+        </p>
+        <p>
           Items are never deleted: click "Edit", tick "Disabled" and "Save" to
           stop using one (untick it to bring it back). Use "Duplicate" to start
           a new item from an existing one; barcodes are not copied, and under

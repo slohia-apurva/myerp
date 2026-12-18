@@ -248,3 +248,35 @@ def test_unit_and_group_pickers_skip_the_in_use_checks(accountant):
     rich = next(g for g in rich if g["name"] == "Spices")
     assert rich["lock"] == {"in_use": [], "locked": []}
     assert rich["accounts"] == []
+
+
+def test_an_item_in_use_moves_to_a_finer_hsn_code(accountant, company, alpha):
+    """Sidharth 2026-12-17: items move from 6-digit to 8-digit HSN codes even after
+    entries, on the form and by Excel re-import; any other HSN change stays refused."""
+    from tenancy.models import HsnCode
+
+    for code in ("090240", "09024020", "09024030", "09101110"):
+        HsnCode.objects.get_or_create(hsn_code=code, defaults={"description": code})
+    item, _ = make_item(accountant)
+    url = f"items/{item['id']}/"
+    assert call(accountant, "patch", url, {"hsn": "090240"}).status_code == 200
+
+    fn = lambda record: "2 stock entries"  # noqa: E731
+    locks.register("item", fn)
+    try:
+        lock = call(accountant, "get", url).json()["lock"]
+        assert "hsn" not in lock["locked"] and "stock_unit" in lock["locked"]
+
+        other = call(accountant, "patch", url, {"hsn": "09101110"})
+        assert other.status_code == 400
+        assert "starts with 090240" in other.json()["hsn"][0]
+
+        finer = call(accountant, "patch", url, {"hsn": "09024020"})
+        assert finer.status_code == 200, finer.json()
+        assert finer.json()["hsn"] == "09024020"
+
+        # Now 8 digits: the code is locked like any other key field.
+        assert "hsn" in call(accountant, "get", url).json()["lock"]["locked"]
+        assert call(accountant, "patch", url, {"hsn": "09024030"}).status_code == 400
+    finally:
+        locks._USES["item"].remove(fn)

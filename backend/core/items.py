@@ -323,6 +323,13 @@ class ItemSerializer(serializers.ModelSerializer):
         if self.context.get("list"):
             return None
         status = lock_status("item", item)
+        # A short HSN code stays open even in use: it may move to a finer code (8 digits
+        # starting with the same digits); the save refuses any other change.
+        status["locked"] = [
+            f
+            for f in status["locked"]
+            if f not in ("hsn", "delivery_hsn") or len(getattr(item, f) or "") >= 8
+        ]
         if status["in_use"]:
             # GST rates up to this day are fixed (refuse_rate_changes).
             last = last_entry_date(item)
@@ -523,7 +530,7 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
     rates = data.pop("gst_rates", None)
     party_names = data.pop("party_names", None)
     plans = data.pop("plans", None)
-    refuse_key_changes("item", item, data)
+    refuse_key_changes("item", item, _without_finer_hsn(item, data))
     if "item_group" in data:
         refuse_move_outside_top(
             "item", item, "item_group", item.item_group, data["item_group"], "item"
@@ -1496,6 +1503,38 @@ class ItemDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         _save_item(item, dict(serializer.validated_data), request.user)
         return Response(ItemSerializer(_queryset().get(pk=item.pk)).data)
+
+
+def finer_hsn(old: str, new: str) -> bool:
+    """True when `new` only makes `old` more exact: a longer code that starts with the
+    same digits (090240 -> 09024020). Sidharth 2026-12-17: items move to 8-digit HSN
+    codes even after entries; old entries keep the code they were made with."""
+    return bool(old) and len(new) > len(old) and new.startswith(old)
+
+
+def _without_finer_hsn(item: Item, data: dict) -> dict:
+    """`data` less any HSN change that only makes the code more exact, so the in-use
+    lock (refuse_key_changes) lets it through and still refuses every other change."""
+    if not item.pk:
+        return data
+    keep = dict(data)
+    for field in ("hsn", "delivery_hsn"):
+        new = keep.get(field)
+        old = _saved_hsn(item, field)
+        if not new or new == old:
+            continue
+        if finer_hsn(old, new):
+            keep.pop(field)
+        elif len(old) < 8 and (why := uses("item", item)):
+            raise ValidationError(
+                {
+                    field: [
+                        f"This item is in use ({', '.join(why)}), so its HSN code can only "
+                        f"move to a longer code that starts with {old}."
+                    ]
+                }
+            )
+    return keep
 
 
 def _saved_hsn(item, field: str = "hsn") -> str:
