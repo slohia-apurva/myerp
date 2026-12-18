@@ -330,6 +330,10 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
 
             data["export_rows"] = export_licences.invoice_rows(inv)
     if lines:
+        from selling.invoice_pallets import load_out
+
+        data["pallet_load"] = load_out(inv)
+    if lines:
         from selling.credit_notes import invoice_credited
 
         data["credit_notes"] = invoice_credited(inv)
@@ -1140,6 +1144,10 @@ def _submit(inv: SalesInvoice, user) -> None:
         raise ValidationError({"detail": "There is nothing to bill."})
     if problems := export_problems(inv):
         raise ValidationError({"detail": problems[0]})
+    from selling.invoice_pallets import problems as load_problems
+
+    if found := load_problems(inv):
+        raise ValidationError({"detail": found[0]})
     _send_goods(inv, user)
     ids = list(inv.delivery_notes.values_list("pk", flat=True))
     for n in DeliveryNote.objects.select_for_update().filter(pk__in=ids).order_by("pk"):

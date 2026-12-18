@@ -17,6 +17,7 @@ from selling import (
     gstr1,
     held_mail,
     hold,
+    invoice_pallets,
     invoices,
     item_analysis,
     material_requests,
@@ -457,6 +458,26 @@ urlpatterns = [
         "sales-invoices/<int:pk>/export-print/",
         export_invoice.ExportPrintView.as_view(),
         name="sales-invoice-export-print",
+    ),
+    path(
+        "sales-invoices/<int:pk>/pallets/",
+        invoice_pallets.InvoicePalletsView.as_view(),
+        name="sales-invoice-pallets",
+    ),
+    path(
+        "sales-invoices/<int:pk>/packing-list/",
+        invoice_pallets.InvoicePackingListView.as_view(),
+        name="sales-invoice-packing-list",
+    ),
+    path(
+        "sales-invoices/<int:pk>/unloading-sheet/",
+        invoice_pallets.InvoiceUnloadingView.as_view(),
+        name="sales-invoice-unloading-sheet",
+    ),
+    path(
+        "sales-invoices/<int:pk>/pallet-labels/",
+        invoice_pallets.InvoicePalletLabelsView.as_view(),
+        name="sales-invoice-pallet-labels",
     ),
     path(
         "sales-invoices/<int:pk>/held-mail/",

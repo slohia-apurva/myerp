@@ -357,6 +357,9 @@ def export_data(inv: SalesInvoice, commercial: bool = False) -> dict:
     codes = dict(
         PartyItemName.objects.filter(party=party).exclude(code="").values_list("item_id", "code")
     )
+    from selling.invoice_pallets import carton_ranges
+
+    loaded = carton_ranges(inv)  # carton numbers from the Pallet Load, when filled
     lines, start = [], 1
     fc_sum = inr_sum = ZERO
     net = gross = cbm = ZERO
@@ -428,9 +431,13 @@ def export_data(inv: SalesInvoice, commercial: bool = False) -> dict:
             {
                 "n": n,
                 "pkgs": f"{_plain(count)} {pack_name}",
-                "cno": f"C/No {start}–{end}"
-                if whole and count and end > start
-                else (f"C/No {start}" if whole and count else ""),
+                "cno": f"C/No {loaded[ln.pk]}"
+                if ln.pk in loaded
+                else (
+                    f"C/No {start}–{end}"
+                    if whole and count and end > start
+                    else (f"C/No {start}" if whole and count else "")
+                ),
                 "name": item.export_description or item.name,
                 "notes": notes_under,
                 "hsn": item.hsn,
