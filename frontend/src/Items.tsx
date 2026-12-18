@@ -1550,6 +1550,8 @@ function ItemForm(props: {
   // the delivery challan and e-way bill use the goods code (Delivery HSN code).
   const jobWork = type === "service" && stocked;
   const num = (v: string) => (v.trim() === "" ? null : v.trim());
+  // MRP and USP may be typed as "Rs. 200", "Rs 200/-" or "₹200": keep the number only.
+  const rupees = (v: string) => num(v.replace(/^\s*(rs\.?|inr|₹)\s*/i, "").replace(/\s*\/-\s*$/, "").replace(/,/g, ""));
   const save = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
@@ -1589,8 +1591,8 @@ function ItemForm(props: {
       delivery_hsn: jobWork ? deliveryHsn : "",
       item_group: group === "" ? null : Number(group),
       brand: brand === "" ? null : Number(brand),
-      mrp: num(mrp),
-      usp: num(usp),
+      mrp: rupees(mrp),
+      usp: rupees(usp),
       best_before_value: num(bestBefore),
       best_before_unit: bestBeforeUnit,
       batch_no: batchNo,

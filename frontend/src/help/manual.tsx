@@ -1582,7 +1582,7 @@ export const MANUAL: Chapter[] = [
             the "Batch No", "Best Before" (a number with "Days" or "Months": a
             manufacturing order adds it to the manufacturing date to work out
             the best-before date), the "MRP (₹)" and the "USP (₹)" (Unit Selling
-            Price: the price of one default unit) and the "Retention Sample Qty" (in the default unit:
+            Price: the price of one default unit; typing "Rs." or "₹" in either is fine, only the number is kept) and the "Retention Sample Qty" (in the default unit:
             a Manufacturing Order made for a shortage adds it when the item has
             no Max Stock or Min Order Qty). The "BOMs" box below lists the
             item's BOM versions, with "Open" and "New BOM" (see "BOMs"). MRP for
