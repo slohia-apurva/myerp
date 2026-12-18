@@ -140,11 +140,11 @@ def test_pack_details_and_the_expiry_date(owner, world):  # noqa: F811
     assert expiry(datetime.date(2026, 11, 24), 30, Item.DAYS) == datetime.date(2026, 12, 23)
     body = order(
         w, pkd_date="2026-11-24", best_before_value=18, best_before_unit="months",
-        usp="1.20", usp_per=w["kg"],
+        usp="Rs. 2.00/TB",
     )  # fmt: skip
     mo = call(owner, "post", url(w), body).json()
-    assert (mo["expiry_date"], mo["usp"], mo["usp_per_name"]) == (
-        datetime.date(2028, 5, 23).isoformat(), "1.20", "kg",
+    assert (mo["expiry_date"], mo["usp"]) == (
+        datetime.date(2028, 5, 23).isoformat(), "Rs. 2.00/TB",
     )  # fmt: skip
     # The Operator Copy (preview 10) reads how the item is packed from its units.
     full = call(owner, "get", f"manufacturing-orders/{mo['id']}/").json()

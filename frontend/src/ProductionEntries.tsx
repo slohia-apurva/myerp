@@ -75,7 +75,6 @@ type Head = {
   customer_name: string;
   mrp: string;
   usp: string;
-  usp_per_name: string;
   best_before_value: number | null;
   best_before_unit: string;
 };
@@ -654,7 +653,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                 </label>
                 <label>
                   MRP / USP
-                  <span>{[head?.mrp && `₹ ${money(head.mrp)}`, head?.usp && `₹ ${money(head.usp)}${head.usp_per_name ? ` per ${head.usp_per_name}` : ""}`].filter(Boolean).join(" / ") || "—"}</span>
+                  <span>{[head?.mrp && `₹ ${money(head.mrp)}`, head?.usp].filter(Boolean).join(" / ") || "—"}</span>
                   <span className="small">From the order</span>
                 </label>
                 <label className="check">
@@ -677,7 +676,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                     ["Batch No", e.batch_no],
                     ["Pkd Date", shortDate(e.pkd_date)],
                     ["Expiry Date", shortDate(e.expiry_date)],
-                    ["MRP / USP", [e.mrp && `₹ ${money(e.mrp)}`, e.usp && `₹ ${money(e.usp)}${e.usp_per_name ? ` per ${e.usp_per_name}` : ""}`].filter(Boolean).join(" / ")],
+                    ["MRP / USP", [e.mrp && `₹ ${money(e.mrp)}`, e.usp].filter(Boolean).join(" / ")],
                     ["Notes", e.notes],
                   ]}
                 />

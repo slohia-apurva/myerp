@@ -212,7 +212,7 @@ def free_in_branch(branch, lines: list[dict], mo: MO | None, customer=None) -> d
 def _orders(company):
     return MO.objects.filter(company=company).select_related(
         "company", "branch", "item__stock_unit", "unit", "bom", "customer", "sales_order",
-        "materials_from", "goods_to", "supervisor", "usp_per", "created_by", "submitted_by",
+        "materials_from", "goods_to", "supervisor", "created_by", "submitted_by",
     )  # fmt: skip
 
 
@@ -342,9 +342,7 @@ def order_out(mo: MO, full: bool = True) -> dict:
         "supervisor_name": mo.supervisor.name if mo.supervisor_id else "",
         "notes": mo.notes,
         "mrp": str(mo.mrp) if mo.mrp is not None else None,
-        "usp": str(mo.usp) if mo.usp is not None else None,
-        "usp_per": mo.usp_per_id,
-        "usp_per_name": _short(mo.usp_per) if mo.usp_per_id else "",
+        "usp": mo.usp,
         "batch_no": mo.batch_no,
         "pkd_date": mo.pkd_date,
         "best_before_value": mo.best_before_value,
@@ -402,7 +400,6 @@ def data_of(mo: MO) -> dict:
         "notes": mo.notes,
         "mrp": mo.mrp,
         "usp": mo.usp,
-        "usp_per": mo.usp_per_id,
         "batch_no": mo.batch_no,
         "pkd_date": mo.pkd_date,
         "best_before_value": mo.best_before_value,
@@ -585,10 +582,7 @@ class OrderSerializer(serializers.Serializer):
     mrp = serializers.DecimalField(
         max_digits=18, decimal_places=2, min_value=0, required=False, allow_null=True
     )
-    usp = serializers.DecimalField(
-        max_digits=18, decimal_places=2, min_value=0, required=False, allow_null=True
-    )
-    usp_per = serializers.IntegerField(required=False, allow_null=True)
+    usp = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
     batch_no = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
     pkd_date = serializers.DateField(required=False, allow_null=True)
     best_before_value = serializers.IntegerField(min_value=0, required=False, allow_null=True)
@@ -687,7 +681,6 @@ LOCKED = {
     "goods_to_id": "Goods Go To",
     "mrp": "MRP",
     "usp": "USP",
-    "usp_per_id": "USP Per",
     "batch_no": "Batch No",
     "pkd_date": "Pkd Date",
     "best_before_value": "Best Before",
@@ -758,10 +751,8 @@ def _save(mo: MO, data: dict) -> None:
         SalesPerson, data.get("supervisor"), "supervisor", "Pick a person from the list."
     )
     mo.notes = data.get("notes", "").strip()
-    mo.mrp, mo.usp = data.get("mrp"), data.get("usp")
-    mo.usp_per = _pick(Unit, data.get("usp_per"), "usp_per", "Pick a unit from the list.")
-    if mo.usp is None:
-        mo.usp_per = None
+    mo.mrp = data.get("mrp")
+    mo.usp = " ".join((data.get("usp") or "").split())
     mo.batch_no = data.get("batch_no", "").strip()
     mo.pkd_date = data.get("pkd_date")
     mo.best_before_value = data.get("best_before_value")
@@ -1162,8 +1153,7 @@ class OrderFormView(APIView):
                         "sales_unit": i.sales_unit_id,
                         "units": units(i),
                         "mrp": str(i.mrp) if i.mrp is not None else None,
-                        "usp": str(i.usp) if i.usp is not None else None,
-                        "usp_per": i.usp_per_id,
+                        "usp": i.usp,
                         "batch_no": i.batch_no,
                         "best_before_value": i.best_before_value,
                         "best_before_unit": i.best_before_unit,
@@ -1236,11 +1226,6 @@ class OrderPdfView(APIView):
             ]
             if x
         )
-        usp = ""
-        if data["usp"]:
-            usp = f"₹ {data['usp']}" + (
-                f" per {data['usp_per_name']}" if data["usp_per_name"] else ""
-            )
         best = ""
         if data["best_before_value"]:
             best = f"{data['best_before_value']} {data['best_before_unit'].title()}"
@@ -1249,7 +1234,7 @@ class OrderPdfView(APIView):
             "columns": ["MRP ₹", "USP", "Batch No", "Pkd Date", "Best Before", "Expiry Date"],
             "rows": [
                 [
-                    data["mrp"] or "", usp, data["batch_no"], d(data["pkd_date"]), best,
+                    data["mrp"] or "", data["usp"], data["batch_no"], d(data["pkd_date"]), best,
                     d(data["expiry_date"]),
                 ]
             ],

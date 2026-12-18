@@ -194,12 +194,7 @@ class ItemSerializer(serializers.ModelSerializer):
     mrp = serializers.DecimalField(
         max_digits=18, decimal_places=2, min_value=0, allow_null=True, required=False
     )
-    usp = serializers.DecimalField(
-        max_digits=18, decimal_places=2, min_value=0, allow_null=True, required=False
-    )
-    usp_per = serializers.PrimaryKeyRelatedField(
-        queryset=Unit.objects.all(), allow_null=True, required=False
-    )
+    usp = serializers.CharField(max_length=60, allow_blank=True, required=False)
     min_order_qty = serializers.DecimalField(
         max_digits=18, decimal_places=6, min_value=0, allow_null=True, required=False
     )
@@ -270,7 +265,6 @@ class ItemSerializer(serializers.ModelSerializer):
             "purchase_unit_name",
             "mrp",
             "usp",
-            "usp_per",
             "best_before_value",
             "best_before_unit",
             "batch_no",
@@ -581,7 +575,6 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
         "brand",
         "mrp",
         "usp",
-        "usp_per",
         "best_before_value",
         "best_before_unit",
         "batch_no",
@@ -693,8 +686,7 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
         if len(text) > DESCRIPTION_MAX:
             raise ValidationError({field: ["That description is too long; shorten it."]})
         setattr(item, field, text)
-    # USP is always per the item's default unit (Sidharth, 2026-12-18: no "USP Per" pick).
-    item.usp_per = None if item.usp is None else item.stock_unit
+    item.usp = " ".join((item.usp or "").split())
     item.batch_no = item.batch_no.strip()
     if rows is not None:
         unit_ids = {r["unit"].pk for r in rows}
@@ -1031,7 +1023,6 @@ def _queryset():
         "stock_report_customer",
         "item_group",
         "brand",
-        "usp_per",
         "qc_check_list",
     ).prefetch_related(
         "units__unit",
@@ -1072,8 +1063,7 @@ exchange.register(
         labels={
             "stock_unit": "Default unit (stock unit)",
             "mrp": "MRP (₹)",
-            "usp": "USP (₹)",
-            "usp_per": "USP per",
+            "usp": "USP",
             "best_before_value": "Best before",
             "best_before_unit": "Best before in",
             "batch_no": "Batch No",

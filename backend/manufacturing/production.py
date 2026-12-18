@@ -411,8 +411,7 @@ def _order_head(mo: MO) -> dict:
         "batch_tracked": mo.item.batch_tracked,
         "customer_name": mo.customer.name if mo.customer_id else "",
         "mrp": str(mo.mrp) if mo.mrp is not None else "",
-        "usp": str(mo.usp) if mo.usp is not None else "",
-        "usp_per_name": _short(mo.usp_per) if mo.usp_per_id else "",
+        "usp": mo.usp,
         "best_before_value": mo.best_before_value,
         "best_before_unit": mo.best_before_unit,
         "goods_to": mo.goods_to_id,
@@ -934,7 +933,7 @@ def entry_posting(e: ProductionEntry) -> dict:
 def _entries(company):
     return ProductionEntry.objects.filter(company=company).select_related(
         "company", "branch", "order__item__stock_unit", "order__unit", "order__customer",
-        "order__usp_per", "order__bom", "made_by", "created_by", "submitted_by",
+        "order__bom", "made_by", "created_by", "submitted_by",
     )  # fmt: skip
 
 

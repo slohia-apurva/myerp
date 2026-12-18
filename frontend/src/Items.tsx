@@ -73,8 +73,7 @@ export type Item = {
   purchase_unit: number | null;
   purchase_unit_name: string | null;
   mrp: string | null;
-  usp: string | null;
-  usp_per: number | null;
+  usp: string;
   best_before_value: number | null;
   best_before_unit: string;
   batch_no: string;
@@ -1004,7 +1003,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                       ["Batch No", i.batch_no],
                       ["Best before", i.best_before_value === null ? "" : `${i.best_before_value} ${i.best_before_unit}`],
                       ["MRP", i.mrp === null ? "" : `₹ ${plain(i.mrp)}`],
-                      ["USP", i.usp === null ? "" : `₹ ${plain(i.usp)}${i.usp_per ? ` per ${unit(i.usp_per, null)}` : ""}`],
+                      ["USP", i.usp],
                       ["Retention Sample Qty", i.retention_sample_qty == null ? "" : plain(i.retention_sample_qty)],
                     ]}
                   />
@@ -1380,7 +1379,7 @@ function ItemForm(props: {
   const [hsn, setHsn] = useState(from?.hsn ?? "");
   const [deliveryHsn, setDeliveryHsn] = useState(from?.delivery_hsn ?? "");
   const [mrp, setMrp] = useState(from?.mrp == null ? "" : plain(from.mrp));
-  const [usp, setUsp] = useState(from?.usp == null ? "" : plain(from.usp));
+  const [usp, setUsp] = useState(from?.usp ?? "");
   const [bestBefore, setBestBefore] = useState(from?.best_before_value == null ? "" : String(from.best_before_value));
   const [bestBeforeUnit, setBestBeforeUnit] = useState(from?.best_before_unit ?? "days");
   const [batchNo, setBatchNo] = useState(from?.batch_no ?? "");
@@ -1550,7 +1549,7 @@ function ItemForm(props: {
   // the delivery challan and e-way bill use the goods code (Delivery HSN code).
   const jobWork = type === "service" && stocked;
   const num = (v: string) => (v.trim() === "" ? null : v.trim());
-  // MRP and USP may be typed as "Rs. 200", "Rs 200/-" or "₹200": keep the number only.
+  // MRP may be typed as "Rs. 200", "Rs 200/-" or "₹200": keep the number only.
   const rupees = (v: string) => num(v.replace(/^\s*(rs\.?|inr|₹)\s*/i, "").replace(/\s*\/-\s*$/, "").replace(/,/g, ""));
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -1592,7 +1591,7 @@ function ItemForm(props: {
       item_group: group === "" ? null : Number(group),
       brand: brand === "" ? null : Number(brand),
       mrp: rupees(mrp),
-      usp: rupees(usp),
+      usp: usp.trim(),
       best_before_value: num(bestBefore),
       best_before_unit: bestBeforeUnit,
       batch_no: batchNo,
@@ -2218,9 +2217,9 @@ function ItemForm(props: {
                 <input className="num" inputMode="decimal" value={mrp} onChange={(e) => setMrp(e.target.value)} />
               </label>
               <label>
-                USP (₹)
-                <input className="num" inputMode="decimal" value={usp} onChange={(e) => setUsp(e.target.value)} />
-                <span className="small">Unit Selling Price, per the default unit.</span>
+                USP
+                <input maxLength={60} placeholder="Rs. 1.65/g" value={usp} onChange={(e) => setUsp(e.target.value)} />
+                <span className="small">Unit Selling Price, printed as typed.</span>
               </label>
               <label>
                 Retention Sample Qty

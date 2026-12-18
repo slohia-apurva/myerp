@@ -1581,8 +1581,9 @@ export const MANUAL: Chapter[] = [
             Under "Manufacturing", the "Pack Details" printed on the Work Order:
             the "Batch No", "Best Before" (a number with "Days" or "Months": a
             manufacturing order adds it to the manufacturing date to work out
-            the best-before date), the "MRP (₹)" and the "USP (₹)" (Unit Selling
-            Price: the price of one default unit; typing "Rs." or "₹" in either is fine, only the number is kept) and the "Retention Sample Qty" (in the default unit:
+            the best-before date), the "MRP (₹)" (typing "Rs." or "₹" is fine, only the number is kept)
+            and the "USP" (Unit Selling Price, typed as it should print, such as
+            "Rs. 1.65/g" or "Rs. 2.00/TB") and the "Retention Sample Qty" (in the default unit:
             a Manufacturing Order made for a shortage adds it when the item has
             no Max Stock or Min Order Qty). The "BOMs" box below lists the
             item's BOM versions, with "Open" and "New BOM" (see "BOMs"). MRP for
@@ -5405,8 +5406,8 @@ export const MANUAL: Chapter[] = [
             Go To", the "Supervisor" and "Notes".
           </li>
           <li>
-            "Pack Details" are copied from the item ("MRP (₹)", "USP (₹)" with
-            "USP Per", "Batch No", "Best Before") and from the BOM version
+            "Pack Details" are copied from the item ("MRP (₹)", "USP",
+            "Batch No", "Best Before") and from the BOM version
             ("Packing Notes"). "Pre-Production Cleaning" starts as the company's
             checks plus the BOM version's "Cleaning Notes", one per line. Change
             them here for this order; the item and the BOM stay as they are.
