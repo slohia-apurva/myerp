@@ -54,6 +54,24 @@ type StockLedger = {
   closing_value: string;
   batches: { id: number; number: string }[];
   places: { id: number; name: string }[];
+  held_live: boolean;
+  held: HeldRow[] | null;
+  held_qty: string;
+  free_qty: string;
+};
+/** A "Held Today" line under Closing (Sidharth, 2026-12-18, preview mockups/stock-ledger/1). */
+type HeldRow = {
+  date: string;
+  entry: Entry;
+  status: string;
+  for_entry: Entry | null;
+  party: string;
+  batch: string;
+  batch_id: number | null;
+  place: string;
+  bags: number;
+  qty: string;
+  balance_qty: string;
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -556,6 +574,7 @@ export function StockLedgerPage({ companyId }: { companyId: number }) {
   const [branch, setBranch] = useKept("Reports.245.branch", hashParam("branch"));
   const [batch, setBatch] = useKept("Reports.246.batch", hashParam("batch"));
   const [place, setPlace] = useKept("Reports.247.place", hashParam("location"));
+  const [showHeld, setShowHeld] = useKept("Reports.StockLedger.held", false);
   const [data, setData] = useState<StockLedger | null>(null);
   const [error, setError] = useState<unknown>("");
   useEffect(() => {
@@ -567,9 +586,11 @@ export function StockLedgerPage({ companyId }: { companyId: number }) {
     if (branch) params.set("branch", branch);
     if (batch) params.set("batch", batch);
     if (place) params.set("location", place);
+    if (showHeld) params.set("held", "1");
     setError("");
     api<StockLedger>(`v1/companies/${companyId}/stock-ledger/?${params}`).then(setData, setError);
-  }, [companyId, item, from, to, branch, batch, place]);
+  }, [companyId, item, from, to, branch, batch, place, showHeld]);
+  const live = to === today();
   const title = data ? `Stock Ledger: ${data.item_name}` : "Stock Ledger";
   const scope = useMemo(
     () =>
@@ -649,6 +670,10 @@ export function StockLedgerPage({ companyId }: { companyId: number }) {
               ariaLabel="Bin"
             />
           </label>
+          <label className="check" title={live ? "" : "Held stock shows only up to today"}>
+            <input type="checkbox" checked={showHeld && live} disabled={!live} onChange={(e) => setShowHeld(e.target.checked)} /> Show Held Stock
+            {!live && <span className="small"> (only up to today)</span>}
+          </label>
         </div>
       </Section>
       <ErrorNote error={error} />
@@ -710,6 +735,62 @@ export function StockLedgerPage({ companyId }: { companyId: number }) {
               <td className="num">{qty(data.closing_qty)}</td>
               <td className="num">{rupees(data.closing_value)}</td>
             </tr>
+            {data.held && (
+              <>
+                <tr className="ledger-held-head">
+                  <td colSpan={8}>
+                    Held Today <span className="small">· kept aside, not yet delivered or issued</span>
+                  </td>
+                </tr>
+                {data.held.length === 0 && (
+                  <tr className="ledger-held">
+                    <td />
+                    <td colSpan={7}>Nothing held.</td>
+                  </tr>
+                )}
+                {data.held.map((h, n) => (
+                  <tr key={`h${n}`} className="ledger-held">
+                    <td>{dmy(h.date)}</td>
+                    <td>
+                      <EntryLink companyId={companyId} entry={h.entry} />
+                      <span className="small">
+                        {" "}
+                        {h.entry.type_label}
+                        {h.for_entry && (
+                          <>
+                            {" for "}
+                            <EntryLink companyId={companyId} entry={h.for_entry} />
+                          </>
+                        )}
+                        {h.party && ` · ${h.party}`}
+                      </span>{" "}
+                      <span className={`held-status ${h.status === "Open" || h.status === "Draft" ? "" : "taken"}`}>{h.status}</span>
+                    </td>
+                    <td>
+                      <BatchLink id={h.batch_id} number={h.batch} />
+                    </td>
+                    <td>
+                      {h.place}
+                      {h.bags > 0 && ` · ${h.bags} ${h.bags === 1 ? "bag" : "bags"}`}
+                    </td>
+                    <td />
+                    <td className="num stock-held">{qty(h.qty)}</td>
+                    <td className="num">{qty(h.balance_qty)}</td>
+                    <td />
+                  </tr>
+                ))}
+                <tr className="ledger-free">
+                  <td>{dmy(data.to)}</td>
+                  <td>Free to Use</td>
+                  <td />
+                  <td />
+                  <td />
+                  <td className="num">{qty(data.held_qty)}</td>
+                  <td className="num">{qty(data.free_qty)}</td>
+                  <td />
+                </tr>
+              </>
+            )}
           </tbody>
         </table>
       )}

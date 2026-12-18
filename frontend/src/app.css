@@ -7407,3 +7407,38 @@ table.report.batch-cost .batch-cost-range {
   font-size: 12px;
   margin-top: 2px;
 }
+/* Stock Ledger "Held Today" block (Sidharth, 2026-12-18, preview mockups/stock-ledger/1). */
+table.report tr.ledger-held-head td {
+  background: #fdf3dc;
+  color: var(--amber);
+  font-weight: 700;
+  border-top: 2px solid #d9a441;
+}
+table.report tr.ledger-held-head .small {
+  font-weight: 400;
+}
+table.report tr.ledger-held td {
+  background: #fffaf0;
+}
+table.report td.stock-held {
+  color: var(--amber);
+  font-weight: 600;
+}
+table.report .held-status {
+  display: inline-block;
+  border-radius: 10px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--mist);
+  color: var(--slate);
+}
+table.report .held-status.taken {
+  background: #fdf3dc;
+  color: var(--amber);
+}
+table.report tr.ledger-free td {
+  font-weight: 700;
+  color: var(--deep-green);
+  background: var(--mint);
+}

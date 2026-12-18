@@ -12,6 +12,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.db.models import Q, Sum
+from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -205,6 +206,98 @@ def holds(company, keys) -> dict[tuple, list[dict]]:
         ]
         for key, rows in out.items()
     }
+
+
+def ledger_holds(company, item, branch=None, batch=None, location=None) -> list[dict]:
+    """The Stock Ledger's "Held Today" lines (Sidharth, 2026-12-18, preview
+    mockups/stock-ledger/1): each sales pick list still holding the item ("Open":
+    made, not yet picked; "Picked": goods picked, waiting for the delivery note)
+    and each draft or open manufacturing order that chose it, one line per
+    holder, batch and bin, with its bags and quantity in the stock unit. Follows
+    the ledger's Warehouse, Batch and Bin filters."""
+    from manufacturing.models import ManufacturingOrder, ManufacturingOrderPick
+    from selling.models import PickList, PickListLine
+
+    def narrow(qs):
+        if branch is not None:
+            qs = qs.filter(location__branch_id=branch)
+        if batch is not None:
+            qs = qs.filter(batch_id=batch)
+        if location is not None:
+            qs = qs.filter(location_id=location)
+        return qs
+
+    rows: dict[tuple, dict] = {}
+
+    def add(key, base, ln):
+        row = rows.get(key)
+        if row is None:
+            row = rows[key] = {
+                **base,
+                "batch": ln.batch.number if ln.batch_id else "",
+                "batch_id": ln.batch_id,
+                "place": _place(ln.location),
+                "_q": ZERO,
+                "_bags": set(),
+            }
+        row["_q"] += ln.qty
+        if ln.package_id:
+            row["_bags"].add(ln.package_id)
+
+    lines = narrow(
+        PickListLine.objects.filter(
+            item=item, pick_list__company=company, pick_list__status__in=PickList.HOLDING
+        )
+    ).select_related(
+        "pick_list__order__customer",
+        "batch",
+        "location__parent",
+        "location__branch__company",
+    )
+    for ln in lines:
+        pl = ln.pick_list
+        o = pl.order
+        add(
+            ("pl", pl.pk, ln.batch_id, ln.location_id),
+            {
+                "date": timezone.localdate(pl.created_at),
+                "entry": entry("pick_list", pl.pk, pl.number),
+                "status": pl.get_status_display(),
+                "for_entry": entry("sales_order", o.pk, o.number) if o.number else None,
+                "party": o.customer.name,
+            },
+            ln,
+        )
+    picks = narrow(
+        ManufacturingOrderPick.objects.filter(
+            item=item,
+            order__company=company,
+            order__status__in=[ManufacturingOrder.DRAFT, *ManufacturingOrder.OPEN],
+        )
+    ).select_related("order__item", "batch", "location__parent", "location__branch__company")
+    for p in picks:
+        mo = p.order
+        add(
+            ("mo", mo.pk, p.batch_id, p.location_id),
+            {
+                "date": timezone.localdate(mo.created_at),
+                "entry": {
+                    **entry("manufacturing_order", mo.pk, mo.number),
+                    "number": mo.number or f"Draft order of {mo.item.name}",
+                },
+                "status": mo.get_status_display(),
+                "for_entry": None,
+                "party": "",
+            },
+            p,
+        )
+    out = sorted(
+        rows.values(), key=lambda r: (r["date"], r["entry"]["number"], r["batch"], r["place"])
+    )
+    for r in out:
+        r["qty"] = str(r.pop("_q"))
+        r["bags"] = len(r.pop("_bags"))
+    return out
 
 
 class StockSummaryView(APIView):
@@ -414,6 +507,23 @@ class StockLedgerView(APIView):
             row.update(value=str(moved), balance_qty=str(q), balance_value=str(v))
             out.append(row)
 
+        # "Show Held Stock" (Sidharth, 2026-12-18, preview mockups/stock-ledger/1):
+        # holds are live, so only when the ledger runs to today.
+        held_live = end == date.today()
+        held = None
+        if held_live and request.query_params.get("held") == "1":
+            held = ledger_holds(
+                company,
+                item,
+                branch=_id(request, "branch"),
+                batch=_id(request, "batch"),
+                location=_id(request, "location"),
+            )
+            left = q
+            for h in held:
+                left -= Decimal(h["qty"])
+                h["balance_qty"] = str(left)
+
         options = every.select_related("batch", "location__parent", "location__branch__company")
         batch_opts = {m.batch_id: m.batch.number for m in options if m.batch_id}
         place_opts = {m.location_id: _place(m.location) for m in options}
@@ -431,6 +541,10 @@ class StockLedgerView(APIView):
                 "rows": out,
                 "closing_qty": str(q),
                 "closing_value": str(v),
+                "held_live": held_live,
+                "held": held,
+                "held_qty": str(sum((Decimal(h["qty"]) for h in held), ZERO)) if held else "0",
+                "free_qty": str(q - sum((Decimal(h["qty"]) for h in held or []), ZERO)),
                 "batches": [
                     {"id": k, "number": n}
                     for k, n in sorted(batch_opts.items(), key=lambda x: x[1].lower())
