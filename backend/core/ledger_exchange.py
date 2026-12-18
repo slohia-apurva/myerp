@@ -11,6 +11,33 @@ from core.sales_people import PERSON
 STATE = exchange.STATE
 
 
+def _declaration_names(ids) -> str:
+    from core.models import ExportDeclaration
+
+    names = dict(ExportDeclaration.objects.filter(pk__in=ids or []).values_list("pk", "name"))
+    return "; ".join(names[i] for i in ids or [] if i in names)
+
+
+def _declaration_ids(text: str) -> list[int]:
+    from core.models import ExportDeclaration
+
+    out = []
+    for name in (x.strip() for x in text.split(";")):
+        if not name:
+            continue
+        found = ExportDeclaration.objects.filter(name__iexact=name).first()
+        if found is None:
+            raise ValueError(f"there is no export declaration called {name!r}")
+        out.append(found.pk)
+    return out
+
+
+# A customer's Export Declarations, by name, separated by semicolons.
+DECLARATIONS = exchange.Codec(
+    _declaration_names, _declaration_ids, hint="Export declaration names, separated by ;"
+)
+
+
 def _ledgers(ctx):
     return (
         ctx.company.ledgers.select_related("group", "party", "salesman", "preferred_transporter")
@@ -84,6 +111,7 @@ exchange.register(
             "party.state_code": STATE,
             "party.addresses.state_code": STATE,
             "party.salesman": PERSON,
+            "party.export_declarations": DECLARATIONS,
         },
         labels={
             "party.customer_number": "Customer number",

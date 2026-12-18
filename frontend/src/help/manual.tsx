@@ -7409,6 +7409,7 @@ export const MANUAL: Chapter[] = [
             ["Buyer's Bank and SWIFT", "Where our bank sends the documents for D/P or D/A."],
             ["Shipping Marks", "Printed on cartons and documents. {order} becomes the buyer's order number and {cartons} the carton numbers."],
             ["Documents The Buyer Needs", "Ticks for a certificate of origin, phytosanitary or health certificate and insurance certificate."],
+            ["Declarations This Buyer Needs", 'Ticks for the declarations from "Export Declarations" that print for this buyer on every export invoice (see the next chapter).'],
           ]}
         />
         <p>The right-hand column shows the filled fields in an "Export" box.</p>
@@ -7438,6 +7439,45 @@ export const MANUAL: Chapter[] = [
           company claims RoDTEP. Under "Licences and Certificates", the kind
           "RCMC (export promotion council)" keeps the RCMC, e.g. from the Tea
           Board, next to the IEC and the LUT.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "export-declarations",
+    title: "Export declarations",
+    summary:
+      "The manufacturer's and other declarations printed with export invoices: written once with blanks, printed by rule or for the buyers who ask.",
+    body: (
+      <>
+        <p>
+          Click "Masters" in the top menu, then "ImExp", then "Export
+          Declarations". Each declaration is your own text, typed once, with
+          blanks in curly brackets such as {"{invoice_no}"} or
+          {" {country_of_destination}"}. When it prints for an invoice, every
+          blank is filled from that invoice, its customer, its shipment box and
+          the company. Click a blank under the "Text" box to put it in where the
+          cursor is; a blank MyERP does not know is refused on "Save".
+        </p>
+        <Fields
+          rows={[
+            ["Name", "What the declaration is called, e.g. \"Manufacturer's Declaration\". No two may share a name."],
+            ["Addressed To", '"Customs", "Buyer" or both; printed above the text.'],
+            ["Print With", '"Every export invoice", "When the customer asks" (ticked on the customer), "When factory stuffed", "When a line is under a licence" or "For chosen countries".'],
+            ["Countries", 'For "For chosen countries": one country a line, as the customer\'s country is written.'],
+            ["Text", "The wording, with blanks."],
+            ["Items Table Shows", 'None, or the invoice lines with HS code and quantity, with or without batches. Put {items_table} where it goes; without it the table follows the text.'],
+            ["Signed By", "The person who prints it, or the name left blank to sign by hand."],
+            ["Copies", "How many copies print (1 to 10)."],
+          ]}
+        />
+        <p>
+          A declaration no longer used is disabled, never deleted. On an
+          overseas customer, the "Export" box has "Declarations This Buyer
+          Needs": ticked ones print for that buyer even when their own rule
+          would not. On an export invoice, "Print ▾" lists every
+          declaration that applies, one page each with the company's
+          letterhead and the signature.
         </p>
       </>
     ),
@@ -9310,6 +9350,11 @@ export const MANUAL: Chapter[] = [
           buyer)" (pallets in the order they come out of the container, the
           last loaded first, with a "Received" tick box for each). The labels
           carry the customer's shipping marks with that pallet's carton numbers.
+        </p>
+        <p>
+          When declarations apply to an export invoice (see "Export
+          declarations"), "Print ▾" also lists each one as "Declaration: …",
+          and "Declarations (all …)" prints them together.
         </p>
         <h3>Transport and Shipment</h3>
         <p>

@@ -18,6 +18,7 @@ from core import (
     erpnext_months,
     erpnext_parties,
     exchange,
+    export_declarations,
     fiscal,
     foreign_lookup,
     group_companies,
@@ -363,6 +364,16 @@ urlpatterns = [
     path("batches/", batches.BatchListView.as_view(), name="batches"),
     path("batches/<int:pk>/", batches.BatchDetailView.as_view(), name="batch"),
     path("brands/", brands.BrandListView.as_view(), name="brands"),
+    path(
+        "export-declarations/",
+        export_declarations.DeclarationListView.as_view(),
+        name="export-declarations",
+    ),
+    path(
+        "export-declarations/<int:pk>/",
+        export_declarations.DeclarationDetailView.as_view(),
+        name="export-declaration",
+    ),
     path("sales-people/", sales_people.SalesPersonListView.as_view(), name="sales-people"),
     path(
         "sales-people/stores/", sales_people.StoreChoicesView.as_view(), name="sales-people-stores"

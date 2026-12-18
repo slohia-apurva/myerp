@@ -42,6 +42,7 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
     },
     "batch": {"item": "item"},
     "quality_check_list": {},  # inspections keep their own copy of the checks
+    "export_declaration": {},  # printed only; the wording may change any time
     "brand": {},  # the name stays open; nothing else on a brand is a key
     "mail_template": {},  # nothing refers to a template; every field stays open
     "sales_person": {},  # name, ticks and contact stay open
