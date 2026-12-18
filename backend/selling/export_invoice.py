@@ -3,9 +3,10 @@ previews mockups/export-docs/3 v2 and 7), printed from an overseas customer's
 sales invoice ("Print ▾ › Export Invoice" / "Commercial Invoice"). No entry of
 their own: the invoice and its "Shipment" box hold everything.
 
-Both follow the customary aligned layout: boxes 1-17 on page 1 (exporter,
+Both follow the customary aligned layout (box headings unnumbered, Sidharth
+2026-12-18): the boxes on page 1 (exporter,
 invoice, references, consignee, buyer, notify party, carriage, ports, terms),
-then the goods in columns 18-23 (marks, packages with carton numbers,
+then the goods in columns (marks, packages with carton numbers,
 description, HS code, quantity, rate, amount). One line per product, its
 batches listed under it. When the lines run over, the page ends "Carried
 forward" and the next starts with a short heading and "Brought forward"; the
@@ -607,8 +608,7 @@ def export_pdf(d: dict) -> bytes:
     width = page_w - left - right
 
     def label(no: int | None, text: str) -> str:
-        num = f"<font color='{MUTED}'>{no}</font> " if no else ""
-        return f"{num}{t(text).upper()}"
+        return t(text).upper()
 
     def box(no, title, rows: list[str], name: str = "") -> list:
         parts = [Paragraph(label(no, title), lab)]
@@ -751,13 +751,13 @@ def export_pdf(d: dict) -> bytes:
     # Goods table -------------------------------------------------------
     inr = not commercial
     heads = [
-        "18 Marks & Nos / Container No",
-        "19 No & Kind Of Pkgs",
-        "20 Description Of Goods",
+        "Marks & Nos / Container No",
+        "No & Kind Of Pkgs",
+        "Description Of Goods",
         "HS Code",
-        "21 Quantity",
-        f"22 {'Unit Price' if commercial else 'Rate'} {code}",
-        f"23 Amount {code}",
+        "Quantity",
+        f"{'Unit Price' if commercial else 'Rate'} {code}",
+        f"Amount {code}",
     ]
     if inr:
         heads.append("Taxable ₹")
