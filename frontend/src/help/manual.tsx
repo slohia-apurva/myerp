@@ -3630,25 +3630,44 @@ export const MANUAL: Chapter[] = [
         <h3>Document series</h3>
         <p>
           Every kind of document (sales invoice, purchase order, payment and so
-          on) has a series of its own, shown with what a number looks like, for
-          example AO/SI/2627/00001: the company's short code, the document, the
-          fiscal year (2627 is 2026-27) and a number of five digits. In the
-          prefix, {"{YY}"} stands for the fiscal year as 2627 and
-          {"{FY}"} as 2026-27; every fiscal year counts again from 00001. A
-          company with a long short code gets fewer digits on invoices so that
-          the number stays within 16 characters. Click "Edit" to change the
-          prefix and "Digits". A sales invoice, credit note or debit note number
-          can be at most 16 characters of letters, digits, / and -, as GST
-          requires. No two series of a company can share a prefix. Once a number
-          has been given from a series, its prefix and digits can no longer
-          change.
+          on) has a "Default" series, shown with its "Next Number", for example
+          AO/SI/2627/00001: the company's short code, the document, the fiscal
+          year (2627 is 2026-27) and a number of five digits. In the prefix,
+          {" {YY}"} stands for the fiscal year as 2627 and {"{FY}"} as 2026-27;
+          every fiscal year counts again from 00001. A company with a long short
+          code gets fewer digits on invoices so that the number stays within 16
+          characters. Click "Edit" to change the prefix and "Digits". A sales
+          invoice, credit note or debit note number can be at most 16 characters
+          of letters, digits, / and -, as GST requires. No two series of a
+          company can share a prefix. Once a number has been given from a
+          series, its prefix and digits can no longer change.
         </p>
-        <h3>A series for one branch</h3>
+        <h3>More than one series for a document</h3>
         <p>
-          Click "Add branch series", pick the "Document" and the "Branch", give
-          a prefix different from the others, and click "Save". That branch then
-          numbers that document in its own series; other branches use the
-          company's.
+          A document can have more series, for example export invoices as
+          AO/EXP/2627/0001 beside the usual AO/SI/2627/00001. Each extra series
+          has a rule, and the rule alone decides which series an entry takes:
+          nobody picks a series on the entry. The number is given at "Submit",
+          so a draft can still change its customer or branch.
+        </p>
+        <ol>
+          <li>Click "Add Series".</li>
+          <li>
+            Pick the "Document", give a "Series Name" (such as Export) and pick
+            "Applies When": "Branch is" a branch, "Export" (the customer or
+            supplier has the GST type Overseas), "Customer or supplier is" one
+            party, or "Every line's item is in item group" a group (or a group
+            under it).
+          </li>
+          <li>Give a "Prefix" and "Digits", check the "First Number", and click "Save".</li>
+        </ol>
+        <p>
+          Under each document the series are listed in the order their rules
+          are tried, with "Default" last. The first rule that fits the entry
+          gives the number; use the ↑ and ↓ buttons to change the order. Once a
+          series has given a number, its rule, prefix and digits are locked;
+          you can still rename it or tick "Disabled" so its rule is no longer
+          tried. The Default series cannot be disabled.
         </p>
         <h3>Carrying on from old numbers</h3>
         <p>

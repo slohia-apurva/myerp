@@ -55,7 +55,7 @@ def bill(o: SalesOrder, user) -> SalesInvoice:
         branch=o.branch,
         area=o.area,
         number=numbering.next_document_number(
-            o.company, "pick_list", timezone.localdate(), o.branch
+            o.company, "pick_list", timezone.localdate(), o.branch, doc=o
         ),
         status=PickList.PICKED,
         notes="Nothing to pick: lines billed but not sent.",

@@ -668,7 +668,9 @@ def _submit(qi: QualityInspection, user) -> None:
         qi.released_anyway, qi.anyway_reason = False, ""
     if qi.result != QI.SOME:
         qi.rejected = []
-    qi.number = numbering.next_document_number(qi.company, KIND, qi.inspection_date, qi.branch)
+    qi.number = numbering.next_document_number(
+        qi.company, KIND, qi.inspection_date, qi.branch, doc=qi
+    )
     qi.status = QI.SUBMITTED
     qi.submitted_at = timezone.now()
     qi.submitted_by = user

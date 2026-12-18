@@ -204,7 +204,9 @@ def _picked(o: SalesOrder, branch, user, why: str, rows: list[PickListLine]) -> 
         company=o.company,
         order=o,
         branch=branch,
-        number=numbering.next_document_number(o.company, "pick_list", timezone.localdate(), branch),
+        number=numbering.next_document_number(
+            o.company, "pick_list", timezone.localdate(), branch, doc=o
+        ),
         status=PickList.PICKED,
         notes=f"Bill and Hold: {why}, kept at our factory.",
         created_by=user,

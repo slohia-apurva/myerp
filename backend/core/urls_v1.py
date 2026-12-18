@@ -315,6 +315,10 @@ urlpatterns = [
         name="number-format",
     ),
     path(
+        "numbering/formats/<int:pk>/move/",
+        numbering_api.MoveView.as_view(),
+    ),
+    path(
         "numbering/formats/<int:pk>/years/<int:year>/",
         numbering_api.CounterView.as_view(),
         name="number-counter",

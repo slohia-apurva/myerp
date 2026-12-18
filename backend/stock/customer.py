@@ -688,7 +688,7 @@ def _submit(e: CustomerStock, user) -> None:
     if found := problems(e):
         raise ValidationError({"detail": "This entry cannot be submitted yet.", "problems": found})
     lines = _lines(e)
-    e.number = numbering.next_document_number(e.company, kind, e.entry_date, e.branch)
+    e.number = numbering.next_document_number(e.company, kind, e.entry_date, e.branch, doc=e)
     owner = e.customer.party
     out: list[StockLine] = []
     if e.kind == RECEIPT:

@@ -747,7 +747,7 @@ def _submit(e: ProductionEntry, user) -> None:
     bp_rows = list(e.byproducts.select_related("item__item_group", "item__stock_unit", "location"))
     items = [(0, mo.item)] + [(b.position, b.item) for b in bp_rows]
     accounts.require_accounts(e.company, user, items, needs=(accounts.STOCK,))
-    e.number = numbering.next_document_number(e.company, KIND, e.entry_date, e.branch)
+    e.number = numbering.next_document_number(e.company, KIND, e.entry_date, e.branch, doc=e)
     w = work_out(mo, e.qty, [{"item": b.item, "qty": b.qty} for b in bp_rows], e)
     batch = _batch(e, mo.item)
     e.batch = batch

@@ -354,7 +354,7 @@ def _submit(e: OwnUse, user) -> None:
         raise ValidationError({"detail": "This entry cannot be submitted yet.", "problems": found})
     lines = _lines(e)
     accounts.require_accounts(e.company, user, _stock_needs(e, lines), needs=(accounts.STOCK,))
-    e.number = numbering.next_document_number(e.company, KIND, e.entry_date, e.branch)
+    e.number = numbering.next_document_number(e.company, KIND, e.entry_date, e.branch, doc=e)
     owners: list[tuple[OwnUseLine, OwnUseBin]] = []
     out: list[StockLine] = []
     for ln in lines:

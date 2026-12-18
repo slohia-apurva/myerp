@@ -841,7 +841,7 @@ def _submit(mo: MO, user) -> None:
     if not may(user, "submit"):
         raise PermissionDenied("Your role may save drafts but not submit them.")
     attachments.require_file(mo, KIND)
-    mo.number = numbering.next_document_number(mo.company, KIND, mo.order_date, mo.branch)
+    mo.number = numbering.next_document_number(mo.company, KIND, mo.order_date, mo.branch, doc=mo)
     mo.status = MO.NOT_STARTED
     mo.submitted_at = timezone.now()
     mo.submitted_by = user

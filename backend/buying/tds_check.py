@@ -664,7 +664,9 @@ def _submit(adj: TdsAdjustment, user) -> None:
     adj.interest = sum((ln.interest for ln in lines), ZERO)
     adj.lines.all().delete()
     TdsAdjustmentLine.objects.bulk_create(lines)
-    adj.number = numbering.next_document_number(adj.company, KIND, adj.adj_date, adj.branch)
+    adj.number = numbering.next_document_number(
+        adj.company, KIND, adj.adj_date, adj.branch, doc=adj
+    )
     adj.save()
     voucher = Voucher(adj.company, adj.branch, adj.adj_date, KIND, adj.pk, adj.number, user)
     if plan := _plan(adj):

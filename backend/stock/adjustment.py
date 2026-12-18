@@ -619,7 +619,7 @@ def _submit(e: StockAdjustment, user) -> None:
     if not lines:
         raise ValidationError({"detail": "Add at least one line."})
     accounts.require_accounts(e.company, user, _stock_needs(lines), needs=(accounts.STOCK,))
-    e.number = numbering.next_document_number(e.company, KIND, e.entry_date, e.branch)
+    e.number = numbering.next_document_number(e.company, KIND, e.entry_date, e.branch, doc=e)
     pairs: list[tuple[StockAdjustmentLine, StockAdjustmentBin]] = []
     stock = []
     made_here: set[int] = set()  # a new batch on two rows is made by the first

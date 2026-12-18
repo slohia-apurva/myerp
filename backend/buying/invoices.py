@@ -851,7 +851,9 @@ def _submit(inv: PurchaseInvoice, user) -> None:
                 {"lines": [f"{ln.item.name}: only {_plain(_unbilled(rl))} is still to be billed."]}
             )
 
-    inv.number = numbering.next_document_number(inv.company, KIND, inv.posting_date, inv.branch)
+    inv.number = numbering.next_document_number(
+        inv.company, KIND, inv.posting_date, inv.branch, doc=inv
+    )
     inv.save(update_fields=["number", "posting_date"])
     tds.refresh(inv)
     plan = _plan(inv)

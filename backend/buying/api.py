@@ -996,7 +996,9 @@ def _submit(o: PurchaseOrder, user) -> None:
     fiscal.assert_open(o.company, o.order_date)
     if o.insured_by == PurchaseOrder.US and o.insurance_policy is None:
         raise ValidationError({"insurance_policy": ["Pick the policy the goods travel under."]})
-    o.number = numbering.next_document_number(o.company, "purchase_order", o.order_date, o.branch)
+    o.number = numbering.next_document_number(
+        o.company, "purchase_order", o.order_date, o.branch, doc=o
+    )
     o.status = PurchaseOrder.ORDERED
     insurance.on_submit(o)
     o.submitted_at = timezone.now()

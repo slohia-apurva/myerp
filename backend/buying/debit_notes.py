@@ -821,7 +821,9 @@ def _submit_charges(note: DebitNote, user) -> None:
             raise ValidationError(
                 {"charges": [f"{c.item.name}: only ₹{left:,.2f} is left to claim."]}
             )
-    note.number = numbering.next_document_number(note.company, KIND, note.note_date, note.branch)
+    note.number = numbering.next_document_number(
+        note.company, KIND, note.note_date, note.branch, doc=note
+    )
     note.save(update_fields=["number"])
     gl, revalue = _charge_plan(note)
     voucher = Voucher(note.company, note.branch, note.note_date, KIND, note.pk, note.number, user)
@@ -839,7 +841,9 @@ def _submit_rate(note: DebitNote, user) -> None:
             raise ValidationError(
                 {"lines": [f"{ln.item.name}: only {_plain(kept)} was billed and kept."]}
             )
-    note.number = numbering.next_document_number(note.company, KIND, note.note_date, note.branch)
+    note.number = numbering.next_document_number(
+        note.company, KIND, note.note_date, note.branch, doc=note
+    )
     note.save(update_fields=["number"])
     gl, revalue, per_line = _rate_plan(note)
     voucher = Voucher(note.company, note.branch, note.note_date, KIND, note.pk, note.number, user)
@@ -861,7 +865,7 @@ def _submit(note: DebitNote, user) -> None:
     if note.reason == BILL_ONLY:
         bill_only_notes.recheck(note)
         note.number = numbering.next_document_number(
-            note.company, KIND, note.note_date, note.branch
+            note.company, KIND, note.note_date, note.branch, doc=note
         )
         note.save(update_fields=["number"])
         gl = bill_only_notes.plan(note)
@@ -896,7 +900,9 @@ def _submit(note: DebitNote, user) -> None:
             raise ValidationError(
                 {"lines": [f"{ln.item.name}: only {_plain(left)} is still to be debited."]}
             )
-    note.number = numbering.next_document_number(note.company, KIND, note.note_date, note.branch)
+    note.number = numbering.next_document_number(
+        note.company, KIND, note.note_date, note.branch, doc=note
+    )
     note.save(update_fields=["number"])
     gl, values = _plan(note, work=work)
     voucher = Voucher(note.company, note.branch, note.note_date, KIND, note.pk, note.number, user)

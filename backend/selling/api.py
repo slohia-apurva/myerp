@@ -927,7 +927,9 @@ def _submit(o: SalesOrder, user) -> None:
     export_licences.check_submit(o)
     was_held = o.status == SalesOrder.ON_HOLD
     if not o.number:  # a held order keeps the number it was given
-        o.number = numbering.next_document_number(o.company, "sales_order", o.order_date, o.branch)
+        o.number = numbering.next_document_number(
+            o.company, "sales_order", o.order_date, o.branch, doc=o
+        )
     o.submitted_at = timezone.now()
     o.submitted_by = user
     # Below the customer's Minimum Order Value: On Hold (Sidharth, 2026-11-25).

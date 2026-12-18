@@ -804,7 +804,7 @@ def _submit(r: GoodsReceipt, user) -> None:
     require_receipt_checks(r)
     accounts.require_accounts(r.company, user, _numbered(r))
 
-    r.number = numbering.next_document_number(r.company, KIND, r.receipt_date, r.branch)
+    r.number = numbering.next_document_number(r.company, KIND, r.receipt_date, r.branch, doc=r)
     rate_to_inr = r.exchange_rate if r.currency != "INR" else Decimal("1")
     charges = _charges_for(lines)
     stock: list[StockLine] = []

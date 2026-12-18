@@ -32,7 +32,14 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
     "item_group": {},  # the parent may move, but only within the same top-level group
     "fiscal_year": {"start_date": "start date", "end_date": "end date"},
     "warehouse_location": {"kind": "kind", "parent": "the rack it stands on"},
-    "number_format": {"prefix": "prefix", "width": "number of digits"},
+    "number_format": {
+        "prefix": "prefix",
+        "width": "number of digits",
+        "rule": "rule",
+        "branch": "branch",
+        "party": "customer or supplier",
+        "item_group": "item group",
+    },
     "batch": {"item": "item"},
     "quality_check_list": {},  # inspections keep their own copy of the checks
     "brand": {},  # the name stays open; nothing else on a brand is a key

@@ -1,6 +1,7 @@
 """Numbering: master numbers and document series that restart each fiscal year."""
 
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 from django.test import Client
@@ -10,7 +11,16 @@ from accounts.models import Role, User
 from audit.models import AuditEntry
 from core import fiscal, numbering
 from core.companies import create_company
-from core.models import Company, FiscalYear, NumberCounter, NumberSeries
+from core.models import (
+    Company,
+    FiscalYear,
+    Item,
+    ItemGroup,
+    NumberCounter,
+    NumberSeries,
+    Party,
+    Unit,
+)
 from tenancy.context import tenant_atomic, use_tenant
 
 pytestmark = pytest.mark.django_db(databases="__all__")
@@ -56,14 +66,20 @@ def screen(client, company):
 
 def series(client, company, doc_type, branch=None):
     rows = screen(client, company)["formats"]
-    return next(r for r in rows if r["doc_type"] == doc_type and r["branch"] == branch)
+    return next(
+        r
+        for r in rows
+        if r["doc_type"] == doc_type
+        and r["branch"] == branch
+        and (r["rule"] == "") == (branch is None)
+    )
 
 
-def issue(alpha, company, doc_type, day, branch=None):
+def issue(alpha, company, doc_type, day, branch=None, doc=None):
     with use_tenant(alpha):
         c = Company.objects.get(pk=company)
         with tenant_atomic():
-            return numbering.next_document_number(c, doc_type, day, branch)
+            return numbering.next_document_number(c, doc_type, day, branch, doc=doc)
 
 
 def test_every_kind_of_document_starts_with_a_series(owner, company):
@@ -236,3 +252,131 @@ def test_entries_reset_starts_the_series_again(alpha, company):
             for _label, _count, delete in data_reset._ENTRIES:
                 delete(c)
         assert NumberCounter.objects.filter(last__gt=0).count() == 0
+
+
+# --- More than one series for a kind of document (Sidharth, 2026-12-18) ---------------
+
+
+class Lines:
+    def __init__(self, items):
+        self._lines = [SimpleNamespace(item_id=i.pk) for i in items]
+
+    def all(self):
+        return self._lines
+
+
+def entry(party=None, items=()):
+    """Stands in for a document: its customer's ledger and its lines."""
+    return SimpleNamespace(pk=1, customer=SimpleNamespace(party=party), lines=Lines(items))
+
+
+def add(owner, company, **body):
+    return call(owner, "post", f"companies/{company}/numbering/formats/", body)
+
+
+@pytest.fixture
+def parties(alpha):
+    with use_tenant(alpha):
+        abroad = Party.objects.create(name="Golden Leaf GmbH", gst_type=Party.OVERSEAS)
+        home = Party.objects.create(name="Chai Bliss Foods")
+    return abroad, home
+
+
+def test_an_export_sale_takes_the_export_series(alpha, owner, company, parties):
+    abroad, home = parties
+    made = add(
+        owner, company, doc_type="sales_invoice", name="Export", rule="export",
+        prefix="AO/EXP/{YY}/", width=4,
+    )  # fmt: skip
+    assert made.status_code == 201, made.json()
+    assert made.json()["applies_when"].startswith("Export")
+    today = date.today()
+    assert issue(alpha, company, "sales_invoice", today, doc=entry(abroad)).endswith(
+        "EXP/" + (made.json()["next"].split("/")[2]) + "/0001"
+    )
+    assert issue(alpha, company, "sales_invoice", today, doc=entry(home)).endswith("/00001")
+    assert "/SI/" in issue(alpha, company, "sales_invoice", today, doc=entry(home))
+    # No entry given: only the Default can fit.
+    assert "/SI/" in issue(alpha, company, "sales_invoice", today)
+    assert issue(alpha, company, "sales_invoice", today, doc=entry(abroad)).endswith("/0002")
+
+
+def test_the_first_rule_that_fits_wins_and_order_can_change(alpha, owner, company, parties):
+    abroad, _ = parties
+    export = add(
+        owner, company, doc_type="sales_order", name="Export", rule="export", prefix="E/{YY}/",
+        width=4,
+    ).json()  # fmt: skip
+    golden = add(
+        owner, company, doc_type="sales_order", name="Golden Leaf", rule="party",
+        party=abroad.pk, prefix="GL/{YY}/", width=4,
+    ).json()  # fmt: skip
+    assert golden["applies_when"] == "Customer or supplier is Golden Leaf GmbH"
+    today = date.today()
+    assert issue(alpha, company, "sales_order", today, doc=entry(abroad)).startswith("E/")
+    moved = call(owner, "post", f"numbering/formats/{golden['id']}/move/", {"direction": "up"})
+    assert moved.status_code == 200
+    order = [f["name"] for f in moved.json()["formats"] if f["doc_type"] == "sales_order"]
+    assert order == ["Golden Leaf", "Export", "Default"]
+    assert issue(alpha, company, "sales_order", today, doc=entry(abroad)).startswith("GL/")
+    # A disabled series is passed over.
+    off = call(owner, "patch", f"numbering/formats/{golden['id']}/", {"is_active": False})
+    assert off.status_code == 200
+    assert issue(alpha, company, "sales_order", today, doc=entry(abroad)).startswith("E/")
+    assert call(owner, "post", f"numbering/formats/{export['id']}/move/", {}).status_code == 200
+
+
+def test_an_item_group_rule_needs_every_line_in_the_group(alpha, owner, company):
+    with use_tenant(alpha):
+        scrap = ItemGroup.objects.create(name="Scrap")
+        paper = ItemGroup.objects.create(name="Paper scrap", parent=scrap)
+        tea = ItemGroup.objects.create(name="Tea")
+        unit = Unit.objects.create(name="Kilogram (series)", short_name="kgs")
+
+        def item(code, group):
+            return Item.objects.create(
+                item_number=code, name=code, item_group=group, stock_unit=unit, hsn="0902"
+            )
+
+        waste, tin, leaf = item("W1", paper), item("W2", scrap), item("T1", tea)
+    made = add(
+        owner, company, doc_type="sales_invoice", name="Scrap", rule="item_group",
+        item_group=scrap.pk, prefix="AO/SCR/{YY}/", width=4,
+    )  # fmt: skip
+    assert made.status_code == 201, made.json()
+    today = date.today()
+    assert "/SCR/" in issue(alpha, company, "sales_invoice", today, doc=entry(items=[waste, tin]))
+    assert "/SI/" in issue(alpha, company, "sales_invoice", today, doc=entry(items=[waste, leaf]))
+    assert "/SI/" in issue(alpha, company, "sales_invoice", today, doc=entry(items=[]))
+
+
+def test_what_a_new_series_must_have(alpha, owner, company, parties):
+    base = {"doc_type": "sales_invoice", "prefix": "X/{YY}/", "width": 4}
+    assert add(owner, company, **base).status_code == 400  # no rule
+    no_name = add(owner, company, **base, rule="export")
+    assert no_name.status_code == 400 and "name" in no_name.json()
+    no_party = add(owner, company, **base, rule="party", name="One")
+    assert no_party.status_code == 400 and "party" in no_party.json()
+    assert add(owner, company, **base, rule="export", name="Export").status_code == 201
+    twice = add(owner, company, **{**base, "prefix": "Y/{YY}/"}, rule="export", name="export")
+    assert twice.status_code == 400 and "already has a series named" in str(twice.json())
+    default = series(owner, company, "sales_invoice")
+    off = call(owner, "patch", f"numbering/formats/{default['id']}/", {"is_active": False})
+    assert off.status_code == 400
+    ruled = call(owner, "patch", f"numbering/formats/{default['id']}/", {"rule": "export"})
+    assert ruled.status_code == 400
+
+
+def test_a_used_series_keeps_its_rule(alpha, owner, company, parties):
+    abroad, home = parties
+    made = add(
+        owner, company, doc_type="journal", name="Abroad", rule="party", party=abroad.pk,
+        prefix="JA/{YY}/", width=4,
+    ).json()  # fmt: skip
+    issue(alpha, company, "journal", date.today(), doc=SimpleNamespace(pk=None, party=abroad))
+    r = call(owner, "patch", f"numbering/formats/{made['id']}/", {"party": home.pk})
+    assert r.status_code == 400 and "in use" in str(r.json())
+    renamed = call(owner, "patch", f"numbering/formats/{made['id']}/", {"name": "Golden"})
+    assert renamed.status_code == 200
+    off = call(owner, "patch", f"numbering/formats/{made['id']}/", {"is_active": False})
+    assert off.status_code == 200

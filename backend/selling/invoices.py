@@ -1158,7 +1158,7 @@ def _submit(inv: SalesInvoice, user) -> None:
     if refusal := ledgers_refusal(inv, user):
         raise accounts.AccountsMissing(refusal)
     inv.number = numbering.next_document_number(
-        inv.company, KIND, inv.invoice_date, inv.bill_from or inv.branch
+        inv.company, KIND, inv.invoice_date, inv.bill_from or inv.branch, doc=inv
     )
     voucher = Voucher(inv.company, inv.branch, inv.invoice_date, KIND, inv.pk, inv.number, user)
     service.post(voucher, gl=_gl(inv))

@@ -362,7 +362,9 @@ def _numbered(c: SupplierComplaint, user) -> None:
     # A company may want a file (a photo of the damage) before it goes out.
     attachments.require_file(c, KIND)
     if not c.number:
-        c.number = numbering.next_document_number(c.company, KIND, c.complaint_date, c.branch)
+        c.number = numbering.next_document_number(
+            c.company, KIND, c.complaint_date, c.branch, doc=c
+        )
     c.status = C.SENT
     c.sent_at = timezone.now()
     c.sent_by = user
