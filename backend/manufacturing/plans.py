@@ -405,7 +405,6 @@ def make_mos(p: ProductionPlan, user, today=None) -> list[ManufacturingOrder]:
             "notes": f"Made from Production Plan {p.number} ({p.name}).",
             "mrp": item.mrp,
             "usp": item.usp,
-            "usp_per": item.usp_per_id,
             "batch_no": item.batch_no,
             "best_before_value": item.best_before_value,
             "best_before_unit": item.best_before_unit,

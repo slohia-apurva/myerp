@@ -166,10 +166,7 @@ class ManufacturingOrder(models.Model):
     notes = models.TextField(blank=True)
     # Pack Details.
     mrp = models.DecimalField(**MONEY, null=True, blank=True)
-    usp = models.DecimalField(**MONEY, null=True, blank=True)
-    usp_per = models.ForeignKey(
-        Unit, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
-    )
+    usp = models.CharField(max_length=60, blank=True, default="")  # as typed: "Rs. 1.65/g"
     batch_no = models.CharField(max_length=60, blank=True)
     pkd_date = models.DateField(null=True, blank=True)
     best_before_value = models.PositiveIntegerField(null=True, blank=True)

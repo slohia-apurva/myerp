@@ -1215,7 +1215,6 @@ def _register() -> None:
                     "bom": "BOM version",
                     "mrp": "MRP",
                     "usp": "USP",
-                    "usp_per": "USP per",
                     "batch_no": "Batch No",
                     "pkd_date": "Pkd Date",
                     "best_before_value": "Best Before",

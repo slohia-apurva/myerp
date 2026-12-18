@@ -93,9 +93,7 @@ type Order = Materials & {
   supervisor_name: string;
   notes: string;
   mrp: string | null;
-  usp: string | null;
-  usp_per: number | null;
-  usp_per_name: string;
+  usp: string;
   batch_no: string;
   pkd_date: string | null;
   best_before_value: number | null;
@@ -124,8 +122,7 @@ type Make = {
   sales_unit: number | null;
   units: Unit[];
   mrp: string | null;
-  usp: string | null;
-  usp_per: number | null;
+  usp: string;
   batch_no: string;
   best_before_value: number | null;
   best_before_unit: string;
@@ -373,7 +370,6 @@ type Fields = {
   notes: string;
   mrp: string;
   usp: string;
-  usp_per: string;
   batch_no: string;
   pkd_date: string;
   best_before_value: string;
@@ -404,7 +400,6 @@ const blank = (): Fields => ({
   notes: "",
   mrp: "",
   usp: "",
-  usp_per: "",
   batch_no: "",
   pkd_date: today(),
   best_before_value: "",
@@ -429,8 +424,7 @@ const fieldsOf = (o: Order): Fields => ({
   supervisor: str(o.supervisor),
   notes: o.notes,
   mrp: str(o.mrp),
-  usp: str(o.usp),
-  usp_per: str(o.usp_per),
+  usp: o.usp ?? "",
   batch_no: o.batch_no,
   pkd_date: str(o.pkd_date),
   best_before_value: str(o.best_before_value),
@@ -553,9 +547,8 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
       materials_from: Number(fields.materials_from) || null,
       goods_to: Number(fields.goods_to) || null,
       supervisor: Number(fields.supervisor) || null,
-      usp_per: Number(fields.usp_per) || null,
       mrp: num(fields.mrp),
-      usp: num(fields.usp),
+      usp: fields.usp.trim(),
       pkd_date: fields.pkd_date || null,
       best_before_value: num(fields.best_before_value),
       expiry_date: fields.expiry_date || null,
@@ -593,7 +586,6 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const version = versions.find((v) => String(v.id) === fields.bom) ?? versions[0];
   const jobWork = (version?.kind ?? o?.kind) === "job_work";
   const materialOf = (v: string) => materials.find((i) => String(i.id) === v);
-  const unitOptions = (setup?.units ?? []).map((u) => ({ value: String(u.id), label: u.name }));
   /** Pre-Production Cleaning for a new version (preview 10c): the company's checks, then the BOM's own. */
   const cleaningFor = (v?: Version) => [setup?.cleaning_standard ?? "", v?.cleaning_notes ?? ""].map((x) => x.trim()).filter(Boolean).join("\n");
   const withExpiry = (next: Fields): Fields => (expiryTyped ? next : { ...next, expiry_date: expiryOf(next.pkd_date, next.best_before_value, next.best_before_unit) });
@@ -608,8 +600,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
       bom: str(v?.id),
       customer: v?.kind === "job_work" ? str(v.customer) : "",
       mrp: str(m?.mrp),
-      usp: str(m?.usp),
-      usp_per: str(m?.usp_per),
+      usp: m?.usp ?? "",
       batch_no: m?.batch_no ?? "",
       best_before_value: str(m?.best_before_value),
       best_before_unit: m?.best_before_unit || "days",
@@ -934,13 +925,9 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                     <input className="num" inputMode="decimal" value={fields.mrp} onChange={(ev) => set({ mrp: ev.target.value })} />
                   </label>
                   <label>
-                    USP (₹)
-                    <input className="num" inputMode="decimal" value={fields.usp} onChange={(ev) => set({ usp: ev.target.value })} />
-                    <span className="small">Unit Selling Price</span>
-                  </label>
-                  <label>
-                    USP Per
-                    <Combobox value={fields.usp_per} onChange={(v) => set({ usp_per: v })} empty="None" options={unitOptions} />
+                    USP
+                    <input maxLength={60} placeholder="Rs. 1.65/g" value={fields.usp} onChange={(ev) => set({ usp: ev.target.value })} />
+                    <span className="small">Unit Selling Price, printed as typed.</span>
                   </label>
                   <label>
                     Batch No
@@ -985,7 +972,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                 <Facts
                   rows={[
                     ["MRP", o.mrp ? `₹ ${money(o.mrp)}` : ""],
-                    ["USP", o.usp ? `₹ ${money(o.usp)}${o.usp_per_name ? ` per ${o.usp_per_name}` : ""}` : ""],
+                    ["USP", o.usp],
                     ["Batch No", o.batch_no],
                     ["Pkd Date", shortDate(o.pkd_date)],
                     ["Best Before", o.best_before_value ? `${o.best_before_value} ${o.best_before_unit}` : ""],

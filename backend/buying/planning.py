@@ -475,7 +475,6 @@ def make_mo(so, item: Item, qty: Decimal, unit, user, today, why: str, need=None
         "notes": why,
         "mrp": item.mrp,
         "usp": item.usp,
-        "usp_per": item.usp_per_id,
         "batch_no": item.batch_no,
         "best_before_value": item.best_before_value,
         "best_before_unit": item.best_before_unit,

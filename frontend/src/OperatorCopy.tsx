@@ -47,8 +47,7 @@ type Order = {
   goods_to_name: string;
   supervisor_name: string;
   mrp: string | null;
-  usp: string | null;
-  usp_per_name: string;
+  usp: string;
   batch_no: string;
   pkd_date: string | null;
   best_before_value: number | null;
@@ -257,7 +256,7 @@ export function OperatorCopy({ id }: { id: number }) {
             </span>
             <br />
             {o.usp &&
-              `USP ₹ ${Number(o.usp).toFixed(2)}${o.usp_per_name ? ` per ${o.usp_per_name}` : ""}`}
+              `USP ${o.usp}`}
           </div>
         </div>
         <h3>How To Pack</h3>
