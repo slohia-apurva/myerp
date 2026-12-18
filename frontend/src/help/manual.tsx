@@ -8426,7 +8426,8 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             "Print ▾ › Proforma Invoice" prints the order for the buyer's
-            advance and import permits: Buyer, Consignee and Notify Party,
+            advance and import permits, in the same aligned layout as the Export
+            Invoice: Buyer, Consignee and Notify Party,
             the shipment terms, each item by its "Export Description" with our
             code under it, prices in the currency, the advance due now, the
             packing (cartons, net and gross weight, CBM, from the items' unit
@@ -9189,6 +9190,37 @@ export const MANUAL: Chapter[] = [
           quantity as on order. Cancelling the invoice takes the export off the
           licences again. The currency, port and shipping bill also go into the
           e-invoice JSON.
+        </p>
+        <h3>Shipment details and the export prints</h3>
+        <p>
+          An invoice made from an order in the customer's currency starts in
+          that currency, with the order's port of loading, port of discharge
+          and term. Typing the "Exchange Rate ₹" (the customs rate) prices its
+          lines again: the rate in the currency times the customs rate. The
+          currency must stay the order's, and once submitted the rate cannot
+          change.
+        </p>
+        <p>
+          The same box takes the shipment: "Pre-Carriage By", "Place Of
+          Receipt", "Vessel / Flight", "Voyage", "Container No", "Container
+          Size", "Seal No", "Stuffing", "Booking No", "Bill Of Lading No" and
+          "Bill Of Lading Date". Like the rest of the box they post nothing and
+          can be filled after Submit.
+        </p>
+        <p>
+          "Print ▾" then has two more layouts, both in the aligned export form
+          (boxes 1 to 23): "Export Invoice", the invoice for customs and GST
+          (our GSTIN, IRN and QR code, the LUT sentence with its ARN from Company
+          › Certificates, AD code, shipping bill, exchange rate, licences under
+          each line, the rupee value of each line, FOB in the currency and in
+          rupees), and "Commercial Invoice (for the buyer)" (their item codes,
+          batch and best before date, what the price includes, and where to
+          pay; none of the Indian tax details). Each product is one line with its
+          batches under it; packages and carton numbers come from the unit just
+          above the stock unit, and the shipping marks from the customer's
+          "Export" box. When the lines run past the first page, the page ends
+          "Carried forward" and the next starts "Brought forward"; the totals,
+          the LUT sentence and the signature are on the last page.
         </p>
         <h3>Transport and Shipment</h3>
         <p>

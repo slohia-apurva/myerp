@@ -361,6 +361,7 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
 
 def export_out(inv: SalesInvoice) -> dict:
     """The invoice's Export Details (overseas customers only)."""
+    from selling.export_invoice import shipment_out
     from selling.export_licences import invoice_fob
 
     fob_fc, fob_inr = invoice_fob(inv)
@@ -380,6 +381,7 @@ def export_out(inv: SalesInvoice) -> dict:
         "fob_fc": str(fob_fc) if fob_fc is not None else None,
         "fob_inr": str(fob_inr) if fob_inr is not None else None,
         "country": str(country or ""),
+        "shipment": shipment_out(inv),
     }
 
 
@@ -407,6 +409,8 @@ class ExportSerializer(serializers.Serializer):
         max_length=20, required=False, allow_blank=True, default=""
     )
     shipping_bill_date = serializers.DateField(required=False, allow_null=True)
+    # The "Shipment" box (selling/export_invoice.py); left out: kept as it is.
+    shipment = serializers.DictField(required=False)
 
 
 def set_export(inv: SalesInvoice, data: dict) -> None:
@@ -450,6 +454,10 @@ def set_export(inv: SalesInvoice, data: dict) -> None:
     if errors:
         raise ValidationError(errors)
     inv.export_currency, inv.export_rate = currency, rate
+    if "shipment" in data:
+        from selling.export_invoice import clean_shipment
+
+        inv.shipment = clean_shipment(inv, data["shipment"])
     inv.export_terms = data.get("terms", "")
     inv.port_of_loading = port
     inv.port_of_discharge = data.get("port_of_discharge", "").strip()

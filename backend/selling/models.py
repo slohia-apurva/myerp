@@ -618,6 +618,12 @@ class SalesInvoice(models.Model):
     export_insurance = models.DecimalField(**MONEY, null=True, blank=True)
     shipping_bill_no = models.CharField(max_length=20, blank=True)
     shipping_bill_date = models.DateField(null=True, blank=True)
+    # The "Shipment" box of an export (Sidharth, 2026-12-17, preview
+    # mockups/export-docs/3): pre_carriage, place_of_receipt, vessel, voyage,
+    # container_no, container_size, seal_no, stuffing, bl_no, bl_date,
+    # booking_no, customs_agent and forwarder (supplier party ids). Printed on
+    # the Export and Commercial invoices; posts nothing (selling/export_invoice.py).
+    shipment = models.JSONField(default=dict, blank=True)
     # The note's FIFO cost, moved to Cost of Goods Sold on Submit.
     cost_total = models.DecimalField(**MONEY, default=Decimal("0"))
     # From the government portal, typed in after Submit.

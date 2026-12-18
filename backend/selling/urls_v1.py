@@ -12,6 +12,7 @@ from selling import (
     delivery_match,
     einvoice_api,
     einvoice_status,
+    export_invoice,
     gross_margin,
     gstr1,
     held_mail,
@@ -451,6 +452,11 @@ urlpatterns = [
     ),
     path(
         "sales-invoices/<int:pk>/pdf/", invoices.InvoicePdfView.as_view(), name="sales-invoice-pdf"
+    ),
+    path(
+        "sales-invoices/<int:pk>/export-print/",
+        export_invoice.ExportPrintView.as_view(),
+        name="sales-invoice-export-print",
     ),
     path(
         "sales-invoices/<int:pk>/held-mail/",

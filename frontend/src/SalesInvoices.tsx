@@ -70,7 +70,34 @@ type ExportDetails = {
   fob_fc: string | null;
   fob_inr: string | null;
   country: string;
+  /** The "Shipment" box (Sidharth, 2026-12-17, mockups/export-docs/3), printed on the
+   * Export and Commercial invoices. */
+  shipment?: ExportShipment;
 };
+type ExportShipment = {
+  pre_carriage?: string;
+  place_of_receipt?: string;
+  vessel?: string;
+  voyage?: string;
+  container_no?: string;
+  container_size?: string;
+  seal_no?: string;
+  stuffing?: string;
+  bl_no?: string;
+  bl_date?: string;
+  booking_no?: string;
+};
+const SIZES = [
+  { value: "20", label: "20'" },
+  { value: "40", label: "40'" },
+  { value: "40hc", label: "40' HC" },
+  { value: "lcl", label: "LCL" },
+  { value: "air", label: "Air" },
+];
+const STUFFING = [
+  { value: "factory", label: "Factory stuffing" },
+  { value: "cfs", label: "CFS / dock stuffing" },
+];
 type Charge = {
   id: number;
   item: number;
@@ -293,7 +320,14 @@ const when = (iso: string | null) => (iso ? at(iso) : "");
 const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" ? "pill warn" : "pill");
 const can = (session: SignedIn, action: string) => session.permissions.includes(`sales.${action}`);
 const pdf = (id: number, layout: string, download = false) => openTab(`/api/v1/sales-invoices/${id}/pdf/?layout=${layout}${download ? "&download=1" : ""}`);
-const printItems = (id: number, held = false) => [
+const printItems = (id: number, held = false, exported = false) => [
+  // An overseas customer's invoice: the aligned Export Invoice and the buyer's Commercial Invoice.
+  ...(exported
+    ? [
+        { label: "Export Invoice", onClick: () => openTab(`/api/v1/sales-invoices/${id}/export-print/`) },
+        { label: "Commercial Invoice (for the buyer)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/export-print/?kind=commercial`) },
+      ]
+    : []),
   {
     label: "Tax Invoice (Original for Recipient)",
     onClick: () => pdf(id, "invoice"),
@@ -777,7 +811,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                 Cancel Invoice
               </button>
             )}
-            <ActionsMenu label="Print" items={printItems(inv.id, inv.bill_and_hold)} />
+            <ActionsMenu label="Print" items={printItems(inv.id, inv.bill_and_hold, !!inv.export)} />
             {mayEdit && (
               <button type="button" className="link" disabled={busy} onClick={() => save(false)}>
                 Save
@@ -1964,7 +1998,7 @@ function ExportDetailsBox({
   onSaved: (i: Invoice) => void;
 }) {
   const submitted = inv.status === "submitted";
-  const fresh = (d: ExportDetails) => ({ ...d, shipping_bill_date: d.shipping_bill_date ?? "" });
+  const fresh = (d: ExportDetails) => ({ ...d, shipping_bill_date: d.shipping_bill_date ?? "", shipment: { ...(d.shipment ?? {}) } as ExportShipment });
   const [f, setF] = useState(fresh(details));
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1990,6 +2024,7 @@ function ExportDetailsBox({
           insurance: f.insurance || null,
           shipping_bill_no: submitted ? f.shipping_bill_no : "",
           shipping_bill_date: submitted && f.shipping_bill_date ? f.shipping_bill_date : null,
+          shipment: Object.fromEntries(Object.entries(f.shipment).filter(([k, v]) => v !== "" && !k.endsWith("_name"))),
         },
         "POST",
       );
@@ -2047,6 +2082,7 @@ function ExportDetailsBox({
             Insurance {cur}
             <input value={f.insurance} inputMode="decimal" onChange={(e) => set({ insurance: e.target.value })} />
           </label>
+          <ShipmentFields value={f.shipment} onChange={(patch) => set({ shipment: { ...f.shipment, ...patch } })} />
           {submitted && (
             <>
               <label>
@@ -2072,6 +2108,7 @@ function ExportDetailsBox({
             [`Freight ${cur}`, details.freight ? money(details.freight) : "–"],
             [`Insurance ${cur}`, details.insurance ? money(details.insurance) : "–"],
             ["Shipping Bill", details.shipping_bill_no ? `${details.shipping_bill_no} · ${dmy(details.shipping_bill_date ?? "")}` : "Not typed yet"],
+            ...shipmentRows(details.shipment ?? {}),
           ]}
         />
       )}
@@ -2116,4 +2153,68 @@ function ExportDetailsBox({
       )}
     </Fold>
   );
+}
+
+/** The "Shipment" fields of an export invoice: carriage, vessel, container and bill of lading. */
+function ShipmentFields({ value: v, onChange: set }: { value: ExportShipment; onChange: (patch: ExportShipment) => void }) {
+  return (
+    <>
+      <label>
+        Pre-Carriage By
+        <input value={v.pre_carriage ?? ""} maxLength={40} placeholder="Road" onChange={(e) => set({ pre_carriage: e.target.value })} />
+      </label>
+      <label>
+        Place Of Receipt
+        <input value={v.place_of_receipt ?? ""} maxLength={60} placeholder="Maheshtala, Kolkata" onChange={(e) => set({ place_of_receipt: e.target.value })} />
+      </label>
+      <label>
+        Vessel / Flight
+        <input value={v.vessel ?? ""} maxLength={60} placeholder="MSC Kalina" onChange={(e) => set({ vessel: e.target.value })} />
+      </label>
+      <label>
+        Voyage
+        <input value={v.voyage ?? ""} maxLength={20} placeholder="247W" onChange={(e) => set({ voyage: e.target.value })} />
+      </label>
+      <label>
+        Container No
+        <input value={v.container_no ?? ""} maxLength={60} placeholder="MSKU4417820" onChange={(e) => set({ container_no: e.target.value.toUpperCase() })} />
+      </label>
+      <label>
+        Container Size
+        <Combobox value={v.container_size ?? ""} empty="Not given" options={SIZES} onChange={(x) => set({ container_size: x })} />
+      </label>
+      <label>
+        Seal No
+        <input value={v.seal_no ?? ""} maxLength={40} onChange={(e) => set({ seal_no: e.target.value })} />
+      </label>
+      <label>
+        Stuffing
+        <Combobox value={v.stuffing ?? ""} empty="Not given" options={STUFFING} onChange={(x) => set({ stuffing: x })} />
+      </label>
+      <label>
+        Booking No
+        <input value={v.booking_no ?? ""} maxLength={40} onChange={(e) => set({ booking_no: e.target.value })} />
+      </label>
+      <label>
+        Bill Of Lading No
+        <input value={v.bl_no ?? ""} maxLength={40} onChange={(e) => set({ bl_no: e.target.value })} />
+      </label>
+      <label>
+        Bill Of Lading Date
+        <input type="date" value={v.bl_date ?? ""} onChange={(e) => set({ bl_date: e.target.value })} />
+      </label>
+    </>
+  );
+}
+
+function shipmentRows(v: ExportShipment): [string, string][] {
+  const rows: [string, string][] = [
+    ["Pre-Carriage · Place Of Receipt", [v.pre_carriage, v.place_of_receipt].filter(Boolean).join(" · ")],
+    ["Vessel · Voyage", [v.vessel, v.voyage].filter(Boolean).join(" · ")],
+    ["Container · Seal", [v.container_no, SIZES.find((x) => x.value === v.container_size)?.label, v.seal_no && `Seal ${v.seal_no}`].filter(Boolean).join(" · ")],
+    ["Stuffing", STUFFING.find((x) => x.value === v.stuffing)?.label ?? ""],
+    ["Booking No", v.booking_no ?? ""],
+    ["Bill Of Lading", [v.bl_no, v.bl_date && dmy(v.bl_date)].filter(Boolean).join(" · ")],
+  ];
+  return rows.filter(([, x]) => x);
 }
