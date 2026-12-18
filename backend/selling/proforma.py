@@ -3,10 +3,11 @@ an overseas customer's sales order printed for their advance payment and
 import permits, from "Print ▾ › Proforma Invoice" on the order. No entry of
 its own and nothing posted.
 
-It prints in the order's currency (USD 2.5800 a packet), the export
-description of each item with our code under it, the shipment terms from the
-order's Export Details, Buyer / Consignee / Notify Party boxes, the advance due
-now, and our bank for the remittance (SWIFT, AD code, correspondent bank).
+It prints in the aligned layout of the Export Invoice (Sidharth, 2026-12-18),
+in the order's currency (USD 2.5800 a packet): the export description of each
+item with our code under it, packages with carton numbers, the shipment terms
+from the order's Export Details, the advance due now, and our bank for the
+remittance (SWIFT, AD code, correspondent bank).
 """
 
 from __future__ import annotations
@@ -18,11 +19,10 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
 
 from buying.api import _letterhead
-from buying.po_pdf import order_pdf
 from core import payment, print_units, words
 from core.api import Signed
 from core.models import Certificate, Currency, Item, ItemUnit, Party
-from selling.api import VIEW, _check, _fresh, _order
+from selling.api import VIEW, _check, _order
 from selling.models import SalesOrder
 from tenancy.models import Port
 
@@ -36,10 +36,6 @@ def _dmy(iso) -> str:
     text = iso if isinstance(iso, str) else iso.isoformat()
     y, m, d = text[:10].split("-")
     return f"{d}-{m}-{y}"
-
-
-def _money(v: Decimal) -> str:
-    return f"{v.quantize(CENT, rounding=ROUND_HALF_UP):,.2f}"
 
 
 def _port(code: str) -> str:
@@ -100,138 +96,179 @@ def _weights(lines: list[dict], items: dict[int, Item]) -> str:
     return " · ".join(parts)
 
 
-def _notify(party: Party) -> tuple[str, dict | None]:
-    text = [x.strip() for x in (party.notify_party or "").split("\n") if x.strip()]
-    if not text:
-        return "Same as buyer", None
-    return text[0], {"address": "\n".join(text[1:]), "country": str(party.country or "")}
-
-
 def proforma_data(o: SalesOrder) -> dict:
+    """The order in the aligned layout of the Export Invoice (Sidharth,
+    2026-12-18: "same layout as the invoice"), for selling.export_invoice.export_pdf."""
+    import math
+
+    from selling.api import _addresses_out
+    from selling.export_invoice import _fc, _place, _rate
+    from selling.export_invoice import _plain as qty_text
+
     if o.currency == "INR":
         raise ValidationError(
             {"detail": "A proforma invoice is printed for an order in the customer's currency."}
         )
-    data = _fresh(o)
     party = o.customer.party
     d = o.export_details or {}
     code = o.currency
-    items = {i.pk: i for i in Item.objects.filter(pk__in=[ln["item"] for ln in data["lines"]])}
-    lines = []
-    for ln in data["lines"]:
-        item = items[ln["item"]]
-        row = {
-            **ln,
-            "rate": ln["fc_rate"],
-            "taxable": ln["fc_amount"],
-            "gst_rate": "0",
-            "item_name": item.export_description or ln["item_name"],
-            "item_number": "",
-            "held_as": "",
-            "description": f"Our code {item.item_number} · {ln['item_name']}",
-        }
-        lines.append(print_units.in_stock_unit(row, item))
     total = o.fc_total
     lh = _letterhead(o.company)
     rcmc = (
-        Certificate.objects.filter(company=o.company, kind=Certificate.RCMC, branch__isnull=True)
-        .order_by("-id")
-        .first()
+        Certificate.objects.filter(company=o.company, kind=Certificate.RCMC).order_by("-id").first()
     )
-    if rcmc is not None:
-        lh["rcmc"] = " ".join(x for x in [rcmc.issued_by, rcmc.number] if x)
-    ab = data.get("addresses") or {}
-    buyer = ab.get("customer") or {}
-    consignee = ab.get("ship_to") or buyer
-    notify_name, notify_place = _notify(party)
+    ab = _addresses_out(o)
+    buyer = {**(ab.get("customer") or {}), "country": party.country}
+    consignee = ab.get("ship_to") or {**buyer, "name": o.customer.name}
+    consignee.setdefault("country", party.country)
+    notify = [x.strip() for x in (party.notify_party or "").split("\n") if x.strip()]
     po = o.customer_po_no + (f" · {_dmy(o.customer_po_date)}" if o.customer_po_date else "")
     incoterm = " ".join(x for x in [d.get("incoterm"), d.get("incoterm_place")] if x)
+    terms = payment_terms(d)
     shipment = " · ".join(
         x
         for x in [
-            _dmy(d.get("shipment_by") or o.delivery_date),
             dict(_modes()).get(d.get("mode", ""), ""),
             d.get("containers", ""),
+            f"by {_dmy(d.get('shipment_by') or o.delivery_date)}",
         ]
         if x
     )
-    advance_pct = Decimal(str(d.get("advance_percent") or 0))
+    facts = [
+        ("GSTIN", lh.get("gstin")),
+        ("PAN", lh.get("pan")),
+        ("IEC", lh.get("iec")),
+        ("CIN", lh.get("cin")),
+        ("FSSAI", lh.get("fssai")),
+        ("RCMC", rcmc and " ".join(x for x in [rcmc.issued_by, rcmc.number] if x)),
+    ]
+    lines, start = [], 1
+    rows = o.lines.select_related("item__stock_unit", "unit").order_by("position")
+    for n, ln in enumerate(rows, start=1):
+        item = ln.item
+        row = ItemUnit.objects.filter(item=item, unit=ln.unit).first()
+        factor = row.factor if row is not None and row.factor else Decimal("1")
+        stock_qty = ln.qty * factor
+        up = print_units.next_unit(item)
+        if up is not None and up.factor:
+            count = Decimal(math.ceil(stock_qty / up.factor))
+            pack = up.unit.short_name or up.unit.name
+        else:
+            count, pack = ln.qty, ln.unit.short_name or ln.unit.name
+        whole = count == count.to_integral()
+        end = start + int(count) - 1 if whole and count else start
+        fc = ln.fc_amount or Decimal("0")
+        stock_name = item.stock_unit.short_name or item.stock_unit.name
+        lines.append(
+            {
+                "n": n,
+                "pkgs": f"{qty_text(count)} {pack}",
+                "cno": (f"C/No {start}–{end}" if end > start else f"C/No {start}")
+                if whole and count
+                else "",
+                "name": item.export_description or item.name,
+                "notes": [("muted", f"Our code {item.item_number} · {item.name}")],
+                "hsn": item.hsn,
+                "qty": f"{qty_text(stock_qty)} {stock_name}",
+                "rate": _rate(fc / stock_qty if stock_qty else Decimal("0")),
+                "amount": fc,
+                "taxable": ln.taxable,
+                "count": count,
+            }
+        )
+        if whole and count:
+            start = end + 1
+    total_pkgs = sum((x["count"] for x in lines), Decimal("0"))
     after = []
+    advance_pct = Decimal(str(d.get("advance_percent") or 0))
     if advance_pct > 0:
         advance = (total * advance_pct / 100).quantize(CENT, rounding=ROUND_HALF_UP)
-        text = f"{code} {_money(advance)} ({advance_pct.normalize():f}%)"
-        if advance < total:
-            text += f"; balance {code} {_money(total - advance)} against documents through our bank"
-        after.append(("Advance Due Now", text + "."))
-    estimates = [
-        (label, Decimal(d[key]))
-        for key, label in (("freight", "ocean freight"), ("insurance", "insurance"))
-        if d.get(key)
-    ]
-    if estimates:
         after.append(
-            (
-                f"Goods ({incoterm or 'price'})",
-                "Of which "
-                + ", ".join(f"{label} (est.) {code} {_money(v)}" for label, v in estimates)
-                + ".",
-            )
+            (f"Advance due now ({advance_pct.normalize():f}%)", f"{code} {_fc(advance)}", True)
         )
-    packing = _weights(data["lines"], items)
-    if packing:
-        after.append(("Packing", packing))
+        if advance < total:
+            after.append(("Balance against documents", f"{code} {_fc(total - advance)}", False))
     pay = payment.details(o.company, None, o.number or "", abroad=True)
-    if pay is not None:
-        pay["title"] = f"BANK FOR REMITTANCE ({code})"
+    remit = [f"{k}: {v}" for k, v in (pay or {}).get("rows", []) if v]
+    if remit:
+        remit.insert(0, f"Beneficiary: {o.company.name}")
     name = Currency.objects.filter(code=code).values_list("name", flat=True).first()
+    items = {x.item_id: x.item for x in rows}
+    marks = (party.shipping_marks or "").replace("{order}", o.customer_po_no or "")
+    marks = marks.replace("{cartons}", f"1–{qty_text(total_pkgs)}" if total_pkgs else "")
     return {
-        **data,
-        "doc_title": "PROFORMA INVOICE",
+        "commercial": True,
+        "title": "PROFORMA INVOICE",
+        "copy": "",
+        "number_label": "Proforma No & Date",
+        "number": o.number or "Draft",
+        "date": _dmy(o.order_date),
+        "status": o.status,
         "letterhead": lh,
         "currency": code,
-        "currency_symbol": f"{code} ",
-        "lines": lines,
-        "charges": [],
-        "taxable_total": str(total),
-        "cgst_total": "0",
-        "sgst_total": "0",
-        "igst_total": "0",
-        "round_off": "0",
-        "total": str(total),
-        "total_label": f"Total ({code})",
-        "hide_round_off": True,
-        "amount_words": words.amount(total, code, name or ""),
-        "after_words": after,
-        "payment": pay,
-        "title_lines": [f"Valid Till {_dmy(d['valid_till'])}"] if d.get("valid_till") else [],
-        "cards": [
-            ("Buyer", o.customer.name, buyer, ["taxid", "contact", "phone", "email"]),
-            (
-                "Consignee",
-                consignee.get("name") or o.customer.name,
-                consignee,
-                ["contact", "phone", "email"],
+        "rate": o.exchange_rate,
+        "boxes": {
+            "exporter": (
+                lh["name"],
+                [
+                    *(x for x in (lh.get("address") or "").split("\n") if x.strip()),
+                    " ".join(x for x in [lh.get("city"), lh.get("pincode")] if x),
+                    " · ".join(
+                        x for x in [lh.get("phone") and f"Ph {lh['phone']}", lh.get("email")] if x
+                    ),
+                ],
+                [(k, v) for k, v in facts if v],
             ),
-            ("Notify Party", notify_name, notify_place, []),
-        ],
-        "print_meta": [
-            ("Buyer's Order", po),
-            ("Terms Of Delivery", f"{incoterm} (Incoterms 2020)" if incoterm else ""),
-            ("Payment Terms", payment_terms(d)),
-            ("Currency", code),
-            ("Port Of Loading", _port(d.get("port_of_loading", ""))),
-            ("Port Of Discharge", _port(d.get("port_of_discharge", ""))),
-            ("Final Destination", d.get("final_destination", "")),
-            ("Shipment By", shipment),
-        ],
-        "terms": "\n".join(
-            x
-            for x in [
-                o.terms,
-                "This is a proforma invoice for the buyer's advance payment and import "
-                "permits only. It is not a tax invoice; the export invoice follows at shipment.",
-            ]
-            if x
+            "invoice": (o.number or "Draft", _dmy(o.order_date)),
+            "exporter_ref": [lh.get("iec") and f"IEC {lh['iec']}"],
+            "buyer_order": po,
+            "other_refs": [
+                d.get("valid_till") and f"Valid till {_dmy(d['valid_till'])}",
+                f"Currency {code}",
+            ],
+            "consignee": _place(consignee.get("name") or o.customer.name, consignee),
+            "buyer": _place(o.customer.name, buyer, [party.gstin and f"VAT {party.gstin}"]),
+            "notify": (notify[0], notify[1:]) if notify else ("Same as consignee", []),
+            "pre_carriage": "",
+            "place_of_receipt": "",
+            "origin": "India",
+            "destination_country": party.country,
+            "vessel_label": "Shipment",
+            "vessel": shipment,
+            "port_of_loading": _port(d.get("port_of_loading", "")),
+            "port_of_discharge": _port(d.get("port_of_discharge", "")),
+            "final_destination": d.get("final_destination", ""),
+            "terms": [x for x in [f"{incoterm} (Incoterms 2020)" if incoterm else "", terms] if x],
+        },
+        "marks": [x for x in marks.split("\n") if x.strip()],
+        "container": [],
+        "lines": lines,
+        "total_pkgs": qty_text(total_pkgs),
+        "pkg_unit": lines[0]["pkgs"].split(" ", 1)[1] if lines else "",
+        "packing": _weights(
+            [{"item": ln.item_id, "unit": ln.unit_id, "qty": ln.qty} for ln in rows], items
+        ),
+        "incoterm": incoterm,
+        "total_fc": total,
+        "total_inr": o.total,
+        "freight": Decimal(str(d.get("freight") or 0)),
+        "insurance": Decimal(str(d.get("insurance") or 0)),
+        "estimates": True,
+        "fob": total,
+        "fob_inr": o.total,
+        "words": words.amount(total, code, name or ""),
+        "lut": None,
+        "rodtep": False,
+        "irn": "",
+        "ack": "",
+        "signed_qr": "",
+        "after_total": after,
+        "payment_title": f"Bank For Remittance ({code})",
+        "payment": remit,
+        "declaration": (
+            "This is a proforma invoice for the buyer's advance payment and import permits "
+            "only. It is not a tax invoice; the export invoice follows at shipment."
+            + (f" {o.terms.strip()}" if o.terms.strip() else "")
         ),
     }
 
@@ -243,9 +280,11 @@ def _modes():
 
 
 def proforma_file(o: SalesOrder) -> tuple[str, bytes]:
+    from selling.export_invoice import export_pdf
+
     return (
         f"Proforma-{(o.number or 'draft').replace('/', '-')}.pdf",
-        order_pdf(proforma_data(o)),
+        export_pdf(proforma_data(o)),
     )
 
 

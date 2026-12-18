@@ -120,17 +120,18 @@ def test_proforma_invoice_prints_in_the_currency(seller, world):
     assert got.status_code == 200 and got["Content-Type"] == "application/pdf"
     with use_tenant(world["tenant"]):
         d = proforma_data(SalesOrder.objects.get(pk=so["id"]))
-    assert d["doc_title"] == "PROFORMA INVOICE" and d["total"] == "25.80"
-    meta = dict(d["print_meta"])
-    assert meta["Terms Of Delivery"] == "CIF Hamburg (Incoterms 2020)"
-    assert meta["Port Of Loading"].startswith("INCCU1 · ")
-    assert meta["Buyer's Order"] == "HTI-2611"
+    assert d["title"] == "PROFORMA INVOICE" and str(d["total_fc"]) == "25.80"
+    b = d["boxes"]
+    assert b["terms"][0] == "CIF Hamburg (Incoterms 2020)"
+    assert b["port_of_loading"].startswith("INCCU1 · ")
+    assert b["buyer_order"] == "HTI-2611"
     # 10 Cartons of 24 = 240 packets at USD 2.58 a carton = 0.1075 a packet.
     [ln] = d["lines"]
-    assert (ln["qty"], ln["unit_alt"], ln["taxable"]) == ("240", "ctn", "25.80")
-    assert (
-        payment_terms({"advance_percent": "30", "payment": "dp"})
-        == "30% advance, balance D/P at sight"
+    assert (ln["qty"], ln["pkgs"], ln["cno"], ln["rate"]) == (
+        "240 pkt",
+        "10 ctn",
+        "C/No 1–10",
+        "0.1075",
     )
     assert payment_terms({"payment": "advance"}) == "100% advance"
     # A rupee order has no proforma.
