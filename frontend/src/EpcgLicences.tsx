@@ -7,7 +7,7 @@ import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
-import { canAddMasters, closeThisTab, creatable } from "./Create";
+import { canAddMasters, closeOrStay, creatable } from "./Create";
 import { ErrorNote, useOpenParam } from "./ErrorNote";
 import { usePrintMenu } from "./Exchange";
 import { useKept } from "./Keep";
@@ -323,8 +323,8 @@ function LicenceTab(props: { companyId: number; form: string; owner: boolean }) 
   useEffect(() => {
     if (!isNew) api<Licence>(`v1/epcg-licences/${props.form}/`).then(setLic, setError);
   }, [props.form, isNew]);
-  const finish = () =>
-    closeThisTab(() => {
+  const finish = (saved?: { id: number }) =>
+    closeOrStay(saved, () => {
       window.location.hash = pageHash(props.companyId);
     });
   if (isNew && !props.owner)
@@ -347,7 +347,7 @@ function LicenceTab(props: { companyId: number; form: string; owner: boolean }) 
 const blankCapital = (serial: number): Capital => ({ serial, description: "", hsn: "", qty: "", unit: "", duty_saved_inr: "" });
 const blankProduct = (serial: number): Product => ({ serial, description: "", hsn: "" });
 
-function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: boolean; onSaved: (l: Licence) => void; onDone: () => void }) {
+function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: boolean; onSaved: (l: Licence) => void; onDone: (saved?: { id: number }) => void }) {
   const l = props.lic;
   const { units, refresh: refreshUnits } = useUnits();
   const [number, setNumber] = useState(l?.number ?? "");
@@ -430,7 +430,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
     try {
       const saved = l ? await api<Licence>(`v1/epcg-licences/${l.id}/`, body, "PATCH") : await api<Licence>(`v1/companies/${props.companyId}/epcg-licences/`, body);
       props.onSaved(saved);
-      props.onDone();
+      props.onDone(saved);
     } catch (err) {
       setError(err);
       setBusy(false);
@@ -449,7 +449,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
       sub={l ? `Masters › ImExp › EPCG Licences · ${l.stage_label}` : "Type it in from the DGFT copy"}
       formId="epcg-form"
       onSubmit={save}
-      onCancel={props.onDone}
+      onCancel={() => props.onDone()}
       busy={busy}
       error={error}
       readOnly={props.readOnly}

@@ -658,7 +658,10 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
                 (r["unit"].pk, r.get("contains_qty"), getattr(r.get("contains_unit"), "pk", None))
                 for r in rows
             )
-            if old != new:
+            # Once in use, the units already listed stay as they are, but more may be added
+            # (Sidharth, 2026-12-18): a new unit changes nothing an entry was made in.
+            kept = sorted(t for t in new if t[0] in {o[0] for o in old})
+            if kept != old:
                 refuse_key_changes("item", item, {"units": new})
         had = set(item.units.values_list("unit_id", flat=True)) if item.pk else set()
         for r in rows:

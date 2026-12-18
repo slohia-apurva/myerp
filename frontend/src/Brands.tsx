@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName } from "./Create";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
@@ -177,7 +177,7 @@ function BrandFormTab(props: { form: string; canEdit: boolean }) {
   };
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("brand_saved", saved);
-    closeThisTab(toList);
+    closeOrStay(saved, toList);
   };
   const editing = props.form !== "new" && !copy;
   const readOnly = !props.canEdit;

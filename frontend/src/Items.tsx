@@ -9,7 +9,7 @@ import { Combobox } from "./Combobox";
 import { HsnDescription, HsnPicker } from "./Hsn";
 import { RequestAdditionLink } from "./RequestAddition";
 import { useBrands } from "./Brands";
-import { announceCreated, announceSaved, closeThisTab, creatable, partyCreatable, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, closeThisTab, creatable, partyCreatable, withSavedNote, useCreated, useNewName } from "./Create";
 import { groupPaths, useItemGroups } from "./ItemGroups";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
 import { Fold, hashParam, openNewTab, useFoldTop, openTab, SidePanel, SideRows } from "./Master";
@@ -262,7 +262,7 @@ function ItemFormTab({ form, owner, companyId, partyCompanyId }: { form: string;
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("item_saved", saved);
     if (saved && form === "new" && startName) announceCreated("item", saved);
-    closeThisTab(toList);
+    closeOrStay(saved, toList);
   };
   const missing = form !== "new" && items !== null && target === null;
   const title = form === "new" ? "Add item" : copy ? "Duplicate item" : "Edit item";
@@ -1537,6 +1537,8 @@ function ItemForm(props: {
     setEditing(null);
     setEditBackup(null);
   };
+  // An item in use keeps the units it had (unit and contents), but may take more (Sidharth, 2026-12-18).
+  const unitKept = (unit: string) => locked("units") && (it?.units ?? []).some((u) => String(u.unit) === unit);
   const removeUnit = (i: number) => {
     setRows(rows.filter((_, j) => j !== i));
     if (editing !== null) setEditing(editing === i ? null : editing > i ? editing - 1 : editing);
@@ -1664,8 +1666,43 @@ function ItemForm(props: {
   const many = new Set(planBranches.map((b) => b.company)).size > 1;
   const branchLabel = (b: PlanBranch) => (many ? `${b.company_name} › ${b.name}` : b.name);
   const setPlan = (k: number, change: Partial<PlanRow>) => setPlans(plans.map((p, j) => (j === k ? { ...p, ...change } : p)));
-  const addPlan = () =>
+  // By Branch reads like Units Of Measure (Sidharth, 2026-12-18): saved lines as plain rows with
+  // "Edit", one line at a time edited in the box under them and kept with "Done".
+  const [planEditing, setPlanEditing] = useState<number | null>(null);
+  const [planBackup, setPlanBackup] = useState<PlanRow | null>(null); // null while adding a new line
+  const [planError, setPlanError] = useState("");
+  const addPlan = () => {
+    setPlanError("");
+    setPlanBackup(null);
     setPlans([...plans, { branch: "", fulfilment: requestType === "purchase_customer" ? "purchase" : requestType || "purchase", transfer_from: "", transfer_days: "", safety_qty: "", order_up_to: "" }]);
+    setPlanEditing(plans.length);
+  };
+  const startPlanEdit = (k: number) => {
+    setPlanError("");
+    setPlanBackup({ ...plans[k] });
+    setPlanEditing(k);
+  };
+  const cancelPlanEdit = () => {
+    if (planEditing === null) return;
+    setPlans(planBackup ? plans.map((p, j) => (j === planEditing ? planBackup : p)) : plans.filter((_, j) => j !== planEditing));
+    setPlanEditing(null);
+    setPlanBackup(null);
+  };
+  const finishPlanEdit = () => {
+    const p = planEditing === null ? undefined : plans[planEditing];
+    if (!p) return;
+    if (!p.branch) return setPlanError("Pick the branch.");
+    if (!p.fulfilment) return setPlanError("Pick the fulfilment.");
+    if (p.fulfilment === "transfer" && !p.transfer_from) return setPlanError("Pick the branch it is transferred from.");
+    if (!p.safety_qty.trim()) return setPlanError("Fill in the safety stock (0 if none).");
+    setPlanError("");
+    setPlanEditing(null);
+    setPlanBackup(null);
+  };
+  const removePlan = (k: number) => {
+    setPlans(plans.filter((_, j) => j !== k));
+    if (planEditing !== null) setPlanEditing(planEditing === k ? null : planEditing > k ? planEditing - 1 : planEditing);
+  };
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const supplierNames = namesOf("Supplier").length;
   const customerNames = namesOf("Customer").length;
@@ -1712,11 +1749,11 @@ function ItemForm(props: {
     <>
       <PageHeader
         title={props.title}
-        sub={it ? `${it.item_number} · ${typeLabel(type)}${stocked ? " · Stock kept" : ""}${disabled ? " · Disabled" : ""}` : undefined}
+        sub={withSavedNote(it ? `${it.item_number} · ${typeLabel(type)}${stocked ? " · Stock kept" : ""}${disabled ? " · Disabled" : ""}` : undefined)}
         actions={
           <>
             <button type="button" className="link" onClick={props.onCancel}>
-              Cancel
+              Close
             </button>
             <button type="submit" form="item-form" disabled={busy}>
               Save
@@ -2395,10 +2432,10 @@ function ItemForm(props: {
                     <table className="grid">
                       <thead>
                         <tr>
-                          <th><span className="req">Branch</span></th>
-                          <th><span className="req">Fulfilment</span></th>
+                          <th>Branch</th>
+                          <th>Fulfilment</th>
                           <th>Transfer From</th>
-                          <th className="num"><span className="req">Safety Stock</span></th>
+                          <th className="num">Safety Stock</th>
                           <th className="num">Max Stock</th>
                           <th className="num">Transfer Days</th>
                           <th />
@@ -2406,56 +2443,24 @@ function ItemForm(props: {
                       </thead>
                       <tbody>
                         {plans.map((p, k) => {
-                          const company = planBranches.find((b) => String(b.id) === p.branch)?.company;
+                          const branch = planBranches.find((b) => String(b.id) === p.branch);
+                          const fromBranch = planBranches.find((b) => String(b.id) === p.transfer_from);
+                          const qty = (v: string) => (v.trim() === "" ? "—" : v);
                           return (
-                            <tr key={k}>
+                            <tr key={k} className={planEditing === k ? "sel" : ""}>
                               <td>
-                                <Combobox
-                                  value={p.branch}
-                                  ariaLabel="Branch"
-                                  onChange={(v) => setPlan(k, { branch: v, transfer_from: "" })}
-                                  options={planBranches
-                                    .filter((b) => (b.is_active || String(b.id) === p.branch) && !plans.some((q, j) => j !== k && q.branch === String(b.id)))
-                                    .map((b) => ({ value: String(b.id), label: branchLabel(b) }))}
-                                />
+                                <b>{branch ? branchLabel(branch) : "New branch"}</b>
                               </td>
-                              <td>
-                                <Combobox
-                                  value={p.fulfilment}
-                                  ariaLabel="Fulfilment"
-                                  onChange={(v) => setPlan(k, { fulfilment: v })}
-                                  options={FULFILMENTS.map(([value, label]) => ({ value, label }))}
-                                />
-                              </td>
-                              <td>
-                                {p.fulfilment === "transfer" ? (
-                                  <Combobox
-                                    value={p.transfer_from}
-                                    ariaLabel="Transfer from"
-                                    onChange={(v) => setPlan(k, { transfer_from: v })}
-                                    options={planBranches
-                                      .filter((b) => b.company === company && String(b.id) !== p.branch && (b.is_active || String(b.id) === p.transfer_from))
-                                      .map((b) => ({ value: String(b.id), label: b.name }))}
-                                  />
-                                ) : (
-                                  "—"
-                                )}
-                              </td>
-                              <td>
-                                <input className="num" inputMode="decimal" aria-label="Safety stock" value={p.safety_qty} onChange={(e) => setPlan(k, { safety_qty: e.target.value })} />
-                              </td>
-                              <td>
-                                <input className="num" inputMode="decimal" aria-label="Max stock" value={p.order_up_to} onChange={(e) => setPlan(k, { order_up_to: e.target.value })} />
-                              </td>
-                              <td>
-                                {p.fulfilment === "transfer" ? (
-                                  <input className="num" inputMode="numeric" aria-label="Transfer days" value={p.transfer_days} onChange={(e) => setPlan(k, { transfer_days: e.target.value })} />
-                                ) : (
-                                  "—"
-                                )}
-                              </td>
-                              <td>
-                                <button type="button" className="link" onClick={() => setPlans(plans.filter((_, j) => j !== k))}>
+                              <td>{p.fulfilment ? fulfilmentLabel(p.fulfilment) : "—"}</td>
+                              <td>{p.fulfilment === "transfer" && fromBranch ? fromBranch.name : "—"}</td>
+                              <td className="num">{qty(p.safety_qty)}</td>
+                              <td className="num">{qty(p.order_up_to)}</td>
+                              <td className="num">{p.fulfilment === "transfer" && p.transfer_days ? p.transfer_days : "—"}</td>
+                              <td className="row-actions">
+                                <button type="button" className="link" onClick={() => startPlanEdit(k)}>
+                                  Edit
+                                </button>
+                                <button type="button" className="link danger" onClick={() => removePlan(k)}>
                                   Remove
                                 </button>
                               </td>
@@ -2466,11 +2471,86 @@ function ItemForm(props: {
                     </table>
                   </div>
                 )}
+                {planEditing !== null && plans[planEditing] && (() => {
+                  const k = planEditing;
+                  const p = plans[k];
+                  const company = planBranches.find((b) => String(b.id) === p.branch)?.company;
+                  return (
+                    <div className="address-card unit-edit">
+                      <h4>{planBackup ? "Edit Branch" : "Add Branch"}</h4>
+                      <div className="row">
+                        <label>
+                          <span className="req">Branch</span>
+                          <Combobox
+                            required
+                            value={p.branch}
+                            ariaLabel="Branch"
+                            onChange={(v) => setPlan(k, { branch: v, transfer_from: "" })}
+                            options={planBranches
+                              .filter((b) => (b.is_active || String(b.id) === p.branch) && !plans.some((q, j) => j !== k && q.branch === String(b.id)))
+                              .map((b) => ({ value: String(b.id), label: branchLabel(b) }))}
+                          />
+                        </label>
+                        <label>
+                          <span className="req">Fulfilment</span>
+                          <Combobox
+                            required
+                            value={p.fulfilment}
+                            ariaLabel="Fulfilment"
+                            onChange={(v) => setPlan(k, { fulfilment: v })}
+                            options={FULFILMENTS.map(([value, label]) => ({ value, label }))}
+                          />
+                        </label>
+                        {p.fulfilment === "transfer" && (
+                          <label>
+                            <span className="req">Transfer From</span>
+                            <Combobox
+                              required
+                              value={p.transfer_from}
+                              ariaLabel="Transfer from"
+                              onChange={(v) => setPlan(k, { transfer_from: v })}
+                              options={planBranches
+                                .filter((b) => b.company === company && String(b.id) !== p.branch && (b.is_active || String(b.id) === p.transfer_from))
+                                .map((b) => ({ value: String(b.id), label: b.name }))}
+                            />
+                          </label>
+                        )}
+                      </div>
+                      <div className="row">
+                        <label>
+                          <span className="req">Safety Stock</span>
+                          <input required className="num" inputMode="decimal" aria-label="Safety stock" value={p.safety_qty} onChange={(e) => setPlan(k, { safety_qty: e.target.value })} />
+                        </label>
+                        <label>
+                          Max Stock
+                          <input className="num" inputMode="decimal" aria-label="Max stock" value={p.order_up_to} onChange={(e) => setPlan(k, { order_up_to: e.target.value })} />
+                        </label>
+                        {p.fulfilment === "transfer" && (
+                          <label>
+                            Transfer Days
+                            <input className="num" inputMode="numeric" aria-label="Transfer days" value={p.transfer_days} onChange={(e) => setPlan(k, { transfer_days: e.target.value })} />
+                          </label>
+                        )}
+                      </div>
+                      <ErrorNote error={planError} />
+                      <div className="buttons">
+                        <button type="button" onClick={finishPlanEdit}>
+                          Done
+                        </button>
+                        <button type="button" className="link" onClick={cancelPlanEdit}>
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
                 <p>
-                  <button type="button" className="link" onClick={addPlan}>
-                    Add branch
-                  </button>{" "}
-                  <span className="small">A branch not listed is not checked for this item.</span>
+                  {planEditing === null && (
+                    <button type="button" className="link" onClick={addPlan}>
+                      Add branch
+                    </button>
+                  )}{" "}
+                  <span className="small">A branch not listed is not checked for this item. "Done" keeps the line; "Save" at the top saves the item.</span>
                 </p>
                 <p className="small">
                   Fulfilment per branch: Purchase, Manufacture, Transfer (from another branch of the same company) or Customer Provided. A transfer branch's shortage is added to what
@@ -2483,12 +2563,17 @@ function ItemForm(props: {
         </ItemFold>
         <ItemFold k="units" tab={sections} folds={folds}>
         {true && (
-        <Locked on={locked("units")}>
         <Section>
           <p className="small">
             The stock unit is added for you. For every other unit say how many of which unit it contains; "= {stockName || "stock unit"}" is
             worked out from that.
           </p>
+          {locked("units") && (
+            <p className="small">
+              The item is in use: the units already listed keep their unit and contents (padlock), but more units can be added, and sizes,
+              weights, barcodes and "Used For" stay open.
+            </p>
+          )}
           {rows.length > 0 && (
             <div className="table-scroll">
               <table className="grid unit-lines">
@@ -2531,7 +2616,7 @@ function ItemForm(props: {
                           <button type="button" className="link" onClick={() => startEdit(i)}>
                             Edit
                           </button>
-                          {!isStock && (
+                          {!isStock && !unitKept(r.unit) && (
                             <button type="button" className="link danger" onClick={() => removeUnit(i)}>
                               Remove
                             </button>
@@ -2551,6 +2636,7 @@ function ItemForm(props: {
             return (
               <div className="address-card unit-edit">
                 <h4>{editBackup ? `Edit Unit${r.unit ? `: ${unitName(r.unit)}` : ""}` : "Add Unit"}</h4>
+                  <Locked on={!!editBackup && unitKept(editBackup.unit)}>
                   <div className="row">
                     <label>
                       <span className="req">Unit</span>
@@ -2587,6 +2673,7 @@ function ItemForm(props: {
                       </label>
                     )}
                   </div>
+                  </Locked>
                   <p className="small">
                     {isStock
                       ? "This is the stock unit."
@@ -2655,7 +2742,6 @@ function ItemForm(props: {
             </div>
           )}
         </Section>
-        </Locked>
         )}
         </ItemFold>
         <ItemFold k="accounts" tab={sections} folds={folds} off={offWhy.accounts}>

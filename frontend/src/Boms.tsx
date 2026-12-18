@@ -5,7 +5,7 @@ import { Chevron, LevelPicker, PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
-import { announceCreated, announceSaved, closeThisTab, itemCreatable, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, closeThisTab, itemCreatable, useCreated, useNewName } from "./Create";
 import { ErrorNote, useOpenParam } from "./ErrorNote";
 import { ActionsMenu, useExchange } from "./Exchange";
 import { Cells, useColumns, type Column } from "./Columns";
@@ -540,7 +540,7 @@ function BomFormTab({ form, session }: { form: string; session: SignedIn }) {
   }, [form, key]);
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("bom_saved", saved);
-    closeThisTab(() => {
+    closeOrStay(saved, () => {
       window.location.hash = saved ? `#/boms?view=${saved.id}` : "#/boms";
     });
   };

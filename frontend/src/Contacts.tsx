@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { announceCreated, announceSaved, closeThisTab, getWorkingCompany, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, getWorkingCompany, useCreated, useNewName } from "./Create";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
@@ -427,7 +427,7 @@ function ContactFormTab(props: { form: string; canEdit: boolean }) {
   const startName = useNewName();
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("contact_saved", saved);
-    closeThisTab(() => {
+    closeOrStay(saved, () => {
       window.location.hash = "#/contacts";
     });
   };

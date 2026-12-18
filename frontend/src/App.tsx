@@ -978,7 +978,8 @@ function Shell({
         </span>
       </header>
       <main>
-        <Opening>
+        {/* A new "saved" mark (Save stays on the form, Create.tsx `closeOrStay`) opens the form afresh. */}
+        <Opening key={new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("saved") ?? ""}>
           {page === "help" ? (
             <HelpPage topic={topic} />
           ) : page === "batches" && sub === "trace" && id && canSeeStock ? (

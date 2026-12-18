@@ -4,7 +4,7 @@ import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { contactOf, ContactFields } from "./Companies";
-import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName } from "./Create";
 import { useOpenParam, ErrorNote } from "./ErrorNote";
 import { exportSearch, useExchange } from "./Exchange";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
@@ -292,7 +292,7 @@ function AccountFormTab(props: { companyId: number; form: string; canEdit: boole
   };
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("courier_account_saved", saved);
-    closeThisTab(toList);
+    closeOrStay(saved, toList);
   };
   const editing = props.form !== "new" && !copy;
   const readOnly = !props.canEdit;

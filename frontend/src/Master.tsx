@@ -1,3 +1,4 @@
+import { withSavedNote } from "./Create";
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { PageHeader } from "./Brand";
@@ -152,7 +153,7 @@ export function followLinksHere() {
 }
 
 /** The add / change / view page of a master, alone in its own tab (Sidharth, 2026-11-13):
- * Cancel and Save in the green band, the fields in boxes on the left, and Switches (the
+ * Close and Save in the green band (Save stays on the form, Close goes back: `closeOrStay`), the fields in boxes on the left, and Switches (the
  * "Disabled" tick), Tips and Activity on the right. */
 export function FormPage(props: {
   title: string;
@@ -182,11 +183,11 @@ export function FormPage(props: {
     <section className="page item-edit">
       <PageHeader
         title={props.title}
-        sub={props.sub}
+        sub={withSavedNote(props.sub)}
         actions={
           <>
             <button type="button" className="link" onClick={props.onCancel}>
-              {props.readOnly ? "Close" : "Cancel"}
+              Close
             </button>
             {!props.readOnly && (
               <button type="submit" form={props.formId} disabled={props.busy}>

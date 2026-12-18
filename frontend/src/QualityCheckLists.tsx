@@ -1,5 +1,5 @@
 import { Combobox } from "./Combobox";
-import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, closeThisTab, useCreated, useNewName } from "./Create";
 import { useOpenParam, ErrorNote } from "./ErrorNote";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
@@ -243,7 +243,7 @@ function ListFormTab(props: { form: string; canEdit: boolean }) {
   const target = props.form === "new" ? null : (lists.find((l) => l.id === key) ?? null);
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("quality_check_list_saved", saved);
-    closeThisTab(() => {
+    closeOrStay(saved, () => {
       window.location.hash = "#/quality-check-lists";
     });
   };

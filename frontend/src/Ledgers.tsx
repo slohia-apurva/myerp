@@ -1,7 +1,7 @@
 import { TdsSectionPicker } from "./Tds";
 import { HoldBanner, useHold } from "./HoldBanner";
 import { Combobox } from "./Combobox";
-import { announceCreated, announceSaved, closeThisTab, creatable, useCreated, useNewName, type Creatable } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, closeThisTab, creatable, useCreated, useNewName, type Creatable } from "./Create";
 import { type FieldPlace, useOpenParam, ErrorNote } from "./ErrorNote";
 import { FormEvent, KeyboardEvent, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { api, SignedIn } from "./api";
@@ -552,7 +552,7 @@ function LedgerFormTab(props: { companyId: number; form: string; session: Signed
           if (saved.party) announceSaved("party", { id: saved.party, name: saved.name });
           announceCreated("ledger", saved);
         }
-        closeThisTab(toList);
+        closeOrStay(saved, toList);
       }}
       onCancel={() => closeThisTab(toList)}
     />

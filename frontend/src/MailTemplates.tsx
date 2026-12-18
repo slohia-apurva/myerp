@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName } from "./Create";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
@@ -183,7 +183,7 @@ function TemplateFormTab(props: { form: string; canEdit: boolean }) {
   const startName = useNewName();
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("mail_template_saved", saved);
-    closeThisTab(() => {
+    closeOrStay(saved, () => {
       window.location.hash = "#/mail-templates";
     });
   };

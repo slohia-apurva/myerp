@@ -1,5 +1,5 @@
 import { Combobox } from "./Combobox";
-import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName } from "./Create";
 import { useOpenParam } from "./ErrorNote";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
@@ -205,7 +205,7 @@ function TermsFormTab(props: { form: string; canEdit: boolean }) {
   const target = props.form === "new" ? null : (sets.find((s) => s.id === key) ?? null);
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("terms_saved", saved);
-    closeThisTab(() => {
+    closeOrStay(saved, () => {
       window.location.hash = "#/terms";
     });
   };

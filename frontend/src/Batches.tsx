@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName } from "./Create";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
@@ -240,7 +240,7 @@ function BatchFormTab(props: { form: string; canEdit: boolean }) {
   const target = props.form === "new" ? null : (batches.find((b) => b.id === key) ?? null);
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("batch_saved", saved);
-    closeThisTab(() => {
+    closeOrStay(saved, () => {
       window.location.hash = "#/batches";
     });
   };

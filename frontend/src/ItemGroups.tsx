@@ -4,7 +4,7 @@ import { ChangeLog } from "./Audit";
 import { Chevron, LevelPicker, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import type { Company } from "./Companies";
-import { announceCreated, announceSaved, canAddMasters, closeThisTab, creatable, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, canAddMasters, closeOrStay, creatable, useCreated, useNewName } from "./Create";
 import { useOpenParam } from "./ErrorNote";
 import { useExchange } from "./Exchange";
 import { InUseNote, type LockInfo } from "./Lock";
@@ -358,7 +358,7 @@ function GroupFormTab(props: { form: string; canEdit: boolean; owner: boolean })
   };
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("item_group_saved", saved);
-    closeThisTab(toList);
+    closeOrStay(saved, toList);
   };
   const editing = props.form !== "new" && !copy && !sub;
   const readOnly = !props.canEdit;

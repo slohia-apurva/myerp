@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName, type Creatable } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName, type Creatable } from "./Create";
 import { api, type SignedIn } from "./api";
 import { Attachments } from "./Attachments";
 import { ShareWith } from "./ShareWith";
@@ -316,7 +316,7 @@ function AssetFormTab(props: { companyId: number; form: string; setup: Setup | n
   const startName = useNewName();
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("fixed_asset_saved", saved);
-    closeThisTab(() => {
+    closeOrStay(saved, () => {
       window.location.hash = pageHash(props.companyId);
     });
   };
