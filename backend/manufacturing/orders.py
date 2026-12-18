@@ -582,7 +582,9 @@ class OrderSerializer(serializers.Serializer):
     mrp = serializers.DecimalField(
         max_digits=18, decimal_places=2, min_value=0, required=False, allow_null=True
     )
-    usp = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
+    usp = serializers.CharField(
+        max_length=60, required=False, allow_blank=True, allow_null=True, default=""
+    )
     batch_no = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
     pkd_date = serializers.DateField(required=False, allow_null=True)
     best_before_value = serializers.IntegerField(min_value=0, required=False, allow_null=True)
