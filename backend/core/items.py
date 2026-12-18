@@ -194,7 +194,7 @@ class ItemSerializer(serializers.ModelSerializer):
     mrp = serializers.DecimalField(
         max_digits=18, decimal_places=2, min_value=0, allow_null=True, required=False
     )
-    usp = serializers.CharField(max_length=60, allow_blank=True, required=False)
+    usp = serializers.CharField(max_length=60, allow_blank=True, allow_null=True, required=False)
     min_order_qty = serializers.DecimalField(
         max_digits=18, decimal_places=6, min_value=0, allow_null=True, required=False
     )
