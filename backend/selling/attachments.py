@@ -68,3 +68,15 @@ def _material_request(request, pk: int) -> attachments.Found:
 
 # The customer's reply, their challan copy.
 attachments.register("material_request", _material_request, "Material Request")
+
+
+def _receipt(request, pk: int) -> attachments.Found:
+    from selling.receipts import _receipt as found
+
+    user = request.user
+    if not (user.is_owner or user.can("accounts.view")):
+        raise attachments.NotFound("No such receipt.")
+    return attachments.Found(found(request, pk), user.is_owner or user.can("accounts.create"))
+
+
+attachments.register("receipt", _receipt, "Receipt")

@@ -471,6 +471,9 @@ const PaymentsPage = lazy(() =>
 const Form131Page = lazy(() =>
   import("./Form131").then((m) => ({ default: m.Form131Page })),
 );
+const ReceiptsPage = lazy(() =>
+  import("./Receipts").then((m) => ({ default: m.ReceiptsPage })),
+);
 const TdsPaymentsPage = lazy(() =>
   import("./TdsPayments").then((m) => ({ default: m.TdsPaymentsPage })),
 );
@@ -859,6 +862,7 @@ function Shell({
                     sub === "bills-of-entry" ||
                     sub === "supplier-complaints" ||
                     sub === "payments" ||
+                    sub === "receipts" ||
                     sub === "tds-adjustments" ||
                     sub === "tds-payments" ||
                     sub === "tds-check" ||
@@ -927,6 +931,7 @@ function Shell({
                     "epcg-licences",
                     "supplier-complaints",
                     "payments",
+                    "receipts",
                     "tds-adjustments",
                     "tds-payments",
                     "tds-check",
@@ -1105,6 +1110,10 @@ function Shell({
               key={id}
               companyId={id}
               canMail={session.permissions.includes("sales.submit")}
+              canReceive={
+                session.user.is_owner ||
+                session.permissions.includes("accounts.create")
+              }
             />
           ) : page === "companies" &&
             id &&
@@ -1404,6 +1413,11 @@ function Shell({
             sub === "payments" &&
             (canSeeBooks || session.user.is_owner) ? (
             <PaymentsPage key={id} companyId={id} session={session} />
+          ) : page === "companies" &&
+            id &&
+            sub === "receipts" &&
+            (canSeeBooks || session.user.is_owner) ? (
+            <ReceiptsPage key={id} companyId={id} session={session} />
           ) : page === "companies" &&
             id &&
             sub === "tds-payments" &&

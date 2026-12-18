@@ -1014,3 +1014,102 @@ class Gstr1Filing(models.Model):
 
     def __str__(self) -> str:
         return f"GSTR-1 {self.gstin} {self.period}"
+
+
+class Receipt(models.Model):
+    """Money received from one customer into a bank or cash ledger, set against
+    its open sales invoices and opening bills (Sidharth, 2026-12-18, preview
+    mockups/receipt-voucher/1, approved "Both ok"). Each bill takes what came
+    in for it and the TDS the customer deducted on it: the bill is settled by
+    both. Dr the bank, Dr "TDS Receivable", Cr the customer. What came in over
+    the ticked bills is "On Account", an advance from the customer.
+
+    The Accounts role saves and submits; only the Owner cancels a submitted one."""
+
+    DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
+    STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
+    MODES = [
+        ("neft", "NEFT"),
+        ("rtgs", "RTGS"),
+        ("imps", "IMPS"),
+        ("upi", "UPI"),
+        ("cheque", "Cheque"),
+        ("cash", "Cash"),
+        ("swift", "Wire Transfer (SWIFT)"),
+    ]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="receipts")
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="receipts")
+    customer = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="receipts")
+    received_in = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="receipts_in")
+    number = models.CharField(max_length=30, blank=True)
+    receipt_date = models.DateField()
+    mode = models.CharField(max_length=8, choices=MODES, default="neft")
+    reference = models.CharField(max_length=40, blank=True)  # UTR or cheque number
+    cheque_date = models.DateField(null=True, blank=True)
+    drawn_on = models.CharField(max_length=80, blank=True)  # the customer's bank, for a cheque
+    narration = models.TextField(blank=True)
+    on_account = models.DecimalField(**MONEY, default=Decimal("0"))
+    tds_total = models.DecimalField(**MONEY, default=Decimal("0"))
+    total = models.DecimalField(**MONEY, default=Decimal("0"))  # into the bank or cash
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-receipt_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                "company", "number", condition=~models.Q(number=""), name="receipt_number_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number or f"Draft receipt {self.pk}"
+
+
+class ReceiptLine(models.Model):
+    """One bill received against, in full or in part: a sales invoice, or an
+    opening bill from the old books. `amount` came into the bank; `tds` is what
+    the customer deducted on it under `tds_section` (the bill is settled by
+    both)."""
+
+    receipt = models.ForeignKey(Receipt, on_delete=models.CASCADE, related_name="lines")
+    position = models.PositiveSmallIntegerField()
+    invoice = models.ForeignKey(
+        SalesInvoice,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="receipt_lines",
+    )
+    opening_bill = models.ForeignKey(
+        "core.LedgerOpeningBill",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="receipt_lines",
+    )
+    amount = models.DecimalField(**MONEY, default=Decimal("0"))
+    tds = models.DecimalField(**MONEY, default=Decimal("0"))
+    tds_section = models.CharField(max_length=12, blank=True)
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(invoice__isnull=False, opening_bill__isnull=True)
+                | models.Q(invoice__isnull=True, opening_bill__isnull=False),
+                name="receipt_line_one_bill",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.invoice_id or self.opening_bill_id}: {self.amount} + TDS {self.tds}"

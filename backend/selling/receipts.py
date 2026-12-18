@@ -1,0 +1,1021 @@
+"""Receipt voucher: money received from one customer (Sidharth, 2026-12-18,
+preview mockups/receipt-voucher/1, approved "Both ok").
+
+Entry › Accounts › Receipt, also "Make Receipt" on Accounts Receivable. One
+customer per voucher, received into a bank or cash ledger (under Cash-in-Hand,
+Bank Accounts or Bank OD). The customer's open bills (sales invoices and opening
+bills from the old books) list with what is left on each, exactly as Accounts
+Receivable works it out (selling/receivables.py: invoice, less credit notes and
+earlier receipts with their TDS). Each ticked bill takes "Received Now" and the
+"TDS Deducted" by the customer under a section: the bill is settled by both,
+never by more than its balance. What came in over the ticked bills is "On
+Account": an advance, a minus line on Accounts Receivable.
+
+Submit posts Dr the bank or cash ledger (what came in), Dr "TDS Receivable"
+(the customer's TDS, matched with Form 26AS later), Cr the customer, and gives
+the number. The Accounts role saves and submits (accounts.submit); only the
+Owner cancels a submitted receipt. The UTR or cheque number is needed to Submit
+(not for cash): it is on the bank statement when the receipt is made. Cash of
+the dated limit or more from one customer in a day is refused (Income-tax Act
+s.269ST, ₹2,00,000 from 1 April 2017: tenancy.GstRule "cash_receipt_limit").
+
+A bill already in another draft shows "in draft"; Submit checks every balance
+again, so a bill is never settled twice.
+"""
+
+from __future__ import annotations
+
+import datetime
+from decimal import Decimal
+
+from django.db.models import Q, Sum
+from django.utils import timezone
+from rest_framework import serializers, status
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from buying.invoices import _text
+from buying.payables import Bill, money
+from buying.payments import cash_ledgers
+from core import attachments, numbering, paging
+from core.api import Signed
+from core.companies import visible_companies
+from core.models import Branch, Company, Ledger
+from core.parties import picked_ledgers
+from core.tds_sections import check_section, current_sections, label
+from posting import accounts, service
+from posting import api as posting_api
+from posting.service import GLLine, Voucher, gl_balance
+from selling import receivables
+from selling.api import _company
+from selling.models import CreditNote, Receipt, ReceiptLine, SalesInvoice
+from tenancy.context import tenant_atomic
+from tenancy.models import GstRule
+
+KIND = "receipt"
+ZERO = Decimal("0")
+VIEW, CREATE, SUBMIT = "accounts.view", "accounts.create", "accounts.submit"
+MODE_LABELS = dict(Receipt.MODES)
+CASH_LIMIT = GstRule.CASH_RECEIPT_LIMIT
+
+
+def _check(request, code: str) -> None:
+    if not (request.user.is_owner or request.user.can(code)):
+        raise PermissionDenied("Your role does not allow this.")
+
+
+def _dmy(day) -> str:
+    return day.strftime("%d-%m-%Y") if day else ""
+
+
+def _as_on(day: datetime.date | None) -> datetime.date:
+    """Bills and receipts counted up to the receipt's date or today, the later."""
+    today = timezone.localdate()
+    return max(day, today) if day else today
+
+
+def _is_cash(ledger: Ledger) -> bool:
+    return ledger.group.is_under(("cash_in_hand",))
+
+
+# Bills -----------------------------------------------------------------------
+
+
+def customer_bills(company: Company, customer: Ledger, day: datetime.date | None) -> list[Bill]:
+    """The customer's bills with something left to receive, oldest due first."""
+    bills = receivables.customer_bills(company, customer.pk, _as_on(day))
+    bills = [b for b in bills if b.balance > 0 and (b.invoice_id or b.opening_id)]
+    return sorted(bills, key=lambda b: (b.due_date or b.bill_date, b.bill_date, b.key))
+
+
+def bill_key(line: ReceiptLine) -> str:
+    return f"si-{line.invoice_id}" if line.invoice_id else f"ob-{line.opening_bill_id}"
+
+
+def _taxable(ids: list[int]) -> dict[int, Decimal]:
+    """Each invoice's taxable value less its credit notes': what TDS is worked on."""
+    out = dict(SalesInvoice.objects.filter(pk__in=ids).values_list("pk", "taxable_total"))
+    for inv_id, value in (
+        CreditNote.objects.filter(invoice_id__in=ids, status=CreditNote.SUBMITTED)
+        .values("invoice_id")
+        .annotate(v=Sum("taxable_total"))
+        .values_list("invoice_id", "v")
+    ):
+        out[inv_id] = out.get(inv_id, ZERO) - (value or ZERO)
+    return out
+
+
+def _bill_out(b: Bill, taxable: dict[int, Decimal], receipt_id: int | None = None) -> dict:
+    """A bill as the form's Bills Received table shows it."""
+    drafts = [rid for rid, _ in b.drafts if rid != receipt_id]
+    made = dict(Receipt.objects.filter(pk__in=drafts).values_list("pk", "created_at"))
+    return {
+        "key": b.key,
+        "invoice": b.invoice_id,
+        "opening_bill": b.opening_id,
+        "bill_no": b.bill_no,
+        "bill_date": b.bill_date,
+        "due_date": b.due_date,
+        "late": b.late,
+        "amount": money(b.amount),
+        "taxable": money(taxable[b.invoice_id]) if b.invoice_id in taxable else None,
+        "cn": money(b.dn),
+        "cn_note": ", ".join(b.dn_notes),
+        "received": money(b.paid + b.tds),
+        "received_note": ", ".join(b.paid_notes + b.tds_notes),
+        "balance": money(b.balance),
+        "in_draft": [
+            {"id": rid, "date": _dmy(timezone.localtime(made[rid]).date())}
+            for rid in drafts
+            if rid in made
+        ],
+    }
+
+
+# Saving ----------------------------------------------------------------------
+
+
+class LineSerializer(serializers.Serializer):
+    key = serializers.RegexField(r"^(si|ob)-\d+$")
+    amount = serializers.DecimalField(max_digits=18, decimal_places=2, required=False, default=ZERO)
+    tds = serializers.DecimalField(max_digits=18, decimal_places=2, required=False, default=ZERO)
+    tds_section = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
+
+
+class ReceiptSerializer(serializers.Serializer):
+    customer = serializers.IntegerField()
+    received_in = serializers.IntegerField()
+    receipt_date = serializers.DateField()
+    mode = serializers.ChoiceField(choices=[m for m, _ in Receipt.MODES])
+    reference = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
+    cheque_date = serializers.DateField(required=False, allow_null=True)
+    drawn_on = serializers.CharField(max_length=80, required=False, allow_blank=True, default="")
+    narration = serializers.CharField(required=False, allow_blank=True, default="")
+    on_account = serializers.DecimalField(
+        max_digits=18, decimal_places=2, required=False, default=ZERO
+    )
+    lines = LineSerializer(many=True, required=False, default=list)
+    submit = serializers.BooleanField(required=False, default=False)
+
+
+def _customer(company: Company, pk: int) -> Ledger:
+    found = (
+        Ledger.objects.filter(pk=pk, company=company, party_side="customer")
+        .select_related("party", "currency")
+        .first()
+    )
+    if found is None:
+        raise ValidationError({"customer": ["Pick a customer ledger of this company."]})
+    if found.currency_id and found.currency.code != "INR":
+        raise ValidationError(
+            {
+                "customer": [
+                    f"{found.name} is billed in {found.currency.code}: receipts in a foreign "
+                    "currency come next."
+                ]
+            }
+        )
+    return found
+
+
+def _received_in(company: Company, pk: int) -> Ledger:
+    found = cash_ledgers(company).filter(pk=pk).select_related("group").first()
+    if found is None:
+        raise ValidationError({"received_in": ["Pick a bank or cash ledger of this company."]})
+    return found
+
+
+def _lines(r: Receipt, wanted: list[dict]) -> list[ReceiptLine]:
+    """The ticked bills with what came in and the TDS on each; together no more
+    than the bill's balance (other drafts are not counted: Submit checks again)."""
+    open_ = {b.key: b for b in customer_bills(r.company, r.customer, r.receipt_date)}
+    out, seen = [], set()
+    for n, w in enumerate(wanted, start=1):
+        key = w["key"]
+        amount, tds = w.get("amount") or ZERO, w.get("tds") or ZERO
+        if key in seen:
+            raise ValidationError({"lines": [f"Line {n}: the same bill is ticked twice."]})
+        seen.add(key)
+        b = open_.get(key)
+        if b is None:
+            raise ValidationError(
+                {"lines": [f"Line {n}: that bill is not an open bill of {r.customer.name}."]}
+            )
+        if amount < 0 or tds < 0:
+            raise ValidationError({"lines": [f"Bill {b.bill_no}: amounts cannot be less than 0."]})
+        if amount + tds <= 0:
+            raise ValidationError(
+                {"lines": [f"Bill {b.bill_no}: type what was received, or the TDS on it."]}
+            )
+        if amount + tds > b.balance:
+            raise ValidationError(
+                {
+                    "lines": [
+                        f"Bill {b.bill_no}: Received Now {money(amount)} and TDS {money(tds)} "
+                        f"come to more than its balance {money(b.balance)}."
+                    ]
+                }
+            )
+        section = ""
+        if tds:
+            section = check_section(w.get("tds_section", ""), "lines")
+            if not section:
+                raise ValidationError(
+                    {"lines": [f"Bill {b.bill_no}: pick the TDS section the customer used."]}
+                )
+        if key.startswith("si-") and b.bill_date > r.receipt_date:
+            raise ValidationError(
+                {"lines": [f"Bill {b.bill_no} is dated {_dmy(b.bill_date)}, after the receipt."]}
+            )
+        out.append(
+            ReceiptLine(
+                receipt=r,
+                position=n,
+                invoice_id=b.invoice_id,
+                opening_bill_id=b.opening_id,
+                amount=amount,
+                tds=tds,
+                tds_section=section,
+            )
+        )
+    return out
+
+
+def _branch(r: Receipt, lines: list[ReceiptLine]) -> Branch:
+    """The latest invoice's branch, else the head office."""
+    ids = [ln.invoice_id for ln in lines if ln.invoice_id]
+    inv = SalesInvoice.objects.filter(pk__in=ids).order_by("-invoice_date", "-pk").first()
+    if inv is not None:
+        return inv.branch
+    branch = Branch.objects.filter(company=r.company).order_by("pk").first()
+    if branch is None:
+        raise ValidationError({"detail": "The company has no branch."})
+    return branch
+
+
+def _save(r: Receipt, data: dict) -> None:
+    company = r.company
+    r.customer = _customer(company, data["customer"])
+    r.received_in = _received_in(company, data["received_in"])
+    r.receipt_date = data["receipt_date"]
+    r.mode = data["mode"]
+    cash = r.mode == "cash"
+    if cash != _is_cash(r.received_in):
+        raise ValidationError(
+            {
+                "mode": [
+                    "Cash goes into a cash ledger, and a bank mode into a bank ledger: "
+                    "change the Mode or Received In."
+                ]
+            }
+        )
+    r.reference = "" if cash else data.get("reference", "").strip()
+    cheque = r.mode == "cheque"
+    r.cheque_date = data.get("cheque_date") if cheque else None
+    r.drawn_on = data.get("drawn_on", "").strip() if cheque else ""
+    r.narration = data.get("narration", "").strip()
+    r.on_account = data.get("on_account") or ZERO
+    if r.on_account < 0:
+        raise ValidationError({"on_account": ["On Account cannot be less than 0."]})
+    lines = _lines(r, data.get("lines") or [])
+    received = sum((ln.amount for ln in lines), ZERO)
+    r.tds_total = sum((ln.tds for ln in lines), ZERO)
+    r.total = received + r.on_account
+    if r.total <= 0:
+        raise ValidationError(
+            {"lines": ["Type what was received against a bill, or put an amount On Account."]}
+        )
+    r.branch = _branch(r, lines)
+    r.save()
+    r.lines.all().delete()
+    ReceiptLine.objects.bulk_create(lines)
+
+
+def _plan(r: Receipt) -> list[GLLine]:
+    lines = list(r.lines.select_related("invoice", "opening_bill"))
+    bills = ", ".join(_line_bill_no(ln) for ln in lines)
+    what = f"Received against {bills}" if bills else "Received on account"
+    if bills and r.on_account:
+        what += f"; {money(r.on_account)} on account"
+    if r.tds_total:
+        what += f"; TDS {money(r.tds_total)}"
+    how = " ".join(x for x in [MODE_LABELS.get(r.mode, ""), r.reference] if x)
+    gl = []
+    if r.total:
+        gl.append(GLLine(r.received_in, debit=r.total, remarks=f"{how} from {r.customer.name}"))
+    if r.tds_total:
+        sections = ", ".join(sorted({ln.tds_section for ln in lines if ln.tds}))
+        gl.append(
+            GLLine(
+                accounts.system_ledger(r.company, accounts.TDS_RECEIVABLE),
+                debit=r.tds_total,
+                remarks=f"TDS {sections} deducted by {r.customer.name} on {bills}",
+            )
+        )
+    gl.append(GLLine(r.customer, credit=r.total + r.tds_total, remarks=what))
+    return gl
+
+
+def _line_bill_no(ln: ReceiptLine) -> str:
+    return ln.invoice.number if ln.invoice_id else ln.opening_bill.ref
+
+
+def _cash_check(r: Receipt) -> None:
+    """Cash of the dated limit or more from one customer in a day is refused."""
+    if r.mode != "cash":
+        return
+    limit = GstRule.on(CASH_LIMIT, r.receipt_date)
+    if not limit:
+        return
+    earlier = (
+        Receipt.objects.filter(
+            company=r.company,
+            customer=r.customer,
+            receipt_date=r.receipt_date,
+            mode="cash",
+            status=Receipt.SUBMITTED,
+        )
+        .exclude(pk=r.pk)
+        .aggregate(v=Sum("total"))["v"]
+        or ZERO
+    )
+    if earlier + r.total >= limit:
+        said = f" ({money(earlier)} already that day)" if earlier else ""
+        raise ValidationError(
+            {
+                "mode": [
+                    f"Cash of ₹{money(limit)} or more from one customer in a day is not "
+                    f"allowed (Income-tax Act s.269ST){said}. Take it through the bank."
+                ]
+            }
+        )
+
+
+def _submit(r: Receipt, user) -> None:
+    attachments.require_file(r, KIND)
+    if r.mode != "cash" and not r.reference:
+        what = "cheque number" if r.mode == "cheque" else "UTR from the bank statement"
+        raise ValidationError({"reference": [f"Type the {what} before Submit."]})
+    # The balances again, as they stand now: another receipt may have settled a bill.
+    wanted = [
+        {"key": bill_key(ln), "amount": ln.amount, "tds": ln.tds, "tds_section": ln.tds_section}
+        for ln in r.lines.all()
+    ]
+    lines = _lines(r, wanted)
+    r.lines.all().delete()
+    ReceiptLine.objects.bulk_create(lines)
+    _cash_check(r)
+    r.number = numbering.next_document_number(r.company, KIND, r.receipt_date, r.branch, doc=r)
+    r.save()
+    voucher = Voucher(r.company, r.branch, r.receipt_date, KIND, r.pk, r.number, user)
+    service.post(voucher, gl=_plan(r))
+    r.status = Receipt.SUBMITTED
+    r.submitted_at = timezone.now()
+    r.submitted_by = user
+    r.save()
+
+
+def _cancel(r: Receipt, user, reason: str) -> None:
+    if r.status == Receipt.SUBMITTED:
+        service.cancel(KIND, r.pk, user)
+    r.status = Receipt.CANCELLED
+    r.cancel_reason = reason[:200]
+    r.save()
+
+
+# Out -------------------------------------------------------------------------
+
+
+def _receipts(company: Company):
+    return Receipt.objects.filter(company=company).select_related(
+        "customer__party",
+        "received_in",
+        "branch",
+        "created_by",
+        "submitted_by",
+        "company",
+    )
+
+
+def _out(r: Receipt, lines: bool = True) -> dict:
+    data = {
+        "id": r.pk,
+        "company": r.company_id,
+        "number": r.number,
+        "status": r.status,
+        "status_label": r.get_status_display(),
+        "customer": r.customer_id,
+        "customer_name": r.customer.name,
+        "customer_number": r.customer.party.customer_number if r.customer.party_id else "",
+        "received_in": r.received_in_id,
+        "received_in_name": r.received_in.name,
+        "branch_name": r.branch.name,
+        "receipt_date": r.receipt_date,
+        "mode": r.mode,
+        "mode_label": r.get_mode_display(),
+        "reference": r.reference,
+        "cheque_date": r.cheque_date,
+        "drawn_on": r.drawn_on,
+        "narration": r.narration,
+        "on_account": r.on_account,
+        "tds_total": r.tds_total,
+        "total": r.total,
+        "settled": r.total + r.tds_total,
+        "cancel_reason": r.cancel_reason,
+        "created_by_name": r.created_by.display_name if r.created_by else "",
+        "created_at": r.created_at,
+        "submitted_at": r.submitted_at,
+        "submitted_by_name": r.submitted_by.display_name if r.submitted_by else "",
+    }
+    if lines:
+        data["lines"] = lines_out(r)
+    return _text(data)
+
+
+def lines_out(r: Receipt) -> list[dict]:
+    """Each bill received against, with what made its balance: the Receipt
+    Advice prints these. On a submitted receipt "Received Earlier" leaves out
+    this receipt and later ones."""
+    rows = list(r.lines.select_related("invoice", "opening_bill"))
+    if not rows:
+        return []
+    every = receivables.customer_bills(r.company, r.customer_id, _as_on(r.receipt_date))
+    by_key = {b.key: b for b in every}
+    done = r.status == Receipt.SUBMITTED
+    out = []
+    for ln in rows:
+        b = by_key.get(bill_key(ln))
+        before = (b.paid + b.tds) if b else ZERO
+        if done:
+            before -= ln.amount + ln.tds + _after(ln, r)
+        balance = (b.amount - b.dn - before) if b else ZERO
+        out.append(
+            {
+                "key": bill_key(ln),
+                "invoice": ln.invoice_id,
+                "opening_bill": ln.opening_bill_id,
+                "bill_no": _line_bill_no(ln),
+                "bill_date": ln.invoice.invoice_date
+                if ln.invoice_id
+                else ln.opening_bill.bill_date,
+                "due_date": b.due_date if b else None,
+                "amount": money(b.amount) if b else "0.00",
+                "cn": money(b.dn) if b else "0.00",
+                "cn_note": ", ".join(b.dn_notes) if b else "",
+                "received_earlier": money(before),
+                "received_note": ", ".join(
+                    n for n in (b.paid_notes if b else []) if n and n != r.number
+                ),
+                "balance": money(balance),
+                "received_now": money(ln.amount),
+                "tds": money(ln.tds),
+                "tds_section": ln.tds_section,
+                "still_due": money(balance - ln.amount - ln.tds),
+            }
+        )
+    return out
+
+
+def _after(ln: ReceiptLine, r: Receipt) -> Decimal:
+    """What later submitted receipts settled on the same bill."""
+    rows = ReceiptLine.objects.filter(
+        receipt__status=Receipt.SUBMITTED, receipt__receipt_date__lte=_as_on(r.receipt_date)
+    ).filter(
+        Q(receipt__receipt_date__gt=r.receipt_date)
+        | Q(receipt__receipt_date=r.receipt_date, receipt_id__gt=r.pk)
+    )
+    if ln.invoice_id:
+        rows = rows.filter(invoice_id=ln.invoice_id)
+    else:
+        rows = rows.filter(opening_bill_id=ln.opening_bill_id)
+    return sum((a + t for a, t in rows.values_list("amount", "tds")), ZERO)
+
+
+def _fresh(r: Receipt) -> dict:
+    return _out(_receipts(r.company).get(pk=r.pk))
+
+
+def _receipt(request, pk: int, lock: bool = False) -> Receipt:
+    rows = Receipt.objects.filter(pk=pk, company__in=visible_companies(request.user))
+    if lock:
+        rows = rows.select_for_update(of=("self",))
+    r = rows.select_related("company", "customer", "received_in__group").first()
+    if r is None:
+        raise NotFound("No such receipt.")
+    return r
+
+
+def _apply(request, r: Receipt):
+    serializer = ReceiptSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = dict(serializer.validated_data)
+    _save(r, data)
+    if data.get("submit"):
+        _check(request, SUBMIT)
+        if refused := attachments.refuse_submit(r, KIND):
+            return refused
+        _submit(r, request.user)
+    return None
+
+
+# Lists -----------------------------------------------------------------------
+
+SEARCHES = {
+    "number": ["number", paging.draft_number],
+    "date": [paging.date_search("receipt_date")],
+    "customer": ["customer__name", "customer__party__customer_number"],
+    "received_in": ["received_in__name"],
+    "mode": [paging.choice_search("mode", Receipt.MODES)],
+    "reference": ["reference"],
+    "tds": [paging.amount_search("tds_total")],
+    "total": [paging.amount_search("total")],
+    "status": [paging.choice_search("status", Receipt.STATUSES)],
+}
+SORTS = {
+    "number": "number",
+    "date": "receipt_date",
+    "customer": "customer__name",
+    "received_in": "received_in__name",
+    "mode": "mode",
+    "reference": "reference",
+    "tds": "tds_total",
+    "total": "total",
+    "status": "status",
+}
+
+
+class ReceiptListView(APIView):
+    """GET ?view=submitted|draft|cancelled|all (paged with ?page=). POST makes
+    a draft (with "submit": true, also submits it, for those who may)."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, VIEW)
+        company = _company(request, pk)
+        rows = _receipts(company)
+        view = request.query_params.get("view", "submitted")
+        if view in (Receipt.DRAFT, Receipt.SUBMITTED, Receipt.CANCELLED):
+            rows = rows.filter(status=view)
+        if customer := request.query_params.get("customer"):
+            rows = rows.filter(customer_id=int(customer) if customer.isdigit() else 0)
+        if "page" in request.query_params:
+            return Response(
+                paging.entry_page(
+                    rows,
+                    request.query_params,
+                    lambda shown: [_out(x, lines=False) for x in shown],
+                    searches=SEARCHES,
+                    sorts=SORTS,
+                    then=("-receipt_date", "-pk"),
+                    totals={"total": "total", "tds": "tds_total"},
+                )
+            )
+        return Response([_out(x, lines=False) for x in rows[:1000]])
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, CREATE)
+        company = _company(request, pk)
+        r = Receipt(company=company, created_by=request.user)
+        if refused := _apply(request, r):
+            return refused
+        return Response(_fresh(r), status=status.HTTP_201_CREATED)
+
+
+class ReceiptDetailView(APIView):
+    """GET one receipt; PATCH a draft (with "submit": true, submits it)."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, VIEW)
+        return Response(_fresh(_receipt(request, pk)))
+
+    @tenant_atomic()
+    def patch(self, request, pk: int):
+        _check(request, CREATE)
+        r = _receipt(request, pk, lock=True)
+        if r.status != Receipt.DRAFT:
+            raise ValidationError(
+                {"detail": "A submitted receipt cannot be changed. Cancel it instead."}
+            )
+        if refused := _apply(request, r):
+            return refused
+        return Response(_fresh(r))
+
+
+class ReceiptCancelView(APIView):
+    """A draft is dropped by whoever may make one; a submitted receipt only by
+    the Owner (its entries are reversed and the bills open again)."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, VIEW)
+        r = _receipt(request, pk, lock=True)
+        if r.status == Receipt.DRAFT:
+            _check(request, CREATE)
+        elif not request.user.is_owner:
+            raise PermissionDenied("Only the Owner may cancel a submitted receipt.")
+        if r.status == Receipt.CANCELLED:
+            raise ValidationError({"detail": "This receipt is already cancelled."})
+        reason = str(request.data.get("reason", "")).strip()
+        if not reason:
+            raise ValidationError({"reason": ["Say why it is cancelled."]})
+        _cancel(r, request.user, reason)
+        return Response(_fresh(r))
+
+
+class ReceiptPostingView(APIView):
+    """GET: the "Ledger Posting" section."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, VIEW)
+        r = _receipt(request, pk)
+        if r.status != Receipt.DRAFT:
+            return Response(posting_api.posted(KIND, r.pk))
+        rows = [posting_api.ledger_row(g.ledger, g.debit, g.credit) for g in _plan(r)]
+        return Response(posting_api.preview(rows))
+
+
+def _sections(day: datetime.date) -> list[dict]:
+    return [
+        {"value": s.code, "label": label(s), "rate": str(s.rate_other)}
+        for s in current_sections(day)
+    ]
+
+
+class ReceiptSetupView(APIView):
+    """GET: the pickers. Customers come as the person types (?search=1&q=&ids=,
+    core.parties.picked_ledgers); the bank and cash ledgers with their balances
+    today; the modes; the TDS sections with their rates."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, VIEW)
+        company = _company(request, pk)
+        customers = (
+            picked_ledgers(
+                Ledger.objects.filter(company=company, party_side="customer"),
+                request.query_params,
+            )
+            .select_related("party", "currency")
+            .order_by("name")
+        )
+        out = {
+            "customers": [
+                {
+                    "id": c.pk,
+                    "name": c.name,
+                    "is_active": c.is_active,
+                    "customer_number": c.party.customer_number if c.party_id else "",
+                    "currency": c.currency.code if c.currency_id else "INR",
+                }
+                for c in customers
+            ]
+        }
+        if request.query_params.get("q") is None:
+            today = timezone.localdate()
+            out["received_in"] = [
+                {
+                    "id": x.pk,
+                    "name": x.name,
+                    "cash": _is_cash(x),
+                    "balance": money(gl_balance(x, today)),
+                }
+                for x in cash_ledgers(company)
+                .filter(is_active=True)
+                .select_related("group")
+                .order_by("name")
+            ]
+            out["modes"] = [{"value": v, "label": lbl} for v, lbl in Receipt.MODES]
+            out["sections"] = _sections(today)
+            limit = GstRule.on(CASH_LIMIT, today)
+            out["cash_limit"] = money(limit) if limit else None
+        return Response(_text(out))
+
+
+class ReceiptBillsView(APIView):
+    """GET ?customer=ID&date=YYYY-MM-DD&receipt=ID: the customer's open bills
+    for the form, with its totals (Total Due, Overdue, Advance On Account)."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        _check(request, VIEW)
+        company = _company(request, pk)
+        q = request.query_params
+        customer = _customer(company, int(q.get("customer") or 0))
+        try:
+            day = datetime.date.fromisoformat(q.get("date", "")) if q.get("date") else None
+        except ValueError:
+            raise ValidationError({"date": ["Give the date as YYYY-MM-DD."]}) from None
+        receipt_id = int(q.get("receipt") or 0) or None
+        every = receivables.customer_bills(company, customer.pk, _as_on(day))
+        bills = customer_bills(company, customer, day)
+        taxable = _taxable([b.invoice_id for b in bills if b.invoice_id])
+        party = customer.party
+        return Response(
+            _text(
+                {
+                    "bills": [_bill_out(b, taxable, receipt_id) for b in bills],
+                    "total_due": money(sum((b.balance for b in every), ZERO)),
+                    "overdue": money(sum((b.overdue for b in bills), ZERO)),
+                    "advance": money(-sum((b.balance for b in every if b.balance < 0), ZERO)),
+                    "credit_limit": money(customer.credit_limit or ZERO),
+                    "credit_term": party.credit_term.name if party and party.credit_term_id else "",
+                    "salesman": customer.salesman.name if customer.salesman_id else "",
+                    "pan": party.pan if party else "",
+                }
+            )
+        )
+
+
+# Make Receipt from Accounts Receivable ----------------------------------------
+
+
+class MakeReceiptView(APIView):
+    """POST {bills: ["si-12", "ob-3", …]}: the ticked bills of ONE customer
+    become a draft receipt, each bill in full; the person then types what came
+    in and the TDS. A customer with a saved draft gets the bills added to it
+    instead (Open Saved Draft). Answers {"id": …}."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, CREATE)
+        company = _company(request, pk)
+        keys = request.data.get("bills") or []
+        if not isinstance(keys, list) or not keys:
+            raise ValidationError({"bills": ["Tick the invoices received against."]})
+        wanted = {str(k) for k in keys}
+        found = [
+            b
+            for b in receivables.open_bills(
+                company,
+                receivables.Asked(
+                    as_on=timezone.localdate(),
+                    by_bill=False,
+                    branch=None,
+                    salesman=None,
+                    customer=None,
+                    overdue=False,
+                    over_limit=False,
+                ),
+            )
+            if b.key in wanted and b.balance > 0
+        ]
+        customers = {b.supplier.pk for b in found}
+        if len(customers) > 1:
+            raise ValidationError(
+                {"bills": ["Tick the invoices of one customer: a receipt is from one customer."]}
+            )
+        if len(found) != len(wanted):
+            raise ValidationError(
+                {"bills": ["Some ticked invoices are no longer open. Load the list again."]}
+            )
+        customer = found[0].supplier
+        draft = (
+            Receipt.objects.filter(company=company, customer=customer, status=Receipt.DRAFT)
+            .order_by("-created_at")
+            .first()
+        )
+        if draft is not None:
+            have = [
+                {
+                    "key": bill_key(ln),
+                    "amount": ln.amount,
+                    "tds": ln.tds,
+                    "tds_section": ln.tds_section,
+                }
+                for ln in draft.lines.all()
+            ]
+            keys_had = {h["key"] for h in have}
+            have += [{"key": b.key, "amount": b.balance} for b in found if b.key not in keys_had]
+            _save(
+                draft,
+                {
+                    "customer": customer.pk,
+                    "received_in": draft.received_in_id,
+                    "receipt_date": draft.receipt_date,
+                    "mode": draft.mode,
+                    "reference": draft.reference,
+                    "cheque_date": draft.cheque_date,
+                    "drawn_on": draft.drawn_on,
+                    "narration": draft.narration,
+                    "on_account": draft.on_account,
+                    "lines": have,
+                },
+            )
+            return Response({"id": draft.pk, "saved_draft": True})
+        bank = next(
+            (
+                x
+                for x in cash_ledgers(company)
+                .filter(is_active=True)
+                .select_related("group")
+                .order_by("name")
+                if not _is_cash(x)
+            ),
+            None,
+        )
+        if bank is None:
+            raise ValidationError({"detail": "The company has no bank ledger to receive into."})
+        r = Receipt(company=company, created_by=request.user)
+        _save(
+            r,
+            {
+                "customer": customer.pk,
+                "received_in": bank.pk,
+                "receipt_date": timezone.localdate(),
+                "mode": "neft",
+                "lines": [{"key": b.key, "amount": b.balance} for b in found],
+            },
+        )
+        return Response({"id": r.pk, "saved_draft": False}, status=status.HTTP_201_CREATED)
+
+
+def covering(inv: SalesInvoice) -> str:
+    """Submitted receipts against the invoice: it cannot be cancelled before them."""
+    rows = Receipt.objects.filter(lines__invoice=inv, status=Receipt.SUBMITTED).values_list(
+        "number", flat=True
+    )
+    return ", ".join(sorted(set(rows)))
+
+
+class ReceiptPdfView(APIView):
+    """GET (&layout=voucher for our office copy, &download=1): the Receipt
+    Advice (selling/receipt_pdf.py)."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        from buying.purchase_prints import _respond
+        from selling.receipt_pdf import receipt_pdf
+
+        _check(request, VIEW)
+        r = _receipt(request, pk)
+        office = request.query_params.get("layout") == "voucher"
+        stem = "draft-receipt-voucher" if office else "draft-receipt-advice"
+        return _respond(receipt_pdf(r, office), r.number, stem, request)
+
+
+# Email Customer --------------------------------------------------------------
+
+
+def _contacts(r: Receipt):
+    """The customer's contacts with an email, accounts people first."""
+    if not r.customer.party_id:
+        return []
+    people = list(r.customer.party.contacts.exclude(email="").order_by("-is_primary", "name"))
+    return sorted(people, key=lambda c: "accounts" not in (c.kinds or []))
+
+
+def _advice_file(r: Receipt) -> tuple[str, bytes, str]:
+    from selling.receipt_pdf import receipt_pdf
+
+    name = f"receipt-advice-{(r.number or 'draft').replace('/', '-')}.pdf"
+    return name, receipt_pdf(r), "application/pdf"
+
+
+def _rupees(v) -> str:
+    from core.printout import indian
+
+    return "₹" + indian(f"{Decimal(v or 0):.2f}")
+
+
+def mail_subject(r: Receipt) -> str:
+    return f"Receipt {r.number} of {_rupees(r.total)} - thank you"
+
+
+def mail_message(r: Receipt) -> str:
+    how = MODE_LABELS.get(r.mode, "")
+    ref = "Cheque No" if r.mode == "cheque" else "UTR"
+    text = f"We have received {_rupees(r.total)} on {_dmy(r.receipt_date)} by {how}"
+    if r.reference:
+        text += f", {ref} {r.reference}"
+    bills = [_line_bill_no(ln) for ln in r.lines.select_related("invoice", "opening_bill")]
+    if bills:
+        text += f", against our invoice{'s' if len(bills) > 1 else ''} {', '.join(bills)}"
+    if r.tds_total:
+        text += f", with TDS of {_rupees(r.tds_total)} deducted by you"
+    if r.on_account:
+        text += f" ({_rupees(r.on_account)} kept on account)"
+    text += ". Thank you."
+    if r.tds_total:
+        text += (
+            "\n\nKindly deposit the TDS and send us the TDS certificate (Form 16A) for it, "
+            "so that it shows against our PAN."
+        )
+    return text + "\n\nThe receipt advice attached shows each invoice and what is still due."
+
+
+class ReceiptMailView(APIView):
+    """ "Email Customer": GET the draft (to, cc, subject, message); POST {to, cc,
+    subject, message} sends it from the company's mailbox with the Receipt
+    Advice attached, and writes a copy to the receipt's activity."""
+
+    permission_classes = [Signed]
+
+    def _submitted(self, request, pk: int) -> Receipt:
+        r = _receipt(request, pk)
+        if r.status != Receipt.SUBMITTED:
+            raise ValidationError({"detail": "Only a submitted receipt is mailed to the customer."})
+        return r
+
+    def get(self, request, pk: int):
+        from core import mail
+
+        _check(request, CREATE)
+        r = self._submitted(request, pk)
+        contacts = _contacts(r)
+        acct = mail.account_of(r.company)
+        return Response(
+            {
+                "customer_name": r.customer.name,
+                "mail_ready": bool(acct and acct.password),
+                "from": acct.address if acct else "",
+                "to": [{"name": c.name, "email": c.email} for c in contacts[:1]],
+                "to_options": [
+                    {"name": c.name, "email": c.email, "of": "Customer"} for c in contacts
+                ],
+                "cc": [{"name": request.user.display_name, "email": request.user.email}]
+                if request.user.email
+                else [],
+                "cc_options": [
+                    {"name": c.name, "email": c.email, "of": "Customer"} for c in contacts
+                ],
+                "subject": mail_subject(r),
+                "message": mail_message(r),
+                "signature": f"{request.user.display_name}\n{r.company.name}",
+                "attachment": _advice_file(r)[0],
+            }
+        )
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        import html
+
+        from audit.models import AuditEntry
+        from buying.supplier_mail import _emails
+        from core import mail
+
+        _check(request, CREATE)
+        r = self._submitted(request, pk)
+        data = request.data
+        to = _emails(data.get("to"), "to")
+        if not to:
+            raise ValidationError({"to": ["Give at least one address to send to."]})
+        cc = [e for e in _emails(data.get("cc"), "cc") if e not in to]
+        subject = str(data.get("subject") or "").strip()[:200]
+        if not subject:
+            raise ValidationError({"subject": ["Give the subject."]})
+        message = str(data.get("message") or "").strip()
+        names = {c.email.lower(): c.name for c in _contacts(r)}
+        greeting = names.get(to[0].lower(), "Sir/Madam")
+        signature = f"{request.user.display_name}\n{r.company.name}"
+        text = f"Dear {greeting},\n\n{message}\n\nRegards,\n{signature}\n"
+        para = '<p style="margin:0 0 10px">{}</p>'
+        body = (
+            '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1f2933">'
+            + "".join(
+                para.format(html.escape(x).replace("\n", "<br>"))
+                for x in [f"Dear {greeting},", *message.split("\n\n"), f"Regards,\n{signature}"]
+                if x.strip()
+            )
+            + "</div>"
+        )
+        try:
+            mail.send(
+                r.company,
+                to=to,
+                cc=cc,
+                subject=subject,
+                text=text,
+                html=body,
+                reply_to=[request.user.email] if request.user.email else [],
+                files=[_advice_file(r)],
+            )
+        except mail.NotSetUp as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        record = f'Receipt advice mailed: "{subject}" to {", ".join(to)}' + (
+            f", copy to {', '.join(cc)}" if cc else ""
+        )
+        AuditEntry.objects.create(
+            user=request.user,
+            user_name=request.user.display_name[:150],
+            company=r.company,
+            record_type=KIND,
+            record_id=r.pk,
+            record_name=str(r)[:200],
+            action=AuditEntry.UPDATE,
+            changes=[{"field": "receipt_mail", "label": "Mail", "old": None, "new": record}],
+        )
+        return Response({"sent_to": to, "cc": cc})

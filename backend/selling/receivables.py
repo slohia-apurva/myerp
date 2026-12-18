@@ -6,10 +6,10 @@ Payable (buying/payables.py) and shares its working.
 An open bill is a submitted sales invoice or a customer's opening bill from the
 old books (Dr side). What is still owed on it is its total, less:
 * credit notes against it (returns and rate differences);
-* receipts, with any TDS the customer deducted, once the Receipt entry is built
-  (the "Received" column is 0 till then).
+* receipts (selling/receipts.py), with any TDS the customer deducted on them.
 That is exactly what the invoice debited to the customer's ledger, less what the
-notes credited. Due dates are the invoice's own (its credit term's parts);
+notes and receipts credited. A receipt's "On Account" advance is a line of its
+own (minus) until set against bills. Due dates are the invoice's own (its credit term's parts);
 credit notes come off the latest due date first.
 
 The customers view adds the customer's Credit Limit (on its ledger, 0 = none)
@@ -23,6 +23,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
 
+from django.db.models import Q
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -153,14 +154,91 @@ def open_bills(company, a: Asked) -> list[Bill]:
                     bill_date=ob.bill_date,
                     amount=signed,
                     parts=[[ob.due_date or ob.bill_date, signed]],
+                    opening_id=ob.pk,
                 )
             )
+    _receipts(company, a, out, ledgers)
     for b in out:
         b.settle(a.as_on, a.by_bill)
     out = [b for b in out if b.balance != 0]
     if a.overdue:
         out = [b for b in out if b.late > 0 and b.balance > 0]
     return out
+
+
+def _receipts(company, a: Asked, out: list[Bill], ledgers) -> None:
+    """Receipts set against the bills (submitted, dated by the day): what came
+    in goes to "Received", the customer's TDS to `tds`; bills already in a draft
+    receipt; and each receipt's "On Account" advance as a line of its own."""
+    from selling.models import Receipt, ReceiptLine
+
+    by_inv = {b.invoice_id: b for b in out if b.invoice_id}
+    by_ob = {b.opening_id: b for b in out if b.opening_id}
+    if by_inv or by_ob:
+        lines = ReceiptLine.objects.filter(
+            Q(invoice_id__in=list(by_inv)) | Q(opening_bill_id__in=list(by_ob))
+        ).exclude(receipt__status=Receipt.CANCELLED)
+        for inv_id, ob_id, rid, number, status, day, amount, tds, section in lines.order_by(
+            "receipt__receipt_date", "receipt_id"
+        ).values_list(
+            "invoice_id",
+            "opening_bill_id",
+            "receipt_id",
+            "receipt__number",
+            "receipt__status",
+            "receipt__receipt_date",
+            "amount",
+            "tds",
+            "tds_section",
+        ):
+            b = by_inv.get(inv_id) if inv_id else by_ob.get(ob_id)
+            if b is None:
+                continue
+            if status == Receipt.DRAFT:
+                b.drafts.append((rid, amount + tds))
+            elif day <= a.as_on:
+                b.paid += amount
+                b.paid_notes.append(number)
+                if tds:
+                    b.tds += tds
+                    b.tds_notes.append(f"TDS {section} {money(tds)}".replace("  ", " "))
+    advances = Receipt.objects.filter(
+        company=company,
+        status=Receipt.SUBMITTED,
+        receipt_date__lte=a.as_on,
+        on_account__gt=0,
+        customer__in=ledgers,
+    ).select_related("customer__party__credit_term", "customer__salesman")
+    if a.branch:
+        advances = advances.filter(branch_id=a.branch)
+    for r in advances:
+        out.append(
+            Bill(
+                key=f"rv-{r.pk}",
+                supplier=r.customer,
+                invoice_id=None,
+                bill_no=r.number,
+                our_no="On Account",
+                bill_date=r.receipt_date,
+                amount=-r.on_account,
+                parts=[[r.receipt_date, -r.on_account]],
+                branch_id=r.branch_id,
+            )
+        )
+
+
+def customer_bills(company, customer: int, as_on) -> list[Bill]:
+    """One customer's bills on a day, for the Receipt form."""
+    a = Asked(
+        as_on=as_on,
+        by_bill=False,
+        branch=None,
+        salesman=None,
+        customer=customer,
+        overdue=False,
+        over_limit=False,
+    )
+    return open_bills(company, a)
 
 
 # --- rows -------------------------------------------------------------------
@@ -194,8 +272,8 @@ def bill_row(b: Bill, labels: list[str]) -> dict:
         "amount": money(b.amount),
         "cn": money(b.dn),
         "cn_note": ", ".join(b.dn_notes),
-        "received": money(b.paid),
-        "received_note": ", ".join(b.paid_notes),
+        "received": money(b.paid + b.tds),
+        "received_note": ", ".join(b.paid_notes + b.tds_notes),
         "balance": money(b.balance),
         "late": b.late,
         "age": labels[kind],

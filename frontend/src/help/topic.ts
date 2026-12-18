@@ -53,6 +53,7 @@ export function helpTopicFor(hash: string): string {
   if (sub === "tds-payments") return "tds-payments";
   if (sub === "form-131") return "form-131";
   if (sub === "payments") return "payments";
+  if (sub === "receipts") return "receipts";
   if (sub === "couriers") return "transporters";
   if (sub === "insurance") return "insurance-policies";
   if (sub === "fixed-assets") return "fixed-assets";

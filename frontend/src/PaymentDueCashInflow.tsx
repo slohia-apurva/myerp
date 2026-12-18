@@ -439,7 +439,7 @@ export function PaymentDueCashInflowPage({ companyId }: { companyId: number }) {
         </Section>
       )}
       <p className="small no-print">
-        The sales twin of Payment Due and Cash Outflow. Invoices due come from Accounts Receivable (invoice less credit notes; receipts come off once the Receipt entry is built). Delivered, not billed
+        The sales twin of Payment Due and Cash Outflow. Invoices due come from Accounts Receivable (invoice less credit notes and receipts, with any TDS the customer deducted). Delivered, not billed
         and Orders to bill are estimates at the order rate with GST, due the customer's credit days after the delivery note or "Delivery By". "With Payables" sets this against Payment Due and Cash
         Outflow for the same weeks (Purchase access needed). "Avg Days to Pay" waits for receipts. ▸ shows the customer's invoices, delivery notes and orders, each amount under its week.
       </p>

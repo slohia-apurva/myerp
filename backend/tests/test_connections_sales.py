@@ -31,7 +31,8 @@ def test_the_sales_chain_is_seen_from_each_entry(seller, books):
     assert len(found["sales_order"]) == 1 and len(found["delivery_note"]) == 1
     assert len(found["pick_list"]) == 1
     assert found["credit_note"] == [""]  # a draft has no number yet
-    assert "later:Receipt" in found
+    # Receipts are built now; a seller without accounts rights does not see them.
+    assert "later:Receipt" not in found and "receipt" not in found
     [cn_doc] = si["groups"][1]["kinds"][0]["docs"]
     assert cn_doc["status"] == "draft" and cn_doc["id"] == made["id"]
 

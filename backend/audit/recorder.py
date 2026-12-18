@@ -283,6 +283,7 @@ def _register() -> None:
         DeliveryNoteBin,
         MaterialRequest,
         PickList,
+        Receipt,
         SalesInvoice,
         SalesOrder,
     )
@@ -1339,6 +1340,32 @@ def _register() -> None:
                         "Charges",
                         lambda i: "; ".join(
                             f"{c.item} {c.amount}" for c in i.charges.select_related("item")
+                        )
+                        or None,
+                    ),
+                },
+            ),
+            Receipt: Tracked(
+                "receipt",
+                "Receipt",
+                by_company,
+                labels={
+                    "receipt_date": "Date",
+                    "received_in": "Received in",
+                    "reference": "UTR / cheque no",
+                    "drawn_on": "Drawn on",
+                    "tds_total": "TDS deducted",
+                    "total": "Amount received",
+                },
+                extras={
+                    "receipt_status": ("Status", lambda r: r.get_status_display()),
+                    "bills": (
+                        "Bills",
+                        lambda r: "; ".join(
+                            f"{ln.invoice.number if ln.invoice_id else ln.opening_bill.ref} "
+                            f"{_number(ln.amount)}"
+                            + (f" + TDS {ln.tds_section} {_number(ln.tds)}" if ln.tds else "")
+                            for ln in r.lines.select_related("invoice", "opening_bill")
                         )
                         or None,
                     ),

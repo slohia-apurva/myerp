@@ -282,13 +282,19 @@ class GstRule(models.Model):
     eway_limit: an e-way bill is needed for goods worth more than this (rupees);
     irn_days: an e-invoice must be reported within these days of the invoice
     (for a turnover of ₹10 crore or more); irn_cancel_hours: an IRN can be
-    cancelled on the portal only within these hours of being made."""
+    cancelled on the portal only within these hours of being made.
+
+    Also one Income-tax limit kept the same way (Receipt entry, 2026-12-18):
+    cash_receipt_limit: cash of this much or more from one person in a day is
+    not allowed (s.269ST, ₹2,00,000 from 1 April 2017)."""
 
     EWAY_LIMIT, IRN_DAYS, IRN_CANCEL_HOURS = "eway_limit", "irn_days", "irn_cancel_hours"
+    CASH_RECEIPT_LIMIT = "cash_receipt_limit"
     CODES = [
         (EWAY_LIMIT, "E-way bill needed above (₹)"),
         (IRN_DAYS, "Days to report an e-invoice"),
         (IRN_CANCEL_HOURS, "Hours to cancel an IRN"),
+        (CASH_RECEIPT_LIMIT, "Cash from one person in a day refused from (₹)"),
     ]
 
     code = models.CharField(max_length=20, choices=CODES)

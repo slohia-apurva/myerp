@@ -8094,6 +8094,103 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "receipts",
+    title: "Receipts from customers",
+    summary:
+      "Record money received from a customer into a bank or cash ledger against its open invoices, with any TDS the customer deducted, and send a Receipt Advice.",
+    body: (
+      <>
+        <p>
+          A Receipt is money received from one customer. Open it from "Entry"
+          in the top menu, then "Accounts", then "Receipt" (the list), and
+          click "New Receipt"; or tick invoices of one customer on Accounts
+          Receivable ("Bills" view) and click "Make Receipt".
+        </p>
+        <ul>
+          <li>
+            "Date", "Mode" (NEFT, RTGS, IMPS, UPI, Cheque, Cash or Wire
+            Transfer), "Received In" and "Customer" are needed. "Received In"
+            lists the bank ledgers, or the cash ledgers when the mode is "Cash".
+            "UTR" (or "Cheque No") comes from the bank statement and is needed
+            to Submit, but not for cash. A cheque also takes "Cheque Date" and
+            "Drawn On" (the customer's bank).
+          </li>
+          <li>
+            "Invoices Received" lists the customer's open invoices, sales
+            invoices and bills from the old books, the oldest due first, with
+            "Invoice Amount ₹", "Credit Notes ₹", "Received Earlier ₹" and
+            "Balance ₹", as on Accounts Receivable. Tick an invoice: "Received
+            Now ₹" fills with its balance and can be lowered for a part
+            payment.
+          </li>
+          <li>
+            If the customer deducted TDS, pick its section under "TDS Deducted
+            ₹" (194Q for goods, 194C for job work, 194J for services). The TDS
+            fills with the section's rate on the invoice's taxable value (the
+            grey line shows the working) and "Received Now" drops by the same;
+            type the customer's own figure if it differs. The invoice is
+            settled by both together, and they can never be more than its
+            balance. "Left ₹" is what stays due on the invoice.
+          </li>
+          <li>
+            "On Account" is money received over the ticked invoices, an
+            advance from the customer. It shows on Accounts Receivable as a
+            minus line until it is set against invoices.
+          </li>
+          <li>
+            Cash of ₹2,00,000 or more from one customer in a day is not allowed
+            (Income-tax Act s.269ST): "Submit" refuses it. The limit is kept as
+            a dated rule, so a change in the law is a new rule, not a change to
+            the program.
+          </li>
+          <li>
+            An invoice already in another draft receipt says "in draft receipt
+            of …". "Submit" checks every balance again, so an invoice is never
+            settled twice.
+          </li>
+          <li>
+            "Save" keeps a draft and shows "Ledger Posting". "Submit" is for the
+            Accounts role (and the Owner): it gives the receipt its number and
+            posts the bank or cash ledger (debit, what came in), "TDS
+            Receivable" (debit, the customer's TDS, made for the company the
+            first time) and the customer (credit, both). The invoice then shows
+            the receipt under "Received ₹" on Accounts Receivable, and the sales
+            invoice's "Connections" lists it.
+          </li>
+          <li>
+            On a submitted receipt, "Email Customer" opens the mail with the
+            Receipt Advice attached: "To" (the customer's accounts contact
+            first), "CC", "Subject" and a thank-you message naming the invoices
+            (and asking for the TDS certificate when TDS was deducted). Click
+            "Send": it goes from the company's mailbox and a copy is written to
+            the receipt's "Activity".
+          </li>
+          <li>
+            "Print ▾" holds "Receipt Advice" (for the customer: each invoice
+            with its credit notes, what was received earlier, received now, the
+            TDS and what is still due), "Receipt Voucher (office)" (the same
+            with the Ledger Posting and Prepared, Checked and Approved By) and
+            "Download PDF".
+          </li>
+          <li>
+            "Cancel receipt" on a submitted receipt is the Owner's: the entries
+            are reversed and the invoices are open again. A sales invoice that a
+            receipt is against cannot be cancelled until the receipt is.
+          </li>
+        </ul>
+        <p>
+          <b>Make Receipt.</b> On Accounts Receivable ("Bills" view), tick the
+          invoices of one customer and click "Make Receipt": a draft receipt
+          opens with them ticked in full. Change what came in and the TDS, then
+          Submit. A customer that already has a saved draft receipt gets the
+          ticked invoices added to it ("Open Saved Draft") instead of a second
+          draft. Receipts from customers billed in a foreign currency come
+          next.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "tds-check",
     title: "TDS check and TDS adjustments",
     summary:
@@ -11224,8 +11321,8 @@ export const MANUAL: Chapter[] = [
             The boxes at the top give "Overdue ₹", "Due This Week ₹", "Next 4
             Weeks ₹" and the total. "With Payables" sets it against Payment Due
             and Cash Outflow for the same weeks (for people who may see
-            Purchase). Receipts are not taken off until the Receipt entry is
-            built, and "Avg Days to Pay" waits for it too. "Money Coming In by
+            Purchase). Receipts (with the customer's TDS) are taken off as on
+            Accounts Receivable; "Avg Days to Pay" is still to come. "Money Coming In by
             Week" draws each kind; "Watch" names money over 90 days overdue,
             customers over their credit limit and the biggest week.
           </li>
@@ -11608,9 +11705,8 @@ export const MANUAL: Chapter[] = [
             invoice is a submitted sales invoice or a customer's bill brought
             from the old books on the ledger's opening balance. What is still
             owed on it is the invoice amount less credit notes against it, less
-            receipts. Receipts (with any TDS the customer deducted) will count
-            once the Receipt entry is built; until then the "Received" column
-            stays empty.
+            receipts (Entry › Accounts › Receipt) with any TDS the customer
+            deducted. A receipt's "On Account" advance shows as a minus line.
           </li>
           <li>
             In the "Show" box: "As On" is the day the report is for (today when
@@ -11661,8 +11757,8 @@ export const MANUAL: Chapter[] = [
             Tick the box at the left of an invoice to add it to the green line
             above the list, which counts the invoices ticked and what they come
             to ("To Receive"). Ticks stay as you move between pages; "Clear
-            Ticks" removes them. "Make Receipt" there will use the ticks once
-            the Receipt entry is built.
+            Ticks" removes them. "Make Receipt" there makes a draft receipt for
+            the ticked invoices of one customer (see Receipts from customers).
           </li>
           <li>
             Both views show 25 lines a page, with a "Search" box above each
