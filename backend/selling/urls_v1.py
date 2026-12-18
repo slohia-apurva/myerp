@@ -13,6 +13,7 @@ from selling import (
     einvoice_api,
     einvoice_status,
     export_invoice,
+    export_letters,
     gross_margin,
     gstr1,
     held_mail,
@@ -458,6 +459,16 @@ urlpatterns = [
         "sales-invoices/<int:pk>/export-print/",
         export_invoice.ExportPrintView.as_view(),
         name="sales-invoice-export-print",
+    ),
+    path(
+        "sales-invoices/<int:pk>/shipping-instructions/",
+        export_letters.ShippingInstructionsView.as_view(),
+        name="sales-invoice-shipping-instructions",
+    ),
+    path(
+        "sales-invoices/<int:pk>/bank-letter/",
+        export_letters.BankLetterView.as_view(),
+        name="sales-invoice-bank-letter",
     ),
     path(
         "sales-invoices/<int:pk>/pallets/",

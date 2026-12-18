@@ -366,6 +366,7 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
 def export_out(inv: SalesInvoice) -> dict:
     """The invoice's Export Details (overseas customers only)."""
     from selling.export_invoice import shipment_out
+    from selling.export_letters import COLLECTION, _order_terms
     from selling.export_licences import invoice_fob
 
     fob_fc, fob_inr = invoice_fob(inv)
@@ -386,6 +387,8 @@ def export_out(inv: SalesInvoice) -> dict:
         "fob_inr": str(fob_inr) if fob_inr is not None else None,
         "country": str(country or ""),
         "shipment": shipment_out(inv),
+        # D/P, D/A or LC: the bank's covering letter and bill of exchange print.
+        "collection": _order_terms(inv)[0].get("payment") in COLLECTION,
     }
 
 

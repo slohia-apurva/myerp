@@ -150,7 +150,7 @@ class _Kit:
         return s
 
 
-def _document(h: dict, title: str, copy: str, story_fn, kind: str) -> bytes:
+def _document(h: dict, title: str, copy: str, story_fn, kind: str, band_fn=None) -> bytes:
     """An A4 print: Ganesha mark, title band, the given story, footer with
     "Page n of m"."""
     from reportlab.lib.pagesizes import A4
@@ -183,6 +183,8 @@ def _document(h: dict, title: str, copy: str, story_fn, kind: str) -> bytes:
             ]
         )
     )
+    if band_fn is not None:
+        band = band_fn(k, width)
     story = [band, *story_fn(k, width)]
     mark = _image(lh.get("mark"))
     watermark = {"draft": "DRAFT", "cancelled": "CANCELLED"}.get(h["status"], "")

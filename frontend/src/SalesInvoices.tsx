@@ -26,6 +26,7 @@ import { FoldAllBoxes } from "./FoldAll";
 import { GoodsGoingOut, goodsBody, goodsValueOf, ProblemsPopup, type GoodsValue, type Note, type Problem } from "./DeliveryNotes";
 import { ApiError } from "./api";
 import { InvoicePalletLoad, type InvoiceLoad } from "./PalletLoad";
+import { useItemSearch } from "./ItemSearch";
 
 /** Entry > Sales > Sales Invoice: the tax invoice for one or more submitted delivery notes of a
  * customer (Sidharth, 2026-11-20, previews 14a/14b in mockups/sales). Quantities are what the notes
@@ -74,6 +75,8 @@ type ExportDetails = {
   /** The "Shipment" box (Sidharth, 2026-12-17, mockups/export-docs/3), printed on the
    * Export and Commercial invoices. */
   shipment?: ExportShipment;
+  /** D/P, D/A or LC: the bank letter and bill of exchange print. */
+  collection?: boolean;
 };
 type ExportShipment = {
   pre_carriage?: string;
@@ -87,6 +90,17 @@ type ExportShipment = {
   bl_no?: string;
   bl_date?: string;
   booking_no?: string;
+  /** Step 5 (mockups/export-docs/5-6): who files the shipping bill and books the ship,
+   * the vessel's cut-off, the advance the bank sets off, and an LC's number. */
+  customs_agent?: number | null;
+  customs_agent_name?: string;
+  forwarder?: number | null;
+  forwarder_name?: string;
+  cut_off?: string;
+  advance_received?: string;
+  advance_date?: string;
+  advance_ref?: string;
+  lc_no?: string;
 };
 const SIZES = [
   { value: "20", label: "20'" },
@@ -323,7 +337,7 @@ const when = (iso: string | null) => (iso ? at(iso) : "");
 const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" ? "pill warn" : "pill");
 const can = (session: SignedIn, action: string) => session.permissions.includes(`sales.${action}`);
 const pdf = (id: number, layout: string, download = false) => openTab(`/api/v1/sales-invoices/${id}/pdf/?layout=${layout}${download ? "&download=1" : ""}`);
-const printItems = (id: number, held = false, exported = false, loaded = 0) => {
+const printItems = (id: number, held = false, exported = false, loaded = 0, collection = false) => {
   const notLoaded = loaded === 0 ? 'Fill "Pallet Load" and save it first' : undefined;
   return [
     // An overseas customer's invoice: the aligned Export Invoice and the buyer's Commercial Invoice.
@@ -332,6 +346,8 @@ const printItems = (id: number, held = false, exported = false, loaded = 0) => {
           { label: "Export Invoice", onClick: () => openTab(`/api/v1/sales-invoices/${id}/export-print/`) },
           { label: "Commercial Invoice (for the buyer)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/export-print/?kind=commercial`) },
           { label: "Packing List (by pallet)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/packing-list/`), disabled: !loaded, title: notLoaded },
+          { label: "Shipping Instructions (to the customs agent)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/shipping-instructions/`) },
+          ...(collection ? [{ label: "Bank Letter and Bill of Exchange", onClick: () => openTab(`/api/v1/sales-invoices/${id}/bank-letter/`) }] : []),
           { label: "Unloading Sheet (for the buyer)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/unloading-sheet/`), disabled: !loaded, title: notLoaded },
         ]
       : []),
@@ -820,7 +836,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                 Cancel Invoice
               </button>
             )}
-            <ActionsMenu label="Print" items={printItems(inv.id, inv.bill_and_hold, !!inv.export, inv.pallet_load?.rows.length ?? 0)} />
+            <ActionsMenu label="Print" items={printItems(inv.id, inv.bill_and_hold, !!inv.export, inv.pallet_load?.rows.length ?? 0, !!inv.export?.collection)} />
             {mayEdit && (
               <button type="button" className="link" disabled={busy} onClick={() => save(false)}>
                 Save
@@ -2182,6 +2198,8 @@ function ExportDetailsBox({
 
 /** The "Shipment" fields of an export invoice: carriage, vessel, container and bill of lading. */
 function ShipmentFields({ value: v, onChange: set }: { value: ExportShipment; onChange: (patch: ExportShipment) => void }) {
+  const agents = useItemSearch<PartyPick>("v1/parties/?side=customs_agent", [v.customs_agent]);
+  const forwarders = useItemSearch<PartyPick>("v1/parties/?side=freight_forwarder", [v.forwarder]);
   return (
     <>
       <label>
@@ -2228,9 +2246,61 @@ function ShipmentFields({ value: v, onChange: set }: { value: ExportShipment; on
         Bill Of Lading Date
         <input type="date" value={v.bl_date ?? ""} onChange={(e) => set({ bl_date: e.target.value })} />
       </label>
+      <label>
+        Customs Agent
+        <Combobox
+          value={v.customs_agent ? String(v.customs_agent) : ""}
+          empty="Not picked"
+          placeholder="Type to search agents…"
+          onType={agents.onType}
+          options={partyOptions(agents.items, v.customs_agent, v.customs_agent_name)}
+          onChange={(x) => set({ customs_agent: x ? Number(x) : null, customs_agent_name: agents.items.find((p) => String(p.id) === x)?.name ?? "" })}
+        />
+        <span className="small">Suppliers ticked "Customs Agent" under Exports</span>
+      </label>
+      <label>
+        Freight Forwarder
+        <Combobox
+          value={v.forwarder ? String(v.forwarder) : ""}
+          empty="Not picked"
+          placeholder="Type to search forwarders…"
+          onType={forwarders.onType}
+          options={partyOptions(forwarders.items, v.forwarder, v.forwarder_name)}
+          onChange={(x) => set({ forwarder: x ? Number(x) : null, forwarder_name: forwarders.items.find((p) => String(p.id) === x)?.name ?? "" })}
+        />
+      </label>
+      <label>
+        Cut-Off
+        <input value={v.cut_off ?? ""} maxLength={30} placeholder="13-01-2027 18:00" onChange={(e) => set({ cut_off: e.target.value })} />
+      </label>
+      <label>
+        Advance Received
+        <input className="num" inputMode="decimal" value={v.advance_received ?? ""} onChange={(e) => set({ advance_received: e.target.value })} />
+        <span className="small">In the invoice's currency; the bank letter asks for the rest</span>
+      </label>
+      <label>
+        Advance Date
+        <input type="date" value={v.advance_date ?? ""} onChange={(e) => set({ advance_date: e.target.value })} />
+      </label>
+      <label>
+        Advance Bank Reference
+        <input value={v.advance_ref ?? ""} maxLength={40} placeholder="IRM number" onChange={(e) => set({ advance_ref: e.target.value })} />
+      </label>
+      <label>
+        LC No
+        <input value={v.lc_no ?? ""} maxLength={40} placeholder="Only for a letter of credit" onChange={(e) => set({ lc_no: e.target.value })} />
+      </label>
     </>
   );
 }
+
+type PartyPick = { id: number; name: string };
+/** Picker options, keeping the saved party even before its search has run. */
+const partyOptions = (found: PartyPick[], id: number | null | undefined, name: string | undefined) => {
+  const opts = found.map((p) => ({ value: String(p.id), label: p.name }));
+  if (id && !opts.some((o) => o.value === String(id))) opts.unshift({ value: String(id), label: name || `#${id}` });
+  return opts;
+};
 
 function shipmentRows(v: ExportShipment): [string, string][] {
   const rows: [string, string][] = [
@@ -2240,6 +2310,10 @@ function shipmentRows(v: ExportShipment): [string, string][] {
     ["Stuffing", STUFFING.find((x) => x.value === v.stuffing)?.label ?? ""],
     ["Booking No", v.booking_no ?? ""],
     ["Bill Of Lading", [v.bl_no, v.bl_date && dmy(v.bl_date)].filter(Boolean).join(" · ")],
+    ["Customs Agent", v.customs_agent_name ?? ""],
+    ["Freight Forwarder", [v.forwarder_name, v.cut_off && `cut-off ${v.cut_off}`].filter(Boolean).join(" · ")],
+    ["Advance Received", [v.advance_received, v.advance_date && dmy(v.advance_date), v.advance_ref].filter(Boolean).join(" · ")],
+    ["LC No", v.lc_no ?? ""],
   ];
   return rows.filter(([, x]) => x);
 }
