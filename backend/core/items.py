@@ -693,8 +693,8 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
         if len(text) > DESCRIPTION_MAX:
             raise ValidationError({field: ["That description is too long; shorten it."]})
         setattr(item, field, text)
-    if item.usp is None:
-        item.usp_per = None
+    # USP is always per the item's default unit (Sidharth, 2026-12-18: no "USP Per" pick).
+    item.usp_per = None if item.usp is None else item.stock_unit
     item.batch_no = item.batch_no.strip()
     if rows is not None:
         unit_ids = {r["unit"].pk for r in rows}

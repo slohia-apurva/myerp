@@ -448,7 +448,7 @@ def test_sales_and_purchase_tab_fields(accountant, unit):
         unit,
         mrp="125.50",
         usp="1.25",
-        usp_per=unit("Gram"),
+        usp_per=unit("Gram"),  # ignored: USP is per the default unit
         best_before_value=12,
         best_before_unit="months",
         batch_no="  B-2627  ",
@@ -460,8 +460,8 @@ def test_sales_and_purchase_tab_fields(accountant, unit):
     assert item["mrp"] == "125.50" and item["batch_no"] == "B-2627"
     assert (item["usp"], item["usp_per"]) == (
         "1.25",
-        unit("Gram"),
-    )  # Unit Selling Price, ₹ per unit
+        item["stock_unit"],
+    )  # Unit Selling Price, ₹ per the default unit
     assert (item["best_before_value"], item["best_before_unit"]) == (12, "months")
     assert item["lead_time_days"] == 14 and item["min_order_qty"] == "100.000000"
     assert "sales_name" not in item and "purchase_name" not in item

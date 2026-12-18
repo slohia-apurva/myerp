@@ -1381,7 +1381,6 @@ function ItemForm(props: {
   const [deliveryHsn, setDeliveryHsn] = useState(from?.delivery_hsn ?? "");
   const [mrp, setMrp] = useState(from?.mrp == null ? "" : plain(from.mrp));
   const [usp, setUsp] = useState(from?.usp == null ? "" : plain(from.usp));
-  const [uspPer, setUspPer] = useState(from?.usp_per == null ? "" : String(from.usp_per));
   const [bestBefore, setBestBefore] = useState(from?.best_before_value == null ? "" : String(from.best_before_value));
   const [bestBeforeUnit, setBestBeforeUnit] = useState(from?.best_before_unit ?? "days");
   const [batchNo, setBatchNo] = useState(from?.batch_no ?? "");
@@ -1592,7 +1591,6 @@ function ItemForm(props: {
       brand: brand === "" ? null : Number(brand),
       mrp: num(mrp),
       usp: num(usp),
-      usp_per: usp.trim() && uspPer ? Number(uspPer) : null,
       best_before_value: num(bestBefore),
       best_before_unit: bestBeforeUnit,
       batch_no: batchNo,
@@ -2220,11 +2218,7 @@ function ItemForm(props: {
               <label>
                 USP (₹)
                 <input className="num" inputMode="decimal" value={usp} onChange={(e) => setUsp(e.target.value)} />
-                <span className="small">Unit Selling Price</span>
-              </label>
-              <label>
-                USP Per
-                <Combobox create={newUnit} value={uspPer} onChange={setUspPer} empty="None" options={units.filter((u) => u.is_active || String(u.id) === uspPer).map((u) => ({ value: String(u.id), label: unitLabel(u) }))} />
+                <span className="small">Unit Selling Price, per the default unit.</span>
               </label>
               <label>
                 Retention Sample Qty
