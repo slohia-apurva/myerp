@@ -66,11 +66,20 @@ class ShipmentSerializer(serializers.Serializer):
     booking_no = serializers.CharField(max_length=40, required=False, allow_blank=True)
     customs_agent = serializers.IntegerField(required=False, allow_null=True)
     forwarder = serializers.IntegerField(required=False, allow_null=True)
+    # For the Shipping Instructions and the bank letter (step 5, previews 5 and 6).
+    cut_off = serializers.CharField(max_length=30, required=False, allow_blank=True)
+    advance_received = serializers.DecimalField(
+        max_digits=18, decimal_places=2, required=False, allow_null=True, min_value=0
+    )
+    advance_date = serializers.DateField(required=False, allow_null=True)
+    advance_ref = serializers.CharField(max_length=40, required=False, allow_blank=True)
+    lc_no = serializers.CharField(max_length=40, required=False, allow_blank=True)
 
 
 def clean_shipment(inv: SalesInvoice, given: dict) -> dict:
     """Check the Shipment box; blank values are left out."""
-    ser = ShipmentSerializer(data=given or {})
+    # A box emptied on screen comes as "": the same as not given.
+    ser = ShipmentSerializer(data={k: v for k, v in (given or {}).items() if v != ""})
     ser.is_valid(raise_exception=True)
     d = dict(ser.validated_data)
     errors = {}

@@ -1291,13 +1291,16 @@ def _picked_parties(params) -> list[dict]:
     Prices): with ?search=1 only the first 50 parties (by name) holding every word typed
     in q, plus those named in ids (the rows already there), never all 10,000 (the whole
     list took 8 s on staging and the saved rows showed no name meanwhile, Sidharth
-    2026-11-26). ?side=customer|supplier keeps those with a customer or vendor number."""
+    2026-11-26). ?side=customer|supplier keeps those with a customer or vendor number;
+    ?side=customs_agent|freight_forwarder those ticked so under Exports."""
     rows = Party.objects.all()
     side = params.get("side")
     if side == "customer":
         rows = rows.exclude(customer_number="")
     elif side == "supplier":
         rows = rows.exclude(vendor_number="")
+    elif side in ("customs_agent", "freight_forwarder"):  # ticked in Exports
+        rows = rows.filter(**{side: True})
     ids = {int(x) for x in params.get("ids", "").split(",") if x.strip().isdigit()}
     chosen = Q(pk__in=ids)
     if "q" in params:

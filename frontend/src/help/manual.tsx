@@ -9241,6 +9241,31 @@ export const MANUAL: Chapter[] = [
           "Carried forward" and the next starts "Brought forward"; the totals,
           the LUT sentence and the signature are on the last page.
         </p>
+        <h3>Shipping Instructions and the bank letter</h3>
+        <p>
+          The "Shipment" box also takes "Customs Agent" and "Freight Forwarder"
+          (only suppliers ticked so under Exports in Parties), the vessel's
+          "Cut-Off", and, for the bank, "Advance Received" with its "Advance
+          Date" and "Advance Bank Reference" (the IRM number), and the "LC No"
+          when the buyer pays by letter of credit.
+        </p>
+        <p>
+          "Print ▾ › Shipping Instructions (to the customs agent)" gives the
+          agent everything for the shipping bill (IEC, GSTIN, AD code, LUT,
+          invoice value, freight and insurance, FOB, nature of payment, RoDTEP)
+          and, per line, which advance licence and S.No takes how much, what
+          goes on a free shipping bill and the EPCG licence; then the bill of
+          lading wording (consignee and notify from the customer's Export box,
+          freight prepaid or collect from the term, container, seal and the
+          description with marks) and the documents enclosed.
+        </p>
+        <p>
+          When the customer pays D/P, D/A or by LC, "Print ▾ › Bank Letter and
+          Bill of Exchange" gives the covering letter to our bank (the buyer's
+          bank, the documents with originals and copies, the bill amount less
+          the advance, and the e-BRC note) and, on page 2, the FIRST and SECOND
+          of exchange. It is not offered for full advance or open account.
+        </p>
         <h3>Pallet Load on the invoice</h3>
         <p>
           The "Pallet Load" box on the invoice says how the goods are packed
