@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName } from "./Create";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
@@ -300,7 +300,7 @@ function PersonFormTab(props: { form: string; canEdit: boolean }) {
   };
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("sales_person_saved", saved);
-    closeThisTab(toList);
+    closeOrStay(saved, toList);
   };
   const editing = props.form !== "new" && !copy;
   const readOnly = !props.canEdit;

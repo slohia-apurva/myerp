@@ -1,5 +1,5 @@
 import { Combobox } from "./Combobox";
-import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName } from "./Create";
 import { useOpenParam } from "./ErrorNote";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
@@ -210,7 +210,7 @@ function UnitFormTab(props: { form: string; canEdit: boolean }) {
   };
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("unit_saved", saved);
-    closeThisTab(toList);
+    closeOrStay(saved, toList);
   };
   const editing = props.form !== "new" && !copy;
   const readOnly = !props.canEdit;

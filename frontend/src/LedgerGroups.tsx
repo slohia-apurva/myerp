@@ -4,7 +4,7 @@ import { ChangeLog } from "./Audit";
 import { Chevron, LevelPicker, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { type Company, type Detail, type Group, NATURE } from "./Companies";
-import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName, withSavedNote } from "./Create";
 import { ErrorNote, useOpenParam } from "./ErrorNote";
 import { useExchange } from "./Exchange";
 import { hashParam, openTab, SidePanel, SideRows } from "./Master";
@@ -305,7 +305,7 @@ function GroupFormTab(props: { companyId: number; form: string; detail: Detail |
   };
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("ledger_group_saved", saved);
-    closeThisTab(toList);
+    closeOrStay(saved, toList);
   };
   const editing = form !== "new" && !copy && !sub;
   const title = editing ? "Edit ledger group" : sub ? "Add sub-group" : copy ? "Duplicate ledger group" : "Add ledger group";
@@ -372,11 +372,11 @@ function GroupForm(props: {
     <>
       <PageHeader
         title={props.title}
-        sub={g ? `${props.company.name}` : props.company.name}
+        sub={withSavedNote(props.company.name)}
         actions={
           <>
             <button type="button" className="link" onClick={props.onCancel}>
-              Cancel
+              Close
             </button>
             <button type="submit" form="group-form" disabled={busy}>
               Save

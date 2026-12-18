@@ -153,8 +153,8 @@ export function UsersPage({ session }: { session: SignedIn }) {
             companies={companies}
             isOwner={session.user.is_owner}
             myEmail={session.user.email}
-            onDone={() => {
-              edit(null);
+            onDone={(saved) => {
+              edit(saved ?? null);
               reload();
             }}
             onCancel={() => edit(null)}
@@ -190,7 +190,7 @@ function UserForm(props: {
   companies: Company[];
   isOwner: boolean;
   myEmail: string;
-  onDone: () => void;
+  onDone: (saved?: User) => void;
   onCancel: () => void;
 }) {
   const { user } = props;
@@ -209,9 +209,8 @@ function UserForm(props: {
     setError("");
     const body = { full_name: fullName, phone, roles: roleIds, companies: companyIds };
     try {
-      if (user) await api(`v1/users/${user.id}/`, body, "PATCH");
-      else await api("v1/users/", { ...body, email });
-      props.onDone();
+      // Save stays on the form (Sidharth, 2026-12-18); "Close" shuts it.
+      props.onDone(user ? await api<User>(`v1/users/${user.id}/`, body, "PATCH") : await api<User>("v1/users/", { ...body, email }));
     } catch (err) {
       setError(err);
     } finally {
@@ -271,7 +270,7 @@ function UserForm(props: {
       <div className="buttons">
         <button disabled={busy || (!user && !email)}>Save</button>
         <button type="button" className="link" onClick={props.onCancel}>
-          Cancel
+          Close
         </button>
         {user && (
           <ActiveButton
@@ -386,8 +385,8 @@ export function RolesPage({ session }: { session: SignedIn }) {
             copyOf={copyOf}
             readOnly={editing !== "new" && !(owner && editing.code !== "owner")}
             catalogue={catalogue}
-            onDone={() => {
-              edit(null);
+            onDone={(saved) => {
+              edit(saved ?? null);
               reload();
             }}
             onCancel={() => edit(null)}
@@ -431,7 +430,7 @@ function RoleForm(props: {
   copyOf?: Role | null;
   readOnly?: boolean;
   catalogue: Area[];
-  onDone: () => void;
+  onDone: (saved?: Role) => void;
   onCancel: () => void;
 }) {
   const { role } = props;
@@ -448,9 +447,7 @@ function RoleForm(props: {
     setError("");
     const body = { name, description, permissions: perms };
     try {
-      if (role) await api(`v1/roles/${role.id}/`, body, "PATCH");
-      else await api("v1/roles/", body);
-      props.onDone();
+      props.onDone(role ? await api<Role>(`v1/roles/${role.id}/`, body, "PATCH") : await api<Role>("v1/roles/", body));
     } catch (err) {
       setError(err);
     }
@@ -488,7 +485,7 @@ function RoleForm(props: {
       <div className="buttons">
         {!props.readOnly && <button>Save</button>}
         <button type="button" className="link" onClick={props.onCancel}>
-          {props.readOnly ? "Close" : "Cancel"}
+          Close
         </button>
         {role && !role.is_standard && !props.readOnly && (
           <ActiveButton

@@ -8,7 +8,7 @@
  * over a BroadcastChannel, closes itself, and the dropdown reloads its list and
  * picks the new record.
  */
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 /** What a Combobox needs to offer "Create …" for its master. */
 export type Creatable = {
@@ -116,6 +116,44 @@ export function closeThisTab(stay: () => void) {
   setTimeout(() => {
     if (!window.closed) stay();
   }, 300);
+}
+
+/** "Save" on a master form only saves and stays on the form (Sidharth, 2026-12-18: going back to
+ * the list after Save was irritating); "Close" goes back. After a Save the address becomes the
+ * saved record's own form (`?form=<id>`, so a new record continues as "Edit") with a `saved` mark,
+ * and the screen opens it afresh with what the server now holds. A tab opened by "Create …" in a
+ * dropdown (`?new=`) still closes on Save, as the form it came from is waiting for the record.
+ * Without `saved` (Cancel, Close) it is `closeThisTab`. */
+export function closeOrStay(saved: { id: number } | undefined, stay: () => void) {
+  const [path, query = ""] = window.location.hash.split("?");
+  const params = new URLSearchParams(query);
+  if (!saved || params.has("new")) {
+    closeThisTab(stay);
+    return;
+  }
+  params.set("form", String(saved.id));
+  params.set("saved", String(Date.now()));
+  window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${path}?${params}`);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
+/** When the form on screen was last saved (`?saved=`), as "Saved at 3:15 PM"; empty otherwise. */
+export function savedNote(): string {
+  const at = Number(new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("saved"));
+  return at > 0 ? `Saved at ${new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}` : "";
+}
+
+/** The green band's line under the title, with "Saved at …" after a Save. */
+export function withSavedNote(sub: ReactNode): ReactNode {
+  const note = savedNote();
+  if (!note) return sub;
+  return sub ? (
+    <>
+      {sub} · {note}
+    </>
+  ) : (
+    note
+  );
 }
 
 /** "Create …" in an item picker: the Add item form, name filled in (Items.tsx reads `?new=`). */

@@ -127,6 +127,38 @@ def test_a_registered_use_locks_an_item(accountant, company):
         locks._USES["item"].remove(fn)
 
 
+def test_an_item_in_use_takes_more_units_but_keeps_its_own(accountant, company):
+    """Sidharth, 2026-12-18: an item in use could not get another unit of measure. The units
+    it has keep their unit and contents; more may be added; none may be dropped."""
+    item, ids = make_item(accountant)
+    url = f"items/{item['id']}/"
+    stock_row = {"unit": ids["Packet"]}
+    carton = {"unit": ids["Carton"], "contains_qty": "10", "contains_unit": ids["Packet"]}
+    assert call(accountant, "patch", url, {"units": [stock_row, carton]}).status_code == 200
+
+    fn = lambda record: "2 stock entries"  # noqa: E731
+    locks.register("item", fn)
+    try:
+        box = {"unit": ids["Pallet"], "contains_qty": "5", "contains_unit": ids["Carton"]}
+        bigger = {**carton, "barcode": "8901234567890", "gross_kg": "4.5"}
+        added = call(accountant, "patch", url, {"units": [stock_row, bigger, box]})
+        assert added.status_code == 200, added.json()
+        assert {u["unit"] for u in added.json()["units"]} == {
+            ids["Packet"],
+            ids["Carton"],
+            ids["Pallet"],
+        }
+
+        changed = {**carton, "contains_qty": "12"}
+        refused = call(accountant, "patch", url, {"units": [stock_row, changed, box]})
+        assert refused.status_code == 400
+        assert "units of measure" in refused.json()["units"][0]
+        dropped = call(accountant, "patch", url, {"units": [stock_row, box]})
+        assert dropped.status_code == 400
+    finally:
+        locks._USES["item"].remove(fn)
+
+
 def test_an_item_in_use_moves_only_within_its_top_level_group(accountant, company):
     def group(name, parent=None):
         made = call(accountant, "post", "item-groups/", {"name": name, "parent": parent})

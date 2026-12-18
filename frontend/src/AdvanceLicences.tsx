@@ -7,7 +7,7 @@ import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
-import { canAddMasters, closeThisTab, creatable, itemCreatable } from "./Create";
+import { canAddMasters, closeOrStay, creatable, itemCreatable } from "./Create";
 import { ErrorNote, useOpenParam } from "./ErrorNote";
 import { usePrintMenu } from "./Exchange";
 import { useItemSearch } from "./ItemSearch";
@@ -355,8 +355,8 @@ function LicenceTab(props: { companyId: number; form: string; owner: boolean }) 
   useEffect(() => {
     if (!isNew) api<Licence>(`v1/advance-licences/${props.form}/`).then(setLic, setError);
   }, [props.form, isNew]);
-  const finish = () =>
-    closeThisTab(() => {
+  const finish = (saved?: { id: number }) =>
+    closeOrStay(saved, () => {
       window.location.hash = pageHash(props.companyId);
     });
   if (isNew && !props.owner)
@@ -400,7 +400,7 @@ const blankLine = (serial: number): Line => ({
   items: [],
 });
 
-function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: boolean; onSaved: (l: Licence) => void; onDone: () => void }) {
+function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: boolean; onSaved: (l: Licence) => void; onDone: (saved?: { id: number }) => void }) {
   const l = props.lic;
   const { units, refresh: refreshUnits } = useUnits();
   const [number, setNumber] = useState(l?.number ?? "");
@@ -493,7 +493,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
     try {
       const saved = l ? await api<Licence>(`v1/advance-licences/${l.id}/`, body, "PATCH") : await api<Licence>(`v1/companies/${props.companyId}/advance-licences/`, body);
       props.onSaved(saved);
-      props.onDone();
+      props.onDone(saved);
     } catch (err) {
       setError(err);
       setBusy(false);
@@ -830,7 +830,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
       sub={l ? `Masters › ImExp › Advance Licences · ${l.stage_label}` : "Type it in from the DGFT copy"}
       formId="licence-form"
       onSubmit={save}
-      onCancel={props.onDone}
+      onCancel={() => props.onDone()}
       busy={busy}
       error={error}
       readOnly={props.readOnly}

@@ -7,7 +7,7 @@ import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
-import { announceCreated, announceSaved, closeThisTab, useCreated, useNewName, type Creatable } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName, type Creatable } from "./Create";
 import { useOpenParam } from "./ErrorNote";
 import { useExchange } from "./Exchange";
 import { Cells, useColumns, type Column } from "./Columns";
@@ -255,7 +255,7 @@ function PolicyFormTab(props: { companyId: number; form: string; canEdit: boolea
   const target = props.form === "new" ? null : (policies.find((p) => p.id === key) ?? null);
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("insurance_policy_saved", saved);
-    closeThisTab(() => {
+    closeOrStay(saved, () => {
       window.location.hash = pageHash(props.companyId);
     });
   };

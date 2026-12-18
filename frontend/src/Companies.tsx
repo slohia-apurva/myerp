@@ -961,7 +961,7 @@ function CompanyForm(props: {
       <div className="buttons">
         <button>Save</button>
         <button type="button" className="link" onClick={props.onCancel}>
-          Cancel
+          Close
         </button>
       </div>
     </form>
@@ -1089,10 +1089,7 @@ export function CompanyPage(props: {
             <CompanyForm
               company={c}
               states={states}
-              onDone={() => {
-                setEditing(false);
-                reload();
-              }}
+              onDone={() => reload() /* Save stays on the form (Sidharth, 2026-12-18); "Close" shuts it */}
               onCancel={() => setEditing(false)}
             />
           ) : (
@@ -1389,8 +1386,8 @@ function Branches(props: {
           }
           readOnly={!props.canEdit}
           states={props.states}
-          onDone={() => {
-            setEditing(null);
+          onDone={(saved) => {
+            setEditing(saved ?? null);
             setCopyOf(null);
             props.reload();
           }}
@@ -1465,7 +1462,7 @@ function BranchForm(props: {
   startName?: string;
   readOnly?: boolean;
   states: State[];
-  onDone: () => void;
+  onDone: (saved?: Branch) => void;
   onCancel: () => void;
 }) {
   const b = props.branch;
@@ -1500,16 +1497,13 @@ function BranchForm(props: {
       ...ticked,
     };
     try {
-      if (b) await api(`v1/branches/${b.id}/`, body, "PATCH");
-      else
-        announceCreated(
-          "branch",
-          await api<{ id: number; name: string }>(
-            `v1/companies/${props.company.id}/branches/`,
-            body,
-          ),
-        );
-      props.onDone();
+      // Save stays on the form (Sidharth, 2026-12-18); "Close" shuts it.
+      if (b) props.onDone(await api<Branch>(`v1/branches/${b.id}/`, body, "PATCH"));
+      else {
+        const made = await api<Branch>(`v1/companies/${props.company.id}/branches/`, body);
+        announceCreated("branch", made);
+        props.onDone(made);
+      }
     } catch (err) {
       setError(err);
     }
@@ -1605,7 +1599,7 @@ function BranchForm(props: {
       <div className="buttons">
         {!props.readOnly && <button>Save</button>}
         <button type="button" className="link" onClick={props.onCancel}>
-          {props.readOnly ? "Close" : "Cancel"}
+          Close
         </button>
         {b && !b.is_head_office && !props.readOnly && (
           <ActiveButton

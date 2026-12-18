@@ -102,7 +102,7 @@ export const MANUAL: Chapter[] = [
           "Open", "View", "Edit", "Duplicate", the "New …" and "Add …" buttons,
           the documents under "Create ▾", the links to other entries (for
           example from a sales order to its pick list) and the lines of a
-          report. "Close" or "Cancel" brings you back to the screen you came
+          report. "Close" brings you back to the screen you came
           from, on the same page of the list with the same searches and the same
           row picked. The browser's Back button does the same.
         </p>
@@ -328,9 +328,14 @@ export const MANUAL: Chapter[] = [
         <h3>Saving and cancelling</h3>
         <p>
           Every form that adds or changes something has a green "Save" button.
-          "Cancel" closes the form without changing anything. If something is
-          missing or wrong, a red message under the form says what to fix, and
-          nothing is saved until you fix it.
+          "Save" only saves: the form stays open, now showing what was saved,
+          with "Saved at" and the time beside the buttons, so you can carry on
+          changing it. A new record stays open as its "Edit" form. "Close" goes
+          back to the list (anything not yet saved is left out). If something
+          is missing or wrong, a message says what to fix, and nothing is saved
+          until you fix it. A form opened by 'Create "…"' from a list in
+          another form is the one exception: its "Save" closes it and hands the
+          new record to the form that asked for it.
         </p>
 
         <h3>Sums in number boxes</h3>
@@ -910,7 +915,7 @@ export const MANUAL: Chapter[] = [
         <p>
           The list shows each term in words and how many parties use it. Click a
           row to see its details and activity in the panels on the right; "Edit"
-          and "Duplicate" open the form, and "Save" or "Cancel" closes it.
+          and "Duplicate" open the form; "Save" saves and stays, "Close" closes it.
           Credit terms are never deleted: tick "Disabled" in the "Switches"
           panel and "Save" to stop offering them to new parties (untick it to
           bring them back). Parties that already have them keep them.
@@ -1448,8 +1453,9 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           "Add item", "Edit" and "Duplicate" also open the form in the same tab,
-          with the whole width. "Save" or "Cancel" brings you back to the list,
-          which refreshes and selects the item. If you opened the form from a
+          with the whole width. "Save" saves the item and keeps the form open;
+          "Close" brings you back to the list, which refreshes and selects the
+          item. If you opened the form from a
           link typed by hand, it shows the list instead.
         </p>
         <h3>Add an item</h3>
@@ -1457,7 +1463,7 @@ export const MANUAL: Chapter[] = [
           <li>
             Click "Masters" in the top menu, then "Items & Stock", then "Items",
             then "Add item". The page is titled "Add item" ("Edit item" when you
-            change one) and has "Cancel" and "Save" in the green bar. Below the
+            change one) and has "Close" and "Save" in the green bar. Below the
             item name are folding sections: "General", "Purchase", "Sales",
             "Manufacturing", "Customer Provided", "GST Rates", "Stock And
             Planning", "Units Of Measure", "Accounts" and "Connections" (the
@@ -1624,8 +1630,10 @@ export const MANUAL: Chapter[] = [
             group's (see "Quality check lists"). Only an Owner can change these
             two. In "Planning", fill in the "Minimum Order Qty" (suggested
             purchases and manufacturing orders are rounded up to it; in the
-            item's default unit). Under "By Branch", click "Add branch" for each
-            branch that should be checked, pick the "Branch" (only branches that
+            item's default unit). "By Branch" works like "Units Of Measure":
+            each branch is one line with "Edit" and "Remove" on its right. Click
+            "Add branch" for each branch that should be checked (a box opens
+            under the lines), pick the "Branch" (only branches that
             keep stock are offered) and its "Fulfilment", which starts as the
             "Main Fulfilment": "Purchase", "Manufacture", "Transfer" or
             "Customer Provided". For "Transfer" pick "Transfer From" (another
@@ -1636,8 +1644,9 @@ export const MANUAL: Chapter[] = [
             left empty, a refill goes up to the safety stock, and it cannot be
             below it). Quantities are in the item's default unit. A branch not
             listed is not checked for the item, and "Main Fulfilment" must be
-            set once there is a branch line. Click "Remove" to take a branch
-            off. (The Excel export keeps the column heading "Order up to" for
+            set once there is a branch line. Click "Done" to put the branch back
+            as a line, or "Cancel" to leave it as it was; "Save" at the top
+            saves the item. Click "Remove" to take a branch off. (The Excel export keeps the column heading "Order up to" for
             this, so older files still import.)
           </li>
           <li>
@@ -1652,7 +1661,10 @@ export const MANUAL: Chapter[] = [
             worked out from the size. Under "Used for", tick where each unit is
             the usual one. Click "Done" to put the unit back as a line, or
             "Cancel" to leave it as it was. Nothing is saved on the item until
-            you click "Save" at the top.
+            you click "Save" at the top. Once the item is in use, the units it
+            already has keep their unit and what they contain (they show a
+            padlock and have no "Remove"), but you can still add more units and
+            change sizes, weights, barcodes and "Used for".
           </li>
           <li>
             The "Setup Check" panel at the top right lists what the automation
@@ -3765,7 +3777,8 @@ export const MANUAL: Chapter[] = [
           ledgers and whether it is disabled) and its activity in the panels on
           the right. "+ Sub-group", "Edit" and "Duplicate" open the form in a
           new browser tab, so the tree stays open in the first tab; "Save" or
-          "Cancel" closes that tab and the tree refreshes and selects the group.
+          "Close" closes that tab and the tree refreshes and selects the group
+          ("Save" saves and stays).
         </p>
         <h3>Add your own group</h3>
         <ol>
@@ -3966,7 +3979,8 @@ export const MANUAL: Chapter[] = [
           "Contacts", "Bank Details" (suppliers only), "Documents", "Products"
           and "Labels" (customers only). Click a section's title to open it (the
           page moves so it starts at the top); the closed ones show a short
-          summary. "Save" and "Cancel" are in the green band at the top,
+          summary. "Close" and "Save" are in the green band at the top ("Save"
+          saves and stays on the form),
           "Disabled" and "Bill-Wise" under "Switches" at the right. In the
           "Ledger" section, "Under Group" is followed by the "Customer Number"
           (or "Vendor Number") and then the "GSTIN". The number is given

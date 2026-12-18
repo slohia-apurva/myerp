@@ -3,7 +3,7 @@ import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
 import { Chevron, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
-import { announceSaved, closeThisTab, useCreated } from "./Create";
+import { announceSaved, closeOrStay, useCreated } from "./Create";
 import { useOpenParam } from "./ErrorNote";
 import { useExchange } from "./Exchange";
 import { InUseNote, type LockInfo } from "./Lock";
@@ -407,7 +407,7 @@ function LocationFormTab(props: { companyId: number; form: string; canEdit: bool
   };
   const finish = (saved?: { id: number; name: string }) => {
     if (saved) announceSaved("warehouse_location_saved", saved);
-    closeThisTab(toList);
+    closeOrStay(saved, toList);
   };
   const title = startNew ? `Add ${newKind}` : props.canEdit ? "Edit rack, bin or area" : "View rack, bin or area";
   const wait = (
