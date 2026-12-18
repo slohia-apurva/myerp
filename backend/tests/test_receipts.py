@@ -194,6 +194,9 @@ def test_a_bill_is_never_settled_twice(sold, accountant):
     one = _receive(accountant, w, [{"key": key, "amount": full}]).json()
     two = _receive(accountant, w, [{"key": key, "amount": full}], submit=True)
     assert two.status_code == 201 and two.json()["status"] == "submitted"
+    # The advice still shows the bill it settled in full.
+    [line] = two.json()["lines"]
+    assert line["amount"] == full and line["balance"] == full and line["still_due"] == "0.00"
     # The first draft's Submit finds the bill already settled.
     late = call(accountant, "patch", f"receipts/{one['id']}/", {**_body_of(w, one), "submit": True})
     assert late.status_code == 400 and "not an open bill" in str(late.json())

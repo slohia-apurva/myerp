@@ -451,6 +451,12 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
     const amount = !p.tds && Number(p.amount) === Number(b.balance) && tds ? r2(Number(b.balance) - Number(tds)).toFixed(2) : p.amount;
     change(b.key, { section, tds, amount });
   };
+  // TDS typed: while "Received Now" is still the rest of the balance, it follows (balance less TDS).
+  const typeTds = (b: OpenBill, tds: string) => {
+    const p = picks[b.key];
+    const rest = r2(Number(b.balance) - num(p.tds));
+    change(b.key, { tds, amount: Number(p.amount) === rest ? r2(Number(b.balance) - num(tds)).toFixed(2) : p.amount });
+  };
   const received = useMemo(() => Object.values(picks).reduce((n, p) => n + num(p.amount), 0), [picks]);
   const tdsTotal = useMemo(() => Object.values(picks).reduce((n, p) => n + num(p.tds), 0), [picks]);
   const total = r2(received + num(onAccount));
@@ -686,7 +692,7 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
                               <>
                                 <Combobox value={p.section} onChange={(v) => pickSection(b, v)} empty="No TDS" ariaLabel={`TDS section on ${b.bill_no}`} options={sections.map((s) => ({ value: s.value, label: s.label }))} />
                                 {p.section && (
-                                  <input className="num" inputMode="decimal" aria-label={`TDS on ${b.bill_no}`} value={p.tds} placeholder="0.00" onChange={(e) => change(b.key, { tds: e.target.value })} />
+                                  <input className="num" inputMode="decimal" aria-label={`TDS on ${b.bill_no}`} value={p.tds} placeholder="0.00" onChange={(e) => typeTds(b, e.target.value)} />
                                 )}
                                 {hint !== null && <div className="small">{`${sections.find((s) => s.value === p.section)?.rate}% of taxable = ${money(hint.toFixed(2))}`}</div>}
                               </>

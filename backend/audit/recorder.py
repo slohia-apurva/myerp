@@ -1350,6 +1350,7 @@ def _register() -> None:
                 "Receipt",
                 by_company,
                 labels={
+                    "branch": "Branch",
                     "receipt_date": "Date",
                     "received_in": "Received in",
                     "reference": "UTR / cheque no",

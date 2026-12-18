@@ -440,7 +440,7 @@ def lines_out(r: Receipt) -> list[dict]:
     rows = list(r.lines.select_related("invoice", "opening_bill"))
     if not rows:
         return []
-    every = receivables.customer_bills(r.company, r.customer_id, _as_on(r.receipt_date))
+    every = receivables.customer_bills(r.company, r.customer_id, _as_on(r.receipt_date), True)
     by_key = {b.key: b for b in every}
     done = r.status == Receipt.SUBMITTED
     out = []

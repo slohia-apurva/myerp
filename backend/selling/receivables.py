@@ -83,7 +83,7 @@ def asked(params) -> Asked:
     )
 
 
-def open_bills(company, a: Asked) -> list[Bill]:
+def open_bills(company, a: Asked, settled: bool = False) -> list[Bill]:
     """Every customer invoice with something still owed (or overpaid) on the day.
     Bill.supplier holds the customer's ledger; Bill.our_no the customer's PO."""
     invoices = (
@@ -160,7 +160,8 @@ def open_bills(company, a: Asked) -> list[Bill]:
     _receipts(company, a, out, ledgers)
     for b in out:
         b.settle(a.as_on, a.by_bill)
-    out = [b for b in out if b.balance != 0]
+    if not settled:  # the receipt advice shows bills a receipt settled in full
+        out = [b for b in out if b.balance != 0]
     if a.overdue:
         out = [b for b in out if b.late > 0 and b.balance > 0]
     return out
@@ -227,8 +228,9 @@ def _receipts(company, a: Asked, out: list[Bill], ledgers) -> None:
         )
 
 
-def customer_bills(company, customer: int, as_on) -> list[Bill]:
-    """One customer's bills on a day, for the Receipt form."""
+def customer_bills(company, customer: int, as_on, settled: bool = False) -> list[Bill]:
+    """One customer's bills on a day, for the Receipt form (with `settled`,
+    those already settled too)."""
     a = Asked(
         as_on=as_on,
         by_bill=False,
@@ -238,7 +240,7 @@ def customer_bills(company, customer: int, as_on) -> list[Bill]:
         overdue=False,
         over_limit=False,
     )
-    return open_bills(company, a)
+    return open_bills(company, a, settled)
 
 
 # --- rows -------------------------------------------------------------------
