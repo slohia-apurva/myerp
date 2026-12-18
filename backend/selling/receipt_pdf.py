@@ -32,6 +32,11 @@ def _money(v) -> str:
     return _indian_int(f"{d:f}")
 
 
+def _rate(v) -> str:
+    text = f"{Decimal(str(v)):f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
 def receipt_pdf(p: Receipt, office: bool = False) -> bytes:
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_RIGHT
@@ -157,13 +162,21 @@ def receipt_pdf(p: Receipt, office: bool = False) -> bytes:
         ("GSTIN", party.gstin if party else ""),
         ("PAN", party.pan if party else ""),
     ]
+    fc = p.currency != "INR"
+    cur = p.currency
     how = [
         ("Mode", data["mode_label"]),
-        ("UTR" if p.mode != "cheque" else "Cheque No", p.reference),
+        ("Bank Reference" if fc else "UTR" if p.mode != "cheque" else "Cheque No", p.reference),
         ("Cheque Date", _dmy(p.cheque_date)),
         ("Drawn On", p.drawn_on),
         ("Into", p.received_in.name),
     ]
+    if fc:  # a foreign currency receipt: the bank's rate and the realisation papers
+        how += [
+            ("Bank Rate", f"₹{_rate(p.exchange_rate)} per {cur}" if p.exchange_rate else ""),
+            ("Purpose Code", p.purpose_code),
+            ("FIRC / e-BRC", p.firc_no),
+        ]
     half = (width - 8) / 2
     boxes = Table(
         [[box("Received From", paid_by, half), box("Receipt", how, half)]],
@@ -182,6 +195,12 @@ def receipt_pdf(p: Receipt, office: bool = False) -> bytes:
     # Invoices settled.
     cols = ["Invoice No", "Date", "Invoice Amount", "Credit Notes", "Received Earlier",
             "Received Now", "TDS Deducted", "Still Due"]  # fmt: skip
+    keys = ["amount", "cn", "received_earlier", "received_now", "tds", "still_due"]
+    if fc:  # all in the customer's currency; banks' charges instead of TDS
+        cols = ["Invoice No", "Date", f"Invoice {cur}", "Credit Notes", "Received Earlier",
+                "Received Now", "Bank Charges", "Still Due"]  # fmt: skip
+        keys = ["fc_amount", "fc_cn", "fc_received_earlier", "fc_received_now", "fc_charges",
+                "fc_still_due"]  # fmt: skip
     widths = [0.15, 0.1, 0.12, 0.12, 0.13, 0.13, 0.13, 0.12]
     rows = [[Paragraph(x, head if n < 2 else head_r) for n, x in enumerate(cols)]]
     sums = [ZERO] * 6
@@ -197,23 +216,23 @@ def receipt_pdf(p: Receipt, office: bool = False) -> bytes:
             [
                 Paragraph(t(ln["bill_no"]), body),
                 Paragraph(_dmy(ln["bill_date"]), body),
-                cell(ln["amount"]),
-                cell(ln["cn"], ln["cn_note"]),
-                cell(ln["received_earlier"], ln["received_note"]),
-                cell(ln["received_now"]),
-                cell(ln["tds"], ln["tds_section"]),
-                Paragraph(_money(ln["still_due"]), body_r),
+                cell(ln.get(keys[0])),
+                cell(ln.get(keys[1]), ln["cn_note"]),
+                cell(ln.get(keys[2]), ln["received_note"]),
+                cell(ln.get(keys[3])),
+                cell(ln.get(keys[4]), "" if fc else ln["tds_section"]),
+                Paragraph(_money(ln.get(keys[5])), body_r),
             ]
         )
-        for i, k in enumerate(["amount", "cn", "received_earlier", "received_now", "tds",
-                               "still_due"]):  # fmt: skip
-            sums[i] += Decimal(str(ln[k]))
-    if p.on_account:
+        for i, k in enumerate(keys):
+            sums[i] += Decimal(str(ln.get(k) or 0))
+    advance = p.fc_on_account if fc else p.on_account
+    if advance:
         rows.append(
             [Paragraph("On Account (advance)", body), "", "", "", "",
-             Paragraph(_money(p.on_account), body_r), "", ""]
+             Paragraph(_money(advance), body_r), "", ""]
         )  # fmt: skip
-        sums[3] += p.on_account
+        sums[3] += advance
     n = len(data["lines"])
     rows.append(
         [Paragraph(f"{n} invoice{'' if n == 1 else 's'}", tot), ""]
@@ -236,14 +255,19 @@ def receipt_pdf(p: Receipt, office: bool = False) -> bytes:
         )
     )
 
+    if fc:
+        said = f"Amount received into the bank <b>{cur} {_money(p.fc_total)}</b>"
+        if p.exchange_rate:
+            said += t(f" at ₹{_rate(p.exchange_rate)}, ₹{_money(p.total)}")
+        shown = f"{cur} {_money(p.fc_total)}"
+    else:
+        said = f"Amount received <b>{t(words.amount(p.total))}</b>"
+        shown = f"₹{_money(p.total)}" if rupee else f"Rs {_money(p.total)}"
     amount = Table(
         [
             [
-                Paragraph(f"Amount received <b>{t(words.amount(p.total))}</b>", body),
-                Paragraph(
-                    f"₹{_money(p.total)}" if rupee else f"Rs {_money(p.total)}",
-                    style("am", S.GRAND, 11, bold, DEEP, "right"),
-                ),
+                Paragraph(said, body),
+                Paragraph(shown, style("am", S.GRAND, 11, bold, DEEP, "right")),
             ]
         ],
         colWidths=[width * 0.7, width * 0.3],
@@ -278,6 +302,17 @@ def receipt_pdf(p: Receipt, office: bool = False) -> bytes:
                 t(
                     f"TDS of ₹{_money(p.tds_total)} deducted by you is taken as received; "
                     "kindly deposit it and send us the TDS certificate (Form 16A)."
+                ),
+                small,
+            ),
+        ]
+    if fc and p.fc_bank_charges:
+        story += [
+            Spacer(1, 3),
+            Paragraph(
+                t(
+                    f"{cur} {_money(p.fc_bank_charges)} kept by the banks on the way is taken "
+                    "as received: those invoices are settled in full."
                 ),
                 small,
             ),

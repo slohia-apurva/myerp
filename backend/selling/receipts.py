@@ -21,6 +21,17 @@ s.269ST, ₹2,00,000 from 1 April 2017: tenancy.GstRule "cash_receipt_limit").
 
 A bill already in another draft shows "in draft"; Submit checks every balance
 again, so a bill is never settled twice.
+
+A customer whose ledger is in a foreign currency (any, not only USD: Sidharth,
+2026-12-18, preview mockups/receipt-voucher/2) pays in it, through the bank:
+each bill shows in that currency at the rate it was booked at (an export
+invoice's rate, an opening bill's); "Received" and "Bank Charges" (kept by
+foreign banks) are typed in the currency and together settle the bill. The
+bank's rate is typed from its credit advice. Dr the bank and "Bank Charges" at
+the bank rate, Cr the customer at the bills' booked rates; the rest is
+"Exchange Gain or Loss", as on the supplier Payment. No TDS. Purpose Code
+P0102 (export bills) or P0103 (advance), and the FIRC / e-BRC No (typed after
+Submit too) are kept for the export realisation.
 """
 
 from __future__ import annotations
@@ -89,6 +100,18 @@ def customer_bills(company: Company, customer: Ledger, day: datetime.date | None
     return sorted(bills, key=lambda b: (b.due_date or b.bill_date, b.bill_date, b.key))
 
 
+def currency_of(customer: Ledger) -> str:
+    return customer.currency.code if customer.currency_id else "INR"
+
+
+def foreign(r: Receipt) -> bool:
+    return r.currency != "INR"
+
+
+def _inr(value: Decimal, rate: Decimal | None) -> Decimal:
+    return Decimal(money(value * rate)) if rate else ZERO
+
+
 def bill_key(line: ReceiptLine) -> str:
     return f"si-{line.invoice_id}" if line.invoice_id else f"ob-{line.opening_bill_id}"
 
@@ -125,12 +148,26 @@ def _bill_out(b: Bill, taxable: dict[int, Decimal], receipt_id: int | None = Non
         "received": money(b.paid + b.tds),
         "received_note": ", ".join(b.paid_notes + b.tds_notes),
         "balance": money(b.balance),
+        # A foreign currency bill: its figures in the currency at the booked rate.
+        "currency": b.currency,
+        "rate": b.rate,
+        "fc_amount": _fc(b.amount, b),
+        "fc_cn": _fc(b.dn, b),
+        "fc_received": _fc(b.paid, b),
+        "fc_balance": money(b.fc_balance) if b.fc_balance is not None else None,
         "in_draft": [
             {"id": rid, "date": _dmy(timezone.localtime(made[rid]).date())}
             for rid in drafts
             if rid in made
         ],
     }
+
+
+def _fc(value: Decimal, b: Bill) -> str | None:
+    """Rupees of a foreign currency bill back in its currency, at its rate."""
+    if b.currency == "INR" or not b.rate:
+        return None
+    return money(value / b.rate)
 
 
 # Saving ----------------------------------------------------------------------
@@ -141,6 +178,10 @@ class LineSerializer(serializers.Serializer):
     amount = serializers.DecimalField(max_digits=18, decimal_places=2, required=False, default=ZERO)
     tds = serializers.DecimalField(max_digits=18, decimal_places=2, required=False, default=ZERO)
     tds_section = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
+    # A foreign currency bill: kept by foreign banks, in its currency.
+    charges = serializers.DecimalField(
+        max_digits=18, decimal_places=2, required=False, default=ZERO
+    )
 
 
 class ReceiptSerializer(serializers.Serializer):
@@ -156,6 +197,14 @@ class ReceiptSerializer(serializers.Serializer):
         max_digits=18, decimal_places=2, required=False, default=ZERO
     )
     lines = LineSerializer(many=True, required=False, default=list)
+    # A foreign currency customer: the bank's rate, Purpose Code, FIRC / e-BRC.
+    exchange_rate = serializers.DecimalField(
+        max_digits=18, decimal_places=9, required=False, allow_null=True, default=None
+    )
+    purpose_code = serializers.ChoiceField(
+        choices=[c for c, _ in Receipt.PURPOSES], required=False, allow_blank=True, default=""
+    )
+    firc_no = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
     submit = serializers.BooleanField(required=False, default=False)
 
 
@@ -167,15 +216,6 @@ def _customer(company: Company, pk: int) -> Ledger:
     )
     if found is None:
         raise ValidationError({"customer": ["Pick a customer ledger of this company."]})
-    if found.currency_id and found.currency.code != "INR":
-        raise ValidationError(
-            {
-                "customer": [
-                    f"{found.name} is billed in {found.currency.code}: receipts in a foreign "
-                    "currency come next."
-                ]
-            }
-        )
     return found
 
 
@@ -188,8 +228,13 @@ def _received_in(company: Company, pk: int) -> Ledger:
 
 def _lines(r: Receipt, wanted: list[dict]) -> list[ReceiptLine]:
     """The ticked bills with what came in and the TDS on each; together no more
-    than the bill's balance (other drafts are not counted: Submit checks again)."""
+    than the bill's balance (other drafts are not counted: Submit checks again).
+    For a foreign currency customer what came in and the bank charges are in its
+    currency and settle the rupees at each bill's booked rate (all that is left
+    clears the rupees exactly); no TDS."""
     open_ = {b.key: b for b in customer_bills(r.company, r.customer, r.receipt_date)}
+    if foreign(r):
+        return _fc_lines(r, wanted, open_)
     out, seen = [], set()
     for n, w in enumerate(wanted, start=1):
         key = w["key"]
@@ -242,6 +287,69 @@ def _lines(r: Receipt, wanted: list[dict]) -> list[ReceiptLine]:
     return out
 
 
+def _fc_lines(r: Receipt, wanted: list[dict], open_: dict[str, Bill]) -> list[ReceiptLine]:
+    cur = r.currency
+    out, seen = [], set()
+    for n, w in enumerate(wanted, start=1):
+        key = w["key"]
+        amount, charges = w.get("amount") or ZERO, w.get("charges") or ZERO
+        if key in seen:
+            raise ValidationError({"lines": [f"Line {n}: the same bill is ticked twice."]})
+        seen.add(key)
+        b = open_.get(key)
+        if b is None:
+            raise ValidationError(
+                {"lines": [f"Line {n}: that bill is not an open bill of {r.customer.name}."]}
+            )
+        if b.currency != cur or not b.rate:
+            raise ValidationError(
+                {
+                    "lines": [
+                        f"Bill {b.bill_no} is not booked in {cur} at a rate; "
+                        "it cannot be received in this voucher."
+                    ]
+                }
+            )
+        if w.get("tds"):
+            raise ValidationError(
+                {"lines": [f"Bill {b.bill_no}: an overseas customer deducts no Indian TDS."]}
+            )
+        if amount < 0 or charges < 0:
+            raise ValidationError({"lines": [f"Bill {b.bill_no}: amounts cannot be less than 0."]})
+        if amount + charges <= 0:
+            raise ValidationError(
+                {"lines": [f"Bill {b.bill_no}: type the {cur} received against it."]}
+            )
+        most = b.fc_balance
+        if amount + charges > most:
+            raise ValidationError(
+                {
+                    "lines": [
+                        f"Bill {b.bill_no}: Received {cur} {money(amount)} and Bank Charges "
+                        f"{money(charges)} come to more than its balance {cur} {money(most)}."
+                    ]
+                }
+            )
+        if key.startswith("si-") and b.bill_date > r.receipt_date:
+            raise ValidationError(
+                {"lines": [f"Bill {b.bill_no} is dated {_dmy(b.bill_date)}, after the receipt."]}
+            )
+        settled = amount + charges
+        out.append(
+            ReceiptLine(
+                receipt=r,
+                position=n,
+                invoice_id=b.invoice_id,
+                opening_bill_id=b.opening_id,
+                amount=b.balance if settled == most else _inr(settled, b.rate),
+                fc_amount=amount,
+                fc_charges=charges,
+                rate=b.rate,
+            )
+        )
+    return out
+
+
 def _branch(r: Receipt, lines: list[ReceiptLine]) -> Branch:
     """The latest invoice's branch, else the head office."""
     ids = [ln.invoice_id for ln in lines if ln.invoice_id]
@@ -260,6 +368,10 @@ def _save(r: Receipt, data: dict) -> None:
     r.received_in = _received_in(company, data["received_in"])
     r.receipt_date = data["receipt_date"]
     r.mode = data["mode"]
+    r.currency = currency_of(r.customer)
+    if foreign(r):
+        return _save_fc(r, data)
+    _rupee_only(r)
     cash = r.mode == "cash"
     if cash != _is_cash(r.received_in):
         raise ValidationError(
@@ -292,7 +404,111 @@ def _save(r: Receipt, data: dict) -> None:
     ReceiptLine.objects.bulk_create(lines)
 
 
+def _rupee_only(r: Receipt) -> None:
+    r.exchange_rate = None
+    r.fc_total = r.fc_on_account = r.fc_bank_charges = ZERO
+    r.bank_charges = r.exchange_difference = ZERO
+    r.purpose_code = r.firc_no = ""
+
+
+def _save_fc(r: Receipt, data: dict) -> None:
+    """A foreign currency receipt: amounts typed in the customer's currency."""
+    cur = r.currency
+    if r.mode == "cash" or _is_cash(r.received_in):
+        raise ValidationError(
+            {"mode": [f"A {cur} receipt comes through the bank: pick a bank ledger and mode."]}
+        )
+    r.reference = data.get("reference", "").strip()
+    r.cheque_date = data.get("cheque_date") if r.mode == "cheque" else None
+    r.drawn_on = data.get("drawn_on", "").strip() if r.mode == "cheque" else ""
+    r.narration = data.get("narration", "").strip()
+    r.exchange_rate = data.get("exchange_rate")
+    if r.exchange_rate is not None and r.exchange_rate <= 0:
+        raise ValidationError({"exchange_rate": ["The bank rate must be more than 0."]})
+    r.fc_on_account = data.get("on_account") or ZERO
+    if r.fc_on_account < 0:
+        raise ValidationError({"on_account": ["On Account cannot be less than 0."]})
+    lines = _lines(r, data.get("lines") or [])
+    r.fc_bank_charges = sum((ln.fc_charges for ln in lines), ZERO)
+    r.fc_total = sum((ln.fc_amount for ln in lines), ZERO) + r.fc_on_account
+    if r.fc_total + r.fc_bank_charges <= 0:
+        raise ValidationError(
+            {"lines": [f"Type the {cur} received against a bill, or put an amount On Account."]}
+        )
+    rate = r.exchange_rate
+    r.tds_total = ZERO
+    r.on_account = _inr(r.fc_on_account, rate)
+    r.total = _inr(r.fc_total, rate)
+    r.bank_charges = _inr(r.fc_bank_charges, rate)
+    booked = sum((ln.amount for ln in lines), ZERO) + r.on_account
+    r.exchange_difference = booked - r.total - r.bank_charges if rate else ZERO
+    r.purpose_code = data.get("purpose_code") or ("P0102" if lines else "P0103")
+    r.firc_no = data.get("firc_no", "").strip()
+    r.branch = _branch(r, lines)
+    r.save()
+    r.lines.all().delete()
+    ReceiptLine.objects.bulk_create(lines)
+
+
+def _side(ledger: Ledger, value: Decimal, remarks: str) -> GLLine:
+    if value >= 0:
+        return GLLine(ledger, debit=value, remarks=remarks)
+    return GLLine(ledger, credit=-value, remarks=remarks)
+
+
+def _fc_plan(r: Receipt) -> list[GLLine]:
+    """Dr the bank and "Bank Charges" at the bank rate, Cr the customer at the
+    bills' booked rates (an advance at the bank rate); the rest is exchange gain
+    (Cr) or loss (Dr)."""
+    lines = list(r.lines.select_related("invoice", "opening_bill"))
+    bills = ", ".join(_line_bill_no(ln) for ln in lines)
+    cur = r.currency
+    rate = f" at {_plain(r.exchange_rate)}" if r.exchange_rate else ""
+    what = f"{cur} {money(r.fc_total + r.fc_bank_charges - r.fc_on_account)}{rate}"
+    what = f"Received {what} against {bills}" if bills else "Received on account"
+    if r.fc_on_account:
+        what += f"; {cur} {money(r.fc_on_account)} on account"
+    how = " ".join(x for x in [MODE_LABELS.get(r.mode, ""), r.reference] if x)
+    gl = []
+    if r.total:
+        gl.append(
+            GLLine(
+                r.received_in,
+                debit=r.total,
+                remarks=f"{how} {cur} {money(r.fc_total)}{rate} from {r.customer.name}",
+            )
+        )
+    if r.bank_charges:
+        gl.append(
+            GLLine(
+                accounts.system_ledger(r.company, accounts.BANK_CHARGES),
+                debit=r.bank_charges,
+                remarks=f"{cur} {money(r.fc_bank_charges)} kept by foreign banks "
+                f"on {r.customer.name}'s remittance",
+            )
+        )
+    if r.exchange_difference:
+        gl.append(
+            _side(
+                accounts.system_ledger(r.company, accounts.EXCHANGE_DIFFERENCE),
+                r.exchange_difference,
+                f"{cur} received{rate} against the bills' own rates",
+            )
+        )
+    booked = sum((ln.amount for ln in lines), ZERO) + r.on_account
+    if booked:
+        gl.append(_side(r.customer, -booked, what))
+    return gl
+
+
+def _plain(v: Decimal) -> str:
+    text = f"{v:f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
 def _plan(r: Receipt) -> list[GLLine]:
+    if foreign(r):
+        return _fc_plan(r)
     lines = list(r.lines.select_related("invoice", "opening_bill"))
     bills = ", ".join(_line_bill_no(ln) for ln in lines)
     what = f"Received against {bills}" if bills else "Received on account"
@@ -354,14 +570,15 @@ def _cash_check(r: Receipt) -> None:
 
 def _submit(r: Receipt, user) -> None:
     attachments.require_file(r, KIND)
+    if foreign(r) and not r.exchange_rate:
+        raise ValidationError(
+            {"exchange_rate": [f"Type the bank's rate: rupees per {r.currency}, from its advice."]}
+        )
     if r.mode != "cash" and not r.reference:
         what = "cheque number" if r.mode == "cheque" else "UTR from the bank statement"
         raise ValidationError({"reference": [f"Type the {what} before Submit."]})
     # The balances again, as they stand now: another receipt may have settled a bill.
-    wanted = [
-        {"key": bill_key(ln), "amount": ln.amount, "tds": ln.tds, "tds_section": ln.tds_section}
-        for ln in r.lines.all()
-    ]
+    wanted = [_wanted(ln) for ln in r.lines.all()]
     lines = _lines(r, wanted)
     r.lines.all().delete()
     ReceiptLine.objects.bulk_create(lines)
@@ -374,6 +591,13 @@ def _submit(r: Receipt, user) -> None:
     r.submitted_at = timezone.now()
     r.submitted_by = user
     r.save()
+
+
+def _wanted(ln: ReceiptLine) -> dict:
+    """A saved line as the form would send it again."""
+    if ln.fc_amount is not None:
+        return {"key": bill_key(ln), "amount": ln.fc_amount, "charges": ln.fc_charges or ZERO}
+    return {"key": bill_key(ln), "amount": ln.amount, "tds": ln.tds, "tds_section": ln.tds_section}
 
 
 def _cancel(r: Receipt, user, reason: str) -> None:
@@ -422,6 +646,15 @@ def _out(r: Receipt, lines: bool = True) -> dict:
         "tds_total": r.tds_total,
         "total": r.total,
         "settled": r.total + r.tds_total,
+        "currency": r.currency,
+        "exchange_rate": r.exchange_rate,
+        "fc_total": r.fc_total,
+        "fc_on_account": r.fc_on_account,
+        "fc_bank_charges": r.fc_bank_charges,
+        "bank_charges": r.bank_charges,
+        "exchange_difference": r.exchange_difference,
+        "purpose_code": r.purpose_code,
+        "firc_no": r.firc_no,
         "cancel_reason": r.cancel_reason,
         "created_by_name": r.created_by.display_name if r.created_by else "",
         "created_at": r.created_at,
@@ -474,7 +707,60 @@ def lines_out(r: Receipt) -> list[dict]:
                 "still_due": money(balance - ln.amount - ln.tds),
             }
         )
+        if ln.rate:  # a foreign currency bill: the same in its currency
+            rate = ln.rate
+            fc_balance = money(balance / rate)
+            out[-1].update(
+                {
+                    "rate": rate,
+                    "fc_amount": money(b.amount / rate) if b else "0.00",
+                    "fc_cn": money(b.dn / rate) if b else "0.00",
+                    "fc_received_earlier": money(before / rate),
+                    "fc_balance": fc_balance,
+                    "fc_received_now": money(ln.fc_amount or ZERO),
+                    "fc_charges": money(ln.fc_charges or ZERO),
+                    "fc_still_due": money(
+                        Decimal(fc_balance) - (ln.fc_amount or ZERO) - (ln.fc_charges or ZERO)
+                    ),
+                    "realisation": _realisation(ln, r),
+                }
+            )
     return out
+
+
+def _realisation(ln: ReceiptLine, r: Receipt) -> dict | None:
+    """An export invoice's realisation: its shipping bill, FOB declared, what
+    receipts (this one included) brought in, and the 9 months it must come in."""
+    from selling.export_licences import invoice_fob
+
+    inv = ln.invoice
+    if inv is None:
+        return None
+    fob, _ = invoice_fob(inv)
+    rows = ReceiptLine.objects.filter(invoice=inv).filter(
+        Q(receipt__status=Receipt.SUBMITTED) | Q(receipt_id=r.pk)
+    )
+    pairs = rows.values_list("fc_amount", "fc_charges")
+    got = sum(((a or ZERO) + (c or ZERO) for a, c in pairs), ZERO)
+    total = money(inv.total / ln.rate)
+    sb_day = inv.shipping_bill_date
+    return {
+        "shipping_bill_no": inv.shipping_bill_no,
+        "shipping_bill_date": sb_day,
+        "fob": money(fob) if fob is not None else None,
+        "invoice_value": total,
+        "realised": money(got),
+        "full": got >= Decimal(total),
+        "due_by": _months_on(sb_day or inv.invoice_date, 9),
+    }
+
+
+def _months_on(day: datetime.date, months: int) -> datetime.date:
+    import calendar
+
+    m = day.month - 1 + months
+    y, m = day.year + m // 12, m % 12 + 1
+    return day.replace(year=y, month=m, day=min(day.day, calendar.monthrange(y, m)[1]))
 
 
 def _after(ln: ReceiptLine, r: Receipt) -> Decimal:
@@ -629,6 +915,26 @@ class ReceiptCancelView(APIView):
         return Response(_fresh(r))
 
 
+class ReceiptFircView(APIView):
+    """POST {firc_no}: the FIRC / e-BRC No of a foreign currency receipt, which
+    the bank often issues days after the money came in; typed on a submitted
+    receipt too (it posts nothing)."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, CREATE)
+        r = _receipt(request, pk, lock=True)
+        if not foreign(r):
+            raise ValidationError({"firc_no": ["Only a foreign currency receipt has an e-BRC."]})
+        if r.status == Receipt.CANCELLED:
+            raise ValidationError({"detail": "This receipt is cancelled."})
+        r.firc_no = str(request.data.get("firc_no") or "").strip()[:40]
+        r.save(update_fields=["firc_no"])
+        return Response(_fresh(r))
+
+
 class ReceiptPostingView(APIView):
     """GET: the "Ledger Posting" section."""
 
@@ -695,6 +1001,7 @@ class ReceiptSetupView(APIView):
                 .order_by("name")
             ]
             out["modes"] = [{"value": v, "label": lbl} for v, lbl in Receipt.MODES]
+            out["purposes"] = [{"value": v, "label": lbl} for v, lbl in Receipt.PURPOSES]
             out["sections"] = _sections(today)
             limit = GstRule.on(CASH_LIMIT, today)
             out["cash_limit"] = money(limit) if limit else None
@@ -732,9 +1039,19 @@ class ReceiptBillsView(APIView):
                     "credit_term": party.credit_term.name if party and party.credit_term_id else "",
                     "salesman": customer.salesman.name if customer.salesman_id else "",
                     "pan": party.pan if party else "",
+                    "currency": currency_of(customer),
+                    "fc_total_due": _fc_sum(every, customer),
+                    "fc_advance": _fc_sum([b for b in every if b.balance < 0], customer, -1),
                 }
             )
         )
+
+
+def _fc_sum(bills: list[Bill], customer: Ledger, sign: int = 1) -> str | None:
+    """Balances in the customer's currency, each at its own rate."""
+    if currency_of(customer) == "INR":
+        return None
+    return money(sign * sum((b.fc_balance or ZERO for b in bills), ZERO))
 
 
 # Make Receipt from Accounts Receivable ----------------------------------------
@@ -788,17 +1105,9 @@ class MakeReceiptView(APIView):
             .first()
         )
         if draft is not None:
-            have = [
-                {
-                    "key": bill_key(ln),
-                    "amount": ln.amount,
-                    "tds": ln.tds,
-                    "tds_section": ln.tds_section,
-                }
-                for ln in draft.lines.all()
-            ]
+            have = [_wanted(ln) for ln in draft.lines.all()]
             keys_had = {h["key"] for h in have}
-            have += [{"key": b.key, "amount": b.balance} for b in found if b.key not in keys_had]
+            have += [{"key": b.key, "amount": _full(b)} for b in found if b.key not in keys_had]
             _save(
                 draft,
                 {
@@ -810,7 +1119,10 @@ class MakeReceiptView(APIView):
                     "cheque_date": draft.cheque_date,
                     "drawn_on": draft.drawn_on,
                     "narration": draft.narration,
-                    "on_account": draft.on_account,
+                    "on_account": draft.fc_on_account if foreign(draft) else draft.on_account,
+                    "exchange_rate": draft.exchange_rate,
+                    "purpose_code": draft.purpose_code,
+                    "firc_no": draft.firc_no,
                     "lines": have,
                 },
             )
@@ -835,11 +1147,16 @@ class MakeReceiptView(APIView):
                 "customer": customer.pk,
                 "received_in": bank.pk,
                 "receipt_date": timezone.localdate(),
-                "mode": "neft",
-                "lines": [{"key": b.key, "amount": b.balance} for b in found],
+                "mode": "neft" if currency_of(customer) == "INR" else "swift",
+                "lines": [{"key": b.key, "amount": _full(b)} for b in found],
             },
         )
         return Response({"id": r.pk, "saved_draft": False}, status=status.HTTP_201_CREATED)
+
+
+def _full(b: Bill) -> Decimal:
+    """What settles the bill in full, in its own currency."""
+    return b.fc_balance if b.fc_balance is not None else b.balance
 
 
 def covering(inv: SalesInvoice) -> str:
@@ -891,14 +1208,23 @@ def _rupees(v) -> str:
     return "₹" + indian(f"{Decimal(v or 0):.2f}")
 
 
+def _received(r: Receipt) -> str:
+    """What came in: rupees, or the customer's currency."""
+    if foreign(r):
+        from core.printout import indian
+
+        return f"{r.currency} " + indian(f"{r.fc_total:.2f}")
+    return _rupees(r.total)
+
+
 def mail_subject(r: Receipt) -> str:
-    return f"Receipt {r.number} of {_rupees(r.total)} - thank you"
+    return f"Receipt {r.number} of {_received(r)} - thank you"
 
 
 def mail_message(r: Receipt) -> str:
     how = MODE_LABELS.get(r.mode, "")
     ref = "Cheque No" if r.mode == "cheque" else "UTR"
-    text = f"We have received {_rupees(r.total)} on {_dmy(r.receipt_date)} by {how}"
+    text = f"We have received {_received(r)} on {_dmy(r.receipt_date)} by {how}"
     if r.reference:
         text += f", {ref} {r.reference}"
     bills = [_line_bill_no(ln) for ln in r.lines.select_related("invoice", "opening_bill")]
@@ -906,7 +1232,11 @@ def mail_message(r: Receipt) -> str:
         text += f", against our invoice{'s' if len(bills) > 1 else ''} {', '.join(bills)}"
     if r.tds_total:
         text += f", with TDS of {_rupees(r.tds_total)} deducted by you"
-    if r.on_account:
+    if foreign(r) and r.fc_bank_charges:
+        text += f" ({r.currency} {money(r.fc_bank_charges)} more was kept by the banks)"
+    if foreign(r) and r.fc_on_account:
+        text += f" ({r.currency} {money(r.fc_on_account)} kept as an advance)"
+    elif r.on_account:
         text += f" ({_rupees(r.on_account)} kept on account)"
     text += ". Thank you."
     if r.tds_total:

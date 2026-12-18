@@ -1052,6 +1052,26 @@ class Receipt(models.Model):
     on_account = models.DecimalField(**MONEY, default=Decimal("0"))
     tds_total = models.DecimalField(**MONEY, default=Decimal("0"))
     total = models.DecimalField(**MONEY, default=Decimal("0"))  # into the bank or cash
+    # A customer with a foreign currency ledger pays in it (Sidharth, 2026-12-18,
+    # preview mockups/receipt-voucher/2, any currency, not only USD): each bill
+    # is settled in its currency at the rate it was booked at; the bank converts
+    # at `exchange_rate` (rupees per unit, from its credit advice); what foreign
+    # banks kept is `fc_bank_charges`. The difference is "Exchange Gain or Loss"
+    # (`exchange_difference`, + a loss). Purpose Code and FIRC / e-BRC No are
+    # kept for the export realisation; the e-BRC No can be typed after Submit.
+    currency = models.CharField(max_length=3, default="INR")
+    exchange_rate = models.DecimalField(max_digits=18, decimal_places=9, null=True, blank=True)
+    fc_total = models.DecimalField(**MONEY, default=Decimal("0"))  # into the bank, in it
+    fc_on_account = models.DecimalField(**MONEY, default=Decimal("0"))
+    fc_bank_charges = models.DecimalField(**MONEY, default=Decimal("0"))
+    bank_charges = models.DecimalField(**MONEY, default=Decimal("0"))  # in rupees
+    exchange_difference = models.DecimalField(**MONEY, default=Decimal("0"))
+    PURPOSES = [
+        ("P0102", "P0102 · Realisation of export bills"),
+        ("P0103", "P0103 · Advance against exports"),
+    ]
+    purpose_code = models.CharField(max_length=5, choices=PURPOSES, blank=True)
+    firc_no = models.CharField(max_length=40, blank=True)
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     cancel_reason = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(
@@ -1100,6 +1120,12 @@ class ReceiptLine(models.Model):
     amount = models.DecimalField(**MONEY, default=Decimal("0"))
     tds = models.DecimalField(**MONEY, default=Decimal("0"))
     tds_section = models.CharField(max_length=12, blank=True)
+    # A foreign currency bill: what came in for it and what foreign banks kept,
+    # in its currency, and the rate it was booked at; `amount` is then the
+    # rupees both settle at that rate.
+    fc_amount = models.DecimalField(**MONEY, null=True, blank=True)
+    fc_charges = models.DecimalField(**MONEY, null=True, blank=True)
+    rate = models.DecimalField(max_digits=18, decimal_places=9, null=True, blank=True)
 
     class Meta:
         ordering = ["position"]

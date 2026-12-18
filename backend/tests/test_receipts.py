@@ -240,3 +240,83 @@ def test_opening_bill_and_make_receipt_from_accounts_receivable(sold, accountant
     # Again: the saved draft is opened, never a second one.
     again = call(accountant, "post", f"{_url(w)}make/", {"bills": keys[:1]})
     assert again.status_code == 200 and again.json() == {"id": r["id"], "saved_draft": True}
+
+
+def test_a_euro_customer_pays_in_euro_with_bank_charges_and_exchange_gain(sold, accountant, owner):
+    """Sidharth, 2026-12-18 (preview mockups/receipt-voucher/2; any currency, not
+    only USD): the bill at its booked rate, the bank at today's; foreign banks'
+    charges settle the bill too; the difference is exchange gain or loss."""
+    from core.models import Currency
+    from selling.models import SalesInvoice
+
+    w = sold
+    with use_tenant(w["tenant"]):
+        eur, _ = Currency.objects.get_or_create(code="EUR", defaults={"name": "Euro"})
+        Ledger.objects.filter(pk=w["customer"]).update(currency=eur)
+        inv = SalesInvoice.objects.get(pk=w["inv"]["id"])
+        inv.export_currency, inv.export_rate = "EUR", D("90")
+        inv.shipping_bill_no, inv.shipping_bill_date = "4471023", TODAY
+        inv.save()
+        booked = inv.total
+        company = inv.company
+        bank = Ledger.objects.get(pk=w["bank"])
+    fc_bal = (booked / D("90")).quantize(D("0.01"))
+    key = f"si-{w['inv']['id']}"
+    form = call(accountant, "get", f"{_url(w)}bills/?customer={w['customer']}").json()
+    row = next(b for b in form["bills"] if b["key"] == key)
+    assert (row["currency"], row["fc_balance"]) == ("EUR", f"{fc_bal}")
+    assert form["currency"] == "EUR" and form["fc_total_due"] == f"{fc_bal}"
+    owed = _owed(w)
+
+    line = [{"key": key, "amount": f"{fc_bal - 10}", "charges": "10"}]
+    swift = {"mode": "swift", "reference": "HDFCI2612180044"}
+    no_rate = _receive(accountant, w, line, submit=True, **swift)
+    assert no_rate.status_code == 400 and "bank's rate" in str(no_rate.json())
+    tds = _receive(accountant, w, [{**line[0], "tds": "50", "tds_section": "194Q"}], **swift)
+    assert tds.status_code == 400 and "no Indian TDS" in str(tds.json())
+    cash = _receive(accountant, w, line, received_in=w["cash"], mode="cash")
+    assert cash.status_code == 400 and "through the bank" in str(cash.json())
+    too_much = _receive(accountant, w, [{**line[0], "charges": "11"}], **swift)
+    assert too_much.status_code == 400 and "more than its balance" in str(too_much.json())
+
+    got = _receive(accountant, w, line, submit=True, exchange_rate="92", **swift)
+    assert got.status_code == 201, got.json()
+    r = got.json()
+    into = ((fc_bal - 10) * 92).quantize(D("0.01"))
+    assert (r["currency"], r["fc_total"], r["fc_bank_charges"], r["purpose_code"]) == (
+        "EUR", f"{fc_bal - 10}", "10.00", "P0102",
+    )  # fmt: skip
+    assert (D(r["total"]), D(r["bank_charges"])) == (into, D("920"))
+    gain = booked - into - D("920")  # minus: a gain, booked at 90, bank at 92
+    assert D(r["exchange_difference"]) == gain and gain < 0
+    ln = r["lines"][0]
+    assert (ln["received_now"], ln["fc_received_now"], ln["fc_charges"]) == (
+        f"{booked}", f"{fc_bal - 10}", "10.00",
+    )  # fmt: skip
+    assert ln["fc_still_due"] == "0.00" and ln["realisation"]["full"] is True
+    assert ln["realisation"]["shipping_bill_no"] == "4471023"
+    with use_tenant(w["tenant"]):
+        assert _owed(w) == owed - booked
+        assert gl_balance(bank) == into
+        assert gl_balance(accounts.system_ledger(company, accounts.BANK_CHARGES)) == D("920")
+        fx = accounts.system_ledger(company, accounts.EXCHANGE_DIFFERENCE)
+        assert gl_balance(fx) == gain
+    assert _ar_row(accountant, w, key) is None  # settled in full
+
+    # The e-BRC comes days later: typed on the submitted receipt.
+    firc = call(accountant, "post", f"receipts/{r['id']}/firc/", {"firc_no": "HDFC0E2612180031"})
+    assert firc.status_code == 200 and firc.json()["firc_no"] == "HDFC0E2612180031"
+    advice = call(accountant, "get", f"receipts/{r['id']}/pdf/")
+    assert advice.status_code == 200 and advice["Content-Type"] == "application/pdf"
+    mail = call(accountant, "get", f"receipts/{r['id']}/mail/").json()
+    assert "EUR" in mail["subject"] and "kept by the banks" in mail["message"]
+
+    # An advance before shipment: kept in euro at the bank rate, Purpose P0103.
+    adv = _receive(accountant, w, [], submit=True, on_account="100", exchange_rate="92", **swift)
+    assert adv.status_code == 201, adv.json()
+    adv = adv.json()
+    assert (adv["purpose_code"], adv["on_account"], adv["fc_on_account"]) == (
+        "P0103", "9200.00", "100.00",
+    )  # fmt: skip
+    assert adv["exchange_difference"] == "0.00"
+    assert _ar_row(accountant, w, f"rv-{adv['id']}")["balance"] == "-9200.00"

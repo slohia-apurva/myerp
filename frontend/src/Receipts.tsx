@@ -25,7 +25,10 @@ import { FoldAllBoxes } from "./FoldAll";
  * "Received Now" and the "TDS Deducted" by the customer under a section; the invoice is settled by both
  * (Dr bank, Dr TDS Receivable, Cr customer). Anything over the invoices is "On Account" (an advance).
  * The Accounts role submits; only the Owner cancels a submitted receipt. "Make Receipt" on Accounts
- * Receivable makes a draft from ticked invoices of one customer. Served by selling/receipts.py. */
+ * Receivable makes a draft from ticked invoices of one customer. Served by selling/receipts.py.
+ * A customer billed in a foreign currency (any, not only USD: preview mockups/receipt-voucher/2) pays in it:
+ * invoices show in that currency at their booked rate, "Received" and "Bank Charges" (kept by foreign banks)
+ * are typed in it, the bank's rate is typed from its advice, and the difference is "Exchange Gain or Loss". */
 
 type Customer = { id: number; name: string; is_active: boolean; customer_number: string; currency?: string };
 type Section = { value: string; label: string; rate: string };
@@ -35,6 +38,7 @@ type Setup = {
   modes?: { value: string; label: string }[];
   sections?: Section[];
   cash_limit?: string | null;
+  purposes?: { value: string; label: string }[];
 };
 type OpenBill = {
   key: string;
@@ -51,8 +55,28 @@ type OpenBill = {
   received_note: string;
   balance: string;
   in_draft: { id: number; date: string }[];
+  // A foreign currency invoice: the same in its currency, at the rate it was booked.
+  currency?: string;
+  rate?: string | null;
+  fc_amount?: string | null;
+  fc_cn?: string | null;
+  fc_received?: string | null;
+  fc_balance?: string | null;
 };
-type Bills = { bills: OpenBill[]; total_due: string; overdue: string; advance: string; credit_limit: string; credit_term: string; salesman: string; pan: string };
+type Bills = {
+  bills: OpenBill[];
+  total_due: string;
+  overdue: string;
+  advance: string;
+  credit_limit: string;
+  credit_term: string;
+  salesman: string;
+  pan: string;
+  currency?: string;
+  fc_total_due?: string | null;
+  fc_advance?: string | null;
+};
+type Realisation = { shipping_bill_no: string; shipping_bill_date: string | null; fob: string | null; invoice_value: string; realised: string; full: boolean; due_by: string };
 type Line = {
   key: string;
   invoice: number | null;
@@ -69,6 +93,15 @@ type Line = {
   tds: string;
   tds_section: string;
   still_due: string;
+  rate?: string;
+  fc_amount?: string;
+  fc_cn?: string;
+  fc_received_earlier?: string;
+  fc_balance?: string;
+  fc_received_now?: string;
+  fc_charges?: string;
+  fc_still_due?: string;
+  realisation?: Realisation | null;
 };
 type Receipt = {
   id: number;
@@ -92,14 +125,24 @@ type Receipt = {
   tds_total: string;
   total: string;
   settled: string;
+  currency: string;
+  exchange_rate: string | null;
+  fc_total: string;
+  fc_on_account: string;
+  fc_bank_charges: string;
+  bank_charges: string;
+  exchange_difference: string;
+  purpose_code: string;
+  firc_no: string;
   cancel_reason: string;
   created_by_name: string;
   submitted_at: string | null;
   submitted_by_name: string;
   lines?: Line[];
 };
-/** A ticked invoice on the form: what came in, the TDS and its section. */
-type Pick = { amount: string; tds: string; section: string };
+/** A ticked invoice on the form: what came in, the TDS and its section (a foreign currency invoice:
+ * what came in and the banks' charges, in its currency). */
+type Pick = { amount: string; tds: string; section: string; charges?: string };
 
 const base = (companyId: number) => `#/companies/${companyId}/receipts`;
 const showDate = (iso: string | null) => (iso ? longDate(iso.slice(0, 10)) : "");
@@ -109,6 +152,8 @@ const pillClass = (status: string) => (status === "submitted" ? "pill on" : "pil
 const amt = (v: string) => (Number(v) ? money(v) : "");
 const num = (v: string | undefined) => Number(v || 0);
 const r2 = (v: number) => Math.round(v * 100) / 100;
+/** A rate as typed, without trailing zeros: 85.200000000 → 85.2. */
+const plainRate = (v: string | null | undefined) => (v ? String(Number(v)) : "");
 /** "Print ▾": the Receipt Advice (for the customer) or our Receipt Voucher (selling/receipt_pdf.py). */
 const pdf = (id: number, voucher = false, download = false) => openTab(`/api/v1/receipts/${id}/pdf/?${voucher ? "layout=voucher&" : ""}${download ? "download=1" : ""}`);
 const printItems = (id: number | null) => {
@@ -260,7 +305,7 @@ function ReceiptList({ companyId, canCreate }: { companyId: number; canCreate: b
                   ["Received In", selected.received_in_name],
                   ["Mode", selected.mode_label],
                   ["UTR / Cheque No", selected.reference],
-                  ["Amount", `₹${money(selected.total)}`],
+                  ["Amount", selected.currency !== "INR" ? `${selected.currency} ${money(selected.fc_total)} · ₹${money(selected.total)}` : `₹${money(selected.total)}`],
                   ["TDS Deducted", Number(selected.tds_total) ? `₹${money(selected.tds_total)}` : ""],
                   ["Made By", selected.created_by_name],
                 ]}
@@ -286,8 +331,9 @@ function ReceiptList({ companyId, canCreate }: { companyId: number; canCreate: b
 
 // The invoices received against, as the view and the advice show them -----------------------------
 
-function ReceivedTable({ lines, onAccount }: { lines: Line[]; onAccount: string }) {
+function ReceivedTable({ lines, onAccount, currency = "INR" }: { lines: Line[]; onAccount: string; currency?: string }) {
   const sum = (k: keyof Line) => lines.reduce((n, l) => n + Number(l[k] || 0), 0);
+  if (currency !== "INR") return <FcReceivedTable lines={lines} onAccount={onAccount} cur={currency} />;
   return (
     <div className="table-scroll">
       <table className="grid po-lines">
@@ -360,6 +406,109 @@ function ReceivedTable({ lines, onAccount }: { lines: Line[]; onAccount: string 
   );
 }
 
+/** The same for a foreign currency receipt: every figure in the customer's currency, the banks' charges
+ * where the TDS would be. */
+function FcReceivedTable({ lines, onAccount, cur }: { lines: Line[]; onAccount: string; cur: string }) {
+  const sum = (k: keyof Line) => lines.reduce((n, l) => n + Number(l[k] || 0), 0);
+  return (
+    <div className="table-scroll">
+      <table className="grid po-lines">
+        <thead>
+          <tr>
+            <th>Invoice No</th>
+            <th>Invoice Date</th>
+            <th className="num">Invoice {cur}</th>
+            <th className="num">Booked Rate</th>
+            <th className="num">Received Earlier {cur}</th>
+            <th className="num">Received Now {cur}</th>
+            <th className="num">Bank Charges {cur}</th>
+            <th className="num">Still Due {cur}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l) => (
+            <tr key={l.key}>
+              <td>
+                {l.bill_no}
+                {!l.invoice && <div className="small">Opening bill</div>}
+                {l.realisation?.shipping_bill_no && <div className="small">Shipping Bill {l.realisation.shipping_bill_no}</div>}
+              </td>
+              <td className="nowrap">{dmy(l.bill_date)}</td>
+              <td className="num">
+                {money(l.fc_amount ?? "0")}
+                <div className="small">₹{money(l.amount)}</div>
+              </td>
+              <td className="num">{plainRate(l.rate)}</td>
+              <td className="num">
+                {amt(l.fc_received_earlier ?? "0")}
+                {l.received_note && <div className="small">{l.received_note}</div>}
+              </td>
+              <td className="num">
+                <b>{money(l.fc_received_now ?? "0")}</b>
+              </td>
+              <td className="num">
+                {amt(l.fc_charges ?? "0")}
+                {Number(l.fc_charges) > 0 && <div className="small">kept by foreign banks</div>}
+              </td>
+              <td className="num">{money(l.fc_still_due ?? "0")}</td>
+            </tr>
+          ))}
+          {Number(onAccount) > 0 && (
+            <tr>
+              <td colSpan={5}>
+                <b>On Account</b> <span className="small">an advance in {cur}, set against invoices later</span>
+              </td>
+              <td className="num">
+                <b>{money(onAccount)}</b>
+              </td>
+              <td colSpan={2} />
+            </tr>
+          )}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colSpan={2}>
+              {lines.length} {lines.length === 1 ? "invoice" : "invoices"}
+            </td>
+            <td className="num">{money(sum("fc_amount"))}</td>
+            <td />
+            <td className="num">{money(sum("fc_received_earlier"))}</td>
+            <td className="num">{money(sum("fc_received_now") + Number(onAccount || 0))}</td>
+            <td className="num">{money(sum("fc_charges"))}</td>
+            <td className="num">{money(sum("fc_still_due"))}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+/** "Export Realisation": each export invoice's shipping bill, FOB declared, what has come in so far and
+ * the date by which it must (9 months from the shipping bill). Kept for licence tracking. */
+function RealisationPanel({ lines, cur }: { lines: Line[]; cur: string }) {
+  const rows = lines.filter((l) => l.realisation);
+  if (!rows.length) return null;
+  return (
+    <SidePanel title="Export Realisation">
+      {rows.map((l) => {
+        const x = l.realisation as Realisation;
+        return (
+          <SideRows
+            key={l.key}
+            rows={[
+              ["Invoice", l.bill_no],
+              ["Shipping Bill", x.shipping_bill_no ? `${x.shipping_bill_no}${x.shipping_bill_date ? ` · ${dmy(x.shipping_bill_date)}` : ""}` : "not typed yet"],
+              ["FOB Declared", x.fob ? `${cur} ${money(x.fob)}` : ""],
+              ["Realised", `${cur} ${money(x.realised)} of ${money(x.invoice_value)}${x.full ? " ✓ full" : ""}`],
+              ["Due By (9 months)", dmy(x.due_by)],
+            ]}
+          />
+        );
+      })}
+    </SidePanel>
+  );
+}
+
 // The form ------------------------------------------------------------------------------------
 
 function FormTab({ companyId, form, canSubmit }: { companyId: number; form: string; canSubmit: boolean }) {
@@ -395,10 +544,25 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
   const [chequeDate, setChequeDate] = useState(r?.cheque_date ?? "");
   const [drawnOn, setDrawnOn] = useState(r?.drawn_on ?? "");
   const [narration, setNarration] = useState(r?.narration ?? "");
-  const [onAccount, setOnAccount] = useState(Number(r?.on_account ?? 0) ? String(r?.on_account) : "");
-  // The ticked invoices, by key ("si-12", "ob-3"), with what came in and the TDS.
+  const rFc = !!r && r.currency !== "INR";
+  const [onAccount, setOnAccount] = useState(() => {
+    const v = rFc ? r?.fc_on_account : r?.on_account;
+    return Number(v ?? 0) ? String(v) : "";
+  });
+  // A foreign currency customer: the bank's rate, Purpose Code and FIRC / e-BRC No.
+  const [rate, setRate] = useState(rFc ? plainRate(r?.exchange_rate) : "");
+  const [purpose, setPurpose] = useState(r?.purpose_code ?? "");
+  const [firc, setFirc] = useState(r?.firc_no ?? "");
+  // The ticked invoices, by key ("si-12", "ob-3"), with what came in and the TDS (or the banks' charges).
   const [picks, setPicks] = useState<Record<string, Pick>>(() =>
-    Object.fromEntries((r?.lines ?? []).map((l) => [l.key, { amount: l.received_now, tds: Number(l.tds) ? l.tds : "", section: l.tds_section }])),
+    Object.fromEntries(
+      (r?.lines ?? []).map((l) => [
+        l.key,
+        l.rate
+          ? { amount: l.fc_received_now ?? "", tds: "", section: "", charges: Number(l.fc_charges) ? (l.fc_charges ?? "") : "" }
+          : { amount: l.received_now, tds: Number(l.tds) ? l.tds : "", section: l.tds_section },
+      ]),
+    ),
   );
   const [bills, setBills] = useState<Bills | null>(null);
   const [draftId, setDraftId] = useState<number | null>(r?.id ?? null);
@@ -411,6 +575,15 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
   const into = setup?.received_in?.find((x) => String(x.id) === receivedIn) ?? null;
   const sections = setup?.sections ?? [];
   const cash = mode === "cash";
+  // The customer's currency: a foreign one is received through the bank, in it.
+  const cur = chosen?.currency ?? bills?.currency ?? r?.currency ?? "INR";
+  const fc = cur !== "INR";
+  // A foreign currency customer picked: the money comes by wire (SWIFT); never in cash or by UPI.
+  const [wasFc, setWasFc] = useState(fc);
+  useEffect(() => {
+    if (fc && (mode === "cash" || mode === "upi" || (!wasFc && mode === "neft"))) setMode("swift");
+    if (fc !== wasFc) setWasFc(fc);
+  }, [fc, mode, wasFc]);
   // A Bank ledger to start with; a Cash mode picks the Cash ledger, and back.
   useEffect(() => {
     const list = setup?.received_in ?? [];
@@ -434,7 +607,7 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
   const tick = (b: OpenBill, on: boolean) =>
     setPicks((prev) => {
       const next = { ...prev };
-      if (on) next[b.key] = { amount: b.balance, tds: "", section: "" };
+      if (on) next[b.key] = fc ? { amount: b.fc_balance ?? "", tds: "", section: "", charges: "" } : { amount: b.balance, tds: "", section: "" };
       else delete next[b.key];
       return next;
     });
@@ -458,7 +631,8 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
     change(b.key, { tds, amount: Number(p.amount) === rest ? r2(Number(b.balance) - num(tds)).toFixed(2) : p.amount });
   };
   const received = useMemo(() => Object.values(picks).reduce((n, p) => n + num(p.amount), 0), [picks]);
-  const tdsTotal = useMemo(() => Object.values(picks).reduce((n, p) => n + num(p.tds), 0), [picks]);
+  const tdsTotal = useMemo(() => (fc ? 0 : Object.values(picks).reduce((n, p) => n + num(p.tds), 0)), [picks, fc]);
+  const chargesTotal = useMemo(() => (fc ? Object.values(picks).reduce((n, p) => n + num(p.charges), 0) : 0), [picks, fc]);
   const total = r2(received + num(onAccount));
   const overCash = cash && setup?.cash_limit && total >= Number(setup.cash_limit);
 
@@ -472,7 +646,9 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
     const order = (bills?.bills ?? []).map((b) => b.key).filter((k) => picks[k]);
     // Ticked invoices no longer in the list (settled elsewhere) are sent too, so Save says so.
     for (const k of Object.keys(picks)) if (!order.includes(k)) order.push(k);
-    const lines = order.map((k) => ({ key: k, amount: picks[k].amount || "0", tds: picks[k].tds || "0", tds_section: picks[k].section }));
+    const lines = order.map((k) =>
+      fc ? { key: k, amount: picks[k].amount || "0", charges: picks[k].charges || "0" } : { key: k, amount: picks[k].amount || "0", tds: picks[k].tds || "0", tds_section: picks[k].section },
+    );
     const body = {
       customer: Number(customer),
       received_in: Number(receivedIn),
@@ -484,6 +660,7 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
       narration,
       on_account: onAccount || "0",
       lines,
+      ...(fc ? { exchange_rate: rate || null, purpose_code: purpose, firc_no: firc } : {}),
       submit,
     };
     try {
@@ -514,7 +691,7 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
     e.preventDefault();
     save(false);
   };
-  const ready = !!customer && !!receivedIn && total + tdsTotal > 0;
+  const ready = !!customer && !!receivedIn && total + tdsTotal + chargesTotal > 0;
   return (
     <section className="page item-edit">
       <PageHeader
@@ -561,7 +738,7 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
               </label>
               <label>
                 <span className="req">Mode</span>
-                <Combobox required value={mode} onChange={setMode} options={setup?.modes ?? [{ value: "neft", label: "NEFT" }]} />
+                <Combobox required value={mode} onChange={setMode} options={(setup?.modes ?? [{ value: "neft", label: "NEFT" }]).filter((m) => !fc || (m.value !== "cash" && m.value !== "upi"))} />
               </label>
               <label>
                 <span className="req">Received In</span>
@@ -581,16 +758,37 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
                   onChange={pickCustomer}
                   onType={findCustomers}
                   options={[
-                    ...customers.filter((c) => (c.is_active && (c.currency ?? "INR") === "INR") || String(c.id) === customer),
+                    ...customers.filter((c) => c.is_active || String(c.id) === customer),
                     ...(r && !customers.some((c) => c.id === r.customer) ? [{ id: r.customer, name: r.customer_name, customer_number: r.customer_number }] : []),
                   ].map((c) => ({ value: String(c.id), label: c.customer_number ? `${c.name} · ${c.customer_number}` : c.name }))}
                 />
               </label>
               {!cash && (
                 <label>
-                  <span className="req">{mode === "cheque" ? "Cheque No" : "UTR"}</span>
+                  <span className="req">{fc ? "Bank Reference" : mode === "cheque" ? "Cheque No" : "UTR"}</span>
                   <input value={reference} maxLength={40} onChange={(e) => setReference(e.target.value)} />
-                  <span className="small">From the bank statement; needed to Submit.</span>
+                  <span className="small">{fc ? "The SWIFT / inward reference on the bank's advice; needed to Submit." : "From the bank statement; needed to Submit."}</span>
+                </label>
+              )}
+              {fc && (
+                <label>
+                  <span className="req">Bank Rate (₹ per {cur})</span>
+                  <input className="num" inputMode="decimal" value={rate} placeholder="e.g. 85.20" onChange={(e) => setRate(e.target.value)} />
+                  <span className="small">From the bank's credit advice; needed to Submit.</span>
+                </label>
+              )}
+              {fc && (
+                <label>
+                  Purpose Code
+                  <Combobox value={purpose} onChange={setPurpose} empty="By the invoices ticked" options={setup?.purposes ?? []} />
+                  <span className="small">P0102 for export invoices, P0103 for an advance before shipment.</span>
+                </label>
+              )}
+              {fc && (
+                <label>
+                  FIRC / e-BRC No
+                  <input value={firc} maxLength={40} onChange={(e) => setFirc(e.target.value)} />
+                  <span className="small">Can be typed after Submit too.</span>
                 </label>
               )}
               {mode === "cheque" && (
@@ -616,9 +814,28 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
               </p>
             )}
           </Fold>
-          <Fold title="Invoices Received" open summary={`₹${money(String(total))}${tdsTotal ? ` + TDS ₹${money(String(r2(tdsTotal)))}` : ""}`}>
+          <Fold
+            title="Invoices Received"
+            open
+            summary={fc ? `${cur} ${money(String(total))}${chargesTotal ? ` + charges ${money(String(r2(chargesTotal)))}` : ""}` : `₹${money(String(total))}${tdsTotal ? ` + TDS ₹${money(String(r2(tdsTotal)))}` : ""}`}
+          >
             {!customer && <p className="small">Pick the customer: its open invoices list here.</p>}
-            {bills && (
+            {bills && fc && (
+              <FcBillsTable
+                companyId={companyId}
+                cur={cur}
+                bills={bills.bills}
+                picks={picks}
+                tick={tick}
+                change={change}
+                onAccount={onAccount}
+                setOnAccount={setOnAccount}
+                rate={num(rate)}
+                received={received}
+                charges={chargesTotal}
+              />
+            )}
+            {bills && !fc && (
               <div className="table-scroll">
                 <table className="grid po-lines pay-bills">
                   <thead>
@@ -741,12 +958,12 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
                 </table>
               </div>
             )}
-            <p className="small">
+            {!fc && <p className="small">
               Balance is the invoice less credit notes and earlier receipts (with their TDS), as on Accounts Receivable; the grey line names what made each figure. Received Now
               and TDS Deducted together cannot be more than the Balance: what is not received stays on the invoice in "Left". Pick the section the customer deducted under; the
               grey line suggests the TDS from its rate on the taxable value, but type the customer's own figure. An invoice in another draft receipt says so; "Submit" checks every
               balance again, so an invoice is never settled twice.
-            </p>
+            </p>}
           </Fold>
           {draftId && <LedgerPosting url={`v1/receipts/${draftId}/ledger-posting/`} stamp={saved} />}
         </div>
@@ -755,20 +972,207 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
             <SidePanel title="Customer">
               <SideRows
                 rows={[
-                  ["Total Due", `₹${money(bills.total_due)}`],
+                  ["Currency", fc ? cur : ""],
+                  ["Total Due", fc ? `${cur} ${money(bills.fc_total_due ?? "0")} · ₹${money(bills.total_due)}` : `₹${money(bills.total_due)}`],
                   ["Overdue", `₹${money(bills.overdue)}`],
-                  ["Advance On Account", `₹${money(bills.advance)}`],
+                  ["Advance On Account", fc ? `${cur} ${money(bills.fc_advance ?? "0")}` : `₹${money(bills.advance)}`],
                   ["Credit Limit", Number(bills.credit_limit) ? `₹${money(bills.credit_limit)}` : ""],
                   ["Credit Term", bills.credit_term],
                   ["Salesman", bills.salesman],
-                  ["PAN", bills.pan],
+                  ["PAN", fc ? "" : bills.pan],
                 ]}
               />
             </SidePanel>
           )}
+          {fc && r?.lines && <RealisationPanel lines={r.lines} cur={cur} />}
         </DocSide>
       </form>
     </section>
+  );
+}
+
+/** The open invoices of a foreign currency customer: all in its currency at each invoice's booked rate.
+ * "Received" and "Bank Charges" (kept by foreign banks) together settle the invoice; below, what the bank
+ * credits at its rate against the invoices at their booked rates: the exchange gain or loss. */
+function FcBillsTable(props: {
+  companyId: number;
+  cur: string;
+  bills: OpenBill[];
+  picks: Record<string, Pick>;
+  tick: (b: OpenBill, on: boolean) => void;
+  change: (key: string, part: Partial<Pick>) => void;
+  onAccount: string;
+  setOnAccount: (v: string) => void;
+  rate: number;
+  received: number;
+  charges: number;
+}) {
+  const { cur, bills, picks, rate } = props;
+  const count = Object.keys(picks).length;
+  // The invoices' rupees at their booked rates; all of what is left clears the rupees exactly.
+  const booked = bills.reduce((n, b) => {
+    const p = picks[b.key];
+    if (!p) return n;
+    const fcSettled = num(p.amount) + num(p.charges);
+    return n + (r2(fcSettled) === num(b.fc_balance ?? "0") ? Number(b.balance) : r2(fcSettled * Number(b.rate || 0)));
+  }, 0);
+  const inBank = r2((props.received + num(props.onAccount)) * rate);
+  const charged = r2(props.charges * rate);
+  const advance = r2(num(props.onAccount) * rate);
+  const diff = r2(inBank + charged - booked - advance); // + a gain
+  return (
+    <>
+      <div className="table-scroll">
+        <table className="grid po-lines pay-bills">
+          <thead>
+            <tr>
+              <th className="no-print">Tick</th>
+              <th>Invoice No</th>
+              <th>Invoice Date</th>
+              <th>Due Date</th>
+              <th className="num">Invoice {cur}</th>
+              <th className="num">Booked Rate</th>
+              <th className="num">Balance {cur}</th>
+              <th className="num">Received {cur}</th>
+              <th className="num">Bank Charges {cur}</th>
+              <th className="num">Left {cur}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bills.length === 0 && (
+              <tr>
+                <td colSpan={10} className="small">
+                  No open invoices on this date. A receipt can still go On Account (an advance before shipment).
+                </td>
+              </tr>
+            )}
+            {bills.map((b) => {
+              const p = picks[b.key];
+              const ok = b.currency === cur && !!b.rate;
+              const left = p ? r2(num(b.fc_balance ?? "0") - num(p.amount) - num(p.charges)) : num(b.fc_balance ?? "0");
+              return (
+                <tr key={b.key} className={p ? "selected" : undefined}>
+                  <td className="no-print">
+                    <input type="checkbox" disabled={!ok && !p} aria-label={`Received against ${b.bill_no}`} checked={!!p} onChange={(e) => props.tick(b, e.target.checked)} />
+                  </td>
+                  <td>
+                    {b.invoice ? (
+                      <a href={`#/companies/${props.companyId}/sales-invoices?view=${b.invoice}`} target="_blank" rel="noreferrer">
+                        {b.bill_no}
+                      </a>
+                    ) : (
+                      b.bill_no
+                    )}
+                    {!b.invoice && <div className="small">Opening bill</div>}
+                    {!ok && <div className="small">not booked in {cur} at a rate</div>}
+                    {b.in_draft.length > 0 && <div className="small">in draft receipt of {b.in_draft.map((d) => d.date).join(", ")}</div>}
+                  </td>
+                  <td className="nowrap">{dmy(b.bill_date)}</td>
+                  <td className="nowrap">
+                    {dmy(b.due_date)}
+                    <div>{b.late > 0 ? <span className="pill bad">{b.late} days</span> : <span className="pill on">Not Due</span>}</div>
+                  </td>
+                  <td className="num">
+                    {b.fc_amount ? money(b.fc_amount) : ""}
+                    <div className="small">₹{money(b.amount)}</div>
+                  </td>
+                  <td className="num">{plainRate(b.rate)}</td>
+                  <td className="num">
+                    {b.fc_balance ? money(b.fc_balance) : ""}
+                    {Number(b.fc_cn) > 0 && <div className="small">less credit notes {money(b.fc_cn ?? "0")}</div>}
+                    {Number(b.fc_received) > 0 && <div className="small">less received {money(b.fc_received ?? "0")}</div>}
+                  </td>
+                  <td className="num">
+                    {p && <input className="num" inputMode="decimal" aria-label={`Received on ${b.bill_no}`} value={p.amount} onChange={(e) => props.change(b.key, { amount: e.target.value })} />}
+                  </td>
+                  <td className="num">
+                    {p && (
+                      <>
+                        <input
+                          className="num"
+                          inputMode="decimal"
+                          aria-label={`Bank charges on ${b.bill_no}`}
+                          value={p.charges ?? ""}
+                          placeholder="0.00"
+                          onChange={(e) => {
+                            // While "Received" is still the rest of the balance, it follows (balance less charges).
+                            const rest = r2(num(b.fc_balance ?? "0") - num(p.charges));
+                            const amount = num(p.amount) === rest ? r2(num(b.fc_balance ?? "0") - num(e.target.value)).toFixed(2) : p.amount;
+                            props.change(b.key, { charges: e.target.value, amount });
+                          }}
+                        />
+                        {num(p.charges) > 0 && <div className="small">kept by foreign banks</div>}
+                      </>
+                    )}
+                  </td>
+                  <td className="num">
+                    {money(left.toFixed(2))}
+                    {p && left > 0 && <div className="small">part</div>}
+                    {left < 0 && <div className="small">more than the balance</div>}
+                  </td>
+                </tr>
+              );
+            })}
+            <tr>
+              <td />
+              <td colSpan={6}>
+                <b>On Account</b> <span className="small">received over the ticked invoices, kept as a {cur} advance (Purpose Code P0103)</span>
+              </td>
+              <td className="num">
+                <input className="num" inputMode="decimal" aria-label="On Account" value={props.onAccount} placeholder="0.00" onChange={(e) => props.setOnAccount(e.target.value)} />
+              </td>
+              <td colSpan={2} />
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td />
+              <td colSpan={5}>
+                {count} {count === 1 ? "invoice" : "invoices"} ticked
+              </td>
+              <td className="num">Totals in {cur}</td>
+              <td className="num">
+                <b>{money(String(r2(props.received + num(props.onAccount))))}</b>
+                <div className="small">into the bank</div>
+              </td>
+              <td className="num">
+                <b>{money(String(r2(props.charges)))}</b>
+              </td>
+              <td className="num">
+                <b>{money(String(r2(props.received + props.charges)))}</b>
+                <div className="small">settled</div>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      {rate > 0 ? (
+        <dl className="kv">
+          {(
+            [
+              ["Into the Bank", `${money(String(r2(props.received + num(props.onAccount))))} × ${rate} = ₹${money(String(inBank))}`],
+              ["Bank Charges", props.charges ? `${money(String(r2(props.charges)))} × ${rate} = ₹${money(String(charged))}` : ""],
+              ["Invoices at Booked Rates", booked ? `₹${money(String(r2(booked)))}` : ""],
+              ["On Account", advance ? `₹${money(String(advance))} at the bank rate` : ""],
+              [diff >= 0 ? "Exchange Gain" : "Exchange Loss", diff ? `₹${money(String(Math.abs(diff)))}` : ""],
+            ] as [string, string][]
+          )
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+        </dl>
+      ) : (
+        <p className="small">Type the Bank Rate to see the rupees and the exchange gain or loss.</p>
+      )}
+      <p className="small">
+        Every figure is in {cur}, each invoice at the rate it was booked. Type what came in, and in "Bank Charges" what the foreign banks kept on the way: together they
+        settle the invoice. The bank credits rupees at its own rate; the difference from the booked rate posts to "Exchange Gain or Loss". No TDS for an overseas customer.
+      </p>
+    </>
   );
 }
 
@@ -782,6 +1186,7 @@ function ReceiptView({ companyId, id, can, owner }: { companyId: number; id: num
   const [mailing, setMailing] = useState(false);
   const [sentTo, setSentTo] = useState("");
   const [files, setFiles] = useState(0);
+  const [firc, setFirc] = useState<string | null>(null);
   const reload = useCallback(() => {
     api<Receipt>(`v1/receipts/${id}/`).then(setR, setError);
   }, [id]);
@@ -812,6 +1217,16 @@ function ReceiptView({ companyId, id, can, owner }: { companyId: number; id: num
       </section>
     );
   const draft = r.status === "draft";
+  const fc = r.currency !== "INR";
+  const saveFirc = async () => {
+    setError("");
+    try {
+      setR(await api<Receipt>(`v1/receipts/${id}/firc/`, { firc_no: firc ?? "" }));
+      setFirc(null);
+    } catch (err) {
+      setError(err);
+    }
+  };
   const mayCancel = draft ? can("create") : owner && r.status === "submitted";
   return (
     <section className="page">
@@ -902,10 +1317,14 @@ function ReceiptView({ companyId, id, can, owner }: { companyId: number; id: num
                   ["Customer", r.customer_number ? `${r.customer_name} · ${r.customer_number}` : r.customer_name],
                   ["Received In", r.received_in_name],
                   ["Mode", r.mode_label],
-                  [r.mode === "cheque" ? "Cheque No" : "UTR", r.reference],
+                  [fc ? "Bank Reference" : r.mode === "cheque" ? "Cheque No" : "UTR", r.reference],
                   ["Cheque Date", showDate(r.cheque_date)],
                   ["Drawn On", r.drawn_on],
-                  ["Amount", `₹${money(r.total)}`],
+                  ["Amount", fc ? `${r.currency} ${money(r.fc_total)} into the bank · ₹${money(r.total)}` : `₹${money(r.total)}`],
+                  ["Bank Rate", fc && r.exchange_rate ? `₹${plainRate(r.exchange_rate)} per ${r.currency}` : ""],
+                  ["Bank Charges", fc && Number(r.fc_bank_charges) ? `${r.currency} ${money(r.fc_bank_charges)} · ₹${money(r.bank_charges)}` : ""],
+                  [Number(r.exchange_difference) > 0 ? "Exchange Loss" : "Exchange Gain", fc && Number(r.exchange_difference) ? `₹${money(String(Math.abs(Number(r.exchange_difference))))}` : ""],
+                  ["Purpose Code", r.purpose_code],
                   ["TDS Deducted", Number(r.tds_total) ? `₹${money(r.tds_total)}` : ""],
                   ["Settled", Number(r.tds_total) ? `₹${money(r.settled)}` : ""],
                   ["Narration", r.narration],
@@ -918,15 +1337,43 @@ function ReceiptView({ companyId, id, can, owner }: { companyId: number; id: num
                     <dd>{v}</dd>
                   </div>
                 ))}
+              {fc && (
+                <div>
+                  <dt>FIRC / e-BRC No</dt>
+                  <dd>
+                    {firc === null ? (
+                      <>
+                        {r.firc_no || <span className="small">not typed yet</span>}{" "}
+                        {r.status !== "cancelled" && can("create") && (
+                          <button type="button" className="link no-print" onClick={() => setFirc(r.firc_no)}>
+                            {r.firc_no ? "Change" : "Set e-BRC No"}
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <span className="no-print">
+                        <input autoFocus value={firc} maxLength={40} aria-label="FIRC / e-BRC No" onChange={(e) => setFirc(e.target.value)} />{" "}
+                        <button type="button" onClick={saveFirc}>
+                          Save
+                        </button>{" "}
+                        <button type="button" className="link" onClick={() => setFirc(null)}>
+                          Cancel
+                        </button>
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              )}
             </dl>
           </Fold>
-          <Fold title="Invoices Received" open summary={`₹${money(r.total)}`}>
-            <ReceivedTable lines={r.lines ?? []} onAccount={r.on_account} />
+          <Fold title="Invoices Received" open summary={fc ? `${r.currency} ${money(r.fc_total)}` : `₹${money(r.total)}`}>
+            <ReceivedTable lines={r.lines ?? []} onAccount={fc ? r.fc_on_account : r.on_account} currency={r.currency} />
           </Fold>
           <LedgerPosting url={`v1/receipts/${r.id}/ledger-posting/`} stamp={r.status} />
           <Connections companyId={companyId} kind="receipt" id={r.id} stamp={r.status} />
         </div>
         <DocSide type="receipt" id={r.id} onChange={() => setFiles((n) => n + 1)}>
+          {fc && <RealisationPanel lines={r.lines ?? []} cur={r.currency} />}
           <SidePanel title="Activity">
             <ChangeLog company={companyId} type="receipt" id={r.id} stamp={JSON.stringify(r) + files} />
           </SidePanel>

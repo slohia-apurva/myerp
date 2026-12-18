@@ -123,6 +123,10 @@ def open_bills(company, a: Asked, settled: bool = False) -> list[Bill]:
             amount=inv.total,
             parts=[[d.due_date, d.amount] for d in inv.dues.all()],
             branch_id=inv.branch_id,
+            # An export in the customer's currency, booked at the invoice's rate:
+            # a receipt settles it in that currency (selling/receipts.py).
+            currency=_fc(inv.export_currency),
+            rate=inv.export_rate if _fc(inv.export_currency) != "INR" else None,
         )
     if bills:
         for inv_id, number, total in (
@@ -140,7 +144,7 @@ def open_bills(company, a: Asked, settled: bool = False) -> list[Bill]:
     if not a.branch:
         for ob in (
             LedgerOpeningBill.objects.filter(ledger__in=ledgers, bill_date__lte=a.as_on)
-            .select_related("ledger__party__credit_term", "ledger__salesman")
+            .select_related("ledger__party__credit_term", "ledger__salesman", "ledger__currency")
             .order_by("bill_date", "id")
         ):
             signed = ob.amount if ob.side == DR else -ob.amount
@@ -155,6 +159,8 @@ def open_bills(company, a: Asked, settled: bool = False) -> list[Bill]:
                     amount=signed,
                     parts=[[ob.due_date or ob.bill_date, signed]],
                     opening_id=ob.pk,
+                    currency=_fc(ob.ledger.currency.code if ob.ledger.currency_id else ""),
+                    rate=ob.rate if ob.ledger.currency_id else None,
                 )
             )
     _receipts(company, a, out, ledgers)
@@ -224,8 +230,14 @@ def _receipts(company, a: Asked, out: list[Bill], ledgers) -> None:
                 amount=-r.on_account,
                 parts=[[r.receipt_date, -r.on_account]],
                 branch_id=r.branch_id,
+                currency=r.currency,
+                rate=r.exchange_rate if r.currency != "INR" else None,
             )
         )
+
+
+def _fc(code: str) -> str:
+    return code or "INR"
 
 
 def customer_bills(company, customer: int, as_on, settled: bool = False) -> list[Bill]:

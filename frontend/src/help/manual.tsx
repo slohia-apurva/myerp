@@ -8184,9 +8184,59 @@ export const MANUAL: Chapter[] = [
           opens with them ticked in full. Change what came in and the TDS, then
           Submit. A customer that already has a saved draft receipt gets the
           ticked invoices added to it ("Open Saved Draft") instead of a second
-          draft. Receipts from customers billed in a foreign currency come
-          next.
+          draft.
         </p>
+        <p>
+          <b>A customer billed in a foreign currency.</b> When the customer's
+          ledger is in a currency other than rupees (USD, EUR, GBP or any
+          other), the receipt is in that currency and comes through the bank
+          (Cash and UPI are not offered; "Wire Transfer (SWIFT)" is the usual
+          Mode):
+        </p>
+        <ul>
+          <li>
+            The invoices show in the currency at the rate each was booked at
+            ("Booked Rate", the export invoice's rate), with the rupees under
+            the invoice amount.
+          </li>
+          <li>
+            Type "Bank Rate" (rupees per unit, from the bank's credit advice)
+            and the "Bank Reference" (the SWIFT or inward reference); both are
+            needed to Submit.
+          </li>
+          <li>
+            On each ticked invoice type what came in under "Received" and, in
+            "Bank Charges", what the foreign banks kept on the way. Together
+            they settle the invoice, so a short remittance because of bank
+            charges still closes the invoice in full. "On Account" keeps money
+            that came before shipment as an advance in the currency.
+          </li>
+          <li>
+            Under the table the screen shows the rupees: into the bank and
+            bank charges at the bank rate, the invoices at their booked rates,
+            and the "Exchange Gain" or "Exchange Loss". Submit posts Dr the
+            bank, Dr "Bank Charges", Cr the customer at the booked rates, and
+            the difference to "Exchange Gain or Loss" (Cr a gain, Dr a loss).
+            There is no TDS for an overseas customer.
+          </li>
+          <li>
+            "Purpose Code" is P0102 (realisation of export invoices) or P0103
+            (advance before shipment); left empty it is chosen from what is
+            ticked. "FIRC / e-BRC No" can be typed on the form or, once the
+            bank issues it, on the submitted receipt with "Set e-BRC No".
+          </li>
+          <li>
+            The "Export Realisation" box at the right shows, for each export
+            invoice, its shipping bill, the FOB declared, what has been realised
+            so far and the date by which it must come in (9 months from the
+            shipping bill).
+          </li>
+          <li>
+            The Receipt Advice and Receipt Voucher prints show every figure in
+            the currency, with "Bank Charges" in place of TDS, and the bank
+            rate, Purpose Code and e-BRC number.
+          </li>
+        </ul>
       </>
     ),
   },
