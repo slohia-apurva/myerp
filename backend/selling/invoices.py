@@ -1158,6 +1158,10 @@ def _submit(inv: SalesInvoice, user) -> None:
 
     if found := load_problems(inv):
         raise ValidationError({"detail": found[0]})
+    from selling import job_work_eway
+
+    if why := job_work_eway.missing(inv):
+        raise ValidationError({"eway_sub_type": [why]})
     _send_goods(inv, user)
     ids = list(inv.delivery_notes.values_list("pk", flat=True))
     for n in DeliveryNote.objects.select_for_update().filter(pk__in=ids).order_by("pk"):
@@ -2139,6 +2143,29 @@ def _eway_pdf(inv: SalesInvoice):
     return printout.pdf_response("e-Way Bill", scope, [sheet], f"eway-{inv.number or 'draft'}")
 
 
+def job_work_challans(inv: SalesInvoice) -> list[bytes]:
+    """The delivery challans of a job work invoice, as PDFs; none for others."""
+    from selling import job_work_eway
+    from selling.delivery import note_pdf
+
+    if not job_work_eway.lines(inv):
+        return []
+    return [note_pdf(n).content for n in notes_of(inv) if n.status != DeliveryNote.CANCELLED]
+
+
+def join_pdfs(parts: list[bytes]) -> bytes:
+    import io
+
+    import pypdfium2 as pdfium
+
+    whole = pdfium.PdfDocument.new()
+    for part in parts:
+        whole.import_pages(pdfium.PdfDocument(part))
+    out = io.BytesIO()
+    whole.save(out)
+    return out.getvalue()
+
+
 class InvoicePdfView(APIView):
     """GET ?layout=invoice|copies|office|eway (&download=1): the Tax Invoice
     (Original for Recipient), the three copies, our Office Copy with its
@@ -2155,7 +2182,17 @@ class InvoicePdfView(APIView):
         else:
             office = layout == "office"
             copies = COPIES if layout == "copies" else ["Office Copy"] if office else COPIES[:1]
-            content = invoice_pdf(inv, copies, office=office)
+            challans = [] if office else job_work_challans(inv)
+            if challans:
+                # Job work: each copy followed by the goods' delivery challan (Sidharth,
+                # 2026-12-19, preview mockups/job-work-eway/2 v2).
+                parts = []
+                for copy in copies:
+                    parts.append(invoice_pdf(inv, [copy]))
+                    parts += challans
+                content = join_pdfs(parts)
+            else:
+                content = invoice_pdf(inv, copies, office=office)
             response = HttpResponse(content, content_type="application/pdf")
             name = (inv.number or "draft-invoice").replace("/", "-")
             response["Content-Disposition"] = f'attachment; filename="{name}.pdf"'

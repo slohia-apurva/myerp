@@ -10,6 +10,10 @@ def seed(apps, schema_editor):
 
     MailTemplate = apps.get_model("core", "MailTemplate")
     for d in DEFAULTS:
+        # Only the three uses this migration made; later uses seed their own
+        # templates (0087 Party Verification, 0122 Payment Reminder).
+        if d["used_for"] not in ("purchase_order", "short_excess", "reminder"):
+            continue
         if not MailTemplate.objects.filter(used_for=d["used_for"]).exists():
             MailTemplate.objects.create(**d, is_default=True)
 

@@ -314,6 +314,8 @@ type Customer = {
   customer_number: string;
   /** On Hold till its details are verified: orders for it cannot be submitted. */
   on_hold?: boolean;
+  /** Another company of our group: only then may the order be "Goods Stay in Place". */
+  group_company?: boolean;
   gstin: string;
   gst_type_label: string;
   state_code: string;
@@ -843,6 +845,8 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
     setTerm(c.credit_term ? String(c.credit_term) : "");
     setTransporter(c.transporter ? String(c.transporter) : "");
     setSalesman(c.salesman ? String(c.salesman) : "");
+    // "Goods Stay in Place" is only for our own group companies.
+    if (!c.group_company) setInPlace(false);
     setBillAddr((c.addresses.find((a) => a.is_billing) ?? c.addresses[0])?.label ?? "");
     setShipAddr((c.addresses.find((a) => a.is_shipping) ?? c.addresses[0])?.label ?? "");
     setMailTo(mailedFirst(c.contacts));
@@ -1178,7 +1182,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                   and a draft Sales Invoice.
                 </div>
               )}
-              {(props.session.user.is_owner || inPlace) && (
+              {((props.session.user.is_owner && cust?.group_company) || inPlace) && (
                 <label className="check wide">
                   <input type="checkbox" checked={inPlace} onChange={(e) => setInPlace(e.target.checked)} />
                   <span>

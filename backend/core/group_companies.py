@@ -35,6 +35,15 @@ def gstins_of(company: Company) -> set[str]:
     return {g for g in found if g}
 
 
+def other_group_gstins(company: Company) -> set[str]:
+    """Every GSTIN of the group's other companies: a customer with one of them is
+    our own group company (for the Sales Order's "Goods Stay in Place" tick)."""
+    found: set[str] = set()
+    for other in Company.objects.exclude(pk=company.pk):
+        found |= gstins_of(other)
+    return found
+
+
 def party_of(company: Company) -> Party | None:
     """The shared party that is this company, found by GSTIN."""
     gstins = gstins_of(company)

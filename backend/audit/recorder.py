@@ -278,6 +278,7 @@ def _register() -> None:
         ProductionEntry,
     )
     from selling.models import (
+        CollectionSchedule,
         CreditNote,
         DeliveryNote,
         DeliveryNoteBin,
@@ -597,6 +598,33 @@ def _register() -> None:
                     "copy_submitter": "Copy who submitted",
                     "repeat_days": "Then every (days)",
                     "repeat_max": "Up to (more reminders)",
+                    "repeat_template": "Then template",
+                    "last_run_on": "Last run",
+                },
+            ),
+            CollectionSchedule: Tracked(
+                "collection_schedule",
+                "Collection schedule",
+                lambda r: None,
+                extras={
+                    "steps": (
+                        "Steps",
+                        lambda r: "; ".join(
+                            f"{st.days} days {'before' if st.before else 'after'} due"
+                            + (f" ({st.template.name})" if st.template_id else "")
+                            for st in r.steps.all()
+                        )
+                        or None,
+                    ),
+                },
+                labels={
+                    "is_on": "Automatic Collection Mails On",
+                    "send_hour": "Send At",
+                    "skip_sundays": "Skip Sundays",
+                    "copy_salesman": "Copy the salesman",
+                    "min_due": "Leave out due below",
+                    "repeat_days": "Then every (days)",
+                    "repeat_max": "Up to (more mails)",
                     "repeat_template": "Then template",
                     "last_run_on": "Last run",
                 },

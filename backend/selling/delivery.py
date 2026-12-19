@@ -114,7 +114,8 @@ def _bin_out(b: DeliveryNoteBin, factor: Decimal) -> dict:
 
 def _item_cell(ln: dict) -> str:
     """The item on the challan, with the customer's own item code for Bill and Hold."""
-    return f"{ln['item_name']} · {ln['held_as']}" if ln.get("held_as") else ln["item_name"]
+    name = ln.get("goods_name") or ln["item_name"]
+    return f"{name} · {ln['held_as']}" if ln.get("held_as") else name
 
 
 def _line_out(ln: DeliveryNoteLine, note: DeliveryNote) -> dict:
@@ -139,6 +140,10 @@ def _line_out(ln: DeliveryNoteLine, note: DeliveryNote) -> dict:
         # Job work (2026-12-19): the goods go back with no tax on the challan;
         # the GST is on the invoice, on our charge (selling/job_work_eway.py).
         "job_work": job_work_eway.is_job_work(ln.item),
+        # On the challan a job-work line names the goods (its Delivery Description).
+        "goods_name": job_work_eway.goods_name(ln.item)
+        if job_work_eway.is_job_work(ln.item)
+        else "",
         "unit_name": _unit_name(ln.unit),
         "stock_unit_name": _unit_name(ln.item.stock_unit),
         "factor": picking.plain(factor),
@@ -1179,128 +1184,132 @@ class NotePdfView(APIView):
     permission_classes = [Signed]
 
     def get(self, request, pk: int):
-        from core import printout
-
         _check(request, "view")
         n = _note(request, pk)
-        data = _fresh(n)
-        packing = request.query_params.get("layout") == "packing"
-        ship = data["ship_address"] or {}
-        transport = " · ".join(
-            x
-            for x in [
-                data["transporter_name"],
-                data["mode_label"],
-                data["vehicle_no"] and f"Vehicle {data['vehicle_no']}",
-                data["lr_no"] and f"LR {data['lr_no']}",
-                data["packages"] and f"{data['packages']} packages",
-            ]
-            if x
-        )
-        scope = " · ".join(
-            x
-            for x in [
-                data["customer_name"],
-                data["customer_gstin"] and f"GSTIN {data['customer_gstin']}",
-                f"Sales Order {data['order_number']}",
-                data["note_date"].strftime("%d-%m-%Y"),
-                ship.get("label") and f"Ship to {ship.get('label')}",
-                transport,
-            ]
-            if x
-        )
-        # "Not Sent" lines are billed but do not travel: the challan leaves them out.
-        lines = [ln for ln in data["lines"] if Decimal(ln["qty"]) and not ln["not_sent"]]
-        if packing:
-            rows = []
-            for ln in lines:
-                first = True
-                for b in ln["bins"]:
-                    if not Decimal(b["qty"]):
-                        continue
-                    rows.append(
-                        [
-                            str(ln["position"]) if first else "",
-                            _item_cell(ln) if first else "",
-                            b["location_name"],
-                            b["batch_number"],
-                            b["package_number"],
-                            b["expiry"].strftime("%d-%m-%Y") if b["expiry"] else "",
-                            f"{b['qty_unit']} {ln['unit_name']}",
-                            f"{b['qty']} {ln['stock_unit_name']}",
-                            "",
-                        ]
-                    )
-                    first = False
-            sheet = {
-                "title": "",
-                "columns": [
-                    "#",
-                    "Item",
-                    "Bin",
-                    "Batch",
-                    "Package",
-                    "Expiry",
-                    "Qty",
-                    "In Stock Unit",
-                    "Checked",
-                ],
-                "rows": rows,
-            }
-            title = f"Packing List {data['number'] or 'Draft'}"
-            if data["pallet_load"]["pallets"]:
-                sheet["title"] = "Bins, Batches and Packages"
-                sheets_first = [pallets.packing_sheet(data["pallet_load"])]
-            else:
-                sheets_first = []
-        else:
-            # Job work lines: our charge as the value, no tax (it is on the invoice).
-            rows = [
-                [
-                    str(ln["position"]),
-                    _item_cell(ln),
-                    ln["hsn"],
-                    f"{ln['qty']} {ln['unit_name']}",
-                    ln["rate"],
-                    ln["taxable"],
-                    "Nil (job work)" if ln["job_work"] else f"{ln['gst_rate']}%",
-                    ln["taxable"] if ln["job_work"] else ln["amount"],
-                ]
-                for ln in lines
-            ]
-            gst = "IGST" if data["interstate"] else "CGST + SGST"
-            taxable = sum((Decimal(ln["taxable"]) for ln in lines), Decimal("0"))
-            value = sum(
-                (Decimal(ln["taxable" if ln["job_work"] else "amount"]) for ln in lines),
-                Decimal("0"),
-            )
-            rows.append(
-                ["", "Total", "", "", "", str(taxable), f"{gst} {value - taxable}", str(value)]
-            )
-            sheet = {
-                "title": "",
-                "columns": ["#", "Item", "HSN", "Qty", "Rate ₹", "Taxable ₹", "GST", "Value ₹"],
-                "rows": rows,
-                "text": [2],
-            }
-            title = f"Delivery Challan {data['number'] or 'Draft'}"
-            if lines and all(ln["job_work"] for ln in lines):
-                title += " · Job Work"
-                billed = (data.get("invoice") or {}).get("number")
-                scope += " · Goods sent back after job work; the job charge and its GST are on " + (
-                    f"Sales Invoice {billed}" if billed else "the Sales Invoice"
-                )
-        sheets = [*sheets_first, sheet] if packing else [sheet]
-        if request.query_params.get("layout") == "office":  # with our postings
-            from posting import print_postings
-
-            title = f"Delivery Challan {data['number'] or 'Draft'} · Office Copy"
-            sheets += print_postings.sheets(
-                ledger_posting(n), n.company, [KIND], n.pk, n.status == "draft", office=True
-            )
-        response = printout.pdf_response(title, scope, sheets, data["number"] or "delivery-note")
+        response = note_pdf(n, request.query_params.get("layout", "challan"))
         if request.query_params.get("download") != "1":
             response["Content-Disposition"] = response["Content-Disposition"].replace(
                 "attachment", "inline"
             )
         return response
+
+
+def note_pdf(n: DeliveryNote, layout: str = "challan"):
+    """The note's print as a PDF response: "challan", "packing" or "office". The
+    job-work Tax Invoice prints its challan after it (selling/invoices.py)."""
+    from core import printout
+
+    data = _fresh(n)
+    packing = layout == "packing"
+    ship = data["ship_address"] or {}
+    transport = " · ".join(
+        x
+        for x in [
+            data["transporter_name"],
+            data["mode_label"],
+            data["vehicle_no"] and f"Vehicle {data['vehicle_no']}",
+            data["lr_no"] and f"LR {data['lr_no']}",
+            data["packages"] and f"{data['packages']} packages",
+        ]
+        if x
+    )
+    scope = " · ".join(
+        x
+        for x in [
+            data["customer_name"],
+            data["customer_gstin"] and f"GSTIN {data['customer_gstin']}",
+            f"Sales Order {data['order_number']}",
+            data["note_date"].strftime("%d-%m-%Y"),
+            ship.get("label") and f"Ship to {ship.get('label')}",
+            transport,
+        ]
+        if x
+    )
+    # "Not Sent" lines are billed but do not travel: the challan leaves them out.
+    lines = [ln for ln in data["lines"] if Decimal(ln["qty"]) and not ln["not_sent"]]
+    if packing:
+        rows = []
+        for ln in lines:
+            first = True
+            for b in ln["bins"]:
+                if not Decimal(b["qty"]):
+                    continue
+                rows.append(
+                    [
+                        str(ln["position"]) if first else "",
+                        _item_cell(ln) if first else "",
+                        b["location_name"],
+                        b["batch_number"],
+                        b["package_number"],
+                        b["expiry"].strftime("%d-%m-%Y") if b["expiry"] else "",
+                        f"{b['qty_unit']} {ln['unit_name']}",
+                        f"{b['qty']} {ln['stock_unit_name']}",
+                        "",
+                    ]
+                )
+                first = False
+        sheet = {
+            "title": "",
+            "columns": [
+                "#",
+                "Item",
+                "Bin",
+                "Batch",
+                "Package",
+                "Expiry",
+                "Qty",
+                "In Stock Unit",
+                "Checked",
+            ],
+            "rows": rows,
+        }
+        title = f"Packing List {data['number'] or 'Draft'}"
+        if data["pallet_load"]["pallets"]:
+            sheet["title"] = "Bins, Batches and Packages"
+            sheets_first = [pallets.packing_sheet(data["pallet_load"])]
+        else:
+            sheets_first = []
+    else:
+        # Job work lines: our charge as the value, no tax (it is on the invoice).
+        rows = [
+            [
+                str(ln["position"]),
+                _item_cell(ln),
+                ln["hsn"],
+                f"{ln['qty']} {ln['unit_name']}",
+                ln["rate"],
+                ln["taxable"],
+                "Nil (job work)" if ln["job_work"] else f"{ln['gst_rate']}%",
+                ln["taxable"] if ln["job_work"] else ln["amount"],
+            ]
+            for ln in lines
+        ]
+        gst = "IGST" if data["interstate"] else "CGST + SGST"
+        taxable = sum((Decimal(ln["taxable"]) for ln in lines), Decimal("0"))
+        value = sum(
+            (Decimal(ln["taxable" if ln["job_work"] else "amount"]) for ln in lines),
+            Decimal("0"),
+        )
+        rows.append(["", "Total", "", "", "", str(taxable), f"{gst} {value - taxable}", str(value)])
+        sheet = {
+            "title": "",
+            "columns": ["#", "Item", "HSN", "Qty", "Rate ₹", "Taxable ₹", "GST", "Value ₹"],
+            "rows": rows,
+            "text": [2],
+        }
+        title = f"Delivery Challan {data['number'] or 'Draft'}"
+        if lines and all(ln["job_work"] for ln in lines):
+            title += " · Job Work"
+            billed = (data.get("invoice") or {}).get("number")
+            scope += " · Goods sent back after job work; the job charge and its GST are on " + (
+                f"Sales Invoice {billed}" if billed else "the Sales Invoice"
+            )
+    sheets = [*sheets_first, sheet] if packing else [sheet]
+    if layout == "office":  # with our postings
+        from posting import print_postings
+
+        title = f"Delivery Challan {data['number'] or 'Draft'} · Office Copy"
+        sheets += print_postings.sheets(
+            ledger_posting(n), n.company, [KIND], n.pk, n.status == "draft", office=True
+        )
+    return printout.pdf_response(title, scope, sheets, data["number"] or "delivery-note")
