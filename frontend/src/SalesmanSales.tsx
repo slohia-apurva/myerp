@@ -33,12 +33,13 @@ type Row = {
   commission: string | null;
   last_year: string | null;
 };
-type Customer = { id: number; name: string; invoices: number; sales: string; notes: string; net: string; rate: string | null; commission: string | null };
+type Customer = { id: number; name: string; invoices: number; sales: string; notes: string; net: string; collected: string; rate: string | null; commission: string | null };
 type Summary = {
   net: string;
   target: string;
   vs_target: string | null;
   collected: string | null;
+  collected_pct?: string | null;
   commission: string;
   basis: string;
   top: { name: string; net: string } | null;
@@ -52,14 +53,14 @@ type Report = Paged<Row> & {
   branches: Pick[];
   salesmen: Pick[];
   summary: Summary;
-  totals: { customers: number; invoices: number; sales: string; notes: string; net: string; target: string; commission: string; last_year: string };
+  totals: { customers: number; invoices: number; sales: string; notes: string; net: string; target: string; collected: string; commission: string; last_year: string };
 };
 
 const BASES = [
   { value: "net", label: "Net Sales" },
   { value: "collected", label: "Collected" },
 ];
-const WATCH_PILL: Record<string, string> = { below: "warn", returns: "solid-bad", nobody: "warn", terms: "warn" };
+const WATCH_PILL: Record<string, string> = { below: "warn", returns: "solid-bad", nobody: "warn", terms: "warn", uncollected: "warn" };
 const COLOURS = ["#1f7a4d", "#5aa9e6", "#e0a526", "#9b6ad6", "#d9534f"];
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const today = () => iso(new Date());
@@ -98,6 +99,8 @@ function CustomerRows({ url, columns }: { url: string; columns: ReportColumn<Row
         return pct(x.rate);
       case "commission":
         return x.commission === null ? "" : rupees(x.commission);
+      case "collected":
+        return Number(x.collected) ? rupees(x.collected) : "";
       default:
         return "";
     }
@@ -201,7 +204,15 @@ export function SalesmanSalesPage({ companyId }: { companyId: number }) {
         cell: (r) => (r.achieved === null ? "" : <span className={Number(r.achieved) >= 100 ? undefined : "late"}>{pct(r.achieved)}</span>),
         text: (r) => pct(r.achieved),
       },
-      { key: "collected", label: "Collected ₹", standard: true, num: true, sort: false, cell: () => "", text: () => "" },
+      {
+        key: "collected",
+        label: "Collected ₹",
+        standard: true,
+        num: true,
+        sort: false,
+        cell: (r) => (Number(r.collected) ? rupees(r.collected ?? "0") : ""),
+        text: (r) => (Number(r.collected) ? rupees(r.collected ?? "0") : ""),
+      },
       {
         key: "rate",
         label: "Commission %",
@@ -267,7 +278,7 @@ export function SalesmanSalesPage({ companyId }: { companyId: number }) {
   const totalOf = (key: string, d: Report): string => {
     const t = d.totals as Record<string, string | number>;
     if (key === "customers" || key === "invoices") return Number(t[key]).toLocaleString("en-IN");
-    return key in t && key !== "collected" ? rupees(String(t[key])) : "";
+    return key in t ? rupees(String(t[key])) : "";
   };
   const load = useCallback(async (): Promise<PrintSheet["sheets"]> => {
     const d = await api<Report>(`${url}?${filters}&all=1`);
@@ -337,8 +348,8 @@ export function SalesmanSalesPage({ companyId }: { companyId: number }) {
           </div>
           <div className="stat">
             <span className="stat-label">Collected ₹</span>
-            <span className="stat-value">—</span>
-            <span className="stat-note">once the Receipt entry exists</span>
+            <span className="stat-value">{s.collected ? rupees(s.collected) : "—"}</span>
+            <span className="stat-note">{s.collected_pct ? `${Number(s.collected_pct)}% of net` : "received on their invoices"}</span>
           </div>
           <div className="stat">
             <span className="stat-label">Commission ₹</span>
@@ -444,7 +455,8 @@ export function SalesmanSalesPage({ companyId }: { companyId: number }) {
       <p className="small no-print">
         The salesman of an invoice comes from its sales order; a credit note goes to its invoice's salesman. "Commission %" and the monthly "Target ₹" are set on the People record (Masters › People,
         "Commission and Target"), each from a date, so a change applies from its date; * marks a rate that changed in these dates. "Commission On" is "Net Sales" (sales less credit notes, before GST)
-        or "Collected": collected amounts come with the Receipt entry, so until then that column stays empty. ▸ shows the salesman's customers. Commission here is a report only: it posts nothing.
+        or "Collected". "Collected ₹" is what receipts dated in these dates settled on the salesman's invoices: money in, the customer's TDS and earlier advances set against them
+        (opening bills go to the customer's salesman); commission on collected is on its share before GST, at the rate on the invoice's date. ▸ shows the salesman's customers. Commission here is a report only: it posts nothing.
       </p>
     </section>
   );

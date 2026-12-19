@@ -12,8 +12,13 @@ period. A report only: it posts nothing.
   credit note's date; the target for the period adds each month's target, part
   months by their days.
 * "Commission On": "Net Sales" (sales less credit notes, before GST) or
-  "Collected". Collected needs the Receipt entry, not built yet: until then it is
-  empty and commission on collected is 0.
+  "Collected". "Collected" (2026-12-19, now that receipts exist) is what
+  submitted receipts dated in the period settled on the salesman's invoices:
+  money in, the customer's TDS and earlier advances set against them. Opening
+  bills from the old books go to the customer ledger's salesman. Commission on
+  collected is on the pre-GST share of it (the invoice's taxable value over its
+  total), at the rate in force on the invoice's date, like Net Sales.
+* Watch "Uncollected": a salesman's invoices more than 30 days past due today.
 """
 
 from __future__ import annotations
@@ -38,7 +43,14 @@ from core.api import Signed
 from core.models import SalesPerson, SalesPersonTerm
 from selling.api import VIEW, _check, _company
 from selling.item_analysis import _branch_q
-from selling.models import CreditNote, CreditNoteLine, SalesInvoice, SalesInvoiceLine
+from selling.models import (
+    CreditNote,
+    CreditNoteLine,
+    Receipt,
+    ReceiptLine,
+    SalesInvoice,
+    SalesInvoiceLine,
+)
 
 ZERO = Decimal("0")
 HUNDRED = Decimal("100")
@@ -143,13 +155,57 @@ def facts(company, start, end, params) -> list[dict]:
                 "notes": r["taxable"],
             }
         )
+    out += _collected(company, start, end, branch)
     who = _salesman_of(f["invoice"] for f in out if f["invoice"])
     for f in out:
-        f["person"] = who.get(f["invoice"])
+        f["person"] = f["person"] if "person" in f else who.get(f["invoice"])
     if (m := params.get("salesman", "")).isdigit():
         out = [f for f in out if f["person"] == int(m)]
     elif m == NONE_KEY:
         out = [f for f in out if f["person"] is None]
+    return out
+
+
+def _collected(company, start, end, branch: str) -> list[dict]:
+    """One fact per receipt line dated in the period: what settled the invoice
+    (money in, TDS and advances set), and its pre-GST share."""
+    q = ReceiptLine.objects.filter(
+        receipt__company=company,
+        receipt__status=Receipt.SUBMITTED,
+        receipt__receipt_date__gte=start,
+        receipt__receipt_date__lte=end,
+    )
+    if branch.isdigit():
+        q = q.filter(_branch_q(branch, "invoice__"))  # opening bills have no branch
+    out = []
+    for r in q.values(
+        "invoice_id",
+        "invoice__invoice_date",
+        "invoice__taxable_total",
+        "invoice__total",
+        "receipt__receipt_date",
+        "receipt__customer_id",
+        "receipt__customer__name",
+        "receipt__customer__salesman_id",
+        "amount",
+        "tds",
+    ):
+        got = r["amount"] + r["tds"]
+        total = r["invoice__total"]
+        fact = {
+            "invoice": r["invoice_id"],
+            "kind": "collected",
+            "date": r["invoice__invoice_date"] or r["receipt__receipt_date"],
+            "customer_id": r["receipt__customer_id"],
+            "customer": r["receipt__customer__name"],
+            "sales": ZERO,
+            "notes": ZERO,
+            "collected": got,
+            "collected_taxable": got * r["invoice__taxable_total"] / total if total else got,
+        }
+        if r["invoice_id"] is None:  # an opening bill: the ledger's salesman
+            fact["person"] = r["receipt__customer__salesman_id"]
+        out.append(fact)
     return out
 
 
@@ -198,20 +254,29 @@ def _group(fs, terms: Terms, basis: str, key) -> dict:
                 "invoices": set(),
                 "sales": ZERO,
                 "notes": ZERO,
+                "collected": ZERO,
+                "collected_taxable": ZERO,
                 "commission": ZERO,
                 "rates": set(),
             },
         )
-        g["customers"].add(f["customer_id"])
-        if f["kind"] == "invoice":
-            g["invoices"].add(f["invoice"])
         g["sales"] += f["sales"]
         g["notes"] += f["notes"]
+        if f["kind"] == "collected":
+            g["collected"] += f["collected"]
+            g["collected_taxable"] += f["collected_taxable"]
+        else:
+            g["customers"].add(f["customer_id"])
+        if f["kind"] == "invoice":
+            g["invoices"].add(f["invoice"])
         if f["person"] is not None:
             rate = terms.rate(f["person"], f["date"])
-            g["rates"].add(rate)
+            if f["kind"] != "collected":
+                g["rates"].add(rate)
             if basis == "net":
                 g["commission"] += (f["sales"] - f["notes"]) * rate / HUNDRED
+            elif f["kind"] == "collected":
+                g["commission"] += f["collected_taxable"] * rate / HUNDRED
     return groups
 
 
@@ -252,6 +317,8 @@ def report_data(company, params) -> dict:
             "invoices": set(),
             "sales": ZERO,
             "notes": ZERO,
+            "collected": ZERO,
+            "collected_taxable": ZERO,
             "commission": ZERO,
             "rates": set(),
         }
@@ -271,7 +338,8 @@ def report_data(company, params) -> dict:
                 "net": net,
                 "target": target if person else None,
                 "achieved": _pct(net, target) if target else None,
-                "collected": None,
+                "collected": g["collected"],
+                "collected_taxable": g["collected_taxable"],
                 "rate": rate,
                 "rates_changed": len(g["rates"]) > 1,
                 "commission": g["commission"].quantize(Decimal("0.01")) if person else None,
@@ -302,6 +370,7 @@ def report_data(company, params) -> dict:
         "end": end,
         "today": today,
         "basis": basis,
+        "company": company,
         "every": every,
         "rows": rows,
         "shown": shown,
@@ -315,6 +384,9 @@ def summary(a: dict) -> dict:
     net = sum((r["net"] for r in rows), ZERO)
     target = sum((r["target"] or ZERO for r in named), ZERO)
     commission = sum((r["commission"] or ZERO for r in named), ZERO)
+    collected = sum((r["collected"] for r in rows), ZERO)
+    # Against net sales (before GST), so the share of it that came in, before GST.
+    collected_taxable = sum((r["collected_taxable"] for r in rows), ZERO)
     top = max(named, key=lambda r: r["net"], default=None)
     nobody = next((r for r in rows if r["id"] is None), None)
     watch = []
@@ -349,6 +421,14 @@ def summary(a: dict) -> dict:
                 "from orders with no salesman",
             }
         )
+    for name, late in _uncollected(a, named):
+        watch.append(
+            {
+                "kind": "uncollected",
+                "label": "Uncollected",
+                "note": f"{name}: ₹{_money(late)} of sales overdue over {LATE_DAYS} days",
+            }
+        )
     missing = [r["name"] for r in named if r["net"] and not a["terms"].has(r["id"])]
     if missing:
         watch.append(
@@ -362,7 +442,8 @@ def summary(a: dict) -> dict:
         "net": _money(net),
         "target": _money(target),
         "vs_target": None if not target else str(_pct(net, target)),
-        "collected": None,
+        "collected": _money(collected),
+        "collected_pct": None if not net else str(_pct(collected_taxable, net)),
         "commission": _money(commission),
         "basis": a["basis"],
         "top": {"name": top["name"], "net": _money(top["net"])} if top and top["net"] else None,
@@ -372,6 +453,37 @@ def summary(a: dict) -> dict:
         "months": _months(a),
         "watch": watch,
     }
+
+
+LATE_DAYS = 30
+
+
+def _uncollected(a: dict, named: list[dict]) -> list[tuple[str, Decimal]]:
+    """Each salesman's invoices more than LATE_DAYS past due today, biggest first."""
+    from selling import receivables
+
+    company = a["company"]
+    bills = receivables.open_bills(
+        company,
+        receivables.Asked(
+            as_on=a["today"],
+            by_bill=False,
+            branch=None,
+            salesman=None,
+            customer=None,
+            overdue=True,
+            over_limit=False,
+        ),
+    )
+    late = [b for b in bills if b.late > LATE_DAYS and b.balance > 0]
+    who = _salesman_of(b.invoice_id for b in late if b.invoice_id)
+    by: dict[int, Decimal] = defaultdict(lambda: ZERO)
+    for b in late:
+        person = who.get(b.invoice_id) if b.invoice_id else b.supplier.salesman_id
+        if person:
+            by[person] += b.balance
+    names = {r["id"]: r["name"] for r in named}
+    return sorted(((names[p], v) for p, v in by.items() if p in names), key=lambda x: -x[1])[:3]
 
 
 def _months(a: dict) -> dict:
@@ -408,7 +520,7 @@ def out(x: dict) -> dict:
         "net": _money(x["net"]),
         "target": _num(x["target"]),
         "achieved": None if x["achieved"] is None else str(x["achieved"]),
-        "collected": None,
+        "collected": _money(x["collected"]),
         "rate": None if x["rate"] is None else str(x["rate"]),
         "rates_changed": x["rates_changed"],
         "commission": _num(x["commission"]),
@@ -433,6 +545,7 @@ def customers_of(a: dict, key: str) -> list[dict]:
                 "sales": _money(g["sales"]),
                 "notes": _money(g["notes"]),
                 "net": _money(net),
+                "collected": _money(g["collected"]),
                 "rate": str(rates[-1]) if rates else None,
                 "commission": _money(g["commission"]) if person else None,
                 "_net": net,
@@ -485,6 +598,7 @@ def _totals(rows) -> dict:
         "notes": total("notes"),
         "net": total("net"),
         "target": total("target"),
+        "collected": total("collected"),
         "commission": total("commission"),
         "last_year": total("last_year"),
     }
@@ -554,7 +668,7 @@ def salesman_pdf(company, params) -> bytes:
                     right=True,
                     ink=RED if low else INK,
                 ),
-                cell(""),
+                cell(rupee(o["collected"]) if Decimal(o["collected"]) else "", right=True),
                 cell(f"{o['rate']}%" if o["rate"] else "", right=True),
                 cell(rupee(o["commission"]), right=True, bold=True),
             ]
@@ -567,7 +681,7 @@ def salesman_pdf(company, params) -> bytes:
             kit.cell(rupee(t[k]), right=True, bold=True)
             for k in ("sales", "notes", "net", "target")
         ]
-        + [kit.cell(""), kit.cell(""), kit.cell("")]
+        + [kit.cell(""), kit.cell(rupee(t["collected"]), right=True, bold=True), kit.cell("")]
         + [kit.cell(rupee(t["commission"]), right=True, bold=True)]
     )
     shares = [0.16, 0.07, 0.07, 0.1, 0.09, 0.1, 0.09, 0.07, 0.08, 0.07]

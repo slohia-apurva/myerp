@@ -4,12 +4,14 @@ and Target" lines on People."""
 
 import calendar
 import datetime
+from decimal import Decimal as D
 
 import pytest
 
 from tests.test_delivery_notes import books  # noqa: F401
 from tests.test_sales_orders import call, owner, seller, world  # noqa: F401  (fixtures)
 from tests.test_sales_register import billed
+from tests.test_salesman_sales_helpers import received
 
 pytestmark = [pytest.mark.django_db(databases="__all__"), pytest.mark.usefixtures("hsn_list")]
 
@@ -40,7 +42,7 @@ def test_commission_and_target_from_people(owner, seller, books):  # noqa: F811
     twice = call(owner, "patch", f"sales-people/{w['ravi']}/", {"terms": terms + terms[-1:]})
     assert twice.status_code == 400
 
-    billed(seller, w, salesman=w["ravi"])  # 10 ctn at 2,280 = 22,800 before GST
+    inv = billed(seller, w, salesman=w["ravi"])  # 10 ctn at 2,280 = 22,800 before GST
     got = report(seller, w, **{"from": start, "to": end})
     [row] = got["results"]
     assert (row["name"], row["invoices"], row["net"], row["target"]) == (
@@ -57,13 +59,18 @@ def test_commission_and_target_from_people(owner, seller, books):  # noqa: F811
     assert any(x["kind"] == "below" for x in s["watch"])
     assert s["months"]["people"] == ["Ravi"]
 
-    # Commission on collected waits for the Receipt entry.
-    assert (
-        report(seller, w, basis="collected", **{"from": start, "to": end})["results"][0][
-            "commission"
-        ]
-        == "0.00"
-    )
+    # Nothing collected yet: no commission on collected.
+    collected = report(seller, w, basis="collected", **{"from": start, "to": end})
+    assert collected["results"][0]["commission"] == "0.00"
+    assert collected["results"][0]["collected"] == "0.00"
+    # Half the invoice comes in (money + TDS): 1% of its pre-GST half, 114.00.
+    half = str(D(inv["total"]) / 2)
+    received(owner, w, inv, str(D(half) - D("114.00")), tds="114.00")
+    collected = report(seller, w, basis="collected", **{"from": start, "to": end})
+    row2 = collected["results"][0]
+    assert (row2["collected"], row2["commission"]) == (half, "114.00")
+    assert collected["summary"]["collected"] == half
+    assert collected["summary"]["collected_pct"] == "50.0"  # 11,400 before GST of 22,800 net
     # The fold-out: Ravi's customers.
     [cust] = report(seller, w, lines=row["key"], **{"from": start, "to": end})["results"]
     assert (cust["invoices"], cust["net"], cust["commission"]) == (1, "22800.00", "228.00")
