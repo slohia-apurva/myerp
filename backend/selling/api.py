@@ -29,7 +29,7 @@ from buying.api import (
     _party_fssai,
     _plain,
 )
-from core import attachments, fiscal, holds, numbering, paging, words
+from core import attachments, fiscal, group_companies, holds, numbering, paging, words
 from core.api import Signed
 from core.api import _company as _visible_company
 from core.companies import visible_companies
@@ -1329,6 +1329,7 @@ class OrderSetupView(APIView):
         )
         owing = balances(customers)
         held = holds.held_parties({c.party_id for c in customers})
+        group_gstins = group_companies.other_group_gstins(company)
         today = timezone.localdate()
         return Response(
             {
@@ -1359,6 +1360,12 @@ class OrderSetupView(APIView):
                         "is_active": c.is_active,
                         "customer_number": c.party.customer_number,
                         "on_hold": c.party_id in held,
+                        # Another company of our group: only then may the order be
+                        # "Goods Stay in Place" (Sidharth, 2026-12-19).
+                        "group_company": bool(
+                            group_gstins
+                            & {c.party.gstin, *(a.gstin for a in c.party.addresses.all())} - {""}
+                        ),
                         "gstin": c.party.gstin,
                         "gst_type": c.party.gst_type,
                         "gst_type_label": c.party.get_gst_type_display(),
