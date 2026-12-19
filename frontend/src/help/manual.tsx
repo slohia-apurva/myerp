@@ -5859,8 +5859,9 @@ export const MANUAL: Chapter[] = [
           "Total" line adds up every order found, on all pages. Coming back to
           the list shows it at once and brings it up to date as you look. Click
           an order to see its details and activity at the right, with "Open" and
-          "Print"; click it again to close the panel. With a draft clicked,
-          "Edit" beside "New purchase order" at the top opens it for changes.
+          "Print"; click it again to close the panel. "Edit" shows in that box
+          only while the order can still be changed (a draft, or a submitted
+          order with no goods receipt against it yet) and opens it for changes.
           Double-click an order or press Enter to open it. "Duplicate" is on the
           order's own page. Print and PDF of the list are under "Actions"; they
           hold every order found, not just the page shown.
