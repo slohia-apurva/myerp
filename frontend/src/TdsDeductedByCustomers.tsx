@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, upload } from "./api";
+import { Attachments } from "./Attachments";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
@@ -9,6 +10,7 @@ import { ActionsMenu, type MenuItem, type PrintSheet } from "./Exchange";
 import { openTab } from "./Master";
 import { useKept } from "./Keep";
 import { Pager, type Paged } from "./Pager";
+import { StatementMail } from "./Payables";
 import { excelItem, useServerSearch, type ReportColumn } from "./PurchaseReports";
 import { dmy, rupees } from "./Reports";
 
@@ -35,14 +37,17 @@ type Row = {
   as_booking: string;
   status: "matched" | "section" | "differs" | "missing" | "no_tan" | "not_in_books" | "no_file";
   status_label: string;
+  form16a: Cert | null;
 };
-type Quarter = { quarter: string; name: string; deducted: string; in_26as: string; gap: string; now: boolean };
+type Cert = { id: number; certificate_no: string; amount: string; received_on: string };
+type Quarter = { quarter: string; name: string; deducted: string; in_26as: string; gap: string; f16a_received: number; f16a_due: number; now: boolean };
 type Summary = {
   deducted: string;
   customers: number;
   in_26as: string;
   not_in_26as: string;
   claimable: string;
+  f16a_received: number;
   by_quarter: Quarter[];
   watch: { kind: string; label: string; note: string }[];
 };
@@ -76,9 +81,79 @@ const STATUS_PILL: Record<Row["status"], string> = {
   not_in_books: "warn",
   no_file: "",
 };
-const WATCH_PILL: Record<string, string> = { not_deposited: "solid-bad", missing: "solid-bad", section: "warn", no_tan: "", not_in_books: "warn", no_file: "warn" };
+const WATCH_PILL: Record<string, string> = { f16a: "warn", not_deposited: "solid-bad", missing: "solid-bad", section: "warn", no_tan: "", not_in_books: "warn", no_file: "warn" };
 const whole = (v: string) => rupees(v).replace(/\.00$/, "");
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
+
+/** "Form 16A Received…": the certificate a customer gave for the quarter, with its PDF in Attachments. */
+function CertPopup(props: { url: string; row: Row; quarter: string; quarterName: string; onClose: () => void; onSaved: () => void }) {
+  const { row } = props;
+  const [cert, setCert] = useState<Cert | null>(row.form16a);
+  const [number, setNumber] = useState(row.form16a?.certificate_no ?? "");
+  const [amount, setAmount] = useState(row.form16a?.amount ?? row.tds ?? "");
+  const [received, setReceived] = useState(row.form16a?.received_on ?? new Date().toISOString().slice(0, 10));
+  const [error, setError] = useState<unknown>("");
+  const [busy, setBusy] = useState(false);
+  const save = () => {
+    setBusy(true);
+    setError("");
+    api<Cert>(`${props.url}form-16a/`, { customer: row.customer_id, quarter: props.quarter, certificate_no: number, amount, received_on: received })
+      .then((c) => {
+        setCert(c);
+        props.onSaved();
+      }, setError)
+      .finally(() => setBusy(false));
+  };
+  const remove = () => {
+    if (!cert) return;
+    setBusy(true);
+    setError("");
+    api(`${props.url}form-16a/${cert.id}/`, undefined, "DELETE")
+      .then(() => {
+        props.onSaved();
+        props.onClose();
+      }, setError)
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="popup-back" role="presentation">
+      <div className="popup" role="dialog" aria-modal="true" aria-label="Form 16A">
+        <h3>
+          Form 16A: {row.customer}, {props.quarterName}
+        </h3>
+        <div className="row">
+          <label>
+            Certificate No
+            <input value={number} maxLength={30} onChange={(e) => setNumber(e.target.value)} />
+          </label>
+          <label>
+            TDS on Certificate ₹
+            <input className="num" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </label>
+          <label>
+            Received On
+            <input type="date" value={received} max="9999-12-31" onChange={(e) => setReceived(e.target.value)} />
+          </label>
+        </div>
+        <ErrorNote error={error} />
+        {cert ? <Attachments type="form_16a" id={cert.id} /> : <p className="small">Save first, then add the certificate PDF here.</p>}
+        <div className="popup-actions">
+          <button type="button" disabled={busy} onClick={save}>
+            Save
+          </button>
+          {cert && (
+            <button type="button" className="link danger" disabled={busy} onClick={remove}>
+              Remove
+            </button>
+          )}
+          <button type="button" className="secondary" onClick={props.onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** Reports › Sales › TDS Deducted by Customers. */
 export function TdsDeductedByCustomersPage({ companyId }: { companyId: number }) {
@@ -92,6 +167,11 @@ export function TdsDeductedByCustomersPage({ companyId }: { companyId: number })
   const [note, setNote] = useState("");
   const [stamp, setStamp] = useState(0);
   const file = useRef<HTMLInputElement>(null);
+  const [certFor, setCertFor] = useState<Row | null>(null);
+  const [askFor, setAskFor] = useState<Row | null>(null);
+  const [asked, setAsked] = useState("");
+  const canAct = !!data?.can_upload;
+  const quarterNow = data?.quarter ?? "";
   const s = data?.summary;
 
   const link = (href: string, text: string) => (
@@ -179,8 +259,38 @@ export function TdsDeductedByCustomersPage({ companyId }: { companyId: number })
         cell: (r) => <span className={`pill ${STATUS_PILL[r.status]}`}>{r.status === "matched" ? "In 26AS ✓" : r.status_label}</span>,
         text: (r) => r.status_label,
       },
+      {
+        key: "form16a",
+        label: "Form 16A",
+        standard: true,
+        sort: false,
+        cell: (r) =>
+          !r.customer_id || !r.receipt_id ? (
+            ""
+          ) : r.form16a ? (
+            <button type="button" className="link" disabled={!canAct} onClick={() => setCertFor(r)} title={`Received ${dmy(r.form16a.received_on)}`}>
+              16A ✓ {r.form16a.certificate_no}
+            </button>
+          ) : (
+            <>
+              <span className="pill">Missing</span>
+              {canAct && (
+                <span className="no-print">
+                  {" "}
+                  <button type="button" className="link" onClick={() => setCertFor(r)}>
+                    Received…
+                  </button>{" "}
+                  <button type="button" className="link" onClick={() => setAskFor(r)}>
+                    Ask for 16A
+                  </button>
+                </span>
+              )}
+            </>
+          ),
+        text: (r) => (r.form16a ? `16A ✓ ${r.form16a.certificate_no}` : r.receipt_id ? "Missing" : ""),
+      },
     ],
-    [companyId],
+    [companyId, canAct],
   );
   const columns = useColumns<Row>("tds-deducted-by-customers", all);
   const shown = columns.shown as ReportColumn<Row>[];
@@ -282,6 +392,25 @@ export function TdsDeductedByCustomersPage({ companyId }: { companyId: number })
         {note && <p className="small">{note}</p>}
       </Section>
       <ErrorNote error={error} />
+      {asked && <p className="use-note">{asked}</p>}
+      {certFor && (
+        <CertPopup url={url} row={certFor} quarter={quarterNow} quarterName={data?.quarter_name ?? ""} onClose={() => setCertFor(null)} onSaved={() => setStamp((x) => x + 1)} />
+      )}
+      {askFor && askFor.customer_id && (
+        <StatementMail
+          companyId={companyId}
+          ledger={askFor.customer_id}
+          query=""
+          link={`${url}mail/${askFor.customer_id}/${quarterNow}/`}
+          title="Email Customer: Ask for Form 16A"
+          pdf=""
+          onClose={() => setAskFor(null)}
+          onSent={(to) => {
+            setAskFor(null);
+            setAsked(`Form 16A asked from ${askFor.customer} (${to.join(", ")}).`);
+          }}
+        />
+      )}
       {s && (
         <div className="stats">
           <div className="stat">
@@ -298,6 +427,13 @@ export function TdsDeductedByCustomersPage({ companyId }: { companyId: number })
             <span className="stat-label">Not in 26AS ₹</span>
             <span className="stat-value">{whole(s.not_in_26as)}</span>
             <span className="stat-note">ask customer</span>
+          </div>
+          <div className={`stat ${s.f16a_received < s.customers ? "warn" : ""}`}>
+            <span className="stat-label">Form 16A</span>
+            <span className="stat-value">
+              {s.f16a_received} of {s.customers}
+            </span>
+            <span className="stat-note">received</span>
           </div>
           <div className="stat">
             <span className="stat-label">Claimable ₹</span>
@@ -360,6 +496,7 @@ export function TdsDeductedByCustomersPage({ companyId }: { companyId: number })
                   <th className="num">TDS Deducted ₹</th>
                   <th className="num">In 26AS ₹</th>
                   <th className="num">Gap ₹</th>
+                  <th className="num">16A Received</th>
                 </tr>
               </thead>
               <tbody>
@@ -369,6 +506,7 @@ export function TdsDeductedByCustomersPage({ companyId }: { companyId: number })
                     <td className="num">{rupees(q.deducted)}</td>
                     <td className="num">{rupees(q.in_26as)}</td>
                     <td className={`num ${Number(q.gap) ? "late" : ""}`}>{rupees(q.gap)}</td>
+                    <td className={`num ${q.f16a_received < q.f16a_due ? "late" : ""}`}>{q.f16a_due ? `${q.f16a_received} of ${q.f16a_due}` : ""}</td>
                   </tr>
                 ))}
               </tbody>

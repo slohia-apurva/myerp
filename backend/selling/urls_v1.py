@@ -95,6 +95,21 @@ urlpatterns = [
         name="tds-deducted-by-customers-upload",
     ),
     path(
+        "companies/<int:pk>/tds-deducted-by-customers/form-16a/",
+        tds_customers.Form16aView.as_view(),
+        name="tds-form-16a",
+    ),
+    path(
+        "companies/<int:pk>/tds-deducted-by-customers/form-16a/<int:cert>/",
+        tds_customers.Form16aDetailView.as_view(),
+        name="tds-form-16a-detail",
+    ),
+    path(
+        "companies/<int:pk>/tds-deducted-by-customers/mail/<int:customer>/<str:quarter>/",
+        tds_customers.Form16aMailView.as_view(),
+        name="tds-form-16a-mail",
+    ),
+    path(
         "companies/<int:pk>/tds-deducted-by-customers/pdf/",
         tds_customers.TdsCustomersPdfView.as_view(),
         name="tds-deducted-by-customers-pdf",
