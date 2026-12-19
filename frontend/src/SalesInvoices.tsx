@@ -136,10 +136,13 @@ type Place = {
   state?: string;
 };
 /** Job work (2026-12-19): the goods sent back on the Delivery Challan, with their
- * Delivery HSN and our charge as the value; their e-way bill goes on the challan. */
+ * Delivery HSN and our charge as the value; their own e-way bill uses that code (selling/job_work_eway.py). */
 type JobWork = {
   needed: boolean;
   sub_type: string;
+  sub_type_label: string;
+  doc_type: string;
+  sub_types: { value: string; label: string }[];
   challans: { id: number; number: string; status: string }[];
   lines: { position: number; item: number; item_name: string; item_number: string; hsn: string; qty: string; unit_name: string; value: string }[];
   total: string;
@@ -738,7 +741,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
       setPortalForm(null);
       const said: Record<string, string> = {
         make: "Made on the GST portal; its PDFs are in Attachments.",
-        "make-eway": "The e-way bill is made on the challan; its PDF is in Attachments.",
+        "make-eway": "The e-way bill for the goods is made; its PDF is in Attachments.",
         fetch: "Read from the GST portal; its PDFs are in Attachments.",
         vehicle: "The e-way bill is changed on the portal; its new PDF is in Attachments.",
         extend: "The e-way bill has more days; its new PDF is in Attachments.",
@@ -760,7 +763,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
   }, [jump, inv]);
   const draft = inv?.status === "draft";
   const submitted = inv?.status === "submitted";
-  // Job work: the goods' e-way bill goes on the challan, not with the e-invoice.
+  // Job work: the goods' e-way bill is made on its own under their Delivery HSN, not with the e-invoice.
   const challanEway = !!inv?.job_work?.needed && (!inv.eway_bill_no || !!inv.eway_cancelled_at);
   const mayEdit = draft && can(session, "create");
   const close = () =>
@@ -1007,10 +1010,32 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
           )}
           {inv.job_work && (
             <Fold
-              title={`Goods Sent on Delivery Challan${inv.job_work.challans.length > 1 ? "s" : ""} (${inv.job_work.sub_type})`}
+              title={`Goods Sent on Delivery Challan${inv.job_work.challans.length > 1 ? "s" : ""} (Job Work)`}
               open={submitted}
               summary={inv.job_work.challans.map((c) => c.number || "made on Submit").join(", ")}
             >
+              {inv.job_work.needed && (
+                <div className="item-fields">
+                  <label>
+                    e-Way Bill Sub-type
+                    {inv.status !== "cancelled" && can(session, "create") && (!inv.eway_bill_no || inv.eway_cancelled_at) ? (
+                      <Combobox
+                        value={inv.job_work.sub_type}
+                        onChange={(v) => {
+                          if (!v || v === inv.job_work?.sub_type) return;
+                          setError("");
+                          api<Invoice>(`v1/sales-invoices/${inv.id}/eway-sub-type/`, { sub_type: v }, "POST").then(take, (err) => setError(err));
+                        }}
+                        options={inv.job_work.sub_types}
+                      />
+                    ) : (
+                      <span>
+                        {inv.job_work.sub_type_label} · on the {inv.job_work.doc_type}
+                      </span>
+                    )}
+                  </label>
+                </div>
+              )}
               <div className="table-scroll">
                 <table className="grid">
                   <thead>
@@ -1054,7 +1079,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
               </div>
               <p className="small">
                 The invoice and e-invoice carry the SAC code and the GST on our charge. The goods go back on the Delivery Challan under the item&apos;s &quot;Delivery HSN&quot;, valued at our charge, with no tax
-                {inv.job_work.needed ? "; their e-way bill is made on the challan (Outward, Job Work), below." : "."}
+                {inv.job_work.needed ? `; their e-way bill is made under that code (Outward, ${inv.job_work.sub_type_label}, on the ${inv.job_work.doc_type}) in "e-Invoice and e-Way Bill".` : "."}
               </p>
             </Fold>
           )}
