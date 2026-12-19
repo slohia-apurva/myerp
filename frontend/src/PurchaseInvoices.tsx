@@ -289,17 +289,6 @@ function InvoiceList({ companyId, canCreate }: { companyId: number; canCreate: b
         sub={view === "unbilled" ? `${unbilled.length} receipts waiting for a bill` : `${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "invoice" : "invoices"}`}
         actions={
           <>
-            {canCreate && (
-              <button
-                type="button"
-                className="secondary"
-                disabled={selected?.status !== "draft"}
-                title={selected ? (selected.status === "draft" ? "" : "Only a draft can be changed") : "Click a draft invoice first"}
-                onClick={() => selected && openTab(`${base(companyId)}?form=${selected.id}`)}
-              >
-                Edit
-              </button>
-            )}
             {canCreate && <button onClick={() => openTab(`${base(companyId)}?form=new`)}>New purchase invoice</button>}
             {printing.menu([...printing.items, columns.item])}
           </>
@@ -440,6 +429,11 @@ function InvoiceList({ companyId, canCreate }: { companyId: number; canCreate: b
                 <button type="button" onClick={() => openTab(`${base(companyId)}?view=${selected.id}`)}>
                   Open
                 </button>
+                {canCreate && selected.status === "draft" && (
+                  <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=${selected.id}`)}>
+                    Edit
+                  </button>
+                )}
                 <button type="button" className="link" onClick={() => billPdf(selected.id)}>
                   Print
                 </button>

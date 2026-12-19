@@ -7460,3 +7460,6 @@ a.item-link {
 a.item-link:hover {
   text-decoration: underline;
 }
+
+/* Collection Schedule "Call Today When": a small number inside a tick line. */
+input.inline-num { width: 90px; display: inline-block; margin: 0 4px; }

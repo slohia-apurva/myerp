@@ -21,6 +21,11 @@ from selling import collection_agent
 from selling.models import CollectionSchedule, CollectionStep
 from tenancy.context import tenant_atomic
 
+CALL_FLAGS = (
+    "call_broken_promise", "call_after_final", "call_over_limit", "call_slow_payer",
+    "call_mail_failed",
+)  # fmt: skip
+
 
 def _template(pk) -> MailTemplate | None:
     if pk in (None, ""):
@@ -54,6 +59,9 @@ def _out(s: CollectionSchedule) -> dict:
         ],
         "example": collection_agent.example(s, steps),
         "last_run_on": s.last_run_on.strftime("%d-%m-%Y") if s.last_run_on else "",
+        **{f: getattr(s, f) for f in CALL_FLAGS},
+        "call_after_final_days": s.call_after_final_days,
+        "slow_payer_above": str(s.slow_payer_above),
     }
 
 
@@ -73,6 +81,16 @@ class _Schedule(serializers.Serializer):
     repeat_max = serializers.IntegerField(min_value=0, max_value=52)
     repeat_template = serializers.IntegerField(allow_null=True, required=False)
     steps = _Step(many=True)
+    # "Call Today When" (Collections screen); left as they are when not sent.
+    call_broken_promise = serializers.BooleanField(required=False)
+    call_after_final = serializers.BooleanField(required=False)
+    call_after_final_days = serializers.IntegerField(min_value=0, max_value=365, required=False)
+    call_over_limit = serializers.BooleanField(required=False)
+    call_slow_payer = serializers.BooleanField(required=False)
+    slow_payer_above = serializers.DecimalField(
+        max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False
+    )
+    call_mail_failed = serializers.BooleanField(required=False)
 
 
 class ScheduleView(APIView):
@@ -99,6 +117,9 @@ class ScheduleView(APIView):
         for f in ("is_on", "send_hour", "skip_sundays", "copy_salesman", "min_due",
                   "repeat_days", "repeat_max"):  # fmt: skip
             setattr(s, f, d[f])
+        for f in (*CALL_FLAGS, "call_after_final_days", "slow_payer_above"):
+            if f in d:
+                setattr(s, f, d[f])
         s.repeat_template = _template(d.get("repeat_template"))
         s.save()
         s.steps.all().delete()

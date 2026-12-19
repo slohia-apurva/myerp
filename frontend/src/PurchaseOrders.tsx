@@ -419,6 +419,23 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
     setSelectedId(c.id);
   });
   const selected = shown.find((o) => o.id === selectedId) ?? null;
+  // "Edit" sits in the order's box at the right, only when the order can still be
+  // changed (Sidharth, 2026-12-19): a draft, or a submitted order until goods come.
+  const canSubmit = session.permissions.includes("purchase.submit");
+  const [editBlock, setEditBlock] = useState<{ id: number; why: string } | null>(null);
+  useEffect(() => {
+    if (selected?.status !== "ordered" || !canSubmit) return;
+    let live = true;
+    api<PurchaseOrder>(`v1/purchase-orders/${selected.id}/`).then(
+      (o) => live && setEditBlock({ id: o.id, why: o.edit_block ?? "" }),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [selected?.id, selected?.status, canSubmit]);
+  const editable =
+    !!selected && (selected.status === "draft" ? canCreate : selected.status === "ordered" && canSubmit && editBlock?.id === selected.id && !editBlock.why);
   const viewLabel = VIEWS.find(([v]) => v === view)?.[1] ?? "";
   const printing = usePrintMenu({ title: `Purchase orders: ${viewLabel}`, scope: setup?.company_name ?? "", load: list.load });
   const count = list.data?.count ?? 0;
@@ -431,23 +448,6 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
         sub={`${setup?.company_name ?? ""} · ${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "order" : "orders"}`}
         actions={
           <>
-            {canCreate && (
-              <button
-                type="button"
-                className="secondary"
-                disabled={!(selected?.status === "draft" || (selected?.status === "ordered" && session.permissions.includes("purchase.submit")))}
-                title={
-                  selected
-                    ? selected.status === "draft" || selected.status === "ordered"
-                      ? ""
-                      : "Only a draft, or an order with no goods received yet, can be changed"
-                    : "Click an order first"
-                }
-                onClick={() => selected && openTab(`${base(companyId)}?form=${selected.id}`)}
-              >
-                Edit
-              </button>
-            )}
             {canCreate && <button onClick={() => openTab(`${base(companyId)}?form=new`)}>New purchase order</button>}
             {printing.menu([...printing.items, columns.item])}
           </>
@@ -530,6 +530,11 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
                 <button type="button" onClick={() => openTab(`${base(companyId)}?view=${selected.id}`)}>
                   Open
                 </button>
+                {editable && (
+                  <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=${selected.id}`)}>
+                    Edit
+                  </button>
+                )}
                 <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?print=${selected.id}`)}>
                   Print
                 </button>

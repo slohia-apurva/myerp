@@ -223,17 +223,6 @@ function ReturnList({ companyId, canCreate, canDebit }: { companyId: number; can
         sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "return" : "returns"}`}
         actions={
           <>
-            {canCreate && (
-              <button
-                type="button"
-                className="secondary"
-                disabled={selected?.status !== "draft"}
-                title={selected ? (selected.status === "draft" ? "" : "Only a draft can be changed") : "Click a draft return first"}
-                onClick={() => selected && openTab(`${base(companyId)}?form=${selected.id}`)}
-              >
-                Edit
-              </button>
-            )}
             {canCreate && <button onClick={() => openTab(`${base(companyId)}?form=new`)}>New purchase return</button>}
             {printing.menu([...printing.items, columns.item])}
           </>
@@ -314,6 +303,11 @@ function ReturnList({ companyId, canCreate, canDebit }: { companyId: number; can
                 <button type="button" onClick={() => openTab(`${base(companyId)}?view=${selected.id}`)}>
                   Open
                 </button>
+                {canCreate && selected.status === "draft" && (
+                  <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=${selected.id}`)}>
+                    Edit
+                  </button>
+                )}
                 <button type="button" className="link" onClick={() => pdf(selected.id)}>
                   Print
                 </button>

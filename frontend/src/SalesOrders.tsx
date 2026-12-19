@@ -432,17 +432,6 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
         sub={`${setup?.company_name ?? ""} · ${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "order" : "orders"}`}
         actions={
           <>
-            {canCreate && (
-              <button
-                type="button"
-                className="secondary"
-                disabled={!selected || !changeable(selected.status)}
-                title={selected ? (changeable(selected.status) ? "" : "Only a draft or an order on hold can be changed") : "Click a draft order first"}
-                onClick={() => selected && openTab(`${base(companyId)}?form=${selected.id}`)}
-              >
-                Edit
-              </button>
-            )}
             {canCreate && <button onClick={() => openTab(`${base(companyId)}?form=new`)}>New sales order</button>}
             {printing.menu([...printing.items, columns.item])}
           </>
@@ -526,6 +515,11 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
                 <button type="button" onClick={() => openTab(`${base(companyId)}?view=${selected.id}`)}>
                   Open
                 </button>
+                {canCreate && changeable(selected.status) && (
+                  <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=${selected.id}`)}>
+                    Edit
+                  </button>
+                )}
                 <button type="button" className="link" onClick={() => openTab(`/api/v1/sales-orders/${selected.id}/pdf/`)}>
                   Print
                 </button>

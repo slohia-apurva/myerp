@@ -229,17 +229,6 @@ function NoteList({ companyId, canCreate }: { companyId: number; canCreate: bool
         sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "debit note" : "debit notes"}`}
         actions={
           <>
-            {canCreate && (
-              <button
-                type="button"
-                className="secondary"
-                disabled={selected?.status !== "draft"}
-                title={selected ? (selected.status === "draft" ? "" : "Only a draft can be changed") : "Click a draft debit note first"}
-                onClick={() => selected && openTab(`${base(companyId)}?form=${selected.id}`)}
-              >
-                Edit
-              </button>
-            )}
             {canCreate && <button onClick={() => openTab(`${base(companyId)}?form=new`)}>New debit note</button>}
             {printing.menu([...printing.items, columns.item])}
           </>
@@ -318,6 +307,11 @@ function NoteList({ companyId, canCreate }: { companyId: number; canCreate: bool
                 <button type="button" onClick={() => openTab(`${base(companyId)}?view=${selected.id}`)}>
                   Open
                 </button>
+                {canCreate && selected.status === "draft" && (
+                  <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=${selected.id}`)}>
+                    Edit
+                  </button>
+                )}
                 <button type="button" className="link" onClick={() => pdf(selected.id)}>
                   Print
                 </button>

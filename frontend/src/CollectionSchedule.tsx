@@ -21,6 +21,13 @@ type Schedule = {
   repeat_days: number;
   repeat_max: number;
   repeat_template: number | null;
+  call_broken_promise: boolean;
+  call_after_final: boolean;
+  call_after_final_days: number;
+  call_over_limit: boolean;
+  call_slow_payer: boolean;
+  slow_payer_above: string;
+  call_mail_failed: boolean;
   steps: Step[];
   templates: { id: number; name: string; is_default: boolean; is_active: boolean }[];
   example: { due: string; dates: { on: string; label: string }[] };
@@ -222,6 +229,45 @@ export function CollectionSchedulePage({ session, companyId }: { session: Signed
             </label>
           </div>
         </div>
+      </Section>
+      <Section title="Call Today When">
+        <p className="small">These customers go on the "Call Today" list of Entry › Accounts › Collections, unless someone logged a call with them in the last 7 days.</p>
+        <label className="check">
+          <input type="checkbox" checked={s.call_broken_promise} onChange={(e) => set({ call_broken_promise: e.target.checked })} />
+          A promise to pay was broken
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={s.call_after_final} onChange={(e) => set({ call_after_final: e.target.checked })} />
+          Still unpaid{" "}
+          <input
+            className="inline-num"
+            aria-label="Days after the final reminder"
+            inputMode="numeric"
+            value={s.call_after_final_days}
+            onChange={(e) => set({ call_after_final_days: num(e.target.value) })}
+          />{" "}
+          days after the final reminder
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={s.call_over_limit} onChange={(e) => set({ call_over_limit: e.target.checked })} />
+          Over its credit limit
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={s.call_slow_payer} onChange={(e) => set({ call_slow_payer: e.target.checked })} />
+          Slow payer with more than ₹{" "}
+          <input
+            className="inline-num"
+            aria-label="Slow payer overdue above"
+            inputMode="decimal"
+            value={s.slow_payer_above}
+            onChange={(e) => set({ slow_payer_above: e.target.value.replace(/[^\d.]/g, "") })}
+          />{" "}
+          overdue
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={s.call_mail_failed} onChange={(e) => set({ call_mail_failed: e.target.checked })} />
+          A reminder mail could not be sent
+        </label>
       </Section>
       {companyId ? <WouldSend companyId={companyId} stamp={JSON.stringify(s.steps) + s.min_due + s.repeat_days} /> : null}
     </FormPage>
