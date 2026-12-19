@@ -1140,6 +1140,10 @@ class Item(models.Model):
     # the delivery challan and e-way bill; `hsn` stays the service (SAC) code for
     # the invoice and e-invoice. Blank unless item_type is service and maintain_stock.
     delivery_hsn = models.CharField(max_length=8, blank=True)
+    # The goods' name on the delivery challan and e-way bill of a job-work item
+    # (Sidharth, 2026-12-19): filled from the item name on a new item, then edited.
+    # Blank: the item name.
+    delivery_description = models.CharField(max_length=200, blank=True)
     sales_description = models.TextField(blank=True)
     # The customs wording on export documents (Sidharth, 2026-12-17): "Indian Black
     # Tea (Assam CTC) in 2 g paper tubes". Blank: the sales name.

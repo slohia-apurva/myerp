@@ -13,6 +13,6 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="salesinvoice",
             name="eway_sub_type",
-            field=models.CharField(blank=True, default="supply", max_length=20),
+            field=models.CharField(blank=True, default="", max_length=20),
         ),
     ]

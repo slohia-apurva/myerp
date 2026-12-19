@@ -8,12 +8,15 @@ service, so the goods get an e-way bill of their own under their goods code.
 They travel with the Delivery Challan (the delivery note the invoice's Submit
 made), which shows the Delivery HSN with no tax.
 
-* The e-way bill: Outward, HSN from "Delivery HSN", with the sub-type picked
-  on the invoice (Sidharth, 2026-12-19): "Supply" on the Tax Invoice (the
-  invoice's number and date; what his team does on the portal today, so the
-  default), or "Job Work" / "Others" (described "Job Work Returns") on the
+* The e-way bill: Outward, HSN from "Delivery HSN", goods named by the item's
+  "Delivery Description" (blank: its name), with the sub-type picked while
+  making the invoice, blank to start and needed for Submit, fixed after it
+  (Sidharth, 2026-12-19, preview mockups/job-work-eway/2 v2): "Supply" on the
+  Tax Invoice (the invoice's number and date; what his team does on the portal
+  today), or "Job Work" / "Others" (described "Job Work Returns") on the
   Delivery Challan (the challan's number and date). The portal's code table
   lists "Job Work Returns" itself only under Inward.
+* "Tax Invoice" prints with the delivery challan after it (selling/invoices.py).
 * Value: our charge only (decided 2026-12-19): the invoice lines' taxable
   value with their GST, as on the invoice.
 * "Download e-Way Bill JSON" gives the e-way bill portal's bulk upload file;
@@ -46,11 +49,26 @@ SUB_TYPES = {
     "job_work": (4, "", "CHL", "Job Work", "Delivery Challan"),
     "others": (8, "Job Work Returns", "CHL", "Others (Job Work Returns)", "Delivery Challan"),
 }
-DEFAULT = "supply"
 
 
-def _sub_type(inv: SalesInvoice) -> tuple:
-    return SUB_TYPES.get(inv.eway_sub_type) or SUB_TYPES[DEFAULT]
+def _sub_type(inv: SalesInvoice) -> tuple | None:
+    return SUB_TYPES.get(inv.eway_sub_type)
+
+
+def goods_name(item: Item) -> str:
+    """The goods' name on the challan and e-way bill: the Delivery Description,
+    else the item name."""
+    return (item.delivery_description or "").strip() or item.name
+
+
+def missing(inv: SalesInvoice) -> str:
+    """Why Submit must wait: a job work invoice needs its e-way bill sub-type."""
+    if needed(inv) and inv.eway_sub_type not in SUB_TYPES:
+        return (
+            'Pick the "e-Way Bill Sub-type" in "Job Work Goods and e-Way Bill": this '
+            "invoice has job work items (service with stock)."
+        )
+    return ""
 
 
 def is_job_work(item: Item) -> bool:
@@ -102,7 +120,7 @@ def _lines_out(rows) -> list[dict]:
         {
             "position": ln.position,
             "item": ln.item_id,
-            "item_name": ln.item.name,
+            "item_name": goods_name(ln.item),
             "item_number": ln.item.item_number,
             "hsn": ln.item.delivery_hsn,
             "qty": _plain(ln.qty),
@@ -121,11 +139,12 @@ def out(inv: SalesInvoice) -> dict | None:
     if not rows:
         return None
     notes = notes_of(inv)
+    picked = _sub_type(inv)
     return {
         "needed": needed(inv),
-        "sub_type": inv.eway_sub_type if inv.eway_sub_type in SUB_TYPES else DEFAULT,
-        "sub_type_label": _sub_type(inv)[3],
-        "doc_type": _sub_type(inv)[4],
+        "sub_type": inv.eway_sub_type if inv.eway_sub_type in SUB_TYPES else "",
+        "sub_type_label": picked[3] if picked else "",
+        "doc_type": picked[4] if picked else "",
         "sub_types": [
             {"value": k, "label": f"{v[3]} · on the {v[4]}"} for k, v in SUB_TYPES.items()
         ],
@@ -162,7 +181,9 @@ def data(inv: SalesInvoice) -> dict:
             {"detail": "Only a job work invoice gets an e-way bill of its own here."}
         )
     rows = lines(inv)
-    code, desc, doc_type, _label, _doc = _sub_type(inv)
+    if not (picked := _sub_type(inv)):
+        raise ValidationError({"eway_sub_type": ['Pick the "e-Way Bill Sub-type" first.']})
+    code, desc, doc_type, _label, _doc = picked
     if doc_type == "CHL":
         note = _challan(inv)
         doc_no, doc_date = note.number, note.note_date
@@ -228,8 +249,8 @@ def data(inv: SalesInvoice) -> dict:
         "itemList": [
             {
                 "itemNo": k,
-                "productName": ln.item.name[:100],
-                "productDesc": ln.item.name[:100],
+                "productName": goods_name(ln.item)[:100],
+                "productDesc": goods_name(ln.item)[:100],
                 "hsnCode": ln.item.delivery_hsn,
                 "quantity": float(ln.qty),
                 "qtyUnit": ln.unit.gst_code or "OTH",
@@ -323,8 +344,9 @@ class EwayMakeView(APIView):
 
 
 class EwaySubTypeView(APIView):
-    """POST {sub_type}: the job work e-way bill's sub-type, on a draft or a
-    submitted invoice until its e-way bill is made (it posts nothing)."""
+    """POST {sub_type}: the job work e-way bill's sub-type, picked on the draft;
+    fixed after Submit (an invoice submitted before it was asked may pick it
+    once, until its e-way bill is made)."""
 
     permission_classes = [Signed]
 
@@ -339,6 +361,10 @@ class EwaySubTypeView(APIView):
             raise ValidationError({"sub_type": ["Pick a sub-type from the list."]})
         if inv.status == SalesInvoice.CANCELLED:
             raise ValidationError({"detail": "This invoice is cancelled."})
+        if inv.status == SalesInvoice.SUBMITTED and inv.eway_sub_type in SUB_TYPES:
+            raise ValidationError(
+                {"detail": "The sub-type is fixed once the invoice is submitted."}
+            )
         if inv.eway_bill_no and not inv.eway_cancelled_at:
             raise ValidationError(
                 {"detail": "The e-way bill is made already; cancel it first to change this."}

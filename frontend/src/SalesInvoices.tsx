@@ -9,7 +9,7 @@ import { PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
 import { announceSaved, canAddMasters, closeThisTab, creatable, useCreated } from "./Create";
-import { ErrorNote } from "./ErrorNote";
+import { ErrorNote, SaveErrorPopup } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
 import { Cells, ListHeads, type Column } from "./Columns";
 import { useEntryList } from "./EntryList";
@@ -764,7 +764,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
   const draft = inv?.status === "draft";
   const submitted = inv?.status === "submitted";
   // Job work: the goods' e-way bill is made on its own under their Delivery HSN, not with the e-invoice.
-  const challanEway = !!inv?.job_work?.needed && (!inv.eway_bill_no || !!inv.eway_cancelled_at);
+  const challanEway = !!inv?.job_work?.needed && !!inv.job_work.sub_type && (!inv.eway_bill_no || !!inv.eway_cancelled_at);
   const mayEdit = draft && can(session, "create");
   const close = () =>
     closeThisTab(() => {
@@ -1010,16 +1010,18 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
           )}
           {inv.job_work && (
             <Fold
-              title={`Goods Sent on Delivery Challan${inv.job_work.challans.length > 1 ? "s" : ""} (Job Work)`}
-              open={submitted}
+              title="Job Work Goods and e-Way Bill"
+              open
               summary={inv.job_work.challans.map((c) => c.number || "made on Submit").join(", ")}
             >
               {inv.job_work.needed && (
-                <div className="item-fields">
+                <div className="item-fields" id="eway-sub-type">
                   <label>
-                    e-Way Bill Sub-type
-                    {inv.status !== "cancelled" && can(session, "create") && (!inv.eway_bill_no || inv.eway_cancelled_at) ? (
+                    <span className="req">e-Way Bill Sub-type</span>
+                    {can(session, "create") && (draft || (submitted && !inv.job_work.sub_type && !inv.eway_bill_no)) ? (
                       <Combobox
+                        required
+                        placeholder="Pick one…"
                         value={inv.job_work.sub_type}
                         onChange={(v) => {
                           if (!v || v === inv.job_work?.sub_type) return;
@@ -1030,7 +1032,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                       />
                     ) : (
                       <span>
-                        {inv.job_work.sub_type_label} · on the {inv.job_work.doc_type}
+                        {inv.job_work.sub_type_label ? `${inv.job_work.sub_type_label} · on the ${inv.job_work.doc_type}` : "Not picked"}
                       </span>
                     )}
                   </label>
@@ -1079,7 +1081,11 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
               </div>
               <p className="small">
                 The invoice and e-invoice carry the SAC code and the GST on our charge. The goods go back on the Delivery Challan under the item&apos;s &quot;Delivery HSN&quot;, valued at our charge, with no tax
-                {inv.job_work.needed ? `; their e-way bill is made under that code (Outward, ${inv.job_work.sub_type_label}, on the ${inv.job_work.doc_type}) in "e-Invoice and e-Way Bill".` : "."}
+                {inv.job_work.needed
+                  ? inv.job_work.sub_type
+                    ? `; their e-way bill is made under that code (Outward, ${inv.job_work.sub_type_label}, on the ${inv.job_work.doc_type}) in "e-Invoice and e-Way Bill".`
+                    : '. Pick the "e-Way Bill Sub-type" before Submit; the e-way bill is made with it.'
+                  : "."}
               </p>
             </Fold>
           )}
@@ -1865,6 +1871,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
           </SidePanel>
         </DocSide>
       </div>
+      <SaveErrorPopup error={error} fields={{ eway_sub_type: { label: "e-Way Bill Sub-type" } }} />
       {noLedgers && <MissingLedgersPopup refusal={noLedgers} document={`the sales invoice to ${inv.customer_name}`} onClose={() => setNoLedgers(null)} />}
       {problems && (
         <ProblemsPopup

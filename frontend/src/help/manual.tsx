@@ -1503,7 +1503,11 @@ export const MANUAL: Chapter[] = [
             boxes appear: "Delivery HSN code" and its description. Pick the HSN
             code of the goods there; it goes on the delivery challan and e-way
             bill, while the "HSN code" above (the service code) goes on the
-            invoice and e-invoice. "Notes" are in the box at the bottom.
+            invoice and e-invoice. "Delivery Description" is the goods&apos; name
+            on the delivery challan and e-way bill: on a new item it fills in
+            with the item name as you type it; edit it to the goods&apos; own
+            words (as "Assam Black Tea, 100 g packs"). Left blank, the item
+            name is used. "Notes" are in the box at the bottom.
           </li>
           <li>
             In the "What This Item Is For" box of "General", pick the "Main
@@ -9431,31 +9435,37 @@ export const MANUAL: Chapter[] = [
         <p>
           When we pack a customer&apos;s own goods, the item is a service that
           keeps stock, with the SAC as its "HSN/SAC Code" and the goods code as
-          its "Delivery HSN" (Masters › Items). Nothing is chosen on the entry:
-          the item decides. One Submit gives two papers. The invoice and the
-          e-invoice carry the SAC and the GST on our charge. The goods go back
-          on the Delivery Challan that Submit makes, shown in the box "Goods
-          Sent on Delivery Challan (Job Work)": each line with its "Delivery
-          HSN", the quantity, our charge as the "Value ₹" and "Nil (job work)"
-          as the tax. Print it from "Print ▾" › "Delivery Challan (goods, job
-          work)".
+          its "Delivery HSN" (Masters › Items). Such an invoice has the box
+          "Job Work Goods and e-Way Bill". Pick its "e-Way Bill Sub-type"
+          while making the invoice: it starts blank and Submit is refused
+          until it is picked ("Go to field" in the message takes you there).
+          "Supply" makes the e-way bill on the Tax Invoice (the invoice&apos;s
+          number and date); "Job Work" or "Others (Job Work Returns)" make it
+          on the Delivery Challan (the challan&apos;s number and date). After
+          Submit it is fixed.
+        </p>
+        <p>
+          One Submit gives two papers. The invoice and the e-invoice carry the
+          SAC and the GST on our charge. The goods go back on the Delivery
+          Challan that Submit makes: each line under the item&apos;s "Delivery
+          Description" (or its name) and "Delivery HSN", with the quantity, our
+          charge as the "Value ₹" and "Nil (job work)" as the tax. "Print ▾" ›
+          "Tax Invoice" prints the invoice and then the delivery challan in one
+          PDF ("3 copies": each copy followed by the challan); "Delivery
+          Challan (goods, job work)" prints the challan alone.
         </p>
         <p>
           The portal makes no e-way bill for a service, so these goods get
-          their own e-way bill under the "Delivery HSN", Outward, with our
-          charge and its GST as the values and the transport from the invoice.
-          Pick its "e-Way Bill Sub-type" in the box: "Supply" (the usual one)
-          makes it on the Tax Invoice with the invoice&apos;s number and date;
-          "Job Work" or "Others (Job Work Returns)" make it on the Delivery
-          Challan with the challan&apos;s number and date. It can be changed
-          on a draft or a submitted invoice until the e-way bill is made. With the portal login set up, click "Make e-Way Bill"
-          in "e-Invoice and e-Way Bill"; its PDF goes to Attachments. Without
-          it, click "Download e-Way Bill JSON", upload it on the e-way bill
-          portal ("Generate Bulk"), then
-          "Enter Portal Numbers" and type the e-way bill number, or "Read
-          Portal File". "Update Shipment" (Part B), "Extend Validity" and
-          "Cancel e-Way Bill" work as for goods, and the "E-invoice and E-way
-          Bill Status" report lists these invoices as needing an e-way bill.
+          their own: Outward, the picked sub-type, under the "Delivery HSN" and
+          "Delivery Description", with our charge and its GST as the values and
+          the transport from the invoice. With the portal login set up, click
+          "Make e-Way Bill" in "e-Invoice and e-Way Bill"; its PDF goes to
+          Attachments. Without it, click "Download e-Way Bill JSON", upload it
+          on the e-way bill portal ("Generate Bulk"), then "Enter Portal
+          Numbers" and type the e-way bill number, or "Read Portal File".
+          "Update Shipment" (Part B), "Extend Validity" and "Cancel e-Way Bill"
+          work as for goods, and the "E-invoice and E-way Bill Status" report
+          lists these invoices as needing an e-way bill.
         </p>
         <h3>Export Details and shipping bill</h3>
         <p>

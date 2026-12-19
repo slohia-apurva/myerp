@@ -252,6 +252,7 @@ class ItemSerializer(serializers.ModelSerializer):
             "stock_unit_name",
             "hsn",
             "delivery_hsn",
+            "delivery_description",
             "item_group",
             "item_group_name",
             "brand",
@@ -566,6 +567,7 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
         "stock_unit",
         "hsn",
         "delivery_hsn",
+        "delivery_description",
         "sales_description",
         "export_description",
         "sales_unit",
@@ -646,8 +648,13 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
             raise ValidationError(
                 {"delivery_hsn": ["That HSN code is not in the list. Pick one from the list."]}
             )
+        item.delivery_description = (item.delivery_description or "").strip()
+        if not item.delivery_description and not item.pk:
+            # A new job-work item starts with its own name (Sidharth, 2026-12-19).
+            item.delivery_description = item.name
     else:
         item.delivery_hsn = ""
+        item.delivery_description = ""
     if rows is None and not item.pk:
         rows = []
     if rows is not None:

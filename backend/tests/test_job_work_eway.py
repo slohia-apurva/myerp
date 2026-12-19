@@ -21,14 +21,24 @@ from tests.test_sales_orders import call, owner, seller, world  # noqa: F401
 pytestmark = [pytest.mark.django_db(databases="__all__"), pytest.mark.usefixtures("hsn_list")]
 
 
-def job_work_invoice(client, w, submit=True):
+def job_work_invoice(client, w, submit=True, sub_type="supply"):
     sales_ledger(w)
     note = sent_note(client, w)
     with use_tenant(w["tenant"]):
         Item.objects.filter(pk=w["tea"]).update(
-            item_type=Item.SERVICE, hsn="998818", delivery_hsn="09024040", maintain_stock=True
+            item_type=Item.SERVICE,
+            hsn="998818",
+            delivery_hsn="09024040",
+            maintain_stock=True,
+            delivery_description="Assam Black Tea, 100 g packs",
         )
     inv = call(client, "post", f"delivery-notes/{note['id']}/invoice/", {}).json()
+    if sub_type:
+        picked = call(
+            client, "post", f"sales-invoices/{inv['id']}/eway-sub-type/", {"sub_type": sub_type}
+        )
+        assert picked.status_code == 200, picked.json()
+        inv = picked.json()
     if submit:
         done = call(client, "post", f"sales-invoices/{inv['id']}/submit/", {})
         assert done.status_code == 200, done.json()
@@ -44,6 +54,8 @@ def test_invoice_shows_the_goods_on_the_challan(seller, books):  # noqa: F811
     assert [c["number"] for c in box["challans"]] == [note["number"]]
     line = box["lines"][0]
     assert line["hsn"] == "09024040"
+    # The goods' name: the item's Delivery Description.
+    assert line["item_name"] == "Assam Black Tea, 100 g packs"
     # Our charge only: the invoice line's taxable value, no tax.
     assert line["value"] == inv["lines"][0]["taxable"] == box["total"]
 
@@ -74,6 +86,7 @@ def test_eway_bill_file_for_the_portal(seller, books):  # noqa: F811
     assert bill["totInvValue"] == float(line["amount"])
     row = bill["itemList"][0]
     assert (row["hsnCode"], row["taxableAmount"]) == ("09024040", taxable)
+    assert row["productName"] == "Assam Black Tea, 100 g packs"
     rate = float(line["gst_rate"])
     assert row["igstRate"] + row["cgstRate"] + row["sgstRate"] == rate
     assert "cessNonAdvol" in row
@@ -135,17 +148,27 @@ def test_status_report_counts_job_work_as_needing_an_eway_bill(seller, books):  
     assert mine and mine[0]["eway"] in (NEEDED, UNDER)
 
 
-def test_sub_type_picked_on_the_invoice(seller, books):  # noqa: F811
-    """Supply goes on the Tax Invoice (the default, as made today); Job Work and
-    Others ("Job Work Returns") go on the Delivery Challan."""
-    inv, note = job_work_invoice(seller, books)
-    assert inv["job_work"]["sub_type"] == "supply"
+def test_sub_type_needed_for_submit_and_fixed_after(seller, books):  # noqa: F811
+    """Blank to start; Submit refused until it is picked; fixed after Submit."""
+    inv, _note = job_work_invoice(seller, books, submit=False, sub_type="")
+    assert inv["job_work"]["sub_type"] == ""
+    refused = call(seller, "post", f"sales-invoices/{inv['id']}/submit/", {})
+    assert refused.status_code == 400 and "eway_sub_type" in refused.json()
+    wrong = call(seller, "post", f"sales-invoices/{inv['id']}/eway-sub-type/", {"sub_type": "x"})
+    assert wrong.status_code == 400
+    url = f"sales-invoices/{inv['id']}/eway-sub-type/"
+    assert call(seller, "post", url, {"sub_type": "job_work"}).status_code == 200
+    done = call(seller, "post", f"sales-invoices/{inv['id']}/submit/", {})
+    assert done.status_code == 200, done.json()
+    assert done.json()["job_work"]["doc_type"] == "Delivery Challan"
+    late = call(seller, "post", url, {"sub_type": "supply"})
+    assert late.status_code == 400
+
+
+def test_challan_sub_types_name_the_challan(seller, books):  # noqa: F811
+    """Job Work and Others ("Job Work Returns") go on the Delivery Challan."""
+    inv, note = job_work_invoice(seller, books, sub_type="others")
     url = f"/api/v1/sales-invoices/{inv['id']}/eway-json/"
-    picked = call(
-        seller, "post", f"sales-invoices/{inv['id']}/eway-sub-type/", {"sub_type": "others"}
-    )
-    assert picked.status_code == 200, picked.json()
-    assert picked.json()["job_work"]["doc_type"] == "Delivery Challan"
     bill = json.loads(seller.get(url, HTTP_HOST="alpha.localhost").content)["billLists"][0]
     assert (bill["subSupplyType"], bill["subSupplyDesc"], bill["docType"]) == (
         8,
@@ -153,12 +176,23 @@ def test_sub_type_picked_on_the_invoice(seller, books):  # noqa: F811
         "CHL",
     )
     assert bill["docNo"] == note["number"]
-    wrong = call(seller, "post", f"sales-invoices/{inv['id']}/eway-sub-type/", {"sub_type": "x"})
-    assert wrong.status_code == 400
-    # Once the e-way bill is made, the sub-type stays.
-    with use_tenant(books["tenant"]):
-        SalesInvoice.objects.filter(pk=inv["id"]).update(eway_bill_no="331009876543")
-    late = call(
-        seller, "post", f"sales-invoices/{inv['id']}/eway-sub-type/", {"sub_type": "supply"}
-    )
-    assert late.status_code == 400
+
+
+def test_tax_invoice_prints_with_its_challan(seller, books):  # noqa: F811
+    import pypdfium2 as pdfium
+
+    inv, _note = job_work_invoice(seller, books)
+    base = f"/api/v1/sales-invoices/{inv['id']}/pdf/"
+    one = seller.get(base, HTTP_HOST="alpha.localhost")
+    three = seller.get(base + "?layout=copies", HTTP_HOST="alpha.localhost")
+    office = seller.get(base + "?layout=office", HTTP_HOST="alpha.localhost")
+    pages = [len(pdfium.PdfDocument(r.content)) for r in (one, three, office)]
+    assert pages[0] >= 2  # the invoice, then the challan
+    assert pages[1] == 3 * pages[0]  # each copy followed by the challan
+    assert pages[2] < pages[1]
+
+
+def test_item_keeps_its_delivery_description(seller, books):  # noqa: F811
+    inv, _note = job_work_invoice(seller, books)
+    item = call(seller, "get", f"items/{books['tea']}/").json()
+    assert item["delivery_description"] == "Assam Black Tea, 100 g packs"
