@@ -669,6 +669,9 @@ function CustomerPanel(props: {
           <button type="button" className="link" onClick={() => openTab(`#/companies/${companyId}/ledger-statement?ledger=${row.id}`)}>
             Open Ledger Statement
           </button>
+          <button type="button" className="link" onClick={() => openTab(`#/companies/${companyId}/collections?open=${row.id}`)}>
+            Collections
+          </button>
           <button type="button" className="link" onClick={() => openTab(props.statementUrl(row.id))}>
             Print Outstanding Statement
           </button>
