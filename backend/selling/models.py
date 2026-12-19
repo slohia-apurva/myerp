@@ -10,7 +10,7 @@ new one made (Duplicate), as for every entry (rule 1).
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from core.models import (
@@ -1216,6 +1216,80 @@ class Form26asLine(models.Model):
 
     def __str__(self) -> str:
         return f"{self.tan} {self.txn_date} {self.tds}"
+
+
+class CollectionSchedule(models.Model):
+    """The Collection Agent's mails to customers with money due (Sidharth,
+    2026-12-19, preview collection-agent/3): one schedule for the whole group.
+    Its steps count days from the due date of each customer's oldest unpaid
+    bill; then a mail goes every `repeat_days`, up to `repeat_max` more. Sent
+    once a day from `send_hour` by the hourly scheduler
+    (selling/collection_agent.py), from each company's own mailbox. Switched
+    off until the Owner switches it on."""
+
+    is_on = models.BooleanField(default=False)
+    send_hour = models.PositiveSmallIntegerField(default=10, validators=[MaxValueValidator(23)])
+    skip_sundays = models.BooleanField(default=True)
+    copy_salesman = models.BooleanField(default=True)
+    # Customers owing less than this (after advances) get no mail.
+    min_due = models.DecimalField(**MONEY, default=Decimal("1000"))
+    repeat_days = models.PositiveSmallIntegerField(default=7)
+    repeat_max = models.PositiveSmallIntegerField(default=4)
+    repeat_template = models.ForeignKey(
+        "core.MailTemplate", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    last_run_on = models.DateField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return "Collection Schedule"
+
+
+class CollectionStep(models.Model):
+    schedule = models.ForeignKey(CollectionSchedule, on_delete=models.CASCADE, related_name="steps")
+    position = models.PositiveSmallIntegerField()
+    days = models.PositiveSmallIntegerField(default=0)
+    before = models.BooleanField(default=False)  # before the due date, else after
+    template = models.ForeignKey(
+        "core.MailTemplate", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.days} days {'before' if self.before else 'after'} due"
+
+
+class CollectionMail(models.Model):
+    """One mail to a customer about money due, sent by the schedule (or, later,
+    by hand). `anchor` is the due date of the oldest unpaid bill the steps
+    were counted from; a step goes once per anchor. A failed one (no mailbox,
+    no address) is kept with `failed`, so people are told only once."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    customer = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="collection_mails")
+    sent_at = models.DateTimeField(auto_now_add=True)
+    automatic = models.BooleanField(default=False)
+    step = models.PositiveSmallIntegerField(null=True, blank=True)
+    anchor = models.DateField(null=True, blank=True)
+    template_name = models.CharField(max_length=80, blank=True)
+    subject = models.CharField(max_length=200, blank=True)
+    sent_to = models.JSONField(default=list, blank=True)
+    copy_to = models.JSONField(default=list, blank=True)
+    # The bills the mail listed: [{"no", "date", "due", "late", "amount"}].
+    bills = models.JSONField(default=list, blank=True)
+    amount = models.DecimalField(**MONEY, default=Decimal("0"))
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    failed = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["sent_at", "id"]
+        indexes = [models.Index(fields=["customer", "sent_at"])]
+
+    def __str__(self) -> str:
+        return f"Collection mail to {self.customer_id}"
 
 
 class Form16a(models.Model):

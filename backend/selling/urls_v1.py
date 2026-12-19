@@ -4,6 +4,7 @@ from selling import (
     api,
     bill_and_hold,
     cash_inflow,
+    collection_schedule,
     credit_notes,
     customer_mail,
     customer_summary,
@@ -45,6 +46,16 @@ from selling import (
 )
 
 urlpatterns = [
+    path(
+        "collection-schedule/",
+        collection_schedule.ScheduleView.as_view(),
+        name="collection-schedule",
+    ),
+    path(
+        "companies/<int:pk>/collection-schedule/preview/",
+        collection_schedule.PreviewView.as_view(),
+        name="collection-schedule-preview",
+    ),
     path(
         "companies/<int:pk>/sales-dashboard/",
         sales_dashboard.SalesDashboardView.as_view(),
