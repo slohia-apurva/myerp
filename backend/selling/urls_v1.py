@@ -483,6 +483,11 @@ urlpatterns = [
         name="sales-invoice-eway-json",
     ),
     path(
+        "sales-invoices/<int:pk>/eway-sub-type/",
+        job_work_eway.EwaySubTypeView.as_view(),
+        name="sales-invoice-eway-sub-type",
+    ),
+    path(
         "sales-invoices/<int:pk>/portal/make-eway/",
         job_work_eway.EwayMakeView.as_view(),
         name="sales-invoice-portal-make-eway",

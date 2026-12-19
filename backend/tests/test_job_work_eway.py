@@ -39,7 +39,7 @@ def job_work_invoice(client, w, submit=True):
 def test_invoice_shows_the_goods_on_the_challan(seller, books):  # noqa: F811
     inv, note = job_work_invoice(seller, books)
     box = inv["job_work"]
-    assert box["needed"] is True and box["sub_type"] == "Supply"
+    assert box["needed"] is True and box["sub_type"] == "supply"
     assert box["doc_type"] == "Tax Invoice"
     assert [c["number"] for c in box["challans"]] == [note["number"]]
     line = box["lines"][0]
@@ -133,3 +133,32 @@ def test_status_report_counts_job_work_as_needing_an_eway_bill(seller, books):  
         rows = facts(company, day, day, {}, datetime.datetime.now(gst_portal.IST))
     mine = [r for r in rows if r["kind"] == "invoice" and r["id"] == inv["id"]]
     assert mine and mine[0]["eway"] in (NEEDED, UNDER)
+
+
+def test_sub_type_picked_on_the_invoice(seller, books):  # noqa: F811
+    """Supply goes on the Tax Invoice (the default, as made today); Job Work and
+    Others ("Job Work Returns") go on the Delivery Challan."""
+    inv, note = job_work_invoice(seller, books)
+    assert inv["job_work"]["sub_type"] == "supply"
+    url = f"/api/v1/sales-invoices/{inv['id']}/eway-json/"
+    picked = call(
+        seller, "post", f"sales-invoices/{inv['id']}/eway-sub-type/", {"sub_type": "others"}
+    )
+    assert picked.status_code == 200, picked.json()
+    assert picked.json()["job_work"]["doc_type"] == "Delivery Challan"
+    bill = json.loads(seller.get(url, HTTP_HOST="alpha.localhost").content)["billLists"][0]
+    assert (bill["subSupplyType"], bill["subSupplyDesc"], bill["docType"]) == (
+        8,
+        "Job Work Returns",
+        "CHL",
+    )
+    assert bill["docNo"] == note["number"]
+    wrong = call(seller, "post", f"sales-invoices/{inv['id']}/eway-sub-type/", {"sub_type": "x"})
+    assert wrong.status_code == 400
+    # Once the e-way bill is made, the sub-type stays.
+    with use_tenant(books["tenant"]):
+        SalesInvoice.objects.filter(pk=inv["id"]).update(eway_bill_no="331009876543")
+    late = call(
+        seller, "post", f"sales-invoices/{inv['id']}/eway-sub-type/", {"sub_type": "supply"}
+    )
+    assert late.status_code == 400

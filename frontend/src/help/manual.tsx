@@ -9438,10 +9438,13 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The portal makes no e-way bill for a service, so these goods get
-          their own e-way bill under the "Delivery HSN": Outward, sub-type
-          "Supply", document "Tax Invoice" with the invoice&apos;s number and
-          date, our charge and its GST as the values, and the transport from
-          the invoice. With the portal login set up, click "Make e-Way Bill"
+          their own e-way bill under the "Delivery HSN", Outward, with our
+          charge and its GST as the values and the transport from the invoice.
+          Pick its "e-Way Bill Sub-type" in the box: "Supply" (the usual one)
+          makes it on the Tax Invoice with the invoice&apos;s number and date;
+          "Job Work" or "Others (Job Work Returns)" make it on the Delivery
+          Challan with the challan&apos;s number and date. It can be changed
+          on a draft or a submitted invoice until the e-way bill is made. With the portal login set up, click "Make e-Way Bill"
           in "e-Invoice and e-Way Bill"; its PDF goes to Attachments. Without
           it, click "Download e-Way Bill JSON", upload it on the e-way bill
           portal ("Generate Bulk"), then

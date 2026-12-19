@@ -8,9 +8,12 @@ service, so the goods get an e-way bill of their own under their goods code.
 They travel with the Delivery Challan (the delivery note the invoice's Submit
 made), which shows the Delivery HSN with no tax.
 
-* The e-way bill: Outward, sub-type Supply, document Tax Invoice with the
-  invoice's number and date, as Sidharth's team makes it on the portal today
-  (2026-12-19), HSN from "Delivery HSN".
+* The e-way bill: Outward, HSN from "Delivery HSN", with the sub-type picked
+  on the invoice (Sidharth, 2026-12-19): "Supply" on the Tax Invoice (the
+  invoice's number and date; what his team does on the portal today, so the
+  default), or "Job Work" / "Others" (described "Job Work Returns") on the
+  Delivery Challan (the challan's number and date). The portal's code table
+  lists "Job Work Returns" itself only under Inward.
 * Value: our charge only (decided 2026-12-19): the invoice lines' taxable
   value with their GST, as on the invoice.
 * "Download e-Way Bill JSON" gives the e-way bill portal's bulk upload file;
@@ -37,11 +40,17 @@ from tenancy.context import tenant_atomic
 
 # The portal's codes (docs.ewaybillgst.gov.in master codes).
 SUPPLY_TYPE = "O"  # Outward
-SUB_SUPPLY_TYPE = 1  # Supply
-SUB_SUPPLY_DESC = ""
-SUB_SUPPLY_LABEL = "Supply"
-DOC_TYPE = "INV"  # Tax Invoice
-DOC_LABEL = "Tax Invoice"
+# key: (sub-type code, its description, document type, label, document label)
+SUB_TYPES = {
+    "supply": (1, "", "INV", "Supply", "Tax Invoice"),
+    "job_work": (4, "", "CHL", "Job Work", "Delivery Challan"),
+    "others": (8, "Job Work Returns", "CHL", "Others (Job Work Returns)", "Delivery Challan"),
+}
+DEFAULT = "supply"
+
+
+def _sub_type(inv: SalesInvoice) -> tuple:
+    return SUB_TYPES.get(inv.eway_sub_type) or SUB_TYPES[DEFAULT]
 
 
 def is_job_work(item: Item) -> bool:
@@ -63,6 +72,23 @@ def needed(inv: SalesInvoice) -> bool:
     from selling.invoices import eway_with_einvoice
 
     return not eway_with_einvoice(inv) and bool(lines(inv))
+
+
+def _challan(inv: SalesInvoice):
+    from selling.invoices import notes_of
+
+    notes = [n for n in notes_of(inv) if n.status != "cancelled"]
+    if not notes:
+        raise ValidationError({"detail": "This invoice has no delivery challan yet."})
+    if len(notes) > 1:
+        raise ValidationError(
+            {
+                "detail": f"This invoice went on {len(notes)} delivery challans "
+                f"({', '.join(n.number for n in notes)}); an e-way bill names one. "
+                'Pick "Supply" to make it on the Tax Invoice.'
+            }
+        )
+    return notes[0]
 
 
 def _money(value) -> float:
@@ -97,8 +123,12 @@ def out(inv: SalesInvoice) -> dict | None:
     notes = notes_of(inv)
     return {
         "needed": needed(inv),
-        "sub_type": SUB_SUPPLY_LABEL,
-        "doc_type": DOC_LABEL,
+        "sub_type": inv.eway_sub_type if inv.eway_sub_type in SUB_TYPES else DEFAULT,
+        "sub_type_label": _sub_type(inv)[3],
+        "doc_type": _sub_type(inv)[4],
+        "sub_types": [
+            {"value": k, "label": f"{v[3]} · on the {v[4]}"} for k, v in SUB_TYPES.items()
+        ],
         "challans": [{"id": n.pk, "number": n.number, "status": n.status} for n in notes],
         "lines": _lines_out(rows),
         "total": str(sum((ln.taxable for ln in rows), Decimal("0"))),
@@ -132,6 +162,12 @@ def data(inv: SalesInvoice) -> dict:
             {"detail": "Only a job work invoice gets an e-way bill of its own here."}
         )
     rows = lines(inv)
+    code, desc, doc_type, _label, _doc = _sub_type(inv)
+    if doc_type == "CHL":
+        note = _challan(inv)
+        doc_no, doc_date = note.number, note.note_date
+    else:
+        doc_no, doc_date = inv.number, inv.invoice_date
     party = inv.customer.party
     seller = _branch_address(inv.bill_from or inv.branch)
     despatch = _branch_address(inv.branch)
@@ -150,11 +186,11 @@ def data(inv: SalesInvoice) -> dict:
     igst = sum((ln.igst for ln in rows), Decimal("0"))
     body = {
         "supplyType": SUPPLY_TYPE,
-        "subSupplyType": SUB_SUPPLY_TYPE,
-        "subSupplyDesc": SUB_SUPPLY_DESC,
-        "docType": DOC_TYPE,
-        "docNo": inv.number,
-        "docDate": inv.invoice_date.strftime("%d/%m/%Y"),
+        "subSupplyType": code,
+        "subSupplyDesc": desc,
+        "docType": doc_type,
+        "docNo": doc_no,
+        "docDate": doc_date.strftime("%d/%m/%Y"),
         "transactionType": kind,
         "fromGstin": seller["gstin"],
         "fromTrdName": inv.company.name[:100],
@@ -284,3 +320,29 @@ class EwayMakeView(APIView):
         inv.save()
         note = _pdfs(inv, login, einvoice=False)
         return Response({**_fresh(inv), "portal_note": note})
+
+
+class EwaySubTypeView(APIView):
+    """POST {sub_type}: the job work e-way bill's sub-type, on a draft or a
+    submitted invoice until its e-way bill is made (it posts nothing)."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        from selling.invoices import _check, _fresh, _invoice
+
+        _check(request, "create")
+        inv = _invoice(request, pk, lock=True)
+        value = request.data.get("sub_type")
+        if value not in SUB_TYPES:
+            raise ValidationError({"sub_type": ["Pick a sub-type from the list."]})
+        if inv.status == SalesInvoice.CANCELLED:
+            raise ValidationError({"detail": "This invoice is cancelled."})
+        if inv.eway_bill_no and not inv.eway_cancelled_at:
+            raise ValidationError(
+                {"detail": "The e-way bill is made already; cancel it first to change this."}
+            )
+        inv.eway_sub_type = value
+        inv.save(update_fields=["eway_sub_type"])
+        return Response(_fresh(inv))

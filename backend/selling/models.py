@@ -647,6 +647,9 @@ class SalesInvoice(models.Model):
     # Cancelled on the portal through its API (selling/einvoice_api.py).
     eway_cancelled_at = models.DateTimeField(null=True, blank=True)
     irn_cancelled_at = models.DateTimeField(null=True, blank=True)
+    # Job work: the e-way bill's sub-type, picked on the invoice (Sidharth,
+    # 2026-12-19); its document follows (selling/job_work_eway.py SUB_TYPES).
+    eway_sub_type = models.CharField(max_length=20, blank=True, default="supply")
     cancel_reason = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
