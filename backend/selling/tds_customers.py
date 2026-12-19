@@ -48,7 +48,7 @@ from core.api import Signed
 from core.india import TAN_RE
 from core.models import Ledger, Party
 from selling.api import _company
-from selling.models import Form26asFile, Form26asLine, Receipt, ReceiptLine
+from selling.models import Form16a, Form26asFile, Form26asLine, Receipt, ReceiptLine
 from selling.receipts import SUBMIT, VIEW, _check
 from tenancy.context import tenant_atomic
 
@@ -452,7 +452,15 @@ def year_data(company, year_start: datetime.date) -> dict:
     ).select_related("party"):
         customers.setdefault(led.party.tan, led)
     rows = ours + [_row_of_theirs(t, customers) for t in left]
-    return {"file": f, "rows": rows, "theirs": theirs}
+    certs = {
+        (c.customer_id, c.quarter): c
+        for c in Form16a.objects.filter(
+            company=company, quarter__gte=year_start, quarter__lte=year_end
+        )
+    }
+    for r in rows:
+        r["form16a"] = certs.get((r["customer_id"], quarter_of(r["date"])))
+    return {"file": f, "rows": rows, "theirs": theirs, "certs": certs}
 
 
 def report_data(company, params) -> dict:
@@ -513,6 +521,8 @@ def summary(a: dict) -> dict:
         qs = [r for r in rows if r["receipt_id"] and q <= r["date"] <= e]
         d = sum((r["tds"] for r in qs), ZERO)
         i = sum((r["tds"] for r in qs if r["status"] in ("matched", "section")), ZERO)
+        who = {r["customer_id"] for r in qs}
+        got = {r["customer_id"] for r in qs if r["form16a"]}
         by_quarter.append(
             {
                 "quarter": q,
@@ -520,6 +530,8 @@ def summary(a: dict) -> dict:
                 "deducted": _money(d),
                 "in_26as": _money(i),
                 "gap": _money(d - i),
+                "f16a_received": len(got),
+                "f16a_due": len(who),
                 "now": q == a["quarter"],
             }
         )
@@ -580,6 +592,18 @@ def summary(a: dict) -> dict:
                 f"(₹{_money(amount)}) with no receipt TDS: record it on the customer's receipt",
             }
         )
+    this_quarter = quarter_of(timezone.localdate())
+    for q in by_quarter:
+        late = q["f16a_due"] - q["f16a_received"]
+        if late and q["quarter"] < this_quarter:
+            watch.append(
+                {
+                    "kind": "f16a",
+                    "label": "Form 16A missing",
+                    "note": f"{late} Form 16A missing for {q['name']}: "
+                    'pick the quarter and use "Ask for 16A" on each customer',
+                }
+            )
     if f is None and ours:
         watch.append(
             {
@@ -595,6 +619,7 @@ def summary(a: dict) -> dict:
         "in_26as": _money(in26),
         "not_in_26as": _money(deducted - in26),
         "claimable": _money(sum((_claimable(r) for r in every), ZERO)),
+        "f16a_received": len({r["customer_id"] for r in ours if r["form16a"]}),
         "by_quarter": by_quarter,
         "watch": watch,
     }
@@ -622,6 +647,18 @@ def out(r: dict) -> dict:
         "as_booking": t.booking if t else "",
         "status": r["status"],
         "status_label": STATUS_LABEL[r["status"]],
+        "form16a": _cert_out(r["form16a"]),
+    }
+
+
+def _cert_out(c: Form16a | None) -> dict | None:
+    if c is None:
+        return None
+    return {
+        "id": c.id,
+        "certificate_no": c.certificate_no,
+        "amount": _money(c.amount),
+        "received_on": c.received_on,
     }
 
 
@@ -715,6 +752,217 @@ class Form26asUploadView(APIView):
             raise ValidationError({"file": ["The file is over 10 MB."]})
         saved, filled = upload(company, request.user, f.name, f.read())
         return Response({**_file_out(saved), "tans_filled": filled}, status=201)
+
+
+# Form 16A received, and asking for it -------------------------------------------------
+
+
+def _customer(company, value) -> Ledger:
+    led = (
+        Ledger.objects.filter(company=company, pk=value, party_side="customer").first()
+        if str(value or "").isdigit()
+        else None
+    )
+    if led is None:
+        raise ValidationError({"customer": ["Pick the customer."]})
+    return led
+
+
+def _quarter(value) -> datetime.date:
+    try:
+        return quarter_of(datetime.date.fromisoformat(str(value or "")))
+    except ValueError:
+        raise ValidationError({"quarter": ["Pick the quarter."]}) from None
+
+
+class Form16aView(APIView):
+    """POST companies/<id>/tds-deducted-by-customers/form-16a/ {customer, quarter,
+    certificate_no, amount, received_on}: the Form 16A a customer gave for a
+    quarter (saved again, it is changed). Its PDF goes in the Attachments box."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, SUBMIT)
+        company = _company(request, pk)
+        data = request.data
+        led = _customer(company, data.get("customer"))
+        q = _quarter(data.get("quarter"))
+        try:
+            received = datetime.date.fromisoformat(str(data.get("received_on") or ""))
+        except ValueError:
+            raise ValidationError({"received_on": ["Give the date it was received."]}) from None
+        amount = _amount(str(data.get("amount") or "0"))
+        if amount < 0:
+            raise ValidationError({"amount": ["Type the TDS on the certificate."]})
+        cert, _ = Form16a.objects.update_or_create(
+            company=company,
+            customer=led,
+            quarter=q,
+            defaults={
+                "certificate_no": str(data.get("certificate_no") or "").strip()[:30],
+                "amount": amount,
+                "received_on": received,
+                "added_by": request.user,
+            },
+        )
+        return Response(_cert_out(cert), status=201)
+
+
+class Form16aDetailView(APIView):
+    """DELETE form-16a/<id>/: takes back a Form 16A marked by mistake."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def delete(self, request, pk: int, cert: int):
+        _check(request, SUBMIT)
+        company = _company(request, pk)
+        found = Form16a.objects.filter(company=company, pk=cert).first()
+        if found is None:
+            raise ValidationError({"detail": "No such Form 16A."})
+        from core.models import Attachment
+
+        if Attachment.objects.filter(record_type="form_16a", record_id=found.pk).exists():
+            raise ValidationError({"detail": "Remove its files first."})
+        found.delete()
+        return Response(status=204)
+
+
+def _contacts(led: Ledger):
+    if not led.party_id:
+        return []
+    people = list(led.party.contacts.exclude(email="").order_by("-is_primary", "name"))
+    return sorted(people, key=lambda c: "accounts" not in (c.kinds or []))
+
+
+def _asked(company, led: Ledger, q: datetime.date) -> list[dict]:
+    rows = [r for r in _ours(company, q, quarter_end(q)) if r["customer_id"] == led.pk]
+    if not rows:
+        raise ValidationError(
+            {"detail": f"{led.name} deducted no TDS on our receipts in {quarter_name(q)}."}
+        )
+    return rows
+
+
+def ask_message(company, led: Ledger, q: datetime.date) -> tuple[str, str]:
+    rows = _asked(company, led, q)
+    total = sum((r["tds"] for r in rows), ZERO)
+    lines = "\n".join(
+        f"{r['receipt']} of {_dmy(r['date'])}: invoice {r['bill']}, "
+        f"TDS ₹{printout.indian(_money(r['tds']))} under {r['section'] or 'the section'}"
+        for r in rows
+    )
+    pan = f" (PAN {company.pan})" if company.pan else ""
+    subject = f"Form 16A for {quarter_name(q)}: {company.name}"
+    message = (
+        f"You deducted TDS of ₹{printout.indian(_money(total))} when paying us in "
+        f"{quarter_name(q)} ({_dmy(q)} to {_dmy(quarter_end(q))}):\n{lines}\n\n"
+        f"Please send us the Form 16A for this quarter for {company.name}{pan}, and check "
+        "that the TDS is shown against our PAN in your TDS return."
+    )
+    return subject, message
+
+
+class Form16aMailView(APIView):
+    """ "Ask for 16A": GET companies/<id>/tds-deducted-by-customers/mail/<customer>/<quarter>/
+    gives the draft; POST {to, cc, subject, message} sends it from the
+    company's mailbox and notes it on the customer's Activity."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int, customer: int, quarter: str):
+        from core import mail
+
+        _check(request, SUBMIT)
+        company = _company(request, pk)
+        led = _customer(company, customer)
+        q = _quarter(quarter)
+        subject, message = ask_message(company, led, q)
+        contacts = _contacts(led)
+        acct = mail.account_of(company)
+        people = [{"name": c.name, "email": c.email, "of": "Customer"} for c in contacts]
+        return Response(
+            {
+                "customer_name": led.name,
+                "mail_ready": bool(acct and acct.password),
+                "from": acct.address if acct else "",
+                "to": [{"name": c.name, "email": c.email} for c in contacts[:1]],
+                "to_options": people,
+                "cc": [{"name": request.user.display_name, "email": request.user.email}]
+                if request.user.email
+                else [],
+                "cc_options": people,
+                "subject": subject,
+                "message": message,
+                "signature": f"{request.user.display_name}\n{company.name}",
+                "attachment": "",
+            }
+        )
+
+    @tenant_atomic()
+    def post(self, request, pk: int, customer: int, quarter: str):
+        import html
+
+        from audit.models import AuditEntry
+        from buying.supplier_mail import _emails
+        from core import mail
+
+        _check(request, SUBMIT)
+        company = _company(request, pk)
+        data = request.data
+        led = _customer(company, customer)
+        q = _quarter(quarter)
+        _asked(company, led, q)
+        to = _emails(data.get("to"), "to")
+        if not to:
+            raise ValidationError({"to": ["Give at least one address to send to."]})
+        cc = [e for e in _emails(data.get("cc"), "cc") if e not in to]
+        subject = str(data.get("subject") or "").strip()[:200]
+        if not subject:
+            raise ValidationError({"subject": ["Give the subject."]})
+        message = str(data.get("message") or "").strip()
+        names = {c.email.lower(): c.name for c in _contacts(led)}
+        greeting = names.get(to[0].lower(), "Sir/Madam")
+        signature = f"{request.user.display_name}\n{company.name}"
+        text = f"Dear {greeting},\n\n{message}\n\nRegards,\n{signature}\n"
+        para = '<p style="margin:0 0 10px">{}</p>'
+        body = (
+            '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1f2933">'
+            + "".join(
+                para.format(html.escape(x).replace("\n", "<br>"))
+                for x in [f"Dear {greeting},", *message.split("\n\n"), f"Regards,\n{signature}"]
+                if x.strip()
+            )
+            + "</div>"
+        )
+        try:
+            mail.send(
+                company,
+                to=to,
+                cc=cc,
+                subject=subject,
+                text=text,
+                html=body,
+                reply_to=[request.user.email] if request.user.email else [],
+            )
+        except mail.NotSetUp as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        record = f'Form 16A for {quarter_name(q)} asked: "{subject}" to {", ".join(to)}' + (
+            f", copy to {', '.join(cc)}" if cc else ""
+        )
+        AuditEntry.objects.create(
+            user=request.user,
+            user_name=request.user.display_name[:150],
+            company=company,
+            record_type="ledger",
+            record_id=led.pk,
+            record_name=led.name[:200],
+            action=AuditEntry.UPDATE,
+            changes=[{"field": "form16a_mail", "label": "Mail", "old": None, "new": record}],
+        )
+        return Response({"sent_to": to, "cc": cc})
 
 
 # The print -------------------------------------------------------------------------

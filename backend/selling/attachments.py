@@ -80,3 +80,20 @@ def _receipt(request, pk: int) -> attachments.Found:
 
 
 attachments.register("receipt", _receipt, "Receipt")
+
+
+def _form_16a(request, pk: int) -> attachments.Found:
+    from core.companies import visible_companies
+    from selling.models import Form16a
+
+    user = request.user
+    if not (user.is_owner or user.can("accounts.view")):
+        raise attachments.NotFound("No such Form 16A.")
+    found = Form16a.objects.filter(pk=pk, company__in=visible_companies(user)).first()
+    if found is None:
+        raise attachments.NotFound("No such Form 16A.")
+    return attachments.Found(found, user.is_owner or user.can("accounts.submit"))
+
+
+# The customer's TDS certificate (Reports › Sales › TDS Deducted by Customers).
+attachments.register("form_16a", _form_16a, "Form 16A", entry=False)

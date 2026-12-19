@@ -11608,7 +11608,7 @@ export const MANUAL: Chapter[] = [
             lists, for the "Quarter" picked, the TDS customers held back on our
             receipts ("TDS Deducted" on the Receipt): "Customer · TAN",
             "Invoice", "Invoice ₹", "Receipt", "Section", "TDS in Receipt ₹",
-            "26AS ₹" and "26AS". It is for the Accounts role and the Owner.
+            "26AS ₹", "26AS" and "Form 16A". It is for the Accounts role and the Owner.
           </li>
           <li>
             "Upload Form 26AS text file…" takes our Form 26AS for the year from
@@ -11639,6 +11639,19 @@ export const MANUAL: Chapter[] = [
             or O in 26AS), the biggest amounts not in 26AS, wrong sections,
             customers without a TAN and 26AS lines not in our books. The TDS
             Receivable entry is posted by the Receipt, not by this report.
+          </li>
+          <li>
+            "Form 16A" shows whether the customer gave its TDS certificate for
+            the quarter: "16A ✓" with its number, or "Missing". "Received…"
+            records the "Certificate No", "TDS on Certificate ₹" and "Received
+            On"; after "Save" add the certificate PDF in its "Attachments" box
+            ("Remove" takes back one marked by mistake, once its files are
+            removed). "Ask for 16A" opens a mail to the customer listing the
+            receipts and TDS of the quarter; it goes from the company's mailbox
+            when you press "Send" and is noted in the customer's Activity. The
+            "Form 16A" box counts certificates received, "By Quarter" shows
+            "16A Received" for each quarter, and "Watch" names past quarters
+            with certificates missing.
           </li>
         </ul>
         <h3>E-invoice and E-way Bill Status</h3>

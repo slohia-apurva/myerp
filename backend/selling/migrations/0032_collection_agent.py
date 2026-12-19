@@ -11,7 +11,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("core", "0122_collection_agent"),
-        ("selling", "0030_form26as"),
+        ("selling", "0031_form16a"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
