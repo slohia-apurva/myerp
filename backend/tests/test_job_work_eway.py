@@ -1,0 +1,128 @@
+"""Job work e-way bill (Sidharth, 2026-12-19, preview mockups/job-work-eway/1): the
+invoice carries the SAC and our charge; the goods go on the Delivery Challan with
+their Delivery HSN and no tax, and get their own e-way bill on it (Outward, Job
+Work, Delivery Challan), valued at our charge."""
+
+import datetime
+import json
+from unittest import mock
+
+import pytest
+
+from core import gst_portal
+from core.models import Item
+from selling.models import SalesInvoice
+from tenancy.context import use_tenant
+from tests.test_delivery_notes import books  # noqa: F401
+from tests.test_sales_invoices import sales_ledger, sent_note
+from tests.test_sales_orders import call, owner, seller, world  # noqa: F401
+
+pytestmark = [pytest.mark.django_db(databases="__all__"), pytest.mark.usefixtures("hsn_list")]
+
+
+def job_work_invoice(client, w, submit=True):
+    sales_ledger(w)
+    note = sent_note(client, w)
+    with use_tenant(w["tenant"]):
+        Item.objects.filter(pk=w["tea"]).update(
+            item_type=Item.SERVICE, hsn="998818", delivery_hsn="09024040", maintain_stock=True
+        )
+    inv = call(client, "post", f"delivery-notes/{note['id']}/invoice/", {}).json()
+    if submit:
+        done = call(client, "post", f"sales-invoices/{inv['id']}/submit/", {})
+        assert done.status_code == 200, done.json()
+        inv = done.json()
+    return inv, note
+
+
+def test_invoice_shows_the_goods_on_the_challan(seller, books):  # noqa: F811
+    inv, note = job_work_invoice(seller, books)
+    box = inv["job_work"]
+    assert box["needed"] is True and box["sub_type"] == "Job Work"
+    assert [c["number"] for c in box["challans"]] == [note["number"]]
+    line = box["lines"][0]
+    assert line["hsn"] == "09024040"
+    # Our charge only: the invoice line's taxable value, no tax.
+    assert line["value"] == inv["lines"][0]["taxable"] == box["total"]
+
+
+def test_goods_invoice_has_no_job_work_box(seller, books):  # noqa: F811
+    sales_ledger(books)
+    note = sent_note(seller, books)
+    inv = call(seller, "post", f"delivery-notes/{note['id']}/invoice/", {}).json()
+    assert inv["job_work"] is None
+
+
+def test_eway_bill_file_for_the_portal(seller, books):  # noqa: F811
+    inv, note = job_work_invoice(seller, books)
+    got = seller.get(f"/api/v1/sales-invoices/{inv['id']}/eway-json/", HTTP_HOST="alpha.localhost")
+    assert got.status_code == 200, got.content
+    data = json.loads(got.content)
+    assert data["version"] and len(data["billLists"]) == 1
+    bill = data["billLists"][0]
+    assert (bill["supplyType"], bill["subSupplyType"], bill["docType"]) == ("O", 4, "CHL")
+    assert bill["docNo"] == note["number"]
+    assert bill["transType"] in (1, 2, 3, 4) and "transactionType" not in bill
+    assert bill["userGstin"] == bill["fromGstin"]
+    taxable = float(inv["lines"][0]["taxable"])
+    assert bill["totalValue"] == bill["totInvValue"] == taxable
+    assert bill["cgstValue"] == bill["sgstValue"] == bill["igstValue"] == 0
+    row = bill["itemList"][0]
+    assert (row["hsnCode"], row["taxableAmount"], row["igstRate"]) == ("09024040", taxable, 0)
+    assert "cessNonAdvol" in row
+
+
+def test_eway_bill_file_needs_submit_and_job_work(seller, books):  # noqa: F811
+    inv, _note = job_work_invoice(seller, books, submit=False)
+    url = f"/api/v1/sales-invoices/{inv['id']}/eway-json/"
+    assert seller.get(url, HTTP_HOST="alpha.localhost").status_code == 400
+
+
+def test_challan_print_shows_nil_tax(seller, books):  # noqa: F811
+    _inv, note = job_work_invoice(seller, books)
+    got = seller.get(
+        f"/api/v1/delivery-notes/{note['id']}/pdf/?layout=challan", HTTP_HOST="alpha.localhost"
+    )
+    assert got.status_code == 200
+    shown = call(seller, "get", f"delivery-notes/{note['id']}/").json()
+    assert shown["lines"][0]["job_work"] is True
+
+
+def test_make_eway_bill_through_the_portal(seller, books):  # noqa: F811
+    inv, _note = job_work_invoice(seller, books)
+    facts = {
+        "eway_bill_no": "331009876543",
+        "eway_bill_date": datetime.datetime(2026, 12, 19, 11, 40, tzinfo=gst_portal.IST),
+        "eway_valid_until": datetime.datetime(2026, 12, 20, 23, 59, tzinfo=gst_portal.IST),
+    }
+    sent = {}
+
+    def make(login, body):
+        sent.update(body)
+        return facts
+
+    with (
+        mock.patch("selling.einvoice_api._login", return_value=object()),
+        mock.patch.object(gst_portal, "make_eway", side_effect=make),
+        mock.patch("selling.einvoice_api._pdfs", return_value=""),
+    ):
+        got = call(seller, "post", f"sales-invoices/{inv['id']}/portal/make-eway/", {})
+    assert got.status_code == 200, got.json()
+    assert got.json()["eway_bill_no"] == "331009876543"
+    assert sent["transactionType"] in (1, 2, 3, 4) and sent["subSupplyType"] == 4
+    with use_tenant(books["tenant"]):
+        assert SalesInvoice.objects.get(pk=inv["id"]).eway_bill_no == "331009876543"
+    again = call(seller, "post", f"sales-invoices/{inv['id']}/portal/make-eway/", {})
+    assert again.status_code == 400
+
+
+def test_status_report_counts_job_work_as_needing_an_eway_bill(seller, books):  # noqa: F811
+    from selling.einvoice_status import NEEDED, UNDER, facts
+
+    inv, _note = job_work_invoice(seller, books)
+    with use_tenant(books["tenant"]):
+        company = SalesInvoice.objects.get(pk=inv["id"]).company
+        day = SalesInvoice.objects.get(pk=inv["id"]).invoice_date
+        rows = facts(company, day, day, {}, datetime.datetime.now(gst_portal.IST))
+    mine = [r for r in rows if r["kind"] == "invoice" and r["id"] == inv["id"]]
+    assert mine and mine[0]["eway"] in (NEEDED, UNDER)

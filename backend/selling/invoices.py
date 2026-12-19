@@ -333,6 +333,10 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
         from selling.invoice_pallets import load_out
 
         data["pallet_load"] = load_out(inv)
+        # Job work: the goods' own challan and e-way bill (selling/job_work_eway.py).
+        from selling import job_work_eway
+
+        data["job_work"] = job_work_eway.out(inv)
     if lines:
         from selling.credit_notes import invoice_credited
 

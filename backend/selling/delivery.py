@@ -44,7 +44,7 @@ from posting import accounts, service
 from posting import api as posting_api
 from posting.models import StockLot
 from posting.service import GLLine, StockLine, Voucher
-from selling import export_licences, pallets, picking, stock
+from selling import export_licences, job_work_eway, pallets, picking, stock
 from selling.api import _company, _split, order_status
 from selling.models import (
     DeliveryNote,
@@ -136,6 +136,9 @@ def _line_out(ln: DeliveryNoteLine, note: DeliveryNote) -> dict:
         # The goods code goes on the challan and the e-way bill (a job-work
         # service keeps its goods code apart).
         "hsn": ln.item.delivery_hsn or ln.item.hsn,
+        # Job work (2026-12-19): the goods go back with no tax on the challan;
+        # the GST is on the invoice, on our charge (selling/job_work_eway.py).
+        "job_work": job_work_eway.is_job_work(ln.item),
         "unit_name": _unit_name(ln.unit),
         "stock_unit_name": _unit_name(ln.item.stock_unit),
         "factor": picking.plain(factor),
@@ -1251,6 +1254,7 @@ class NotePdfView(APIView):
             else:
                 sheets_first = []
         else:
+            # Job work lines: our charge as the value, no tax (it is on the invoice).
             rows = [
                 [
                     str(ln["position"]),
@@ -1259,14 +1263,17 @@ class NotePdfView(APIView):
                     f"{ln['qty']} {ln['unit_name']}",
                     ln["rate"],
                     ln["taxable"],
-                    f"{ln['gst_rate']}%",
-                    ln["amount"],
+                    "Nil (job work)" if ln["job_work"] else f"{ln['gst_rate']}%",
+                    ln["taxable"] if ln["job_work"] else ln["amount"],
                 ]
                 for ln in lines
             ]
             gst = "IGST" if data["interstate"] else "CGST + SGST"
             taxable = sum((Decimal(ln["taxable"]) for ln in lines), Decimal("0"))
-            value = sum((Decimal(ln["amount"]) for ln in lines), Decimal("0"))
+            value = sum(
+                (Decimal(ln["taxable" if ln["job_work"] else "amount"]) for ln in lines),
+                Decimal("0"),
+            )
             rows.append(
                 ["", "Total", "", "", "", str(taxable), f"{gst} {value - taxable}", str(value)]
             )
@@ -1277,6 +1284,12 @@ class NotePdfView(APIView):
                 "text": [2],
             }
             title = f"Delivery Challan {data['number'] or 'Draft'}"
+            if lines and all(ln["job_work"] for ln in lines):
+                title += " · Job Work"
+                billed = (data.get("invoice") or {}).get("number")
+                scope += " · Goods sent back after job work; the job charge and its GST are on " + (
+                    f"Sales Invoice {billed}" if billed else "the Sales Invoice"
+                )
         sheets = [*sheets_first, sheet] if packing else [sheet]
         if request.query_params.get("layout") == "office":  # with our postings
             from posting import print_postings

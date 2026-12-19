@@ -22,6 +22,7 @@ from selling import (
     invoice_pallets,
     invoices,
     item_analysis,
+    job_work_eway,
     material_requests,
     not_sent,
     note_register,
@@ -475,6 +476,16 @@ urlpatterns = [
         "sales-invoices/<int:pk>/ledger-posting/",
         invoices.InvoiceLedgerPostingView.as_view(),
         name="sales-invoice-posting",
+    ),
+    path(
+        "sales-invoices/<int:pk>/eway-json/",
+        job_work_eway.EwayFileView.as_view(),
+        name="sales-invoice-eway-json",
+    ),
+    path(
+        "sales-invoices/<int:pk>/portal/make-eway/",
+        job_work_eway.EwayMakeView.as_view(),
+        name="sales-invoice-portal-make-eway",
     ),
     path(
         "sales-invoices/<int:pk>/json/",
