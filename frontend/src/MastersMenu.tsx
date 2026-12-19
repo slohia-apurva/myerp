@@ -552,7 +552,11 @@ export function ReportsMenu(props: {
               `#/companies/${id}/einvoice-eway-status`,
               !!props.sales,
             ],
-            ["TDS Deducted by Customers", "", !!props.sales],
+            [
+              "TDS Deducted by Customers",
+              `#/companies/${id}/tds-deducted-by-customers`,
+              !!props.sales,
+            ],
           ],
         ],
         ["MIS", [["Sales MIS", `#/companies/${id}/sales-mis`, !!props.sales]]],
