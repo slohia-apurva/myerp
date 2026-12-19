@@ -384,6 +384,9 @@ const ExpensesAgainstBillsPage = lazy(() =>
     default: m.ExpensesAgainstBillsPage,
   })),
 );
+const StockAgeingPage = lazy(() =>
+  import("./StockAgeing").then((m) => ({ default: m.StockAgeingPage })),
+);
 const BatchCostPage = lazy(() =>
   import("./BatchCost").then((m) => ({ default: m.BatchCostPage })),
 );
@@ -540,6 +543,7 @@ const REPORTS = [
   "stock-summary",
   "stock-ledger",
   "batch-cost",
+  "stock-ageing",
   "item-setup-check",
   "customer-item-stock",
   "customer-item-summary",
@@ -1240,6 +1244,11 @@ function Shell({
             sub === "stock-summary" &&
             canSeeStock ? (
             <StockSummaryPage key={id} companyId={id} />
+          ) : page === "companies" &&
+            id &&
+            sub === "stock-ageing" &&
+            canSeeStock ? (
+            <StockAgeingPage key={id} companyId={id} />
           ) : page === "companies" &&
             id &&
             sub === "batch-cost" &&

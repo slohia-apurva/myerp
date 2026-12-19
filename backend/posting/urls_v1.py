@@ -1,6 +1,7 @@
 from django.urls import path
 
 from posting import (
+    ageing,
     api,
     books,
     connections,
@@ -41,6 +42,16 @@ urlpatterns = [
         "companies/<int:pk>/stock-summary/",
         reports.StockSummaryView.as_view(),
         name="stock-summary",
+    ),
+    path(
+        "companies/<int:pk>/stock-ageing/",
+        ageing.StockAgeingView.as_view(),
+        name="stock-ageing",
+    ),
+    path(
+        "companies/<int:pk>/stock-ageing/pdf/",
+        ageing.StockAgeingPdfView.as_view(),
+        name="stock-ageing-pdf",
     ),
     path(
         "companies/<int:pk>/stock-ledger/",

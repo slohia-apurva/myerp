@@ -7450,3 +7450,53 @@ table.report tr.ledger-free td {
   color: var(--deep-green);
   background: var(--mint);
 }
+
+/* Stock Ageing (Sidharth, 2026-12-19, preview mockups/stock-ageing/1). */
+.ageing-stats .stat-value {
+  font-size: 18px;
+}
+.ageing-boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+@media (min-width: 1280px) {
+  .ageing-boxes {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+.ageing-boxes > * {
+  min-width: 0;
+}
+.ageing-chart {
+  max-width: 560px;
+}
+.ageing-bar {
+  cursor: pointer;
+}
+.ageing-legend span {
+  margin-right: 14px;
+  white-space: nowrap;
+}
+.ageing-legend i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+table.report.ageing-stores td,
+table.report.ageing-stores th {
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+table.report.pick.ageing-oldest td.nowrap {
+  white-space: nowrap;
+}
+.ageing-narrowed {
+  align-self: flex-end;
+  margin: 0 0 8px;
+}

@@ -10188,6 +10188,49 @@ export const MANUAL: Chapter[] = [
             until it is delivered or issued.
           </li>
         </ul>
+        <h3>Stock Ageing</h3>
+        <ul>
+          <li>
+            Shows how old the stock is on the "As On" day, valued at what it
+            cost (FIFO), so slow and old stock can be cleared first. "Store",
+            "Item Group" (with its sub-groups) and "Brand" narrow it.
+          </li>
+          <li>
+            Age counts from the day the stock first came in: a batch from its
+            first Goods Receipt, Production Entry or Opening Stock. Moving it
+            to another store with a Stock Transfer keeps that day. Stock with no
+            batch is taken as the newest of what came in, because the oldest
+            goes out first. A customer's own goods are left out.
+          </li>
+          <li>
+            The four figures at the top: "FIFO Stock Value ₹" (the same total
+            as Stock Summary on that day), "Value Older Than 180 Days ₹",
+            "Weighted Average Age" (each line's age weighted by its value) and
+            "Slow Moving Items": items with stock older than "Slow Moving
+            After" (90 days to start) and nothing gone out of the store(s)
+            shown in those days.
+          </li>
+          <li>
+            "Value by Age" shows the stock in five age groups: 0–30, 31–60,
+            61–90, 91–180 and 180+ days (red). "By Store" splits each store the
+            same way, with its average age and the part older than 180 days.
+            Click a bar, a store's name or one of its figures to list just that
+            stock under "Oldest Stock"; "Show All" brings back the rest.
+          </li>
+          <li>
+            "Oldest Stock" lists each item, batch and store, oldest first: the
+            day it came in, its age, quantity, value, "Last Stock Out" (the
+            last sale, issue to production or transfer out of the item), "Best
+            Before" and a "Status": "Past Best Before", "Best Before Soon"
+            (within 60 days), "No Stock Out" or "Slow Moving". The "Status"
+            picker shows one kind only. Click the item to open it, the batch
+            to trace it, and the value to open its Stock Ledger.
+          </li>
+          <li>
+            "Actions ▾" prints or downloads both tables as a PDF, or exports
+            them to Excel.
+          </li>
+        </ul>
         <h3>Batch Cost</h3>
         <ul>
           <li>

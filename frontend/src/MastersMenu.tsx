@@ -259,6 +259,7 @@ export function ReportsMenu(props: {
       [
         ["Stock Summary", `#/companies/${id}/stock-summary`, props.stock],
         ["Stock Ledger", `#/companies/${id}/stock-ledger`, props.stock],
+        ["Stock Ageing", `#/companies/${id}/stock-ageing`, props.stock],
         ["Batch Cost", `#/companies/${id}/batch-cost`, props.stock],
         ["Item Setup Check", `#/companies/${id}/item-setup-check`, props.stock],
         [
