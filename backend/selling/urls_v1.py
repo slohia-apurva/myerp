@@ -271,6 +271,7 @@ urlpatterns = [
     ),
     path("receipts/<int:pk>/", receipts.ReceiptDetailView.as_view(), name="receipt"),
     path("receipts/<int:pk>/cancel/", receipts.ReceiptCancelView.as_view(), name="receipt-cancel"),
+    path("receipts/<int:pk>/firc/", receipts.ReceiptFircView.as_view(), name="receipt-firc"),
     path(
         "receipts/<int:pk>/ledger-posting/",
         receipts.ReceiptPostingView.as_view(),
