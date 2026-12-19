@@ -243,7 +243,8 @@ class PartySerializer(serializers.ModelSerializer):
     companies = serializers.SerializerMethodField()
     gstin = serializers.CharField(max_length=15, allow_blank=True, required=False)
     pan = serializers.CharField(max_length=10, allow_blank=True, required=False)
-    validate_gstin = validate_pan = staticmethod(_upper)
+    tan = serializers.CharField(max_length=10, allow_blank=True, required=False)
+    validate_gstin = validate_pan = validate_tan = staticmethod(_upper)
     # Each company's own salesman (customers) or purchaser (suppliers), kept
     # on its ledger; LedgerSerializer adds both to the output.
     salesman = serializers.PrimaryKeyRelatedField(
@@ -321,6 +322,7 @@ class PartySerializer(serializers.ModelSerializer):
             "gst_type",
             "gstin",
             "pan",
+            "tan",
             "deductee_type",
             "transporter_declaration",
             "forward_charge",

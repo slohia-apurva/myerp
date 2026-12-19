@@ -89,6 +89,8 @@ export type Party = PartyExport & {
   gst_type: string;
   gstin: string;
   pan: string;
+  /** A customer's TAN: finds its TDS in our Form 26AS (Reports › Sales › TDS Deducted by Customers). */
+  tan?: string;
   /** TDS as a supplier: blank deductee type is read from the PAN. */
   deductee_type?: string;
   /** A transporter with the 194C declaration: no TDS on its freight (code "T"). */
@@ -794,6 +796,12 @@ export function PartyFields({
             <Locked on={isLocked(p.lock, "pan")}>
               <input value={p.pan} maxLength={10} onChange={(e) => set({ pan: e.target.value.toUpperCase() })} />
             </Locked>
+          </label>
+        )}
+        {!overseas && !supplier && (
+          <label>
+            TAN
+            <input value={p.tan ?? ""} maxLength={10} placeholder="If the customer deducts TDS" onChange={(e) => set({ tan: e.target.value.toUpperCase() })} />
           </label>
         )}
       </div>

@@ -235,6 +235,11 @@ const SalesMisPage = lazy(() =>
     default: m.SalesMisPage,
   })),
 );
+const TdsDeductedByCustomersPage = lazy(() =>
+  import("./TdsDeductedByCustomers").then((m) => ({
+    default: m.TdsDeductedByCustomersPage,
+  })),
+);
 const CustomersGoneQuietPage = lazy(() =>
   import("./CustomersGoneQuiet").then((m) => ({
     default: m.CustomersGoneQuietPage,
@@ -547,6 +552,7 @@ const REPORTS = [
   "payment-due-cash-inflow",
   "einvoice-eway-status",
   "customers-gone-quiet",
+  "tds-deducted-by-customers",
   "sales-mis",
   "sales-price-history",
   "gross-margin",
@@ -1029,6 +1035,10 @@ function Shell({
             canSeeSales ? (
             <EinvoiceEwayStatusPage key={id} companyId={id} />
           ) : page === "companies" &&
+            id &&
+            sub === "tds-deducted-by-customers" &&
+            canSeeBooks ? (
+            <TdsDeductedByCustomersPage key={id} companyId={id} />          ) : page === "companies" &&
             id &&
             sub === "customers-gone-quiet" &&
             canSeeSales ? (
