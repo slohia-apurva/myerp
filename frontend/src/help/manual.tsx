@@ -4060,6 +4060,10 @@ export const MANUAL: Chapter[] = [
               'For an overseas party: its VAT number, ABN, organisation number, LEI, EIN or other tax number, as it gives it. "Fetch details" checks it where a free register exists.',
             ],
             [
+              "TAN",
+              'A customer that deducts TDS when paying us: its TAN, as in our Form 26AS. Reports › Sales › "TDS Deducted by Customers" finds the customer in 26AS by it; a 26AS upload fills it in when the 26AS name is the customer\'s name.',
+            ],
+            [
               "Credit limit",
               "This company's limit for the party. Leave blank for no limit.",
             ],
@@ -11245,7 +11249,7 @@ export const MANUAL: Chapter[] = [
           reports sit in groups, each opening its own list to the right:
           "Orders and Despatch" (Pending Sales Orders, Pending Despatch, Sales Order Tracker, Order, Delivery and Bill Match),
           "Registers" (Sales Register, Sales Returns and Credit Notes), "Item-wise" (Item-wise Sales Analysis, Gross Margin, Sales Price History, Rate Variance), "Customer-wise" (Customer-wise Sales Summary, Customers Gone Quiet), "Salesman-wise" (Salesman-wise Sales and Commission),
-          "Receivables" (Accounts Receivable, Payment Due and Cash Inflow), "GST and E-invoice" (GSTR-1 Return, E-invoice and E-way Bill Status) and "MIS" (Sales MIS).
+          "Receivables" (Accounts Receivable, Payment Due and Cash Inflow), "GST and E-invoice" (GSTR-1 Return, E-invoice and E-way Bill Status, TDS Deducted by Customers) and "MIS" (Sales MIS).
           A report shown greyed with "(coming next)" is not built yet. For
           example, Reports › Sales › Orders and Despatch › "Pending Sales
           Orders". These reports show the company picked at the top right.
@@ -11524,6 +11528,46 @@ export const MANUAL: Chapter[] = [
             bought in 3 or more months but not in the last 90 days) and "New"
             customers (first order this quarter). "Schedule Email…" mails it,
             for example weekly to each salesman.
+          </li>
+        </ul>
+        <h3>TDS Deducted by Customers</h3>
+        <ul>
+          <li>
+            Reports › Sales › GST and E-invoice › "TDS Deducted by Customers"
+            lists, for the "Quarter" picked, the TDS customers held back on our
+            receipts ("TDS Deducted" on the Receipt): "Customer · TAN",
+            "Invoice", "Invoice ₹", "Receipt", "Section", "TDS in Receipt ₹",
+            "26AS ₹" and "26AS". It is for the Accounts role and the Owner.
+          </li>
+          <li>
+            "Upload Form 26AS text file…" takes our Form 26AS for the year from
+            TRACES (View Tax Credit (Form 26AS), "View As Text", "Export as
+            Text"): the .txt, or its zip when the password is the date of
+            incorporation. A new upload for the same year replaces the last.
+            Only Part I (TDS other than salary) is read.
+          </li>
+          <li>
+            A customer is found in 26AS by the "TAN" on its ledger (beside
+            "PAN"). If a customer has no TAN and the 26AS deductor's name is
+            the customer's name, the upload fills the TAN in and says so.
+          </li>
+          <li>
+            Each receipt line is paired with one 26AS line of the customer:
+            "In 26AS ✓" (same amount within ₹1), "In 26AS, other section"
+            (same amount, another section), "Amount differs" (another amount in
+            the same quarter) or "Not in 26AS" (ask the customer to file or
+            correct its TDS return). A 26AS line with no receipt shows as "Not
+            in our books": record the TDS on the customer's receipt. "No TAN"
+            means the customer needs its TAN first.
+          </li>
+          <li>
+            The boxes at the top: "TDS Deducted ₹", "In 26AS ₹", "Not in 26AS
+            ₹" and "Claimable ₹" (paired lines booked F, final, in 26AS: the
+            credit our income tax return can take). "By Quarter" shows the
+            year's four quarters; "Watch" names TDS not deposited (booked U, P
+            or O in 26AS), the biggest amounts not in 26AS, wrong sections,
+            customers without a TAN and 26AS lines not in our books. The TDS
+            Receivable entry is posted by the Receipt, not by this report.
           </li>
         </ul>
         <h3>E-invoice and E-way Bill Status</h3>

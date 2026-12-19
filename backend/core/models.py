@@ -1533,6 +1533,9 @@ class Party(models.Model):
     gst_type = models.CharField(max_length=15, choices=GST_TYPES, default=UNREGISTERED)
     gstin = models.CharField(max_length=15, blank=True, validators=[india.validate_gstin])
     pan = models.CharField(max_length=10, blank=True, validators=[india.validate_pan])
+    # The TAN a customer deducts TDS under: it finds the customer's lines in our
+    # Form 26AS (selling.tds_customers). Filled from 26AS when the name matches.
+    tan = models.CharField(max_length=10, blank=True, validators=[india.validate_tan])
     # The state of the party's main (billing) address; it decides the place of
     # supply. Blank for overseas parties.
     state_code = models.CharField(max_length=2, blank=True, validators=[india.validate_state_code])

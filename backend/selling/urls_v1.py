@@ -41,6 +41,7 @@ from selling import (
     sales_reports,
     salesman_sales,
     scan_picking,
+    tds_customers,
 )
 
 urlpatterns = [
@@ -82,6 +83,21 @@ urlpatterns = [
         "companies/<int:pk>/sales-mis/pdf/",
         sales_mis.SalesMisPdfView.as_view(),
         name="sales-mis-pdf",
+    ),
+    path(
+        "companies/<int:pk>/tds-deducted-by-customers/",
+        tds_customers.TdsCustomersView.as_view(),
+        name="tds-deducted-by-customers",
+    ),
+    path(
+        "companies/<int:pk>/tds-deducted-by-customers/upload/",
+        tds_customers.Form26asUploadView.as_view(),
+        name="tds-deducted-by-customers-upload",
+    ),
+    path(
+        "companies/<int:pk>/tds-deducted-by-customers/pdf/",
+        tds_customers.TdsCustomersPdfView.as_view(),
+        name="tds-deducted-by-customers-pdf",
     ),
     path(
         "companies/<int:pk>/customers-gone-quiet/",

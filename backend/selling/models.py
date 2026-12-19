@@ -1168,3 +1168,50 @@ class ReceiptLine(models.Model):
 
     def __str__(self) -> str:
         return f"{self.invoice_id or self.opening_bill_id}: {self.amount} + TDS {self.tds}"
+
+
+class Form26asFile(models.Model):
+    """The company's Form 26AS (tax credit statement) for one financial year, as
+    the text file downloaded from TRACES. A new upload for the year replaces it.
+    Its Part I lines are the TDS customers reported deducting from us
+    (selling.tds_customers)."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="form26as_files")
+    year_start = models.DateField()  # 1 April of the financial year
+    pan = models.CharField(max_length=10, blank=True)
+    file_name = models.CharField(max_length=200, blank=True)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    uploaded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-year_start"]
+        constraints = [
+            models.UniqueConstraint("company", "year_start", name="form26as_file_unique")
+        ]
+
+    def __str__(self) -> str:
+        return f"26AS {self.company_id} {self.year_start:%Y}"
+
+
+class Form26asLine(models.Model):
+    """One Part I line of a Form 26AS: TDS one deductor (by TAN) reported."""
+
+    file = models.ForeignKey(Form26asFile, on_delete=models.CASCADE, related_name="lines")
+    deductor = models.CharField(max_length=200)
+    tan = models.CharField(max_length=10)
+    section = models.CharField(max_length=12, blank=True)
+    txn_date = models.DateField()
+    booking = models.CharField(max_length=2, blank=True)  # F final, U unmatched, P provisional…
+    booked_on = models.DateField(null=True, blank=True)
+    paid = models.DecimalField(**MONEY, default=Decimal("0"))  # amount paid or credited
+    tds = models.DecimalField(**MONEY, default=Decimal("0"))
+    deposited = models.DecimalField(**MONEY, default=Decimal("0"))
+
+    class Meta:
+        ordering = ["txn_date", "pk"]
+        indexes = [models.Index(fields=["file", "tan"])]
+
+    def __str__(self) -> str:
+        return f"{self.tan} {self.txn_date} {self.tds}"
