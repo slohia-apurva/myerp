@@ -5,6 +5,7 @@ from selling import (
     bill_and_hold,
     cash_inflow,
     collection_schedule,
+    collections,
     credit_notes,
     customer_mail,
     customer_summary,
@@ -50,6 +51,39 @@ urlpatterns = [
         "collection-schedule/",
         collection_schedule.ScheduleView.as_view(),
         name="collection-schedule",
+    ),
+    path(
+        "companies/<int:pk>/collections/", collections.CollectionsView.as_view(), name="collections"
+    ),
+    path(
+        "companies/<int:pk>/collections/<int:ledger>/",
+        collections.CustomerView.as_view(),
+        name="collections-customer",
+    ),
+    path(
+        "companies/<int:pk>/collections/<int:ledger>/calls/",
+        collections.CallView.as_view(),
+        name="collections-call",
+    ),
+    path(
+        "companies/<int:pk>/collections/<int:ledger>/disputes/",
+        collections.DisputeView.as_view(),
+        name="collections-dispute",
+    ),
+    path(
+        "companies/<int:pk>/collections/<int:ledger>/disputes/<int:dispute>/clear/",
+        collections.ClearDisputeView.as_view(),
+        name="collections-dispute-clear",
+    ),
+    path(
+        "companies/<int:pk>/collections/<int:ledger>/pause/",
+        collections.PauseView.as_view(),
+        name="collections-pause",
+    ),
+    path(
+        "companies/<int:pk>/collections/<int:ledger>/email/",
+        collections.EmailNowView.as_view(),
+        name="collections-email",
     ),
     path(
         "companies/<int:pk>/collection-schedule/preview/",

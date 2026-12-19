@@ -255,6 +255,9 @@ const EinvoiceEwayStatusPage = lazy(() =>
     default: m.EinvoiceEwayStatusPage,
   })),
 );
+const CollectionsPage = lazy(() =>
+  import("./Collections").then((m) => ({ default: m.CollectionsPage })),
+);
 const PaymentDueCashInflowPage = lazy(() =>
   import("./PaymentDueCashInflow").then((m) => ({
     default: m.PaymentDueCashInflowPage,
@@ -556,6 +559,7 @@ const REPORTS = [
   "order-delivery-bill-match",
   "salesman-sales",
   "payment-due-cash-inflow",
+  "collections",
   "einvoice-eway-status",
   "customers-gone-quiet",
   "tds-deducted-by-customers",
@@ -1060,7 +1064,13 @@ function Shell({
             id &&
             sub === "payment-due-cash-inflow" &&
             canSeeSales ? (
-            <PaymentDueCashInflowPage key={id} companyId={id} />          ) : page === "companies" &&
+            <PaymentDueCashInflowPage key={id} companyId={id} />
+          ) : page === "companies" &&
+            id &&
+            sub === "collections" &&
+            canSeeSales ? (
+            <CollectionsPage key={id} companyId={id} />
+          ) : page === "companies" &&
             id &&
             sub === "salesman-sales" &&
             canSeeSales ? (

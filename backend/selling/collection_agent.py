@@ -11,8 +11,10 @@ most one mail a day, listing all its bills due by then (never one mail per
 bill), less any advance it has with us. When the oldest bill is paid the steps
 count again from the next one.
 
-Left out: customers owing less than `min_due` after advances, and customers whose
-ledger is ticked "No Automatic Collection Mails". The mail uses the step's mail
+Left out: customers owing less than `min_due` after advances, customers whose
+ledger is ticked "No Automatic Collection Mails", customers paused on the
+Collections screen, customers with a promise to pay not yet due, and bills in
+dispute (selling/collections.py). The mail uses the step's mail
 template (else the default "Payment Reminder to Customer" one), goes from the
 company's mailbox to the customer's accounts contacts, with a copy to its
 salesman, and attaches the Outstanding Bills PDF when the template says so.
@@ -37,7 +39,16 @@ from core.models import Company, Ledger, MailTemplate
 from core.notifications import notify, people_with_roles
 from core.printout import indian
 from selling import receivables
-from selling.models import CollectionMail, CollectionSchedule, CollectionStep
+from selling.models import (
+    BillDispute,
+    CollectionMail,
+    CollectionPause,
+    CollectionSchedule,
+    CollectionStep,
+    CreditNote,
+    PaymentPromise,
+    Receipt,
+)
 
 # The steps a new schedule starts with (preview collection-agent/3): days, before
 # the due date?, template name.
@@ -115,8 +126,19 @@ class Owed:
         return sum((Decimal(x["amount"]) for x in self.lines(upto)), ZERO)
 
 
-def owed(company: Company, today: date, customer: int | None = None) -> list[Owed]:
-    """Every customer of the company with a bill still to be paid."""
+def disputed_keys(company: Company) -> set[str]:
+    return set(
+        BillDispute.objects.filter(company=company, cleared_at__isnull=True).values_list(
+            "bill_key", flat=True
+        )
+    )
+
+
+def owed(
+    company: Company, today: date, customer: int | None = None, keep_disputed: bool = False
+) -> list[Owed]:
+    """Every customer of the company with a bill still to be paid. Bills in
+    dispute are left out unless `keep_disputed`."""
     a = receivables.Asked(
         as_on=today,
         by_bill=False,
@@ -127,7 +149,10 @@ def owed(company: Company, today: date, customer: int | None = None) -> list[Owe
         over_limit=False,
     )
     by: dict[int, Owed] = {}
+    skip = set() if keep_disputed else disputed_keys(company)
     for b in receivables.open_bills(company, a):
+        if b.key in skip:
+            continue
         o = by.get(b.supplier.pk)
         if o is None:
             o = by[b.supplier.pk] = Owed(customer=b.supplier)
@@ -314,7 +339,7 @@ def _statement(company: Company, ledger: Ledger, today: date):
 
 
 def send_one(
-    company: Company, o: Owed, step: dict, schedule: CollectionSchedule, today: date
+    company: Company, o: Owed, step: dict, schedule: CollectionSchedule, today: date, by=None
 ) -> CollectionMail | None:
     """Mail the customer its bills for `step`; a row says what happened. None
     when there is nothing worth asking for."""
@@ -330,7 +355,7 @@ def send_one(
     if schedule.copy_salesman and boss and boss.lower() not in {x.lower() for x in to}:
         cc.append(boss)
     row = CollectionMail(
-        company=company, customer=o.customer, automatic=True, step=step["step"],
+        company=company, customer=o.customer, automatic=by is None, step=step["step"], by=by,
         anchor=o.anchor, template_name=t.name if t else "", sent_to=to, copy_to=cc,
         bills=lines, amount=due_now + o.advance,
     )  # fmt: skip
@@ -366,7 +391,7 @@ def send_one(
             .exists()
         )
         row.save()
-        if not told:
+        if not told and by is None:
             p = o.customer.salesman if o.customer.salesman_id else None
             users = [p.user] if p is not None and p.user_id else []
             users = users or people_with_roles(company, "accountant", "owner")
@@ -376,7 +401,7 @@ def send_one(
                 f"Payment reminder not sent: {o.customer.name}",
                 f"The {step['label']} to {o.customer.name} for {money(due_now)} due could "
                 f"not go: {failed}.\nIt will be tried again tomorrow.",
-                f"#/companies/{company.pk}/accounts-receivable?ledger={o.customer.pk}",
+                f"#/companies/{company.pk}/collections?open={o.customer.pk}",
             )
         return row
     row.save()
@@ -387,7 +412,7 @@ def preview(company: Company, today: date, schedule=None) -> list[dict]:
     """What the agent would send for this company today, without sending."""
     schedule = schedule or current()
     steps = list(schedule.steps.select_related("template"))
-    sent_today = _sent_today(today)
+    sent_today = _sent_today(today) | waiting(today)
     out = []
     for o in owed(company, today):
         if o.customer.no_auto_reminders or o.customer.pk in sent_today:
@@ -418,6 +443,20 @@ def preview(company: Company, today: date, schedule=None) -> list[dict]:
     return out
 
 
+def waiting(today: date) -> set[int]:
+    """Customers the agent does not mail today: paused, or with a promise to pay
+    whose date has not passed."""
+    from django.db.models import Q
+
+    paused = CollectionPause.objects.filter(ended_at__isnull=True).filter(
+        Q(until__isnull=True) | Q(until__gte=today)
+    )
+    promised = PaymentPromise.objects.filter(status=PaymentPromise.OPEN, pay_by__gte=today)
+    return set(paused.values_list("customer_id", flat=True)) | set(
+        promised.values_list("customer_id", flat=True)
+    )
+
+
 def _sent_today(today: date) -> set[int]:
     return set(
         CollectionMail.objects.filter(sent_at__date=today, failed="").values_list(
@@ -438,7 +477,7 @@ def run(now=None) -> tuple[int, int]:
     if not steps:
         return 0, 0
     sent = failed = 0
-    sent_today = _sent_today(today)
+    sent_today = _sent_today(today) | waiting(today)
     for company in Company.objects.order_by("id"):
         if "sales" not in company.modules:
             continue
@@ -466,3 +505,138 @@ def example(schedule: CollectionSchedule, steps) -> dict:
         "due": dmy(d),
         "dates": [{"on": dmy(x["on"]), "label": x["label"]} for x in plan(d, schedule, steps)],
     }
+
+
+# --- by hand ("Email Now") -----------------------------------------------------
+
+
+def send_now(company: Company, customer: Ledger, user, today: date) -> CollectionMail:
+    """Mail the customer its bills due today, now, with the template the
+    schedule would use next (else the default). It does not use up a step."""
+    from rest_framework.exceptions import ValidationError
+
+    schedule = current()
+    steps = list(schedule.steps.select_related("template"))
+    found = owed(company, today, customer=customer.pk)
+    if not found:
+        raise ValidationError({"detail": "Nothing is due from this customer."})
+    o = found[0]
+    fallen = [x for x in plan(o.anchor, schedule, steps) if x["on"] <= today]
+    step = {
+        "step": None,
+        "template": fallen[-1]["template"] if fallen else None,
+        "label": "payment reminder",
+    }
+    row = send_one(company, o, step, schedule, today, by=user)
+    if row is None:
+        raise ValidationError({"detail": "Nothing is due from this customer yet."})
+    if row.failed:
+        raise ValidationError({"detail": f"The mail could not go: {row.failed}."})
+    return row
+
+
+# --- the daily look at promises and disputes ---------------------------------
+
+
+def received_since(customer_id: int, start: date, end: date) -> Decimal:
+    """What came in from the customer between the two days: money, the TDS it
+    deducted and advances it set off."""
+    total = ZERO
+    for money_in, tds, used in Receipt.objects.filter(
+        customer_id=customer_id,
+        status=Receipt.SUBMITTED,
+        receipt_date__gte=start,
+        receipt_date__lte=end,
+    ).values_list("total", "tds_total", "advance_used"):
+        total += money_in + tds + used
+    return total
+
+
+def check_promises(today: date) -> tuple[int, int]:
+    """Mark promises whose date has passed Kept or Broken. A promise in parts
+    counts what came in since it was made against the parts due so far. A
+    broken one tells the salesman (else Accounts) by a bell. (kept, broken)."""
+    kept = broken = 0
+    due = (
+        PaymentPromise.objects.filter(status=PaymentPromise.OPEN, pay_by__lt=today)
+        .select_related("company", "customer__salesman__user")
+        .order_by("pay_by", "id")
+    )
+    for p in due:
+        siblings = PaymentPromise.objects.filter(
+            customer=p.customer, made_on=p.made_on, call=p.call, pay_by__lte=p.pay_by
+        ).exclude(status=PaymentPromise.REPLACED)
+        need = sum((x.amount for x in siblings), ZERO)
+        got = received_since(p.customer_id, p.made_on, p.pay_by)
+        p.received = min(got, need)
+        p.settled_on = today
+        if got >= need:
+            p.status = PaymentPromise.KEPT
+            kept += 1
+        else:
+            p.status = PaymentPromise.BROKEN
+            broken += 1
+        p.save(update_fields=["status", "received", "settled_on"])
+        if p.status == PaymentPromise.BROKEN:
+            person = p.customer.salesman if p.customer.salesman_id else None
+            users = [person.user] if person is not None and person.user_id else []
+            users = users or people_with_roles(p.company, "accountant", "owner")
+            notify(
+                users,
+                p.company,
+                f"Promise broken: {p.customer.name}",
+                f"{p.customer.name} promised Rs. {money(p.amount)} by {dmy(p.pay_by)}; "
+                f"Rs. {money(got)} came in.\nPlease call them today.",
+                f"#/companies/{p.company_id}/collections?open={p.customer_id}",
+            )
+    return kept, broken
+
+
+def clear_disputes(company: Company, today: date) -> int:
+    """End disputes the books have settled: a credit note against the bill, or
+    nothing left owing on it."""
+    disputes = list(BillDispute.objects.filter(company=company, cleared_at__isnull=True))
+    if not disputes:
+        return 0
+    open_keys = {
+        b.key for o in owed(company, today, keep_disputed=True) for b in o.bills if b.balance > 0
+    }
+    notes = {
+        f"si-{inv}": (number, day)
+        for inv, number, day in CreditNote.objects.filter(
+            company=company,
+            status=CreditNote.SUBMITTED,
+            invoice_id__in=[int(d.bill_key[3:]) for d in disputes if d.bill_key.startswith("si-")],
+        ).values_list("invoice_id", "number", "note_date")
+    }
+    ended = 0
+    now = timezone.now()
+    for d in disputes:
+        how = ""
+        note = notes.get(d.bill_key)
+        if note and note[1] >= timezone.localtime(d.at).date():
+            how = f"Credit Note {note[0]}"
+        elif d.bill_key not in open_keys:
+            how = "Bill settled"
+        if how:
+            d.cleared_at, d.cleared_how = now, how
+            d.save(update_fields=["cleared_at", "cleared_how"])
+            ended += 1
+    return ended
+
+
+def check_due(schedule: CollectionSchedule, now=None) -> bool:
+    now = timezone.localtime(now)
+    return now.hour >= schedule.send_hour and schedule.last_check_on != now.date()
+
+
+def daily_check(now=None) -> tuple[int, int]:
+    """Once a day, whether the mails are on or not: promises and disputes."""
+    today = timezone.localtime(now).date()
+    schedule = current()
+    CollectionSchedule.objects.filter(pk=schedule.pk).update(last_check_on=today)
+    kept, broken = check_promises(today)
+    for company in Company.objects.order_by("id"):
+        if "sales" in company.modules:
+            clear_disputes(company, today)
+    return kept, broken
