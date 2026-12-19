@@ -1163,6 +1163,26 @@ export const MANUAL: Chapter[] = [
           amount overdue; or a reminder mail could not be sent. A customer
           someone logged a call with in the last 7 days stays off the list.
         </p>
+        <h3>Suggest Hold</h3>
+        <p>
+          With "Suggest putting a customer On Hold" ticked, when a customer's
+          bill is the given number of days past due (60 to start) the Owner
+          gets a bell "Put … on hold?". It opens the customer on Collections,
+          where the Owner clicks "Hold" or "Not Now". The agent never holds a
+          customer by itself. "Not Now" asks again after 30 days if the bill is
+          still unpaid, and the question goes away by itself once nothing is
+          that late.
+        </p>
+        <h3>Salesman's Morning List</h3>
+        <p>
+          With "Mail each salesman their calls and promises due today" ticked,
+          every working day from the hour under "Send At" each salesman gets
+          one mail and a bell: "Please call" (their Call Today customers, with
+          the contact, the amount overdue and why), "Promised today", and how
+          many customers the agent mailed yesterday. Customers with no salesman
+          go to Accounts. It is sent even while the automatic customer mails
+          are switched off; a salesman with nothing to do that day gets none.
+        </p>
       </>
     ),
   },
@@ -1218,9 +1238,21 @@ export const MANUAL: Chapter[] = [
             with the "Outstanding Bills" PDF, from the company's mail account.
           </li>
         </ol>
+        <h3>On Hold for overdue payments</h3>
         <p>
-          The steps, the mails and the "Call Today When" rules are set in
-          Masters › Mail › "Collection schedule".
+          When the Owner is asked "Put … on hold?", the customer's panel shows
+          the question with "Hold" and "Not Now". "Hold" puts the customer On
+          Hold, the same hold as Party Verification: new sales orders, delivery
+          notes and invoices for it can be saved as drafts but not submitted,
+          and their screens show a red line saying it is held for overdue
+          payments. Receipts go on, and buying from the same party is not
+          stopped. When it has paid, the Owner clicks "Lift Hold" on its panel
+          (or "Lift Hold…" on the red line).
+        </p>
+        <p>
+          The steps, the mails, the "Call Today When" rules, Suggest Hold and
+          the salesman's morning list are set in Masters › Mail › "Collection
+          schedule".
         </p>
       </>
     ),
