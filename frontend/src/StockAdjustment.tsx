@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { useCallback, useEffect, useState } from "react";
 import { StockEntries } from "./StockEntries";
 import { api, ApiError, type SignedIn } from "./api";
@@ -896,7 +897,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                             <td>
                               {n === 0 && (
                                 <>
-                                  <b>{l.item_name}</b>
+                                  <ItemLink id={l.item} name={l.item_name} />
                                   <div className="small">
                                     {l.item_number}
                                     {l.hsn ? ` · HSN ${l.hsn}` : ""}

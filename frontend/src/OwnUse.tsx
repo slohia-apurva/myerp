@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { useCallback, useEffect, useState } from "react";
 import { StockEntries } from "./StockEntries";
 import { api, ApiError, type SignedIn } from "./api";
@@ -577,7 +578,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                       <tr key={l.id} id={`ou-line-${l.position}`}>
                         <td>{l.position}</td>
                         <td>
-                          <b>{l.item_name}</b>
+                          <ItemLink id={l.item} name={l.item_name} />
                         </td>
                         <td className="num">{l.qty}</td>
                         <td>{l.unit_name}</td>

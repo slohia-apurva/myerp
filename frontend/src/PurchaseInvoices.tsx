@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from "react";
 import { MadeBy, MadeByNote } from "./InPlace";
 import { HoldBanner, useHold } from "./HoldBanner";
@@ -817,7 +818,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
                         <tr key={l.receipt_line} className={differs ? "differs" : undefined}>
                           <td>{i + 1}</td>
                           <td className="po-item">
-                            <b>{l.item_name}</b>
+                            <ItemLink id={l.item} name={l.item_name} newTab />
                             <span className="small">
                               {l.item_number && `${l.item_number} · `}HSN {l.hsn}
                               {differs && ` · bill rate differs by ${cur}${money(String(r2(num(l.rate) - num(l.receipt_rate))))} per ${l.unit_name}`}
@@ -1402,7 +1403,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                         <tr key={l.receipt_line} className={differs ? "differs" : undefined}>
                           <td>{i + 1}</td>
                           <td className="po-item">
-                            <b>{l.item_name}</b>
+                            <ItemLink id={l.item} name={l.item_name} />
                             <span className="small">
                               {l.item_number && `${l.item_number} · `}HSN {l.hsn}
                               {inv.status === "submitted" && (num(l.stock_difference) || num(l.price_difference))

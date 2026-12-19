@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HoldBanner, useHold } from "./HoldBanner";
 import { useTransporterSearch } from "./Shipments";
@@ -1540,7 +1541,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                     <tr key={l.id}>
                       <td>{l.position}</td>
                       <td>
-                        <b>{l.item_name}</b>
+                        <ItemLink id={l.item} name={l.item_name} />
                         <div className="small">{[l.item_number, `HSN ${l.hsn}`, several && l.note_number, l.rate_source].filter(Boolean).join(" · ")}</div>
                         {l.not_sent && <span className="tag">Not Sent</span>}
                         {inv.export && <LineLicenceNote line={l} unitName={l.unit_name} />}
@@ -1583,7 +1584,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                       <tr key={c.id}>
                         <td>{i + 1}</td>
                         <td>
-                          <b>{c.item_name}</b>
+                          <ItemLink id={c.item} name={c.item_name} />
                           <div className="small">SAC {c.sac}</div>
                         </td>
                         <td>{c.basis_label}</td>

@@ -7450,3 +7450,13 @@ table.report tr.ledger-free td {
   color: var(--deep-green);
   background: var(--mint);
 }
+
+/* Item name on an entry line, opening the item's own page (ItemLink.tsx). */
+a.item-link {
+  font-weight: 700;
+  color: var(--green);
+  text-decoration: none;
+}
+a.item-link:hover {
+  text-decoration: underline;
+}

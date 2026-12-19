@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { MadeBy, MadeByNote } from "./InPlace";
 import { HoldBanner, useHold } from "./HoldBanner";
@@ -2313,7 +2314,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                     <tr key={l.id}>
                       <td>{i + 1}</td>
                       <td>
-                        <b>{l.item_name}</b>
+                        <ItemLink id={l.item} name={l.item_name} />
                         {l.bill_only && <span className="tag" title="A service, or goods not kept in stock: billed from this order, never on a Goods Receipt">Bill Only</span>}
                         <div className="small">{l.item_number}</div>
                         {l.batch_number && <div className="small">Batch No {l.batch_number}</div>}
@@ -2656,7 +2657,7 @@ function ChargesView({ order }: { order: PurchaseOrder }) {
               <tr key={c.id}>
                 <td>{i + 1}</td>
                 <td>
-                  <b>{c.item_name}</b>
+                  <ItemLink id={c.item} name={c.item_name} />
                 </td>
                 <td>{c.sac}</td>
                 <td>{c.basis_label}</td>
@@ -2755,7 +2756,7 @@ function ReceivedBox({ order, canClose, onDone }: { order: PurchaseOrder; canClo
                 <tr key={l.id} className={differs ? "differs" : undefined}>
                   <td>{order.lines!.indexOf(l) + 1}</td>
                   <td>
-                    <b>{l.item_name}</b>
+                    <ItemLink id={l.item} name={l.item_name} />
                     {l.closed_at && (
                       <div className="line-desc">
                         Closed by {l.closed_by_name} on {shortDate(l.closed_at.slice(0, 10))}: {l.close_reason}

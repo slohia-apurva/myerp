@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { FormEvent, Fragment, useCallback, useEffect, useState } from "react";
 import { BatchLink } from "./BatchLink";
 import { useTransporterSearch } from "./Shipments";
@@ -611,7 +612,7 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
                         <tr>
                           <td>{i + 1}</td>
                           <td className="po-item">
-                            <b>{l.item_name}</b>
+                            <ItemLink id={l.item} name={l.item_name} newTab />
                             <span className="small">
                               {l.item_number && `${l.item_number} · `}HSN {l.hsn}
                               {num(l.qty) > 0 && !l.billed && " · not billed yet: the bill will need a Debit Note for what goes back"}
@@ -928,7 +929,7 @@ function ReturnView({ companyId, id, can, canDebit }: { companyId: number; id: n
                     <tr key={l.id ?? i}>
                       <td>{i + 1}</td>
                       <td className="po-item">
-                        <b>{l.item_name}</b>
+                        <ItemLink id={l.item} name={l.item_name} />
                         <span className="small">{l.item_number && `${l.item_number} · `}HSN {l.hsn}</span>
                       </td>
                       <td>{l.batch_number ? <BatchLink id={l.batch} number={l.batch_number} /> : "—"}</td>
