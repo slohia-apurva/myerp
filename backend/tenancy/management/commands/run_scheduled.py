@@ -171,6 +171,17 @@ class Command(BaseCommand):
                         self.stdout.write(
                             f"{tenant.slug}: {mailed} scheduled report(s), {missed} not sent"
                         )
+                if collection_agent.check_due(collection_agent.current(), now):
+                    try:
+                        kept, broken = collection_agent.daily_check(now)
+                    except Exception:
+                        failed += 1
+                        log.exception("Collection promise check failed: %s", tenant.slug)
+                    else:
+                        if kept or broken:
+                            self.stdout.write(
+                                f"{tenant.slug}: {kept} promise(s) kept, {broken} broken"
+                            )
                 if collection_agent.due(collection_agent.current(), now):
                     try:
                         mailed, missed = collection_agent.run(now)

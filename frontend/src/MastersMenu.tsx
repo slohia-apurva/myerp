@@ -1111,6 +1111,13 @@ export function EntryMenu(props: {
                 </a>
                 <a
                   role="menuitem"
+                  href={`#/companies/${id}/collections`}
+                  onClick={() => setOpen(false)}
+                >
+                  Collections
+                </a>
+                <a
+                  role="menuitem"
                   href={`#/companies/${id}/tds-check`}
                   onClick={() => setOpen(false)}
                 >

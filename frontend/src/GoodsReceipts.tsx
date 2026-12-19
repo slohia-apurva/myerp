@@ -461,17 +461,6 @@ function ReceiptList({ companyId, canCreate, canBill }: { companyId: number; can
         sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "receipt" : "receipts"}`}
         actions={
           <>
-            {canCreate && (
-              <button
-                type="button"
-                className="secondary"
-                disabled={selected?.status !== "draft"}
-                title={selected ? (selected.status === "draft" ? "" : "Only a draft can be changed") : "Click a draft receipt first"}
-                onClick={() => selected && openTab(`${base(companyId)}?form=${selected.id}`)}
-              >
-                Edit
-              </button>
-            )}
             {canCreate && <button onClick={() => openTab(`${base(companyId)}?form=new`)}>New goods receipt</button>}
             {printing.menu([...printing.items, columns.item])}
           </>
@@ -581,6 +570,11 @@ function ReceiptList({ companyId, canCreate, canBill }: { companyId: number; can
                 <button type="button" onClick={() => openTab(`${base(companyId)}?view=${selected.id}`)}>
                   Open
                 </button>
+                {canCreate && selected.status === "draft" && (
+                  <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=${selected.id}`)}>
+                    Edit
+                  </button>
+                )}
                 {(selected.draft_bills ?? []).length > 0 && (
                   <button type="button" className="link" onClick={() => openTab(`#/companies/${companyId}/purchase-invoices?view=${selected.draft_bills![0].id}`)}>
                     Open Saved Draft

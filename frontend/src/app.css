@@ -7500,3 +7500,5 @@ table.report.pick.ageing-oldest td.nowrap {
   align-self: flex-end;
   margin: 0 0 8px;
 }
+/* Collection Schedule "Call Today When": a small number inside a tick line. */
+input.inline-num { width: 90px; display: inline-block; margin: 0 4px; }
