@@ -60,6 +60,8 @@ export type Item = {
   hsn: string;
   /** Goods code for the challan and e-way bill, on a service that keeps stock (job work). */
   delivery_hsn?: string;
+  /** The goods' name on the challan and e-way bill (job work); blank: the item name. */
+  delivery_description?: string;
   item_group: number | null;
   item_group_name: string | null;
   brand: number | null;
@@ -917,6 +919,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                   ["Item group", i.item_group_name ?? ""],
                   ["HSN code", i.hsn],
                   ...(i.delivery_hsn ? ([["Delivery HSN code", i.delivery_hsn]] as [string, string][]) : []),
+                  ...(i.delivery_hsn ? ([["Delivery Description", i.delivery_description || i.name]] as [string, string][]) : []),
                   ["Default unit of measure", unit(i.stock_unit, i.stock_unit_name)],
                   ["Brand", i.brand_name ?? ""],
                   ["Main Fulfilment", requestLabel(i.default_request_type) || "Not set"],
@@ -1378,6 +1381,10 @@ function ItemForm(props: {
   const [brand, setBrand] = useState(from?.brand == null ? "" : String(from.brand));
   const [hsn, setHsn] = useState(from?.hsn ?? "");
   const [deliveryHsn, setDeliveryHsn] = useState(from?.delivery_hsn ?? "");
+  // "Delivery Description" follows the item name on a new item until the person edits it (Sidharth, 2026-12-19).
+  const [deliveryText, setDeliveryText] = useState(from?.delivery_description ?? "");
+  const [deliveryOwn, setDeliveryOwn] = useState(Boolean(from?.delivery_description) || Boolean(it));
+  const deliveryShown = deliveryOwn ? deliveryText : name;
   const [mrp, setMrp] = useState(from?.mrp == null ? "" : plain(from.mrp));
   const [usp, setUsp] = useState(from?.usp ?? "");
   const [bestBefore, setBestBefore] = useState(from?.best_before_value == null ? "" : String(from.best_before_value));
@@ -1590,6 +1597,7 @@ function ItemForm(props: {
       stock_unit: Number(stock),
       hsn,
       delivery_hsn: jobWork ? deliveryHsn : "",
+      delivery_description: jobWork ? deliveryShown.trim() : "",
       item_group: group === "" ? null : Number(group),
       brand: brand === "" ? null : Number(brand),
       mrp: rupees(mrp),
@@ -1840,6 +1848,18 @@ function ItemForm(props: {
                   <label>
                     Delivery HSN description
                     <HsnDescription code={deliveryHsn} />
+                  </label>
+                  <label>
+                    Delivery Description
+                    <span className="small"> (the goods&apos; name on the delivery challan and e-way bill; blank: the item name)</span>
+                    <input
+                      value={deliveryShown}
+                      maxLength={200}
+                      onChange={(e) => {
+                        setDeliveryOwn(true);
+                        setDeliveryText(e.target.value);
+                      }}
+                    />
                   </label>
                 </>
               )}

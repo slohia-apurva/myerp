@@ -284,6 +284,9 @@ def test_job_work_service_takes_its_delivery_hsn_on_the_eway_bill(seller, books)
     line = inv["lines"][0]
     assert (line["hsn"], line["goods_hsn"]) == ("998818", "09024040")
     assert inv["eway_with_einvoice"] is False
+    # Job work: Submit needs the e-way bill sub-type (tests/test_job_work_eway.py).
+    url = f"sales-invoices/{inv['id']}/eway-sub-type/"
+    assert call(seller, "post", url, {"sub_type": "supply"}).status_code == 200
     done = call(seller, "post", f"sales-invoices/{inv['id']}/submit/", {})
     assert done.status_code == 200, done.json()
     got = seller.get(f"/api/v1/sales-invoices/{inv['id']}/json/", HTTP_HOST="alpha.localhost")
