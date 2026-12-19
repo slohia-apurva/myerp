@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("selling", "0029_receipt_advance_use"),
+        ("selling", "0030_form26as"),
     ]
 
     operations = [
