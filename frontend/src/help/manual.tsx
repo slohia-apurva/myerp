@@ -4946,7 +4946,9 @@ export const MANUAL: Chapter[] = [
         <ol>
           <li>
             In the selling company, make a Sales Order to the other company and
-            tick "Goods Stay in Place" (only an Owner sees the tick). It takes
+            tick "Goods Stay in Place". Only an Owner sees the tick, and only
+            once the customer picked is one of our group companies (found by
+            GSTIN); for any other customer it is not shown. It takes
             no charges. On "Submit" (Owner only) MyERP picks the goods by the
             usual rule (earliest expiry first) and makes the draft Delivery
             Note; no pick list goes to the stores. If the branch does not have
