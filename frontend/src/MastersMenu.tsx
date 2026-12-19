@@ -210,6 +210,7 @@ export function MastersMenu(props: {
       [
         ["Mail templates", "#/mail-templates", see],
         ["Reminder schedule", "#/reminder-schedule", see],
+        ["Collection schedule", "#/collection-schedule", see],
       ],
     ],
     [

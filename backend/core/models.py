@@ -655,7 +655,8 @@ class Ledger(models.Model):
     # The TDS section (central list, e.g. "194I(b)") a bill line booked to this
     # expense ledger deducts under. Blank: no TDS unless chosen on the bill.
     tds_section = models.CharField("TDS section", max_length=12, blank=True)
-    # This company sends this supplier no automatic reminders (buying/auto_reminders.py).
+    # This company sends this supplier no automatic reminders (buying/auto_reminders.py),
+    # or this customer no automatic collection mails (selling/collection_agent.py).
     no_auto_reminders = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -835,11 +836,13 @@ class MailTemplate(models.Model):
 
     PURCHASE_ORDER, SHORT_EXCESS, REMINDER = "purchase_order", "short_excess", "reminder"
     PARTY_VERIFICATION = "party_verification"
+    PAYMENT_REMINDER = "payment_reminder"
     USES = [
         (PURCHASE_ORDER, "Purchase Order"),
         (SHORT_EXCESS, "Short / Excess Supply"),
         (REMINDER, "Reminder for Pending Supply"),
         (PARTY_VERIFICATION, "Party Verification"),
+        (PAYMENT_REMINDER, "Payment Reminder to Customer"),
     ]
 
     name = models.CharField(max_length=80)

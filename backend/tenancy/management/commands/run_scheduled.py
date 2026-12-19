@@ -25,7 +25,8 @@ class Command(BaseCommand):
         "answered by their reply date (buying/complaints.py), and the bell and mail"
         " before an advance licence's import or export date ends (buying/advance_licences.py), "
         "and before an EPCG licence's import date, Block 1 or obligation ends "
-        "(buying/epcg_licences.py)."
+        "(buying/epcg_licences.py), and the Collection Agent's mails to customers with "
+        "money due (selling/collection_agent.py)."
     )
 
     def handle(self, *args, **options):
@@ -44,6 +45,7 @@ class Command(BaseCommand):
         from buying.models import ReminderSchedule
         from core import party_verification, report_schedules
         from core.models import Company
+        from selling import collection_agent
         from shipping import tracking
 
         now = timezone.now()
@@ -168,6 +170,16 @@ class Command(BaseCommand):
                     if mailed or missed:
                         self.stdout.write(
                             f"{tenant.slug}: {mailed} scheduled report(s), {missed} not sent"
+                        )
+                if collection_agent.due(collection_agent.current(), now):
+                    try:
+                        mailed, missed = collection_agent.run(now)
+                    except Exception:
+                        failed += 1
+                        log.exception("Collection mails failed: %s", tenant.slug)
+                    else:
+                        self.stdout.write(
+                            f"{tenant.slug}: {mailed} collection mail(s) sent, {missed} not sent"
                         )
                 if auto_reminders.due(ReminderSchedule.current(), now):
                     try:
