@@ -1212,3 +1212,28 @@ class Form26asLine(models.Model):
 
     def __str__(self) -> str:
         return f"{self.tan} {self.txn_date} {self.tds}"
+
+
+class Form16a(models.Model):
+    """A Form 16A (TDS certificate) a customer gave us for one quarter, with its
+    PDF in the Attachments box ("form_16a"). Reports › Sales › TDS Deducted by
+    Customers shows it per customer and quarter."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="form16a")
+    customer = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="form16a")
+    quarter = models.DateField()  # first day of the financial quarter
+    certificate_no = models.CharField(max_length=30, blank=True)
+    amount = models.DecimalField(**MONEY, default=Decimal("0"))
+    received_on = models.DateField()
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-quarter", "customer"]
+        constraints = [
+            models.UniqueConstraint("company", "customer", "quarter", name="form16a_unique")
+        ]
+
+    def __str__(self) -> str:
+        return f"Form 16A {self.customer} {self.quarter:%m-%Y}"

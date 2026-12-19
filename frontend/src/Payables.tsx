@@ -755,12 +755,14 @@ export function StatementMail(props: {
         <span className="fact-label">Subject</span>
         <input value={subject} onChange={(e) => setSubject(e.target.value)} />
       </label>
-      <div className="field">
-        <span className="fact-label">Attached</span>
-        <a href={props.pdf} target="myerp-print" rel="noreferrer">
-          {draft.attachment}
-        </a>
-      </div>
+      {draft.attachment && (
+        <div className="field">
+          <span className="fact-label">Attached</span>
+          <a href={props.pdf} target="myerp-print" rel="noreferrer">
+            {draft.attachment}
+          </a>
+        </div>
+      )}
       <div className="mail-preview">
         <p>Dear {greeting},</p>
         <textarea rows={4} value={message} onChange={(e) => setMessage(e.target.value)} aria-label="Message" />
