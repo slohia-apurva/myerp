@@ -75,6 +75,22 @@ type Bills = {
   currency?: string;
   fc_total_due?: string | null;
   fc_advance?: string | null;
+  advances?: OpenAdvance[];
+};
+/** An earlier "On Account" receipt of the customer with something left to use (preview receipt-advances/1). */
+type OpenAdvance = {
+  advance: number;
+  number: string;
+  date: string;
+  reference: string;
+  purpose_code: string;
+  received: string;
+  currency: string;
+  rate: string | null;
+  used_earlier: string;
+  used_on: string;
+  left: string;
+  in_draft: { id: number; date: string }[];
 };
 type Realisation = { shipping_bill_no: string; shipping_bill_date: string | null; fob: string | null; invoice_value: string; realised: string; full: boolean; due_by: string };
 type Line = {
@@ -134,6 +150,9 @@ type Receipt = {
   exchange_difference: string;
   purpose_code: string;
   firc_no: string;
+  advance_used: string;
+  set_off_only: boolean;
+  advances: { advance: number; number: string; date: string; amount: string; fc_amount: string | null; rate: string | null }[];
   cancel_reason: string;
   created_by_name: string;
   submitted_at: string | null;
@@ -305,7 +324,7 @@ function ReceiptList({ companyId, canCreate }: { companyId: number; canCreate: b
                   ["Received In", selected.received_in_name],
                   ["Mode", selected.mode_label],
                   ["UTR / Cheque No", selected.reference],
-                  ["Amount", selected.currency !== "INR" ? `${selected.currency} ${money(selected.fc_total)} · ₹${money(selected.total)}` : `₹${money(selected.total)}`],
+                  ["Amount", selected.set_off_only ? "Advance Set-Off" : selected.currency !== "INR" ? `${selected.currency} ${money(selected.fc_total)} · ₹${money(selected.total)}` : `₹${money(selected.total)}`],
                   ["TDS Deducted", Number(selected.tds_total) ? `₹${money(selected.tds_total)}` : ""],
                   ["Made By", selected.created_by_name],
                 ]}
@@ -331,9 +350,29 @@ function ReceiptList({ companyId, canCreate }: { companyId: number; canCreate: b
 
 // The invoices received against, as the view and the advice show them -----------------------------
 
-function ReceivedTable({ lines, onAccount, currency = "INR" }: { lines: Line[]; onAccount: string; currency?: string }) {
+type UsedAdvance = Receipt["advances"][number];
+
+/** "Less advance …" rows under the invoices: earlier advances used, not money in now. */
+function AdvanceRows({ advances, fc, span }: { advances: UsedAdvance[]; fc: boolean; span: number }) {
+  return (
+    <>
+      {advances.map((a) => (
+        <tr key={`adv-${a.advance}`}>
+          <td colSpan={5}>
+            Less advance <b>{a.number}</b> <span className="small">of {dmy(a.date)}, received earlier</span>
+          </td>
+          <td className="num">− {money(fc && a.fc_amount ? a.fc_amount : a.amount)}</td>
+          <td colSpan={span} />
+        </tr>
+      ))}
+    </>
+  );
+}
+
+function ReceivedTable({ lines, onAccount, currency = "INR", advances = [] }: { lines: Line[]; onAccount: string; currency?: string; advances?: UsedAdvance[] }) {
   const sum = (k: keyof Line) => lines.reduce((n, l) => n + Number(l[k] || 0), 0);
-  if (currency !== "INR") return <FcReceivedTable lines={lines} onAccount={onAccount} cur={currency} />;
+  const used = advances.reduce((n, a) => n + Number(a.amount), 0);
+  if (currency !== "INR") return <FcReceivedTable lines={lines} onAccount={onAccount} cur={currency} advances={advances} />;
   return (
     <div className="table-scroll">
       <table className="grid po-lines">
@@ -387,6 +426,7 @@ function ReceivedTable({ lines, onAccount, currency = "INR" }: { lines: Line[]; 
               <td colSpan={2} />
             </tr>
           )}
+          <AdvanceRows advances={advances} fc={false} span={2} />
         </tbody>
         <tfoot>
           <tr>
@@ -396,7 +436,7 @@ function ReceivedTable({ lines, onAccount, currency = "INR" }: { lines: Line[]; 
             <td className="num">{money(sum("amount"))}</td>
             <td className="num">{money(sum("cn"))}</td>
             <td className="num">{money(sum("received_earlier"))}</td>
-            <td className="num">{money(sum("received_now") + Number(onAccount || 0))}</td>
+            <td className="num">{money(sum("received_now") + Number(onAccount || 0) - used)}</td>
             <td className="num">{money(sum("tds"))}</td>
             <td className="num">{money(sum("still_due"))}</td>
           </tr>
@@ -408,8 +448,9 @@ function ReceivedTable({ lines, onAccount, currency = "INR" }: { lines: Line[]; 
 
 /** The same for a foreign currency receipt: every figure in the customer's currency, the banks' charges
  * where the TDS would be. */
-function FcReceivedTable({ lines, onAccount, cur }: { lines: Line[]; onAccount: string; cur: string }) {
+function FcReceivedTable({ lines, onAccount, cur, advances }: { lines: Line[]; onAccount: string; cur: string; advances: UsedAdvance[] }) {
   const sum = (k: keyof Line) => lines.reduce((n, l) => n + Number(l[k] || 0), 0);
+  const used = advances.reduce((n, a) => n + Number(a.fc_amount || 0), 0);
   return (
     <div className="table-scroll">
       <table className="grid po-lines">
@@ -464,6 +505,7 @@ function FcReceivedTable({ lines, onAccount, cur }: { lines: Line[]; onAccount: 
               <td colSpan={2} />
             </tr>
           )}
+          <AdvanceRows advances={advances} fc span={2} />
         </tbody>
         <tfoot>
           <tr>
@@ -473,7 +515,7 @@ function FcReceivedTable({ lines, onAccount, cur }: { lines: Line[]; onAccount: 
             <td className="num">{money(sum("fc_amount"))}</td>
             <td />
             <td className="num">{money(sum("fc_received_earlier"))}</td>
-            <td className="num">{money(sum("fc_received_now") + Number(onAccount || 0))}</td>
+            <td className="num">{money(sum("fc_received_now") + Number(onAccount || 0) - used)}</td>
             <td className="num">{money(sum("fc_charges"))}</td>
             <td className="num">{money(sum("fc_still_due"))}</td>
           </tr>
@@ -564,6 +606,9 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
       ]),
     ),
   );
+  // Earlier advances used on the ticked invoices; "?setoff=<receipt>" from Accounts Receivable ticks one.
+  const [use, setUse] = useState<Record<string, string>>(() => Object.fromEntries((r?.advances ?? []).map((a) => [String(a.advance), a.fc_amount ?? a.amount])));
+  const [setOff, setSetOff] = useState(() => (r ? "" : (hashParam("setoff") ?? "")));
   const [bills, setBills] = useState<Bills | null>(null);
   const [draftId, setDraftId] = useState<number | null>(r?.id ?? null);
   const [saved, setSaved] = useState(0);
@@ -599,10 +644,30 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
     if (!customer) return setBills(null);
     api<Bills>(`v1/companies/${companyId}/receipts/bills/?customer=${customer}&date=${date}${draftId ? `&receipt=${draftId}` : ""}`).then(setBills, setError);
   }, [companyId, customer, date, draftId, visits]);
+  // From Accounts Receivable's "Set Off": the advance ticked, the oldest invoices up to what is left of it.
+  useEffect(() => {
+    if (!setOff || !bills) return;
+    const a = bills.advances?.find((x) => String(x.advance) === setOff);
+    setSetOff("");
+    if (!a) return;
+    let left = Number(a.left);
+    const next: Record<string, Pick> = {};
+    for (const b of bills.bills) {
+      if (left <= 0) break;
+      const owed = Number(fc ? (b.fc_balance ?? 0) : b.balance);
+      if (owed <= 0 || (fc && (b.currency !== cur || !b.rate))) continue;
+      const take = Math.min(left, owed);
+      next[b.key] = { amount: take.toFixed(2), tds: "", section: "", charges: "" };
+      left -= take;
+    }
+    setPicks(next);
+    setUse({ [setOff]: r2(Number(a.left) - left).toFixed(2) });
+  }, [bills, setOff, fc, cur]);
   const pickCustomer = (v: string) => {
     if (v === customer) return;
     setCustomer(v);
     setPicks({});
+    setUse({});
   };
   const tick = (b: OpenBill, on: boolean) =>
     setPicks((prev) => {
@@ -633,7 +698,26 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
   const received = useMemo(() => Object.values(picks).reduce((n, p) => n + num(p.amount), 0), [picks]);
   const tdsTotal = useMemo(() => (fc ? 0 : Object.values(picks).reduce((n, p) => n + num(p.tds), 0)), [picks, fc]);
   const chargesTotal = useMemo(() => (fc ? Object.values(picks).reduce((n, p) => n + num(p.charges), 0) : 0), [picks, fc]);
-  const total = r2(received + num(onAccount));
+  const usedTotal = useMemo(() => Object.values(use).reduce((n, v) => n + num(v), 0), [use]);
+  // The used advances in rupees at their own rates (a foreign currency advance).
+  const usedInr = useMemo(
+    () =>
+      Object.entries(use).reduce((n, [k, v]) => {
+        const a = bills?.advances?.find((x) => String(x.advance) === k);
+        return n + (a?.rate ? r2(num(v) * Number(a.rate)) : num(v));
+      }, 0),
+    [use, bills],
+  );
+  // What comes in now: the invoices and On Account less the advances used. 0 with an advance = a set-off only.
+  const total = r2(received + num(onAccount) - usedTotal);
+  const setOffOnly = total === 0 && usedTotal > 0 && !chargesTotal;
+  const useAdvance = (a: OpenAdvance, on: boolean) =>
+    setUse((prev) => {
+      const next = { ...prev };
+      if (on) next[String(a.advance)] = Math.min(Number(a.left), Math.max(0, r2(received - usedTotal))).toFixed(2);
+      else delete next[String(a.advance)];
+      return next;
+    });
   const overCash = cash && setup?.cash_limit && total >= Number(setup.cash_limit);
 
   const close = () =>
@@ -660,6 +744,7 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
       narration,
       on_account: onAccount || "0",
       lines,
+      advances: Object.entries(use).map(([k, v]) => ({ advance: Number(k), amount: v || "0" })),
       ...(fc ? { exchange_rate: rate || null, purpose_code: purpose, firc_no: firc } : {}),
       submit,
     };
@@ -691,7 +776,7 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
     e.preventDefault();
     save(false);
   };
-  const ready = !!customer && !!receivedIn && total + tdsTotal + chargesTotal > 0;
+  const ready = !!customer && !!receivedIn && (total + tdsTotal + chargesTotal > 0 || setOffOnly);
   return (
     <section className="page item-edit">
       <PageHeader
@@ -767,14 +852,16 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
                 <label>
                   <span className="req">{fc ? "Bank Reference" : mode === "cheque" ? "Cheque No" : "UTR"}</span>
                   <input value={reference} maxLength={40} onChange={(e) => setReference(e.target.value)} />
-                  <span className="small">{fc ? "The SWIFT / inward reference on the bank's advice; needed to Submit." : "From the bank statement; needed to Submit."}</span>
+                  <span className="small">
+                    {setOffOnly ? "Not needed for an Advance Set-Off." : fc ? "The SWIFT / inward reference on the bank's advice; needed to Submit." : "From the bank statement; needed to Submit."}
+                  </span>
                 </label>
               )}
               {fc && (
                 <label>
                   <span className="req">Bank Rate (₹ per {cur})</span>
                   <input className="num" inputMode="decimal" value={rate} placeholder="e.g. 85.20" onChange={(e) => setRate(e.target.value)} />
-                  <span className="small">From the bank's credit advice; needed to Submit.</span>
+                  <span className="small">{setOffOnly ? "Not needed for an Advance Set-Off." : "From the bank's credit advice; needed to Submit."}</span>
                 </label>
               )}
               {fc && (
@@ -814,6 +901,72 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
               </p>
             )}
           </Fold>
+          {bills && ((bills.advances ?? []).length > 0 || Object.keys(use).length > 0) && (
+            <Fold title="Advances To Use" open summary={usedTotal ? `${fc ? cur + " " : "₹"}${money(String(r2(usedTotal)))} used` : `${(bills.advances ?? []).length} open`}>
+              <div className="table-scroll">
+                <table className="grid po-lines">
+                  <thead>
+                    <tr>
+                      <th className="no-print">Use</th>
+                      <th>Advance</th>
+                      <th>Date</th>
+                      <th className="num">Received {fc ? cur : "₹"}</th>
+                      <th className="num">Used Earlier {fc ? cur : "₹"}</th>
+                      <th className="num">Left {fc ? cur : "₹"}</th>
+                      {fc && <th className="num">Advance Rate</th>}
+                      <th className="num">Use Now {fc ? cur : "₹"}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(bills.advances ?? []).map((a) => {
+                      const on = use[String(a.advance)] !== undefined;
+                      return (
+                        <tr key={a.advance} className={on ? "selected" : undefined}>
+                          <td className="no-print">
+                            <input type="checkbox" aria-label={`Use advance ${a.number}`} checked={on} onChange={(e) => useAdvance(a, e.target.checked)} />
+                          </td>
+                          <td>
+                            <a href={`${base(companyId)}?view=${a.advance}`} target="_blank" rel="noreferrer">
+                              {a.number}
+                            </a>
+                            <div className="small">
+                              {["On Account", a.reference && `${fc ? "Ref" : "UTR"} ${a.reference}`, a.purpose_code && `Purpose ${a.purpose_code}`].filter(Boolean).join(" · ")}
+                              {a.in_draft.length > 0 ? ` · in draft receipt of ${a.in_draft.map((d) => d.date).join(", ")}` : ""}
+                            </div>
+                          </td>
+                          <td className="nowrap">{dmy(a.date)}</td>
+                          <td className="num">{money(a.received)}</td>
+                          <td className="num">
+                            {amt(a.used_earlier)}
+                            {a.used_on && <div className="small">on {a.used_on}</div>}
+                          </td>
+                          <td className="num">{money(a.left)}</td>
+                          {fc && <td className="num">{plainRate(a.rate)}</td>}
+                          <td className="num">
+                            {on && (
+                              <input
+                                className="num"
+                                inputMode="decimal"
+                                aria-label={`Use now of ${a.number}`}
+                                value={use[String(a.advance)]}
+                                onChange={(e) => setUse((prev) => ({ ...prev, [String(a.advance)]: e.target.value }))}
+                              />
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {setOffOnly && <p className="use-note">Advance Set-Off: the advance covers the invoices ticked, so no money comes in now and no UTR is needed.</p>}
+              <p className="small">
+                Money received earlier "On Account" from this customer. Ticking one takes what is left of it, up to the invoices ticked; it can be lowered. Using an advance posts
+                nothing more{fc ? " in its own rupees (the difference from the invoices' booked rates goes to Exchange Gain or Loss)" : ""}: it was credited to the customer when it
+                came in, so the bank gets only the invoices less the advances used. Cancelling this receipt frees the advance again.
+              </p>
+            </Fold>
+          )}
           <Fold
             title="Invoices Received"
             open
@@ -832,6 +985,8 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
                 setOnAccount={setOnAccount}
                 rate={num(rate)}
                 received={received}
+                usedFc={usedTotal}
+                usedInr={usedInr}
                 charges={chargesTotal}
               />
             )}
@@ -943,7 +1098,8 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
                       <td className="num">Totals</td>
                       <td className="num">
                         <b>{money(String(total))}</b>
-                        <div className="small">{cash ? "in cash" : "into the bank"}</div>
+                        <div className="small">{setOffOnly ? "Advance Set-Off" : cash ? "in cash" : "into the bank"}</div>
+                        {usedTotal > 0 && <div className="small">after advance {money(String(r2(usedTotal)))}</div>}
                       </td>
                       <td className="num">
                         <b>{money(String(r2(tdsTotal)))}</b>
@@ -1006,6 +1162,8 @@ function FcBillsTable(props: {
   rate: number;
   received: number;
   charges: number;
+  usedFc: number;
+  usedInr: number;
 }) {
   const { cur, bills, picks, rate } = props;
   const count = Object.keys(picks).length;
@@ -1016,10 +1174,11 @@ function FcBillsTable(props: {
     const fcSettled = num(p.amount) + num(p.charges);
     return n + (r2(fcSettled) === num(b.fc_balance ?? "0") ? Number(b.balance) : r2(fcSettled * Number(b.rate || 0)));
   }, 0);
-  const inBank = r2((props.received + num(props.onAccount)) * rate);
+  const intoBank = r2(props.received + num(props.onAccount) - props.usedFc);
+  const inBank = r2(intoBank * rate);
   const charged = r2(props.charges * rate);
   const advance = r2(num(props.onAccount) * rate);
-  const diff = r2(inBank + charged - booked - advance); // + a gain
+  const diff = r2(inBank + charged - booked - advance + props.usedInr); // + a gain
   return (
     <>
       <div className="table-scroll">
@@ -1132,8 +1291,9 @@ function FcBillsTable(props: {
               </td>
               <td className="num">Totals in {cur}</td>
               <td className="num">
-                <b>{money(String(r2(props.received + num(props.onAccount))))}</b>
+                <b>{money(String(intoBank))}</b>
                 <div className="small">into the bank</div>
+                {props.usedFc > 0 && <div className="small">after advance {money(String(r2(props.usedFc)))}</div>}
               </td>
               <td className="num">
                 <b>{money(String(r2(props.charges)))}</b>
@@ -1146,11 +1306,12 @@ function FcBillsTable(props: {
           </tfoot>
         </table>
       </div>
-      {rate > 0 ? (
+      {rate > 0 || (props.usedFc > 0 && intoBank === 0 && !props.charges) ? (
         <dl className="kv">
           {(
             [
-              ["Into the Bank", `${money(String(r2(props.received + num(props.onAccount))))} × ${rate} = ₹${money(String(inBank))}`],
+              ["Into the Bank", `${money(String(intoBank))} × ${rate} = ₹${money(String(inBank))}`],
+              ["Advances Used", props.usedInr ? `₹${money(String(r2(props.usedInr)))} at their own rates` : ""],
               ["Bank Charges", props.charges ? `${money(String(r2(props.charges)))} × ${rate} = ₹${money(String(charged))}` : ""],
               ["Invoices at Booked Rates", booked ? `₹${money(String(r2(booked)))}` : ""],
               ["On Account", advance ? `₹${money(String(advance))} at the bank rate` : ""],
@@ -1270,7 +1431,7 @@ function ReceiptView({ companyId, id, can, owner }: { companyId: number; id: num
             <p className="item-sub">
               <b>{r.number || "Number given on Submit"}</b>
               <span className={pillClass(r.status)}>{r.status_label}</span>
-              <span className="tag">{r.mode_label}</span>
+              <span className="tag">{r.set_off_only ? "Advance Set-Off" : r.mode_label}</span>
             </p>
           </div>
           {r.status === "cancelled" && <p className="use-note">Cancelled: {r.cancel_reason}</p>}
@@ -1315,12 +1476,13 @@ function ReceiptView({ companyId, id, can, owner }: { companyId: number; id: num
                 [
                   ["Date", showDate(r.receipt_date)],
                   ["Customer", r.customer_number ? `${r.customer_name} · ${r.customer_number}` : r.customer_name],
-                  ["Received In", r.received_in_name],
-                  ["Mode", r.mode_label],
+                  ["Received In", r.set_off_only ? "" : r.received_in_name],
+                  ["Mode", r.set_off_only ? "" : r.mode_label],
                   [fc ? "Bank Reference" : r.mode === "cheque" ? "Cheque No" : "UTR", r.reference],
                   ["Cheque Date", showDate(r.cheque_date)],
                   ["Drawn On", r.drawn_on],
-                  ["Amount", fc ? `${r.currency} ${money(r.fc_total)} into the bank · ₹${money(r.total)}` : `₹${money(r.total)}`],
+                  ["Amount", r.set_off_only ? "Advance Set-Off: no money received now" : fc ? `${r.currency} ${money(r.fc_total)} into the bank · ₹${money(r.total)}` : `₹${money(r.total)}`],
+                  ["Advances Used", (r.advances ?? []).map((a) => `${a.number} ${a.fc_amount ? `${r.currency} ${money(a.fc_amount)}` : `₹${money(a.amount)}`}`).join(", ")],
                   ["Bank Rate", fc && r.exchange_rate ? `₹${plainRate(r.exchange_rate)} per ${r.currency}` : ""],
                   ["Bank Charges", fc && Number(r.fc_bank_charges) ? `${r.currency} ${money(r.fc_bank_charges)} · ₹${money(r.bank_charges)}` : ""],
                   [Number(r.exchange_difference) > 0 ? "Exchange Loss" : "Exchange Gain", fc && Number(r.exchange_difference) ? `₹${money(String(Math.abs(Number(r.exchange_difference))))}` : ""],
@@ -1367,7 +1529,7 @@ function ReceiptView({ companyId, id, can, owner }: { companyId: number; id: num
             </dl>
           </Fold>
           <Fold title="Invoices Received" open summary={fc ? `${r.currency} ${money(r.fc_total)}` : `₹${money(r.total)}`}>
-            <ReceivedTable lines={r.lines ?? []} onAccount={fc ? r.fc_on_account : r.on_account} currency={r.currency} />
+            <ReceivedTable lines={r.lines ?? []} onAccount={fc ? r.fc_on_account : r.on_account} currency={r.currency} advances={r.advances} />
           </Fold>
           <LedgerPosting url={`v1/receipts/${r.id}/ledger-posting/`} stamp={r.status} />
           <Connections companyId={companyId} kind="receipt" id={r.id} stamp={r.status} />

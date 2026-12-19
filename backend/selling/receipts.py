@@ -22,6 +22,17 @@ s.269ST, ₹2,00,000 from 1 April 2017: tenancy.GstRule "cash_receipt_limit").
 A bill already in another draft shows "in draft"; Submit checks every balance
 again, so a bill is never settled twice.
 
+Earlier advances (Sidharth, 2026-12-19, preview mockups/receipt-advances/1):
+the customer's submitted "On Account" receipts with something left list as
+"Advances To Use"; what is used of them settles the invoices with what came
+in now, so the bank gets only the rest. They post nothing more in rupees (the
+advance was credited to the customer when it came in). When advances cover it
+all the receipt is an "Advance Set-Off": no bank amount, UTR or rate needed,
+only TDS posts. Cancelling it (Owner) frees the advance and opens the invoices
+again; an advance cannot be cancelled while a receipt uses it. A foreign
+currency advance is used in its currency at its own rate; the difference from
+the invoices' booked rates is "Exchange Gain or Loss".
+
 A customer whose ledger is in a foreign currency (any, not only USD: Sidharth,
 2026-12-18, preview mockups/receipt-voucher/2) pays in it, through the bank:
 each bill shows in that currency at the rate it was booked at (an export
@@ -60,7 +71,7 @@ from posting import api as posting_api
 from posting.service import GLLine, Voucher, gl_balance
 from selling import receivables
 from selling.api import _company
-from selling.models import CreditNote, Receipt, ReceiptLine, SalesInvoice
+from selling.models import CreditNote, Receipt, ReceiptAdvanceUse, ReceiptLine, SalesInvoice
 from tenancy.context import tenant_atomic
 from tenancy.models import GstRule
 
@@ -184,6 +195,11 @@ class LineSerializer(serializers.Serializer):
     )
 
 
+class AdvanceSerializer(serializers.Serializer):
+    advance = serializers.IntegerField()
+    amount = serializers.DecimalField(max_digits=18, decimal_places=2)
+
+
 class ReceiptSerializer(serializers.Serializer):
     customer = serializers.IntegerField()
     received_in = serializers.IntegerField()
@@ -197,6 +213,7 @@ class ReceiptSerializer(serializers.Serializer):
         max_digits=18, decimal_places=2, required=False, default=ZERO
     )
     lines = LineSerializer(many=True, required=False, default=list)
+    advances = AdvanceSerializer(many=True, required=False, default=list)
     # A foreign currency customer: the bank's rate, Purpose Code, FIRC / e-BRC.
     exchange_rate = serializers.DecimalField(
         max_digits=18, decimal_places=9, required=False, allow_null=True, default=None
@@ -391,10 +408,12 @@ def _save(r: Receipt, data: dict) -> None:
     if r.on_account < 0:
         raise ValidationError({"on_account": ["On Account cannot be less than 0."]})
     lines = _lines(r, data.get("lines") or [])
+    uses = _uses(r, data.get("advances") or [])
     received = sum((ln.amount for ln in lines), ZERO)
     r.tds_total = sum((ln.tds for ln in lines), ZERO)
-    r.total = received + r.on_account
-    if r.total <= 0:
+    r.advance_used = _check_uses(r, uses, received, r.on_account, uses_fc=False)
+    r.total = received + r.on_account - r.advance_used
+    if received + r.on_account + r.tds_total <= 0:
         raise ValidationError(
             {"lines": ["Type what was received against a bill, or put an amount On Account."]}
         )
@@ -402,6 +421,159 @@ def _save(r: Receipt, data: dict) -> None:
     r.save()
     r.lines.all().delete()
     ReceiptLine.objects.bulk_create(lines)
+    _keep_uses(r, uses)
+
+
+def _check_uses(
+    r: Receipt, uses: list[ReceiptAdvanceUse], received: Decimal, on_account: Decimal, uses_fc: bool
+) -> Decimal:
+    """The advances used come off what the invoices receive; answers their rupees."""
+    used = sum(((u.fc_amount if uses_fc else u.amount) for u in uses), ZERO)
+    if uses and on_account:
+        raise ValidationError(
+            {"on_account": ["Use an earlier advance or take a new one On Account, not both."]}
+        )
+    if used > received:
+        raise ValidationError(
+            {
+                "advances": [
+                    f"The advances used, {money(used)}, are more than the invoices "
+                    f"receive, {money(received)}."
+                ]
+            }
+        )
+    return sum((u.amount for u in uses), ZERO)
+
+
+def _keep_uses(r: Receipt, uses: list[ReceiptAdvanceUse]) -> None:
+    r.advances_used.all().delete()
+    for u in uses:
+        u.receipt = r
+    ReceiptAdvanceUse.objects.bulk_create(uses)
+
+
+def set_off_only(r: Receipt) -> bool:
+    """Earlier advances cover the invoices: no money comes in now."""
+    return r.total == 0 and r.advance_used > 0
+
+
+# Advances To Use --------------------------------------------------------------
+
+
+def _used_elsewhere(advance: Receipt, r: Receipt | None, fc: bool = False) -> Decimal:
+    """What other submitted receipts used of the advance (in its currency when `fc`)."""
+    rows = ReceiptAdvanceUse.objects.filter(advance=advance, receipt__status=Receipt.SUBMITTED)
+    if r is not None and r.pk:
+        rows = rows.exclude(receipt=r)
+    field = "fc_amount" if fc else "amount"
+    return sum((v or ZERO for v in rows.values_list(field, flat=True)), ZERO)
+
+
+def _advances(company: Company, customer: Ledger, day: datetime.date | None):
+    """The customer's submitted "On Account" receipts dated by `day`."""
+    rows = Receipt.objects.filter(
+        company=company, customer=customer, status=Receipt.SUBMITTED, on_account__gt=0
+    )
+    if day is not None:
+        rows = rows.filter(receipt_date__lte=day)
+    return rows.order_by("receipt_date", "pk")
+
+
+def open_advances(company, customer, day, receipt: Receipt | None = None) -> list[dict]:
+    """For the form's "Advances To Use": each advance with what is left."""
+    out = []
+    for a in _advances(company, customer, day):
+        if receipt is not None and a.pk == receipt.pk:
+            continue
+        fc = a.currency != "INR"
+        earlier = _used_elsewhere(a, receipt, fc=fc)
+        got = a.fc_on_account if fc else a.on_account
+        left = got - earlier
+        if left <= 0:
+            continue
+        drafts = (
+            ReceiptAdvanceUse.objects.filter(advance=a, receipt__status=Receipt.DRAFT)
+            .exclude(receipt=receipt if receipt is not None and receipt.pk else None)
+            .values_list("receipt_id", "receipt__created_at")
+        )
+        used_on = (
+            ReceiptLine.objects.filter(
+                receipt__advances_used__advance=a, receipt__status=Receipt.SUBMITTED
+            )
+            .exclude(receipt=receipt if receipt is not None and receipt.pk else None)
+            .select_related("invoice", "opening_bill")
+        )
+        out.append(
+            {
+                "advance": a.pk,
+                "number": a.number,
+                "date": a.receipt_date,
+                "reference": a.reference,
+                "purpose_code": a.purpose_code,
+                "received": money(got),
+                "currency": a.currency,
+                "rate": a.exchange_rate if fc else None,
+                "used_earlier": money(earlier),
+                "used_on": ", ".join(sorted({_line_bill_no(ln) for ln in used_on})),
+                "left": money(left),
+                "in_draft": [
+                    {"id": rid, "date": _dmy(timezone.localtime(at).date())} for rid, at in drafts
+                ],
+            }
+        )
+    return out
+
+
+def _uses(r: Receipt, wanted: list[dict]) -> list[ReceiptAdvanceUse]:
+    """The advances ticked, each no more than what is left of it."""
+    out, seen = [], set()
+    fc = foreign(r)
+    for n, w in enumerate(wanted, start=1):
+        a = (
+            Receipt.objects.filter(
+                pk=w["advance"], company=r.company, customer=r.customer, on_account__gt=0
+            )
+            .exclude(pk=r.pk)
+            .first()
+        )
+        if a is None or a.status != Receipt.SUBMITTED:
+            raise ValidationError(
+                {"advances": [f"Line {n}: pick a submitted advance of {r.customer.name}."]}
+            )
+        if a.pk in seen:
+            raise ValidationError({"advances": [f"{a.number} is ticked twice."]})
+        seen.add(a.pk)
+        if a.receipt_date > r.receipt_date:
+            raise ValidationError(
+                {"advances": [f"{a.number} is dated {_dmy(a.receipt_date)}, after this receipt."]}
+            )
+        amount = w["amount"]
+        if amount <= 0:
+            raise ValidationError({"advances": [f"{a.number}: Use Now must be more than 0."]})
+        if a.currency != r.currency:
+            raise ValidationError({"advances": [f"{a.number} came in {a.currency}."]})
+        left = (a.fc_on_account if fc else a.on_account) - _used_elsewhere(a, r, fc=fc)
+        if amount > left:
+            raise ValidationError(
+                {
+                    "advances": [
+                        f"{a.number}: Use Now {money(amount)} is more than the "
+                        f"{money(left)} left of it."
+                    ]
+                }
+            )
+        if fc:  # its rupees at the advance's own rate; all of what is left clears it
+            inr = (
+                a.on_account - _used_elsewhere(a, r)
+                if amount == left
+                else _inr(amount, a.exchange_rate)
+            )
+            out.append(
+                ReceiptAdvanceUse(receipt=r, position=n, advance=a, amount=inr, fc_amount=amount)
+            )
+        else:
+            out.append(ReceiptAdvanceUse(receipt=r, position=n, advance=a, amount=amount))
+    return out
 
 
 def _rupee_only(r: Receipt) -> None:
@@ -429,25 +601,32 @@ def _save_fc(r: Receipt, data: dict) -> None:
     if r.fc_on_account < 0:
         raise ValidationError({"on_account": ["On Account cannot be less than 0."]})
     lines = _lines(r, data.get("lines") or [])
+    uses = _uses(r, data.get("advances") or [])
     r.fc_bank_charges = sum((ln.fc_charges for ln in lines), ZERO)
-    r.fc_total = sum((ln.fc_amount for ln in lines), ZERO) + r.fc_on_account
-    if r.fc_total + r.fc_bank_charges <= 0:
+    received = sum((ln.fc_amount for ln in lines), ZERO)
+    if received + r.fc_on_account + r.fc_bank_charges <= 0:
         raise ValidationError(
             {"lines": [f"Type the {cur} received against a bill, or put an amount On Account."]}
         )
+    r.advance_used = _check_uses(r, uses, received, r.fc_on_account, uses_fc=True)
+    used = sum((u.fc_amount for u in uses), ZERO)
+    r.fc_total = received + r.fc_on_account - used
     rate = r.exchange_rate
     r.tds_total = ZERO
     r.on_account = _inr(r.fc_on_account, rate)
     r.total = _inr(r.fc_total, rate)
     r.bank_charges = _inr(r.fc_bank_charges, rate)
-    booked = sum((ln.amount for ln in lines), ZERO) + r.on_account
-    r.exchange_difference = booked - r.total - r.bank_charges if rate else ZERO
+    booked = sum((ln.amount for ln in lines), ZERO) + r.on_account - r.advance_used
+    # Without the bank's rate yet only an Advance Set-Off knows its difference.
+    known = rate or not (r.fc_total or r.fc_bank_charges)
+    r.exchange_difference = booked - r.total - r.bank_charges if known else ZERO
     r.purpose_code = data.get("purpose_code") or ("P0102" if lines else "P0103")
     r.firc_no = data.get("firc_no", "").strip()
     r.branch = _branch(r, lines)
     r.save()
     r.lines.all().delete()
     ReceiptLine.objects.bulk_create(lines)
+    _keep_uses(r, uses)
 
 
 def _side(ledger: Ledger, value: Decimal, remarks: str) -> GLLine:
@@ -495,10 +674,16 @@ def _fc_plan(r: Receipt) -> list[GLLine]:
                 f"{cur} received{rate} against the bills' own rates",
             )
         )
-    booked = sum((ln.amount for ln in lines), ZERO) + r.on_account
+    booked = sum((ln.amount for ln in lines), ZERO) + r.on_account - r.advance_used
+    if r.advance_used:
+        what += f"; less advance {_used_names(r)}"
     if booked:
         gl.append(_side(r.customer, -booked, what))
     return gl
+
+
+def _used_names(r: Receipt) -> str:
+    return ", ".join(u.advance.number for u in r.advances_used.select_related("advance"))
 
 
 def _plain(v: Decimal) -> str:
@@ -516,6 +701,8 @@ def _plan(r: Receipt) -> list[GLLine]:
         what += f"; {money(r.on_account)} on account"
     if r.tds_total:
         what += f"; TDS {money(r.tds_total)}"
+    if r.advance_used:
+        what += f"; less advance {_used_names(r)} {money(r.advance_used)}"
     how = " ".join(x for x in [MODE_LABELS.get(r.mode, ""), r.reference] if x)
     gl = []
     if r.total:
@@ -529,7 +716,8 @@ def _plan(r: Receipt) -> list[GLLine]:
                 remarks=f"TDS {sections} deducted by {r.customer.name} on {bills}",
             )
         )
-    gl.append(GLLine(r.customer, credit=r.total + r.tds_total, remarks=what))
+    if r.total + r.tds_total:
+        gl.append(GLLine(r.customer, credit=r.total + r.tds_total, remarks=what))
     return gl
 
 
@@ -570,11 +758,11 @@ def _cash_check(r: Receipt) -> None:
 
 def _submit(r: Receipt, user) -> None:
     attachments.require_file(r, KIND)
-    if foreign(r) and not r.exchange_rate:
+    if foreign(r) and not r.exchange_rate and not set_off_only(r):
         raise ValidationError(
             {"exchange_rate": [f"Type the bank's rate: rupees per {r.currency}, from its advice."]}
         )
-    if r.mode != "cash" and not r.reference:
+    if r.mode != "cash" and not r.reference and not set_off_only(r):
         what = "cheque number" if r.mode == "cheque" else "UTR from the bank statement"
         raise ValidationError({"reference": [f"Type the {what} before Submit."]})
     # The balances again, as they stand now: another receipt may have settled a bill.
@@ -582,11 +770,21 @@ def _submit(r: Receipt, user) -> None:
     lines = _lines(r, wanted)
     r.lines.all().delete()
     ReceiptLine.objects.bulk_create(lines)
+    # And what is left of each advance used: another receipt may have used it.
+    Receipt.objects.select_for_update().filter(
+        pk__in=[u.advance_id for u in r.advances_used.all()]
+    ).exists()
+    had = list(r.advances_used.all())
+    uses = _uses(r, [{"advance": u.advance_id, "amount": u.fc_amount or u.amount} for u in had])
+    if [u.amount for u in uses] != [u.amount for u in had]:
+        changed = "An advance changed since this was saved: Save again."
+        raise ValidationError({"advances": [changed]})
     _cash_check(r)
     r.number = numbering.next_document_number(r.company, KIND, r.receipt_date, r.branch, doc=r)
     r.save()
-    voucher = Voucher(r.company, r.branch, r.receipt_date, KIND, r.pk, r.number, user)
-    service.post(voucher, gl=_plan(r))
+    if gl := _plan(r):
+        voucher = Voucher(r.company, r.branch, r.receipt_date, KIND, r.pk, r.number, user)
+        service.post(voucher, gl=gl)
     r.status = Receipt.SUBMITTED
     r.submitted_at = timezone.now()
     r.submitted_by = user
@@ -601,7 +799,16 @@ def _wanted(ln: ReceiptLine) -> dict:
 
 
 def _cancel(r: Receipt, user, reason: str) -> None:
-    if r.status == Receipt.SUBMITTED:
+    using = (
+        ReceiptAdvanceUse.objects.filter(advance=r)
+        .exclude(receipt__status=Receipt.CANCELLED)
+        .exclude(receipt=r)
+        .select_related("receipt")
+    )
+    if using:
+        names = ", ".join(sorted({u.receipt.number or "a draft receipt" for u in using}))
+        raise ValidationError({"detail": f"Its advance is used on {names}; cancel that first."})
+    if r.status == Receipt.SUBMITTED and _plan(r):
         service.cancel(KIND, r.pk, user)
     r.status = Receipt.CANCELLED
     r.cancel_reason = reason[:200]
@@ -645,7 +852,20 @@ def _out(r: Receipt, lines: bool = True) -> dict:
         "on_account": r.on_account,
         "tds_total": r.tds_total,
         "total": r.total,
-        "settled": r.total + r.tds_total,
+        "settled": r.total + r.tds_total + r.advance_used,
+        "advance_used": r.advance_used,
+        "set_off_only": set_off_only(r),
+        "advances": [
+            {
+                "advance": u.advance_id,
+                "number": u.advance.number,
+                "date": u.advance.receipt_date,
+                "amount": u.amount,
+                "fc_amount": u.fc_amount,
+                "rate": u.advance.exchange_rate if u.fc_amount is not None else None,
+            }
+            for u in r.advances_used.select_related("advance")
+        ],
         "currency": r.currency,
         "exchange_rate": r.exchange_rate,
         "fc_total": r.fc_total,
@@ -943,10 +1163,19 @@ class ReceiptPostingView(APIView):
     def get(self, request, pk: int):
         _check(request, VIEW)
         r = _receipt(request, pk)
+        note = (
+            "Advance Set-Off: nothing posts. The advance was credited to the customer when "
+            "it came in; this only sets it against the invoices."
+            if set_off_only(r)
+            else ""
+        )
         if r.status != Receipt.DRAFT:
-            return Response(posting_api.posted(KIND, r.pk))
+            out = posting_api.posted(KIND, r.pk)
+            if not out["rows"]:
+                out["note"] = note
+            return Response(out)
         rows = [posting_api.ledger_row(g.ledger, g.debit, g.credit) for g in _plan(r)]
-        return Response(posting_api.preview(rows))
+        return Response(posting_api.preview(rows, note))
 
 
 def _sections(day: datetime.date) -> list[dict]:
@@ -1032,6 +1261,12 @@ class ReceiptBillsView(APIView):
             _text(
                 {
                     "bills": [_bill_out(b, taxable, receipt_id) for b in bills],
+                    "advances": open_advances(
+                        company,
+                        customer,
+                        day,
+                        Receipt.objects.filter(pk=receipt_id).first() if receipt_id else None,
+                    ),
                     "total_due": money(sum((b.balance for b in every), ZERO)),
                     "overdue": money(sum((b.overdue for b in bills), ZERO)),
                     "advance": money(-sum((b.balance for b in every if b.balance < 0), ZERO)),
@@ -1124,6 +1359,10 @@ class MakeReceiptView(APIView):
                     "purpose_code": draft.purpose_code,
                     "firc_no": draft.firc_no,
                     "lines": have,
+                    "advances": [
+                        {"advance": u.advance_id, "amount": u.fc_amount or u.amount}
+                        for u in draft.advances_used.all()
+                    ],
                 },
             )
             return Response({"id": draft.pk, "saved_draft": True})
@@ -1218,16 +1457,23 @@ def _received(r: Receipt) -> str:
 
 
 def mail_subject(r: Receipt) -> str:
+    if set_off_only(r):
+        return f"Receipt {r.number}: your advance set against our invoices"
     return f"Receipt {r.number} of {_received(r)} - thank you"
 
 
 def mail_message(r: Receipt) -> str:
     how = MODE_LABELS.get(r.mode, "")
     ref = "Cheque No" if r.mode == "cheque" else "UTR"
-    text = f"We have received {_received(r)} on {_dmy(r.receipt_date)} by {how}"
-    if r.reference:
-        text += f", {ref} {r.reference}"
     bills = [_line_bill_no(ln) for ln in r.lines.select_related("invoice", "opening_bill")]
+    if set_off_only(r):
+        text = f"On {_dmy(r.receipt_date)} we have set your advance {_used_names(r)}"
+    else:
+        text = f"We have received {_received(r)} on {_dmy(r.receipt_date)} by {how}"
+        if r.reference:
+            text += f", {ref} {r.reference}"
+        if r.advance_used:
+            text += f", and set your advance {_used_names(r)} with it"
     if bills:
         text += f", against our invoice{'s' if len(bills) > 1 else ''} {', '.join(bills)}"
     if r.tds_total:

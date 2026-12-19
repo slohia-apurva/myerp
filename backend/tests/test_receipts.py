@@ -320,3 +320,92 @@ def test_a_euro_customer_pays_in_euro_with_bank_charges_and_exchange_gain(sold, 
     )  # fmt: skip
     assert adv["exchange_difference"] == "0.00"
     assert _ar_row(accountant, w, f"rv-{adv['id']}")["balance"] == "-9200.00"
+
+
+def test_an_earlier_advance_is_set_against_an_invoice_and_can_be_reversed(sold, accountant, owner):
+    """Sidharth, 2026-12-19 (preview mockups/receipt-advances/1): an On Account
+    advance settles later invoices with the money that comes in now; when it
+    covers them the receipt is an Advance Set-Off; cancelling frees it again."""
+    w = sold
+    key = f"si-{w['inv']['id']}"
+    adv = _receive(accountant, w, [], submit=True, on_account="1000")
+    assert adv.status_code == 201, adv.json()
+    adv = adv.json()
+    owed = _owed(w)
+    form = call(accountant, "get", f"{_url(w)}bills/?customer={w['customer']}").json()
+    assert [(a["number"], a["left"]) for a in form["advances"]] == [(adv["number"], "1000.00")]
+
+    # Rs 300 of it, with Rs 500 from the bank, on the invoice.
+    use = [{"advance": adv["id"], "amount": "300"}]
+    both = _receive(accountant, w, [{"key": key, "amount": "800"}], advances=use, on_account="5")
+    assert both.status_code == 400 and "not both" in str(both.json())
+    over = _receive(accountant, w, [{"key": key, "amount": "200"}], advances=use)
+    assert over.status_code == 400 and "more than the invoices" in str(over.json())
+    got = _receive(accountant, w, [{"key": key, "amount": "800"}], advances=use, submit=True)
+    assert got.status_code == 201, got.json()
+    r = got.json()
+    assert (r["total"], r["advance_used"], r["set_off_only"]) == ("500.00", "300.00", False)
+    assert _owed(w) == owed - D("500")  # the advance was credited when it came in
+    assert _ar_row(accountant, w, f"rv-{adv['id']}")["balance"] == "-700.00"
+    left = call(accountant, "get", f"{_url(w)}bills/?customer={w['customer']}").json()
+    assert left["advances"][0]["left"] == "700.00"
+
+    # The rest of the advance alone: an Advance Set-Off, no UTR, nothing posted.
+    off = _receive(
+        accountant, w, [{"key": key, "amount": "700"}], submit=True, reference="",
+        advances=[{"advance": adv["id"], "amount": "700"}],
+    )  # fmt: skip
+    assert off.status_code == 201, off.json()
+    off = off.json()
+    assert (off["total"], off["set_off_only"]) == ("0.00", True)
+    assert _owed(w) == owed - D("500")
+    assert _ar_row(accountant, w, f"rv-{adv['id']}") is None  # used up
+    assert (
+        call(accountant, "get", f"{_url(w)}bills/?customer={w['customer']}").json()["advances"]
+        == []
+    )
+    mail = call(accountant, "get", f"receipts/{off['id']}/mail/").json()
+    assert "advance" in mail["subject"] and adv["number"] in mail["message"]
+    assert call(accountant, "get", f"receipts/{off['id']}/pdf/").status_code == 200
+
+    # The advance cannot go while it is used; cancelling the set-off frees it.
+    gone = call(owner, "post", f"receipts/{adv['id']}/cancel/", {"reason": "x"})
+    assert gone.status_code == 400 and off["number"] in str(gone.json())
+    back = call(owner, "post", f"receipts/{off['id']}/cancel/", {"reason": "set wrongly"})
+    assert back.status_code == 200, back.json()
+    assert _ar_row(accountant, w, f"rv-{adv['id']}")["balance"] == "-700.00"
+    assert _owed(w) == owed - D("500")
+
+
+def test_a_euro_advance_is_used_at_its_own_rate(sold, accountant):
+    """A foreign currency advance settles an invoice in its currency; the rupees
+    between its rate and the invoice's booked rate go to Exchange Gain or Loss."""
+    from core.models import Currency
+    from selling.models import SalesInvoice
+
+    w = sold
+    with use_tenant(w["tenant"]):
+        eur, _ = Currency.objects.get_or_create(code="EUR", defaults={"name": "Euro"})
+        Ledger.objects.filter(pk=w["customer"]).update(currency=eur)
+        SalesInvoice.objects.filter(pk=w["inv"]["id"]).update(
+            export_currency="EUR", export_rate=D("90")
+        )
+        company = SalesInvoice.objects.get(pk=w["inv"]["id"]).company
+    swift = {"mode": "swift", "reference": "HDFCI2612180044"}
+    adv = _receive(accountant, w, [], submit=True, on_account="100", exchange_rate="92", **swift)
+    assert adv.status_code == 201, adv.json()
+    adv = adv.json()
+    owed = _owed(w)
+    off = _receive(
+        accountant, w, [{"key": f"si-{w['inv']['id']}", "amount": "100"}], submit=True,
+        advances=[{"advance": adv["id"], "amount": "100"}], mode="swift", reference="",
+    )  # fmt: skip
+    assert off.status_code == 201, off.json()
+    off = off.json()
+    assert (off["set_off_only"], off["advance_used"], off["exchange_difference"]) == (
+        True, "9200.00", "-200.00",
+    )  # fmt: skip
+    with use_tenant(w["tenant"]):
+        fx = accounts.system_ledger(company, accounts.EXCHANGE_DIFFERENCE)
+        assert gl_balance(fx) == -D("200")  # a gain: in at 92, booked at 90
+    assert _owed(w) == owed + D("200")
