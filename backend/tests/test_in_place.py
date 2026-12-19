@@ -109,6 +109,16 @@ def test_only_a_group_company_at_shared_premises(owner, group):  # noqa: F811
     assert "free at" in str(res.json())
 
 
+def test_the_form_offers_the_tick_only_for_group_companies(owner, group):  # noqa: F811
+    """Sidharth, 2026-12-19: an outside customer's order never shows the tick."""
+    g = group
+    res = call(owner, "get", f"companies/{g['company']}/sales-orders/setup/")
+    assert res.status_code == 200, res.json()
+    flags = {c["id"]: c["group_company"] for c in res.json()["customers"]}
+    assert flags[g["buyer"]] is True
+    assert flags[g["local"]] is False
+
+
 def test_an_owner_submits_it(seller, group):  # noqa: F811
     res = in_place_order(seller, group)
     assert res.status_code == 403

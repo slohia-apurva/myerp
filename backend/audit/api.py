@@ -21,7 +21,8 @@ GROUP_TYPES = ("user", "role")
 # group-wide masters
 SHARED_MASTER_TYPES = (
     "credit_term", "unit", "item", "item_group", "brand", "sales_person", "bom",
-    "mail_template", "reminder_schedule", "quality_check_list", "export_declaration",
+    "mail_template", "reminder_schedule", "collection_schedule", "quality_check_list",
+    "export_declaration",
 )  # fmt: skip
 
 

@@ -275,7 +275,7 @@ export const MANUAL: Chapter[] = [
             item groups, brands, units, batches, BOMs, warehouses), "Pricing &
             Terms" (price lists, credit terms, terms and conditions), "People &
             Transport" (people, transporters), "Mail" (mail templates, reminder
-            schedule) "GST & Places" (HSN codes, countries, PIN codes) and
+            schedule, collection schedule) "GST & Places" (HSN codes, countries, PIN codes) and
             "ImExp" (advance licences, EPCG licences). Point at a group, or
             click it, to see its list to the right; on a phone the list opens
             under the group. Ledger groups, ledgers, insurance policies, fixed
@@ -1000,8 +1000,9 @@ export const MANUAL: Chapter[] = [
             Click "New Mail Template", or "Open" on a line. Give it a "Name",
             such as "Second Reminder (firm)", and pick what it is "Used For".
             That decides which lines the mail shows (the pending lines for a
-            reminder, the short or excess lines for "Short / Excess Supply") and
-            which document "Attach" adds.
+            reminder, the short or excess lines for "Short / Excess Supply", the
+            bills due for "Payment Reminder to Customer") and which document
+            "Attach" adds.
           </li>
           <li>
             Write the "Subject", "Opening" and "Closing". The box "Fields You
@@ -1077,6 +1078,80 @@ export const MANUAL: Chapter[] = [
           On a supplier's ledger, tick "No Automatic Reminders" under "Purchaser
           And Transport" (for that company). On one order, tick "No Automatic
           Reminders" in its "Reminders" box.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "collection-schedule",
+    title: "Collection schedule",
+    summary:
+      "The Collection Agent: payment reminders mailed to customers with money due, by themselves.",
+    body: (
+      <>
+        <p>
+          The collection schedule is the Collection Agent. It mails customers
+          who owe money a payment reminder by itself, step by step, from a
+          friendly note before the due date to a final reminder. It is one
+          schedule for every company in the group; each company mails from its
+          own mail account. It starts switched off: only the Owner can tick
+          "Automatic Collection Mails On" under "Switches" and click "Save".
+        </p>
+        <h3>Set the steps</h3>
+        <ol>
+          <li>
+            Click "Masters" in the top menu, then "Mail", then "Collection
+            schedule".
+          </li>
+          <li>
+            Under "Steps", each line is one mail, counted from the due date of
+            the customer's oldest unpaid bill. It starts with "3 days before"
+            ("Payment Due Soon"), then "3", "10", "20" and "30 days after"
+            ("Payment Reminder", "2nd", "3rd" and "Final"). Pick the mail
+            template for each; change the wording under "Mail templates" (use
+            "Payment Reminder to Customer"). "Add Step" adds a line and "Remove"
+            takes one off.
+          </li>
+          <li>
+            The "Then" line repeats a mail "every … days, up to … more mails"
+            after the last step. Put 0 days for no repeats.
+          </li>
+          <li>
+            Under "Sending", pick the hour ("Send At"), the smallest amount worth
+            a mail ("Leave Out Due Below ₹", after any advance the customer has
+            with us), whether the salesman gets a copy, and whether to skip
+            Sundays. Click "Save".
+          </li>
+          <li>
+            "If Switched On Today" lists the customers of the company picked at
+            the top who would get a mail today, with the template, the oldest
+            due date, the amount and the address. Nothing is sent from here, so
+            check it before switching the mails on.
+          </li>
+        </ol>
+        <h3>What the customer gets</h3>
+        <p>
+          One mail per customer, never one per bill: every bill due by then,
+          with its date, due date, days late and amount, the total, less any
+          advance the customer has with us, and the company's bank details. The
+          "Outstanding Bills" PDF is attached when the template's "Attach" is
+          ticked. It goes to the customer's contacts ticked "Accounts" (else its
+          main contact), with a copy to its salesman, and replies go to the
+          salesman.
+        </p>
+        <p>
+          A customer gets at most one mail a day, and each step goes only once.
+          If a step was missed (the schedule was switched on late, or the
+          mailbox was down), only the latest step due goes, not all of them.
+          When the oldest bill is paid, the steps count again from the next
+          unpaid bill. If a mail cannot go (no mail account, or no contact with
+          an email), the salesman (else Accounts) gets a bell notice once and it
+          is tried again the next day.
+        </p>
+        <h3>Leave a customer out</h3>
+        <p>
+          On a customer's ledger, tick "No Automatic Collection Mails" under
+          "Salesman And Transport" (for that company).
         </p>
       </>
     ),
@@ -1503,7 +1578,11 @@ export const MANUAL: Chapter[] = [
             boxes appear: "Delivery HSN code" and its description. Pick the HSN
             code of the goods there; it goes on the delivery challan and e-way
             bill, while the "HSN code" above (the service code) goes on the
-            invoice and e-invoice. "Notes" are in the box at the bottom.
+            invoice and e-invoice. "Delivery Description" is the goods&apos; name
+            on the delivery challan and e-way bill: on a new item it fills in
+            with the item name as you type it; edit it to the goods&apos; own
+            words (as "Assam Black Tea, 100 g packs"). Left blank, the item
+            name is used. "Notes" are in the box at the bottom.
           </li>
           <li>
             In the "What This Item Is For" box of "General", pick the "Main
@@ -4876,7 +4955,9 @@ export const MANUAL: Chapter[] = [
         <ol>
           <li>
             In the selling company, make a Sales Order to the other company and
-            tick "Goods Stay in Place" (only an Owner sees the tick). It takes
+            tick "Goods Stay in Place". Only an Owner sees the tick, and only
+            once the customer picked is one of our group companies (found by
+            GSTIN); for any other customer it is not shown. It takes
             no charges. On "Submit" (Owner only) MyERP picks the goods by the
             usual rule (earliest expiry first) and makes the draft Delivery
             Note; no pick list goes to the stores. If the branch does not have
@@ -9444,27 +9525,37 @@ export const MANUAL: Chapter[] = [
         <p>
           When we pack a customer&apos;s own goods, the item is a service that
           keeps stock, with the SAC as its "HSN/SAC Code" and the goods code as
-          its "Delivery HSN" (Masters › Items). Nothing is chosen on the entry:
-          the item decides. One Submit gives two papers. The invoice and the
-          e-invoice carry the SAC and the GST on our charge. The goods go back
-          on the Delivery Challan that Submit makes, shown in the box "Goods
-          Sent on Delivery Challan (Job Work)": each line with its "Delivery
-          HSN", the quantity, our charge as the "Value ₹" and "Nil (job work)"
-          as the tax. Print it from "Print ▾" › "Delivery Challan (goods, job
-          work)".
+          its "Delivery HSN" (Masters › Items). Such an invoice has the box
+          "Job Work Goods and e-Way Bill". Pick its "e-Way Bill Sub-type"
+          while making the invoice: it starts blank and Submit is refused
+          until it is picked ("Go to field" in the message takes you there).
+          "Supply" makes the e-way bill on the Tax Invoice (the invoice&apos;s
+          number and date); "Job Work" or "Others (Job Work Returns)" make it
+          on the Delivery Challan (the challan&apos;s number and date). After
+          Submit it is fixed.
+        </p>
+        <p>
+          One Submit gives two papers. The invoice and the e-invoice carry the
+          SAC and the GST on our charge. The goods go back on the Delivery
+          Challan that Submit makes: each line under the item&apos;s "Delivery
+          Description" (or its name) and "Delivery HSN", with the quantity, our
+          charge as the "Value ₹" and "Nil (job work)" as the tax. "Print ▾" ›
+          "Tax Invoice" prints the invoice and then the delivery challan in one
+          PDF ("3 copies": each copy followed by the challan); "Delivery
+          Challan (goods, job work)" prints the challan alone.
         </p>
         <p>
           The portal makes no e-way bill for a service, so these goods get
-          their own e-way bill on the challan: Outward, sub-type "Job Work",
-          document "Delivery Challan" with the challan number, under the
-          "Delivery HSN", with the transport from the invoice. With the portal
-          login set up, click "Make e-Way Bill" in "e-Invoice and e-Way Bill";
-          its PDF goes to Attachments. Without it, click "Download e-Way Bill
-          JSON", upload it on the e-way bill portal ("Generate Bulk"), then
-          "Enter Portal Numbers" and type the e-way bill number, or "Read
-          Portal File". "Update Shipment" (Part B), "Extend Validity" and
-          "Cancel e-Way Bill" work as for goods, and the "E-invoice and E-way
-          Bill Status" report lists these invoices as needing an e-way bill.
+          their own: Outward, the picked sub-type, under the "Delivery HSN" and
+          "Delivery Description", with our charge and its GST as the values and
+          the transport from the invoice. With the portal login set up, click
+          "Make e-Way Bill" in "e-Invoice and e-Way Bill"; its PDF goes to
+          Attachments. Without it, click "Download e-Way Bill JSON", upload it
+          on the e-way bill portal ("Generate Bulk"), then "Enter Portal
+          Numbers" and type the e-way bill number, or "Read Portal File".
+          "Update Shipment" (Part B), "Extend Validity" and "Cancel e-Way Bill"
+          work as for goods, and the "E-invoice and E-way Bill Status" report
+          lists these invoices as needing an e-way bill.
         </p>
         <h3>Export Details and shipping bill</h3>
         <p>

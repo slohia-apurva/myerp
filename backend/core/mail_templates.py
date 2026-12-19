@@ -28,6 +28,7 @@ from tenancy.context import tenant_atomic
 
 PO, SHORT, REMINDER = MailTemplate.PURCHASE_ORDER, MailTemplate.SHORT_EXCESS, MailTemplate.REMINDER
 VERIFY = MailTemplate.PARTY_VERIFICATION
+PAYMENT = MailTemplate.PAYMENT_REMINDER
 
 # The fields each use may hold, in the order the form lists them.
 COMMON = [
@@ -39,12 +40,23 @@ FIELDS: dict[str, list[str]] = {
     SHORT: [*COMMON, "GRN No", "GRN Date", "Challan No", "Short or Excess"],
     REMINDER: COMMON,
     VERIFY: ["Party", "Customer No", "Vendor No", "Contact Name", "Reply By", "Our Company"],
+    PAYMENT: [
+        "Customer",
+        "Customer No",
+        "Contact Name",
+        "Amount Due",
+        "Oldest Due Date",
+        "Days Late",
+        "Our Company",
+        "Salesman",
+    ],  # fmt: skip
 }
 ATTACHES = {
     PO: "Purchase Order (PDF)",
     SHORT: "Goods Receipt (PDF)",
     REMINDER: "Purchase Order (PDF)",
     VERIFY: "Party Details (Excel)",
+    PAYMENT: "Outstanding Bills (PDF)",
 }
 _FIELD = re.compile(r"\{([^{}]*)\}")
 
@@ -92,7 +104,59 @@ DEFAULTS = [
         "closing": "Then reply to this email with the file attached, by {Reply By}. Please do "
         "not rename the file or change the grey columns.",
     },
+    # The Collection Agent's mails (selling/collection_agent.py, 2026-12-19): one
+    # per step of the Collection Schedule, gentle first, firm last.
+    {
+        "name": "Payment Due Soon",
+        "used_for": PAYMENT,
+        "subject": "Payment due on {Oldest Due Date}: {Our Company}",
+        "opening": "This is a friendly note that the following bills fall due shortly. We "
+        "would be grateful if you could plan the payment by the due date.",
+        "closing": "If you have already arranged the payment, please ignore this mail, or "
+        "reply with the UTR so that we can match it.",
+    },
+    {
+        "name": "Payment Reminder",
+        "used_for": PAYMENT,
+        "subject": "Payment reminder: Rs. {Amount Due} due to {Our Company}",
+        "opening": "This is a reminder that the following bills are past their due date. We "
+        "would be grateful if you could arrange the payment at the earliest.",
+        "closing": "If you have already paid, please reply with the UTR so that we can match "
+        "it. If anything in these bills is not right, please reply and we will look into it.",
+    },
+    {
+        "name": "Payment Reminder 2nd",
+        "used_for": PAYMENT,
+        "subject": "Second reminder: Rs. {Amount Due} overdue to {Our Company}",
+        "opening": "We wrote to you earlier about the following bills, which are still unpaid. "
+        "The oldest fell due on {Oldest Due Date}, {Days Late} days ago. Kindly arrange the "
+        "payment this week.",
+        "closing": "If you have already paid, please reply with the UTR so that we can match "
+        "it. If anything in these bills is not right, please reply and we will look into it.",
+    },
+    {
+        "name": "Payment Reminder 3rd",
+        "used_for": PAYMENT,
+        "subject": "Third reminder: Rs. {Amount Due} overdue to {Our Company}",
+        "opening": "Despite our earlier reminders, the following bills are still unpaid; the "
+        "oldest is {Days Late} days late. Please arrange the payment immediately, or let us "
+        "know by return mail when it will be made.",
+        "closing": "If there is any reason for holding the payment, please tell us so that we "
+        "can resolve it.",
+    },
+    {
+        "name": "Payment Reminder Final",
+        "used_for": PAYMENT,
+        "subject": "Final reminder: Rs. {Amount Due} overdue to {Our Company}",
+        "opening": "This is our final reminder about the following bills, the oldest now "
+        "{Days Late} days late. Unless the payment reaches us within 7 days, we may have to "
+        "hold further supplies.",
+        "closing": "Please call us or reply to this mail to settle the matter.",
+    },
 ]
+
+# The template that is the default of its use when seeded.
+SEEDED_DEFAULTS = {"Payment Reminder"}
 
 
 def unknown_fields(text: str, used_for: str) -> list[str]:

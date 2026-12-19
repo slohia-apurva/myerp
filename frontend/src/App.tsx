@@ -108,6 +108,11 @@ const ReminderSchedulePage = lazy(() =>
     default: m.ReminderSchedulePage,
   })),
 );
+const CollectionSchedulePage = lazy(() =>
+  import("./CollectionSchedule").then((m) => ({
+    default: m.CollectionSchedulePage,
+  })),
+);
 const MailTemplatesPage = lazy(() =>
   import("./MailTemplates").then((m) => ({ default: m.MailTemplatesPage })),
 );
@@ -505,6 +510,7 @@ type Page =
   | "terms"
   | "mail-templates"
   | "reminder-schedule"
+  | "collection-schedule"
   | "units"
   | "item-groups"
   | "brands"
@@ -617,6 +623,7 @@ function routeFromHash(): Route {
       page === "terms" ||
       page === "mail-templates" ||
       page === "reminder-schedule" ||
+      page === "collection-schedule" ||
       page === "units" ||
       page === "item-groups" ||
       page === "brands" ||
@@ -796,6 +803,7 @@ function Shell({
                 page === "terms" ||
                 page === "mail-templates" ||
                 page === "reminder-schedule" ||
+                page === "collection-schedule" ||
                 page === "units" ||
                 page === "item-groups" ||
                 page === "brands" ||
@@ -1577,6 +1585,8 @@ function Shell({
             <BatchesPage session={session} />
           ) : page === "reminder-schedule" && canSeeMasters ? (
             <ReminderSchedulePage session={session} />
+          ) : page === "collection-schedule" && canSeeMasters ? (
+            <CollectionSchedulePage session={session} companyId={current.company?.id} />
           ) : page === "mail-templates" && canSeeMasters ? (
             <MailTemplatesPage session={session} />
           ) : page === "brands" && canSeeMasters ? (
