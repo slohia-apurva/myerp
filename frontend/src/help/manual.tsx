@@ -9421,10 +9421,33 @@ export const MANUAL: Chapter[] = [
           "e-Way Bill Date" and "Valid Until"; click "Save". The signed QR code
           prints at the top right of the invoice; until it is in, that place
           says the QR code prints there once the IRN is entered. The portal
-          makes the e-way bill with the e-invoice only for goods. A job-work
-          service billed under its SAC carries the item's "Delivery HSN" on the
-          "e-Way Bill" print; for an invoice of services alone, make the e-way
-          bill on the e-way bill portal under that code.
+          makes the e-way bill with the e-invoice only for goods.
+        </p>
+        <h3>Job work: invoice on the SAC, challan on the HSN</h3>
+        <p>
+          When we pack a customer&apos;s own goods, the item is a service that
+          keeps stock, with the SAC as its "HSN/SAC Code" and the goods code as
+          its "Delivery HSN" (Masters › Items). Nothing is chosen on the entry:
+          the item decides. One Submit gives two papers. The invoice and the
+          e-invoice carry the SAC and the GST on our charge. The goods go back
+          on the Delivery Challan that Submit makes, shown in the box "Goods
+          Sent on Delivery Challan (Job Work)": each line with its "Delivery
+          HSN", the quantity, our charge as the "Value ₹" and "Nil (job work)"
+          as the tax. Print it from "Print ▾" › "Delivery Challan (goods, job
+          work)".
+        </p>
+        <p>
+          The portal makes no e-way bill for a service, so these goods get
+          their own e-way bill on the challan: Outward, sub-type "Job Work",
+          document "Delivery Challan" with the challan number, under the
+          "Delivery HSN", with the transport from the invoice. With the portal
+          login set up, click "Make e-Way Bill" in "e-Invoice and e-Way Bill";
+          its PDF goes to Attachments. Without it, click "Download e-Way Bill
+          JSON", upload it on the e-way bill portal ("Generate Bulk"), then
+          "Enter Portal Numbers" and type the e-way bill number, or "Read
+          Portal File". "Update Shipment" (Part B), "Extend Validity" and
+          "Cancel e-Way Bill" work as for goods, and the "E-invoice and E-way
+          Bill Status" report lists these invoices as needing an e-way bill.
         </p>
         <h3>Export Details and shipping bill</h3>
         <p>

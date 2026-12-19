@@ -7,7 +7,9 @@ e-invoice (IRN) and e-way bill: what is missing, expiring or needs Part B.
 * E-invoice: needed for a registered business customer, an SEZ or an export
   (invoices.einvoice_party); "IRN ✓" once the IRN is on the document.
 * E-way bill (invoices only): needed for goods worth more than the dated limit
-  (tenancy.GstRule "eway_limit", ₹50,000); not for services alone. Once made it
+  (tenancy.GstRule "eway_limit", ₹50,000); not for services alone, except
+  job work (a service that keeps stock, with a Delivery HSN): its goods get an
+  e-way bill on the challan (selling/job_work_eway.py). Once made it
   is "Part B missing" without a vehicle number, "Expiring" within 24 hours of
   its Valid Until while the goods may still be on the road, "Expired" after,
   else "Valid".
@@ -25,6 +27,7 @@ import datetime
 from collections import Counter
 from decimal import Decimal
 
+from django.db.models import Q
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -122,9 +125,14 @@ def facts(company, start, end, params, now) -> list[dict]:
         )
         if branch.isdigit():
             q = q.filter(_branch_q(branch, ""))
+        # Goods travel on goods lines, and on job work lines (a service that keeps
+        # stock and has a Delivery HSN), whose e-way bill goes on the challan.
         goods = set(
             SalesInvoiceLine.objects.filter(invoice__in=q)
-            .exclude(item__item_type=Item.SERVICE)
+            .filter(
+                ~Q(item__item_type=Item.SERVICE)
+                | (Q(item__maintain_stock=True) & ~Q(item__delivery_hsn=""))
+            )
             .values_list("invoice_id", flat=True)
         )
         for inv in q.select_related("customer__party"):

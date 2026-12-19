@@ -135,6 +135,15 @@ type Place = {
   pincode?: string;
   state?: string;
 };
+/** Job work (2026-12-19): the goods sent back on the Delivery Challan, with their
+ * Delivery HSN and our charge as the value; their e-way bill goes on the challan. */
+type JobWork = {
+  needed: boolean;
+  sub_type: string;
+  challans: { id: number; number: string; status: string }[];
+  lines: { position: number; item: number; item_name: string; item_number: string; hsn: string; qty: string; unit_name: string; value: string }[];
+  total: string;
+};
 type Invoice = {
   id: number;
   company: number;
@@ -230,6 +239,7 @@ type Invoice = {
   eway_valid_until: string | null;
   needs_einvoice: boolean;
   eway_with_einvoice: boolean;
+  job_work?: JobWork | null;
   /** The GST portal can be reached for this invoice (GSP set up and a login for its GSTIN). */
   portal_ready?: boolean;
   /** After a portal call: a PDF that could not be had yet. */
@@ -338,7 +348,7 @@ const when = (iso: string | null) => (iso ? at(iso) : "");
 const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" ? "pill warn" : "pill");
 const can = (session: SignedIn, action: string) => session.permissions.includes(`sales.${action}`);
 const pdf = (id: number, layout: string, download = false) => openTab(`/api/v1/sales-invoices/${id}/pdf/?layout=${layout}${download ? "&download=1" : ""}`);
-const printItems = (id: number, held = false, exported = false, loaded = 0, collection = false, declarations: { id: number; name: string }[] = []) => {
+const printItems = (id: number, held = false, exported = false, loaded = 0, collection = false, declarations: { id: number; name: string }[] = [], challans: { id: number; number: string }[] = []) => {
   const notLoaded = loaded === 0 ? 'Fill "Pallet Load" and save it first' : undefined;
   return [
     // An overseas customer's invoice: the aligned Export Invoice and the buyer's Commercial Invoice.
@@ -369,6 +379,11 @@ const printItems = (id: number, held = false, exported = false, loaded = 0, coll
       label: "Tax Invoice (3 copies: Original, Duplicate, Triplicate)",
       onClick: () => pdf(id, "copies"),
     },
+    // Job work: the goods' challan, under their Delivery HSN with no tax.
+    ...challans.map((c) => ({
+      label: challans.length > 1 ? `Delivery Challan ${c.number} (goods, job work)` : "Delivery Challan (goods, job work)",
+      onClick: () => openTab(`/api/v1/delivery-notes/${c.id}/pdf/?layout=challan`),
+    })),
     { label: "e-Way Bill", onClick: () => pdf(id, "eway") },
     { label: "Office Copy (with postings)", onClick: () => pdf(id, "office") },
     ...(held ? [{ label: "Held Stock Statement", onClick: () => openTab(`/api/v1/sales-invoices/${id}/held-stock/`) }] : []),
@@ -651,9 +666,11 @@ export function portalNumbers(text: string): Partial<Portal> {
   if (found.ackno) out.ack_no = found.ackno;
   if (found.ackdt) out.ack_date = stamp(found.ackdt);
   if (found.signedqrcode) out.signed_qr = found.signedqrcode;
-  if (found.ewbno) out.eway_bill_no = found.ewbno;
-  if (found.ewbdt) out.eway_bill_date = stamp(found.ewbdt);
-  if (found.ewbvalidtill) out.eway_valid_until = stamp(found.ewbvalidtill);
+  // The e-invoice portal's names, else the e-way bill portal's (a job work challan's own bill).
+  const ewb = found.ewbno || found.ewaybillno;
+  if (ewb) out.eway_bill_no = ewb;
+  if (found.ewbdt || found.ewaybilldate) out.eway_bill_date = stamp(found.ewbdt || found.ewaybilldate);
+  if (found.ewbvalidtill || found.validupto) out.eway_valid_until = stamp(found.ewbvalidtill || found.validupto);
   return out;
 }
 
@@ -711,8 +728,8 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
     api<Invoice>(`v1/sales-invoices/${id}/`).then(take, (err) => setError(err));
   }, [id, take]);
   /** "Make e-Invoice…" and "Fetch from Portal": through the GST portal's API (selling/einvoice_api.py). */
-  const toPortal = async (what: "make" | "fetch" | "vehicle" | "extend" | "cancel", withEway = false, body: object = {}) => {
-    setPortalBusy(what === "make" && withEway ? "make-eway" : what);
+  const toPortal = async (what: "make" | "make-eway" | "fetch" | "vehicle" | "extend" | "cancel", withEway = false, body: object = {}) => {
+    setPortalBusy(what === "make" && withEway ? "make-eway" : what === "make-eway" ? "challan-eway" : what);
     setError("");
     setPortalNote("");
     try {
@@ -721,6 +738,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
       setPortalForm(null);
       const said: Record<string, string> = {
         make: "Made on the GST portal; its PDFs are in Attachments.",
+        "make-eway": "The e-way bill is made on the challan; its PDF is in Attachments.",
         fetch: "Read from the GST portal; its PDFs are in Attachments.",
         vehicle: "The e-way bill is changed on the portal; its new PDF is in Attachments.",
         extend: "The e-way bill has more days; its new PDF is in Attachments.",
@@ -742,6 +760,8 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
   }, [jump, inv]);
   const draft = inv?.status === "draft";
   const submitted = inv?.status === "submitted";
+  // Job work: the goods' e-way bill goes on the challan, not with the e-invoice.
+  const challanEway = !!inv?.job_work?.needed && (!inv.eway_bill_no || !!inv.eway_cancelled_at);
   const mayEdit = draft && can(session, "create");
   const close = () =>
     closeThisTab(() => {
@@ -845,7 +865,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                 Cancel Invoice
               </button>
             )}
-            <ActionsMenu label="Print" items={printItems(inv.id, inv.bill_and_hold, !!inv.export, inv.pallet_load?.rows.length ?? 0, !!inv.export?.collection, inv.export?.declarations)} />
+            <ActionsMenu label="Print" items={printItems(inv.id, inv.bill_and_hold, !!inv.export, inv.pallet_load?.rows.length ?? 0, !!inv.export?.collection, inv.export?.declarations, submitted ? inv.job_work?.challans : [])} />
             {mayEdit && (
               <button type="button" className="link" disabled={busy} onClick={() => save(false)}>
                 Save
@@ -984,6 +1004,59 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                 api<Invoice>(`v1/sales-invoices/${inv.id}/`).then(take, setError);
               }}
             />
+          )}
+          {inv.job_work && (
+            <Fold
+              title={`Goods Sent on Delivery Challan${inv.job_work.challans.length > 1 ? "s" : ""} (${inv.job_work.sub_type})`}
+              open={submitted}
+              summary={inv.job_work.challans.map((c) => c.number || "made on Submit").join(", ")}
+            >
+              <div className="table-scroll">
+                <table className="grid">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Goods</th>
+                      <th>Delivery HSN</th>
+                      <th className="num">Qty</th>
+                      <th className="num">Value ₹</th>
+                      <th>Tax</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {inv.job_work.lines.map((ln) => (
+                      <tr key={ln.position}>
+                        <td>{ln.position}</td>
+                        <td>
+                          {ln.item_name}
+                          <div className="small">{ln.item_number}</div>
+                        </td>
+                        <td>{ln.hsn}</td>
+                        <td className="num">
+                          {ln.qty} {ln.unit_name}
+                        </td>
+                        <td className="num">{money(ln.value)}</td>
+                        <td>Nil (job work)</td>
+                      </tr>
+                    ))}
+                    <tr>
+                      <td />
+                      <td colSpan={3}>
+                        <b>Total</b>
+                      </td>
+                      <td className="num">
+                        <b>{money(inv.job_work.total)}</b>
+                      </td>
+                      <td />
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p className="small">
+                The invoice and e-invoice carry the SAC code and the GST on our charge. The goods go back on the Delivery Challan under the item&apos;s &quot;Delivery HSN&quot;, valued at our charge, with no tax
+                {inv.job_work.needed ? "; their e-way bill is made on the challan (Outward, Job Work), below." : "."}
+              </p>
+            </Fold>
           )}
           {submitted && (
             <Fold
@@ -1145,6 +1218,11 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                             {portalBusy === "make" ? "Making…" : "Make e-Invoice Only"}
                           </button>
                         )}
+                        {challanEway && (
+                          <button type="button" disabled={!!portalBusy} onClick={() => toPortal("make-eway")}>
+                            {portalBusy === "challan-eway" ? "Making…" : "Make e-Way Bill"}
+                          </button>
+                        )}
                         <button type="button" className="link" disabled={!!portalBusy} onClick={() => toPortal("fetch")}>
                           {portalBusy === "fetch" ? "Reading…" : inv.irn || inv.eway_bill_no ? "Refresh from Portal" : "Fetch from Portal"}
                         </button>
@@ -1168,6 +1246,11 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                     {inv.needs_einvoice && !inv.portal_ready && (
                       <button type="button" className="link" onClick={() => openTab(`/api/v1/sales-invoices/${inv.id}/json/`)}>
                         Download e-Invoice JSON
+                      </button>
+                    )}
+                    {challanEway && !inv.portal_ready && (
+                      <button type="button" className="link" onClick={() => openTab(`/api/v1/sales-invoices/${inv.id}/eway-json/`)}>
+                        Download e-Way Bill JSON
                       </button>
                     )}
                     {can(session, "submit") && !inv.portal_ready && (
@@ -1207,6 +1290,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                         title="For when the portal or its connection is down"
                         items={[
                           ...(inv.needs_einvoice ? [{ label: "Download e-Invoice JSON", onClick: () => openTab(`/api/v1/sales-invoices/${inv.id}/json/`) }] : []),
+                          ...(challanEway ? [{ label: "Download e-Way Bill JSON", onClick: () => openTab(`/api/v1/sales-invoices/${inv.id}/eway-json/`) }] : []),
                           {
                             label: "Enter Portal Numbers",
                             onClick: () =>

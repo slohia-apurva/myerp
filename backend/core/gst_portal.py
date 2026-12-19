@@ -400,6 +400,27 @@ def eway_bill(login: GstPortalLogin, number: str) -> dict:
     }
 
 
+def make_eway(login: GstPortalLogin, body: dict) -> dict:
+    """Makes an e-way bill on its own (not through an e-invoice): a job-work
+    challan, whose invoice is for a service (selling/job_work_eway.py)."""
+    data = _call(
+        "make_eway",
+        "POST",
+        "/gst/compliance/e-way-bill/consignor/bill",
+        login=login,
+        token=_eway_session(login),
+        body=body,
+    )
+    found = data.get("data") if isinstance(data.get("data"), dict) else data
+    if str(found.get("status", "")) == "0" or not found.get("ewayBillNo"):
+        raise PortalError(_refusal(found) or "The portal refused it.")
+    return {
+        "eway_bill_no": str(found["ewayBillNo"]),
+        "eway_bill_date": portal_time(found.get("ewayBillDate")),
+        "eway_valid_until": portal_time(found.get("validUpto")),
+    }
+
+
 def _download(url: str) -> bytes:
     try:
         reply = requests.get(url, timeout=TIMEOUT)
