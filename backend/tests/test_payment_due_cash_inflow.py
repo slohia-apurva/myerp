@@ -2,12 +2,17 @@
 preview mockups/payment-due-cash-inflow/1): the money customers should pay, week by
 week: invoices due, goods delivered not billed and open orders."""
 
+import datetime
+
 import pytest
 
+from selling.models import SalesInvoice
+from tenancy.context import use_tenant
 from tests.test_delivery_notes import books  # noqa: F401
 from tests.test_pick_lists import submit
 from tests.test_sales_invoices import sales_ledger, sent_note
-from tests.test_sales_orders import call, owner, seller, world  # noqa: F401  (fixtures)
+from tests.test_sales_orders import TODAY, call, owner, seller, world  # noqa: F401  (fixtures)
+from tests.test_salesman_sales_helpers import received
 
 pytestmark = [pytest.mark.django_db(databases="__all__"), pytest.mark.usefixtures("hsn_list")]
 
@@ -54,6 +59,20 @@ def test_kinds_move_from_order_to_invoice(owner, seller, books):  # noqa: F811
     assert report(seller, w, name_text="nothing-like-it")["count"] == 0
     # The Owner also sees what goes out to suppliers in the same weeks.
     assert report(owner, w)["summary"]["payables"]["net"] == "35910.00"
+
+    # Pays In: the invoice dated 40 days back, half of it received today.
+    assert row["pays_in"] is None and got["summary"]["pays_avg"] is None
+    with use_tenant(w["tenant"]):
+        SalesInvoice.objects.filter(pk=inv["id"]).update(
+            invoice_date=TODAY - datetime.timedelta(days=40)
+        )
+    inv["invoice_date"] = TODAY.isoformat()
+    received(owner, w, inv, "11970.00")
+    got = report(seller, w)
+    [row] = got["results"]
+    assert (row["pays_in"], got["summary"]["pays_avg"]) == (40, 40)
+    if row["days"] + 15 <= 40:
+        assert any(x["kind"] == "slow" for x in got["summary"]["watch"])
 
     bad = call(seller, "get", f"companies/{w['company']}/payment-due-cash-inflow/?weeks=5")
     assert bad.status_code == 400

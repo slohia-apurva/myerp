@@ -11374,8 +11374,12 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             "Commission On" is "Net Sales" (sales less credit notes, before GST)
-            or "Collected". Collected amounts come with the Receipt entry, so
-            until it is built "Collected ₹" stays empty. Pick a "Salesman" (or
+            or "Collected". "Collected ₹" is what receipts dated in the period
+            settled on the salesman's invoices: the money received, the TDS the
+            customer deducted and earlier advances set against them (receipts
+            on opening bills go to the customer's salesman). Commission on
+            collected is on the part before GST, at the rate in force on the
+            invoice's date. Pick a "Salesman" (or
             "No salesman") or a "Branch", or tick "Show Last Year" for a "Last
             Year ₹" column of the same dates a year back.
           </li>
@@ -11384,7 +11388,8 @@ export const MANUAL: Chapter[] = [
             "Commission ₹", the "Top" salesman and the sales with "No Salesman".
             "Net Sales by Month" draws the five biggest salesmen; "Watch" names
             salesmen below target, with credit notes over 5% of their sales, sales
-            with no salesman, and salesmen with sales but no commission set.
+            with no salesman, salesmen with sales but no commission set, and
+            "Uncollected": salesmen whose invoices are over 30 days past due.
             Click ▸ on a salesman to see their customers as rows under the same
             headings. The report posts nothing.
           </li>
@@ -11396,7 +11401,10 @@ export const MANUAL: Chapter[] = [
             the money customers should pay, week by week from "As On" for the
             "Weeks" picked (4, 8, 13 or 26): one row per customer with
             "Overdue ₹", the next six weeks one by one, "Rest ₹" for later weeks,
-            the total for the weeks and the customer's "Credit Days".
+            the total for the weeks and "Pays In (avg)": how many days the
+            customer really took over the last 12 months, from the invoice date
+            to each receipt that settled it, weighted by the amount, with its
+            credit days under it (red when 15 days or more beyond them).
           </li>
           <li>
             It adds three kinds ("By Kind"): "Invoices due" (what is still owed on
@@ -11413,9 +11421,11 @@ export const MANUAL: Chapter[] = [
             Weeks ₹" and the total. "With Payables" sets it against Payment Due
             and Cash Outflow for the same weeks (for people who may see
             Purchase). Receipts (with the customer's TDS) are taken off as on
-            Accounts Receivable; "Avg Days to Pay" is still to come. "Money Coming In by
-            Week" draws each kind; "Watch" names money over 90 days overdue,
-            customers over their credit limit and the biggest week.
+            Accounts Receivable. "Avg Days to Pay" is the same days as "Pays
+            In" over all customers, beside the average credit terms. "Money
+            Coming In by Week" draws each kind; "Watch" names money over 90 days
+            overdue, customers over their credit limit, "Slow payer" customers
+            and the biggest week.
           </li>
           <li>
             Pick a "Customer", "Salesman" (the customer's salesman) or "Branch".

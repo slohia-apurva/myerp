@@ -16,7 +16,11 @@ weeks ahead, in three kinds:
 Invoices whose date has passed are "Overdue"; an estimate whose date has passed
 falls in the first week. Lines due after the weeks asked for are "Later". Money
 received (selling/receipts.py, with the customer's TDS) comes off the invoices
-as on Accounts Receivable; "Avg Days to Pay" is still to come.
+as on Accounts Receivable. "Pays In (avg)" (2026-12-19) is how many days each
+customer actually took over the last 12 months: from the invoice (or opening
+bill) date to the date of each receipt that settled it, weighted by the amount
+settled (money, TDS and advances set); "Avg Days to Pay" is the same over all
+customers. "Slow payer" in Watch: paying 15 days or more beyond the credit days.
 
 One row per customer against the weeks (25 a page, searches, sorts, ?all=1 for
 Print, PDF and Excel); ?lines=<customer> gives that customer's lines.
@@ -63,9 +67,47 @@ KIND_HOW = {
 }
 SHOWN_WEEKS = 6  # weeks shown one by one in the table; the rest add up
 SEARCHES = {"name": ("name",)}
-SORTS = {"name": "name", "overdue": "overdue", "total": "total", "days": "days"}
+SORTS = {
+    "name": "name",
+    "overdue": "overdue",
+    "total": "total",
+    "days": "days",
+    "pays_in": "pays_in",
+}
+SLOW_BY = 15  # days beyond the credit days that make a slow payer
 _money = ia._money
 _dmy = ia._dmy
+
+
+def paying_days(company, customers, as_on) -> dict:
+    """Per customer: (amount-weighted days from bill to receipt, amount) over the
+    receipts of the 12 months to `as_on`; key None holds everyone together."""
+    from selling.models import Receipt, ReceiptLine
+
+    rows = ReceiptLine.objects.filter(
+        receipt__company=company,
+        receipt__status=Receipt.SUBMITTED,
+        receipt__receipt_date__lte=as_on,
+        receipt__receipt_date__gt=as_on - datetime.timedelta(days=365),
+    )
+    if customers is not None:
+        rows = rows.filter(receipt__customer_id__in=list(customers))
+    weight: dict = {}
+    for cid, day, inv_day, ob_day, amount, tds in rows.values_list(
+        "receipt__customer_id",
+        "receipt__receipt_date",
+        "invoice__invoice_date",
+        "opening_bill__bill_date",
+        "amount",
+        "tds",
+    ):
+        got = amount + tds
+        took = max((day - (inv_day or ob_day)).days, 0)
+        for k in (cid, None):
+            w = weight.setdefault(k, [ZERO, ZERO])
+            w[0] += got * took
+            w[1] += got
+    return {k: (round(d / a) if a else None, a) for k, (d, a) in weight.items()}
 
 
 def _credit_days(term) -> int:
@@ -248,7 +290,7 @@ def all_lines(company, start, weeks, params) -> list[dict]:
     return lines
 
 
-def customer_rows(lines: list[dict], weeks: int, start) -> list[dict]:
+def customer_rows(company, lines: list[dict], weeks: int, start) -> list[dict]:
     shown = min(weeks, SHOWN_WEEKS)
     by: dict[int, dict] = {}
     for x in lines:
@@ -281,9 +323,11 @@ def customer_rows(lines: list[dict], weeks: int, start) -> list[dict]:
     for led in ledgers.prefetch_related("party__credit_term__parts"):
         by[led.pk]["days"] = _credit_days(led.party.credit_term if led.party_id else None)
         limits[led.pk] = led.credit_limit or ZERO
+    paid = paying_days(company, list(by), start)
     for r in by.values():
         r.setdefault("days", 0)
         r["limit"] = limits.get(r["id"]) or ZERO
+        r["pays_in"] = paid.get(r["id"], (None, ZERO))[0]
     return sorted(by.values(), key=lambda r: (-r["total"], r["name"].lower()))
 
 
@@ -291,9 +335,16 @@ def report_data(company, params) -> dict:
     weeks = co.WEEKS[co._choice(params, "weeks", co.WEEKS, "13")]
     start = ia._day(params, "as_on") or timezone.localdate()
     lines = all_lines(company, start, weeks, params)
-    customers = customer_rows(lines, weeks, start)
+    customers = customer_rows(company, lines, weeks, start)
     rows = co._sort(co._search(customers, params, SEARCHES), params, SORTS)
-    return {"weeks": weeks, "start": start, "lines": lines, "customers": customers, "rows": rows}
+    return {
+        "company": company,
+        "weeks": weeks,
+        "start": start,
+        "lines": lines,
+        "customers": customers,
+        "rows": rows,
+    }
 
 
 def _lakh(v: Decimal) -> str:
@@ -351,6 +402,20 @@ def summary(a: dict, user=None, company=None) -> dict:
                     "note": f"{r['name']} {_lakh(owed)} vs {_lakh(r['limit'])} limit",
                 }
             )
+    slow = [
+        r
+        for r in a["customers"]
+        if r["pays_in"] is not None and r["pays_in"] >= r["days"] + SLOW_BY
+    ]
+    for r in sorted(slow, key=lambda r: -(r["pays_in"] - r["days"]))[:3]:
+        terms = f"{r['days']}-day terms" if r["days"] else "terms on delivery"
+        watch.append(
+            {
+                "kind": "slow",
+                "label": "Slow payer",
+                "note": f"{r['name']} pays in {r['pays_in']} days on {terms}",
+            }
+        )
     weekly = [(c["label"], sum((Decimal(v) for v in c["values"]), ZERO)) for c in chart[1:]]
     if weekly:
         label, amt = max(weekly, key=lambda w: w[1])
@@ -371,6 +436,7 @@ def summary(a: dict, user=None, company=None) -> dict:
         "total": _money(total),
         "weeks": weeks,
         "terms_avg": round(sum(days) / len(days)) if days else None,
+        "pays_avg": paying_days(a["company"], None, start).get(None, (None, ZERO))[0],
         "by_kind": by_kind,
         "chart": chart,
         "payables": payables,
@@ -401,6 +467,7 @@ def customer_out(r: dict) -> dict:
         "total": _money(r["total"]),
         "later": _money(r["later"]),
         "days": r["days"],
+        "pays_in": r["pays_in"],
         "lines": r["lines"],
     }
 
@@ -524,7 +591,7 @@ def inflow_pdf(company, params) -> bytes:
     heads = [("Customer", False), ("Overdue ₹", True)] + [(h, True) for h in heads_w]
     heads += ([("Rest ₹", True)] if rest else []) + [
         (f"{a['weeks']} Weeks ₹", True),
-        ("Credit Days", True),
+        ("Pays In (avg)", True),
     ]
     body = []
     for r in rows:
@@ -534,7 +601,11 @@ def inflow_pdf(company, params) -> bytes:
             + ([amt(r["rest"])] if rest else [])
             + [
                 kit.cell(printout.indian(_money(r["total"])), right=True, bold=True),
-                kit.cell(str(r["days"]), right=True),
+                kit.cell(
+                    (f"{r['pays_in']} days" if r["pays_in"] is not None else "")
+                    + f" (terms {r['days']})",
+                    right=True,
+                ),
             ]
         )
     t = _totals(a)

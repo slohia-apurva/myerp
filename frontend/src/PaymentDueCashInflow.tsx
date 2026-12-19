@@ -16,7 +16,7 @@ import { FoldAll, useOpenRows } from "./FoldAll";
 /** Reports › Sales › Receivables › Payment Due and Cash Inflow (Sidharth, 2026-12-16, preview
  * mockups/payment-due-cash-inflow/1: a customer's lines fold out under the main column headings). */
 
-type Row = { key: string; id: number; name: string; overdue: string; weeks: string[]; rest: string; total: string; later: string; days: number; lines: number };
+type Row = { key: string; id: number; name: string; overdue: string; weeks: string[]; rest: string; total: string; later: string; days: number; pays_in: number | null; lines: number };
 type Line = {
   id: string;
   kind: string;
@@ -39,6 +39,7 @@ type Summary = {
   total: string;
   weeks: number;
   terms_avg: number | null;
+  pays_avg: number | null;
   by_kind: { kind: string; label: string; amount: string; how: string }[];
   chart: { label: string; values: string[] }[];
   payables: { outflow: string; net: string } | null;
@@ -58,7 +59,7 @@ type Report = Paged<Row> & {
 const WEEKS = ["4", "8", "13", "26"].map((w) => ({ value: w, label: w }));
 const KIND_COLOURS = ["#1f7a4d", "#5aa9e6", "#e0a526"];
 const KIND_NAMES = ["Invoices due", "Delivered, not billed", "Orders to bill"];
-const WATCH_PILL: Record<string, string> = { old: "solid-bad", limit: "solid-bad", big: "on" };
+const WATCH_PILL: Record<string, string> = { old: "solid-bad", limit: "solid-bad", big: "on", slow: "warn" };
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const today = () => iso(new Date());
 const nz = (v: string) => (Number(v) ? rupees(v) : "0");
@@ -108,7 +109,7 @@ function LineRows({ companyId, url, columns, weeks }: { companyId: number; url: 
     if (key.startsWith("w")) return x.band === Number(key.slice(1)) ? rupees(x.amount) : "";
     if (key === "rest") return x.band >= 6 && x.band < weeks ? rupees(x.amount) : "";
     if (key === "total") return x.band < weeks ? rupees(x.amount) : <span className="small">Later: {rupees(x.amount)}</span>;
-    if (key === "days") return <span className="small">due {dmy(x.due)}</span>;
+    if (key === "pays_in") return <span className="small">due {dmy(x.due)}</span>;
     return "";
   };
   return (
@@ -199,7 +200,19 @@ export function PaymentDueCashInflowPage({ companyId }: { companyId: number }) {
       ...heads.map((h, k) => ({ key: `w${k}`, label: h, standard: true, num: true, sort: false as const, cell: (r: Row) => nz(r.weeks[k] ?? "0"), text: (r: Row) => nz(r.weeks[k] ?? "0") })),
       ...(n > 6 ? [{ key: "rest", label: "Rest ₹", standard: true, num: true, sort: false as const, cell: (r: Row) => nz(r.rest), text: (r: Row) => nz(r.rest) }] : []),
       { key: "total", label: `${n} Weeks ₹`, standard: true, num: true, cell: (r) => <b>{rupees(r.total)}</b>, text: (r) => rupees(r.total) },
-      { key: "days", label: "Credit Days", standard: true, num: true, cell: (r) => `${r.days} days`, text: (r) => String(r.days) },
+      {
+        key: "pays_in",
+        label: "Pays In (avg)",
+        standard: true,
+        num: true,
+        cell: (r) => (
+          <>
+            {r.pays_in === null ? "" : <span className={r.pays_in >= r.days + 15 ? "late" : undefined}>{r.pays_in} days</span>}
+            <div className="small">terms {r.days} days</div>
+          </>
+        ),
+        text: (r) => `${r.pays_in === null ? "" : `${r.pays_in} days `}(terms ${r.days})`,
+      },
     ],
     [heads.join("|"), n],
   );
@@ -315,8 +328,8 @@ export function PaymentDueCashInflowPage({ companyId }: { companyId: number }) {
           </div>
           <div className="stat">
             <span className="stat-label">Avg Days to Pay</span>
-            <span className="stat-value">—</span>
-            <span className="stat-note">{s.terms_avg === null ? "once receipts exist" : `terms avg ${s.terms_avg}; once receipts exist`}</span>
+            <span className="stat-value">{s.pays_avg === null ? "—" : s.pays_avg}</span>
+            <span className="stat-note">{[s.pays_avg === null ? "no receipts in 12 months" : "last 12 months", s.terms_avg !== null ? `terms avg ${s.terms_avg}` : ""].filter(Boolean).join(" · ")}</span>
           </div>
           <div className={`stat ${s.payables && Number(s.payables.net) < 0 ? "bad" : ""}`}>
             <span className="stat-label">With Payables</span>
@@ -441,7 +454,7 @@ export function PaymentDueCashInflowPage({ companyId }: { companyId: number }) {
       <p className="small no-print">
         The sales twin of Payment Due and Cash Outflow. Invoices due come from Accounts Receivable (invoice less credit notes and receipts, with any TDS the customer deducted). Delivered, not billed
         and Orders to bill are estimates at the order rate with GST, due the customer's credit days after the delivery note or "Delivery By". "With Payables" sets this against Payment Due and Cash
-        Outflow for the same weeks (Purchase access needed). "Avg Days to Pay" waits for receipts. ▸ shows the customer's invoices, delivery notes and orders, each amount under its week.
+        Outflow for the same weeks (Purchase access needed). "Pays In (avg)" is how many days the customer really took over the last 12 months, from the invoice date to each receipt that settled it, weighted by the amount (red when 15 days or more beyond its credit days); "Avg Days to Pay" is the same for all customers. ▸ shows the customer's invoices, delivery notes and orders, each amount under its week.
       </p>
     </section>
   );
