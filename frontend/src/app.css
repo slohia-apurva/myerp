@@ -4583,9 +4583,43 @@ table.pick .col-search input {
   gap: 12px;
   margin-bottom: 10px;
 }
-.shortage-note ul {
-  margin: 4px 0 0;
-  padding-left: 18px;
+/* Sales Order: Waiting for Stock band + Shortages Planned on Submit table (Sidharth 2026-12-19). */
+.waiting-note b {
+  display: block;
+  font-size: 15px;
+}
+.waiting-sub {
+  display: block;
+  font-size: 13px;
+  margin-top: 2px;
+}
+.cover-pill {
+  white-space: nowrap;
+  font-weight: 600;
+  background: #fff;
+  border: 1px solid #f0d58a;
+  border-radius: 14px;
+  padding: 3px 12px;
+}
+.shortage-table td {
+  vertical-align: top;
+}
+.shortage-table .main-item {
+  font-weight: 600;
+}
+.shortage-table .sub-arrow {
+  color: var(--slate);
+}
+.shortage-table .short-neg,
+.shortage-table .short-problem {
+  color: var(--red);
+}
+.shortage-table .made,
+.shortage-table td.num {
+  white-space: nowrap;
+}
+.shortage-table .tag {
+  margin-left: 4px;
 }
 .pick-note.all-in {
   background: #eef7f1;

@@ -1,7 +1,7 @@
 import { deliveryBase } from "./DeliveryNotes";
 import { makeInvoiceFromPick } from "./SalesInvoices";
 import { HoldBanner, useHold } from "./HoldBanner";
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
@@ -201,6 +201,112 @@ type Shortage = {
   request?: number;
   customer_name?: string;
 };
+/** Indian-style number for the shortage table: "10,90,800", "-23.76". */
+const indian = (v: string | undefined) => (v === undefined || v === "" ? "" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 6 }));
+
+/** One row of the shortage table: what was made, from whom, how much and by when, or why nothing was made. */
+function shortageMade(
+  n: Shortage,
+  links: { poHref: (id: number) => string; moHref: (id: number) => string; mrHref: (id: number) => string; stHref: (id: number) => string },
+): { made?: ReactNode; from?: string; qty?: string; due?: string; problem?: string } {
+  const draftTag = <span className="tag">Draft</span>;
+  const qty = n.qty ? `${indian(n.qty)} ${n.unit_name ?? ""}`.trim() : "";
+  const due = n.by ? showDate(n.by) : "";
+  if (n.action === "ok") return { problem: "", made: `${indian(n.from_stock)} ${n.stock_unit} from our stock` };
+  if (n.action === "po" && n.order)
+    return { made: <><a href={links.poHref(n.order)}>Purchase Order</a> {draftTag}</>, from: n.supplier_name, qty, due };
+  if (n.action === "mo" && n.mo)
+    return n.joined
+      ? {
+          made: <><a href={links.moHref(n.mo)}>Manufacturing Order</a> {draftTag}</>,
+          from: `Added to it: now ${indian(n.mo_qty)} ${n.mo_unit_name ?? ""} for ${n.mo_orders} sales orders`,
+          qty,
+          due,
+        }
+      : { made: <><a href={links.moHref(n.mo)}>Manufacturing Order</a> {draftTag}</>, qty, due };
+  if (n.action === "ask" && n.request)
+    return { made: <><a href={links.mrHref(n.request)}>Material Request</a> {draftTag}</>, from: n.customer_name, qty };
+  if (n.action === "st" && n.transfer)
+    return { made: <><a href={links.stHref(n.transfer)}>Stock Transfer</a> {draftTag}</>, from: n.from_name, qty, due };
+  if (n.action === "ask" || n.action === "ask_failed") return { problem: `Customer's own goods, no request made: ${n.message}` };
+  if (n.action === "make_failed") return { problem: `No Manufacturing Order made: ${n.message}` };
+  if (n.action === "make") return { problem: "Nothing made: the company does not use the Production module" };
+  if (n.action === "transfer") return { problem: `Transfer from another branch: ${n.message || "no transfer made"}` };
+  if (n.action === "unplanned") return { problem: "Nothing made: set Stock Planning or Main Fulfilment on the item" };
+  return { problem: `No Purchase Order made: ${n.message}` };
+}
+
+/** Shortages planned on Submit, as a table (Sidharth 2026-12-19, mockups/so-shortage-tidy/1). */
+function ShortageTable(props: {
+  shortages: Shortage[];
+  poHref: (id: number) => string;
+  moHref: (id: number) => string;
+  mrHref: (id: number) => string;
+  stHref: (id: number) => string;
+}) {
+  const rows = props.shortages.map((n) => ({ n, r: shortageMade(n, props) }));
+  const made = rows.filter((x) => x.r.made && x.n.action !== "ok").length;
+  const problems = rows.filter((x) => x.r.problem).length;
+  const summary = [made && `${made} ${made === 1 ? "draft" : "drafts"} made`, problems && `${problems} ${problems === 1 ? "item needs" : "items need"} a setting`]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <Fold title="Shortages Planned on Submit" summary={summary} open>
+      <table className="grid shortage-table">
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th className="num">Expected Stock</th>
+            <th className="num">Safety Stock</th>
+            <th>What Was Made</th>
+            <th>From</th>
+            <th className="num">Qty</th>
+            <th className="num">Due</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ n, r }, k) => (
+            <tr key={k}>
+              <td className={n.used_by ? "" : "main-item"} style={n.used_by ? { paddingLeft: `${8 + (n.level ?? 1) * 22}px` } : undefined}>
+                {n.used_by && <span className="sub-arrow">↳ </span>}
+                {n.item_name}
+                {n.not_received && <span className="tag">Not Received</span>}
+              </td>
+              <td className={Number(n.expected) < 0 ? "num short-neg" : "num"}>
+                {n.not_received ? `Needed ${indian(n.short)}` : indian(n.expected)} {n.stock_unit}
+              </td>
+              <td className="num">{Number(n.safety) > 0 ? indian(n.safety) : "–"}</td>
+              {n.action === "ok" ? (
+                <td colSpan={4}>
+                  {n.not_received ? n.message : <>{r.made}, nothing to buy. Hold it with "Bill and Hold Now".</>}
+                </td>
+              ) : r.problem ? (
+                <td colSpan={4} className="short-problem">
+                  {r.problem}
+                </td>
+              ) : (
+                <>
+                  <td className="made">{r.made}</td>
+                  <td>
+                    {r.from}
+                    {Number(n.from_stock ?? 0) > 0 && (
+                      <div className="small">
+                        {indian(n.from_stock)} {n.stock_unit} from our stock: hold it with "Bill and Hold Now"
+                      </div>
+                    )}
+                  </td>
+                  <td className="num">{r.qty}</td>
+                  <td className="num">{r.due}</td>
+                </>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Fold>
+  );
+}
+
 type Customer = {
   id: number;
   name: string;
@@ -1685,12 +1791,19 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
             </p>
           )}
           {order.waiting_for_stock && !livePick && (
-            <p className="use-note">
-              <b>Waiting for Stock.</b> Not every line is in stock at {order.despatch_from}, so no pick list was made
-              {order.stock_cover ? ` (${order.stock_cover.in_stock} of ${order.stock_cover.items} items in stock now)` : ""}. Each short line
-              went to its Main Fulfilment below. The pick list is made by itself when a Goods Receipt or Stock Transfer brings
-              in the rest.
-            </p>
+            <div className="use-note pick-note waiting-note">
+              <span>
+                <b>Waiting for Stock</b>
+                <span className="waiting-sub">
+                  No pick list yet. It is made by itself when a Goods Receipt or Stock Transfer brings in the rest.
+                </span>
+              </span>
+              {order.stock_cover && (
+                <span className="cover-pill">
+                  {order.stock_cover.in_stock} of {order.stock_cover.items} items in stock
+                </span>
+              )}
+            </div>
           )}
           {pickAsk && (
             <div className="use-note no-print">
@@ -1730,90 +1843,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
             </div>
           )}
           {!draft && order.status !== "cancelled" && shortages.length > 0 && (
-            <div className="use-note pick-note shortage-note">
-              <span>
-                <b>Shortages planned on Submit:</b>
-                <ul>
-                  {shortages.map((n, k) => (
-                    <li key={k}>
-                      {n.not_received && n.action === "ok" ? (
-                        `${n.item_name} (Not Received): ${n.message}`
-                      ) : n.action === "ok" ? (
-                        `${n.item_name}: ${n.from_stock} ${n.stock_unit} from our stock, nothing to buy. Hold it with "Bill and Hold Now".`
-                      ) : (
-                        <>
-                      {n.used_by && <span style={{ paddingLeft: `${(n.level ?? 1) * 16}px` }}>↳ </span>}
-                      {n.item_name}
-                      {n.used_by && ` (material for ${n.used_by})`}
-                      {n.not_received ? (
-                        <>
-                          {" "}
-                          <span className="tag">Not Received</span>: Needed {n.short} {n.stock_unit}, kept by the supplier
-                        </>
-                      ) : (
-                        <>: Expected {n.expected} {n.stock_unit}</>
-                      )}
-                      {Number(n.safety) > 0 && `, below its safety stock of ${n.safety}`}
-                      {" → "}
-                      {n.action === "po" && n.order ? (
-                        <>
-                          <a href={poHref(n.order)}>
-                            draft Purchase Order
-                          </a>{" "}
-                          to {n.supplier_name} for {n.qty} {n.unit_name}
-                          {n.by && `, Expected Delivery ${showDate(n.by)}`}
-                        </>
-                      ) : n.action === "mo" && n.mo ? (
-                        <>
-                          {n.joined ? (
-                            <>
-                              short qty added to <a href={moHref(n.mo)}>draft Manufacturing Order</a> (now {n.mo_qty} {n.mo_unit_name} for {n.mo_orders} sales orders)
-                            </>
-                          ) : (
-                            <>
-                              <a href={moHref(n.mo)}>draft Manufacturing Order</a> for {n.qty} {n.unit_name}
-                            </>
-                          )}
-                          {n.by && `, due ${showDate(n.by)}`}
-                        </>
-                      ) : n.action === "ask" && n.request ? (
-                        <>
-                          the customer's own goods: <a href={mrHref(n.request)}>draft Material Request</a> to {n.customer_name} for {n.qty} {n.unit_name}
-                        </>
-                      ) : n.action === "ask" || n.action === "ask_failed" ? (
-                        `the customer's own goods: no request made: ${n.message}`
-                      ) : n.action === "make_failed" ? (
-                        `Manufacture: no order made: ${n.message}`
-                      ) : n.action === "make" ? (
-                        "Manufacture: the company does not use the Production module, so no order was made"
-                      ) : n.action === "st" && n.transfer ? (
-                        <>
-                          <a href={stHref(n.transfer)}>
-                            draft Stock Transfer
-                          </a>{" "}
-                          from {n.from_name} for {n.qty} {n.unit_name}
-                          {n.by && `, arriving by ${showDate(n.by)}`}
-                        </>
-                      ) : n.action === "transfer" ? (
-                        `Transfer from another branch: ${n.message || "no transfer made"}`
-                      ) : n.action === "unplanned" ? (
-                        "no Stock Planning line or Main Fulfilment on the item, so nothing was ordered"
-                      ) : (
-                        `no purchase order made: ${n.message}`
-                      )}
-                      {Number(n.from_stock ?? 0) > 0 && `; ${n.from_stock} ${n.stock_unit} from our stock: hold it with "Bill and Hold Now"`}
-                        </>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </span>
-              {pos.length === 1 && (
-                <button type="button" className="link" onClick={() => openTab(poHref(pos[0].id))}>
-                  Open Purchase Order
-                </button>
-              )}
-            </div>
+            <ShortageTable shortages={shortages} poHref={poHref} moHref={moHref} mrHref={mrHref} stHref={stHref} />
           )}
           {!draft && order.status !== "cancelled" && (
             <div className="doc-counts no-print" aria-label="Documents made from this order">
