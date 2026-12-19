@@ -1357,6 +1357,7 @@ def _register() -> None:
                     "drawn_on": "Drawn on",
                     "tds_total": "TDS deducted",
                     "total": "Amount received",
+                    "advance_used": "Advances used",
                     "exchange_rate": "Bank rate",
                     "fc_total": "Received in the currency",
                     "fc_on_account": "On account in the currency",
@@ -1375,6 +1376,14 @@ def _register() -> None:
                             f"{_number(ln.amount)}"
                             + (f" + TDS {ln.tds_section} {_number(ln.tds)}" if ln.tds else "")
                             for ln in r.lines.select_related("invoice", "opening_bill")
+                        )
+                        or None,
+                    ),
+                    "advances": (
+                        "Advances used",
+                        lambda r: "; ".join(
+                            f"{u.advance.number} {_number(u.fc_amount or u.amount)}"
+                            for u in r.advances_used.select_related("advance")
                         )
                         or None,
                     ),

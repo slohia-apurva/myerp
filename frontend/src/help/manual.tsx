@@ -8187,6 +8187,47 @@ export const MANUAL: Chapter[] = [
           draft.
         </p>
         <p>
+          <b>Using an earlier advance.</b> Money taken "On Account" is an
+          advance from the customer. When the customer picked on a Receipt has
+          advances with something left, an "Advances To Use" box lists them
+          above the invoices, with what was received, what was used earlier
+          (and on which invoices), what is left and "Use Now". Tick the
+          invoices, then tick the advance: "Use Now" takes what is left of it,
+          up to the invoices ticked, and can be lowered. The bank then gets only
+          the invoices less the advances used. Using an advance posts nothing
+          more, because it was credited to the customer when it came in; a
+          receipt cannot take a new On Account and use an old advance at once.
+        </p>
+        <ul>
+          <li>
+            When the advances cover the invoices, the receipt is an "Advance
+            Set-Off": no money comes in now, the UTR (or Bank Reference and
+            Bank Rate) is not needed, it gets its own receipt number, and only
+            TDS deducted on it posts.
+          </li>
+          <li>
+            On Accounts Receivable ("Bills" view) an advance line has a "Set
+            Off" button: it opens a new receipt for that customer with the
+            advance ticked and its oldest open invoices ticked up to it.
+          </li>
+          <li>
+            To reverse a set-off, the Owner cancels that receipt ("Cancel
+            receipt"): the advance is free again and the invoices are open
+            again. An advance cannot be cancelled while a receipt uses it;
+            cancel that receipt first.
+          </li>
+          <li>
+            A foreign currency advance is used in its currency at its own rate;
+            the rupee difference from the invoices' booked rates goes to
+            "Exchange Gain or Loss".
+          </li>
+          <li>
+            The Receipt Advice shows "Less advance …" under the invoices, and
+            the advance line on Accounts Receivable shrinks as it is used and
+            goes once nothing is left.
+          </li>
+        </ul>
+        <p>
           <b>A customer billed in a foreign currency.</b> When the customer's
           ledger is in a currency other than rupees (USD, EUR, GBP or any
           other), the receipt is in that currency and comes through the bank

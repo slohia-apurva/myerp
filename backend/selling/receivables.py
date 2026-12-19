@@ -177,7 +177,7 @@ def _receipts(company, a: Asked, out: list[Bill], ledgers) -> None:
     """Receipts set against the bills (submitted, dated by the day): what came
     in goes to "Received", the customer's TDS to `tds`; bills already in a draft
     receipt; and each receipt's "On Account" advance as a line of its own."""
-    from selling.models import Receipt, ReceiptLine
+    from selling.models import Receipt, ReceiptAdvanceUse, ReceiptLine
 
     by_inv = {b.invoice_id: b for b in out if b.invoice_id}
     by_ob = {b.opening_id: b for b in out if b.opening_id}
@@ -218,7 +218,31 @@ def _receipts(company, a: Asked, out: list[Bill], ledgers) -> None:
     ).select_related("customer__party__credit_term", "customer__salesman")
     if a.branch:
         advances = advances.filter(branch_id=a.branch)
+    # What later receipts used of each advance (Advances To Use, 2026-12-19).
+    used: dict[int, Decimal] = defaultdict(Decimal)
+    used_notes: dict[int, list[str]] = defaultdict(list)
+    drafts: dict[int, list] = defaultdict(list)
+    for adv, rid, number, status, day, amount in (
+        ReceiptAdvanceUse.objects.filter(advance__in=advances)
+        .exclude(receipt__status=Receipt.CANCELLED)
+        .order_by("receipt__receipt_date", "receipt_id")
+        .values_list(
+            "advance_id",
+            "receipt_id",
+            "receipt__number",
+            "receipt__status",
+            "receipt__receipt_date",
+            "amount",
+        )
+    ):
+        if status == Receipt.DRAFT:
+            drafts[adv].append((rid, amount))
+        elif day <= a.as_on:
+            used[adv] += amount
+            used_notes[adv].append(number)
     for r in advances:
+        if r.on_account - used[r.pk] <= 0:
+            continue
         out.append(
             Bill(
                 key=f"rv-{r.pk}",
@@ -228,8 +252,11 @@ def _receipts(company, a: Asked, out: list[Bill], ledgers) -> None:
                 our_no="On Account",
                 bill_date=r.receipt_date,
                 amount=-r.on_account,
+                paid=-used[r.pk],
+                paid_notes=used_notes[r.pk],
                 parts=[[r.receipt_date, -r.on_account]],
                 branch_id=r.branch_id,
+                drafts=drafts[r.pk],
                 currency=r.currency,
                 rate=r.exchange_rate if r.currency != "INR" else None,
             )

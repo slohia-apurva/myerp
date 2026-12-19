@@ -233,6 +233,13 @@ def receipt_pdf(p: Receipt, office: bool = False) -> bytes:
              Paragraph(_money(advance), body_r), "", ""]
         )  # fmt: skip
         sums[3] += advance
+    for u in data.get("advances", []):  # earlier advances used: not money in now
+        used = u["fc_amount"] if fc and u.get("fc_amount") is not None else u["amount"]
+        rows.append(
+            [Paragraph(t(f"Less advance {u['number']} of {_dmy(u['date'])}"), body), "", "",
+             "", "", Paragraph(f"− {_money(used)}", body_r), "", ""]
+        )  # fmt: skip
+        sums[3] -= Decimal(str(used))
     n = len(data["lines"])
     rows.append(
         [Paragraph(f"{n} invoice{'' if n == 1 else 's'}", tot), ""]
@@ -255,7 +262,10 @@ def receipt_pdf(p: Receipt, office: bool = False) -> bytes:
         )
     )
 
-    if fc:
+    if data.get("set_off_only"):
+        said = "Settled from your advance above: no money received now"
+        shown = f"{cur} 0.00" if fc else ("₹0.00" if rupee else "Rs 0.00")
+    elif fc:
         said = f"Amount received into the bank <b>{cur} {_money(p.fc_total)}</b>"
         if p.exchange_rate:
             said += t(f" at ₹{_rate(p.exchange_rate)}, ₹{_money(p.total)}")

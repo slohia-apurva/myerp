@@ -1050,6 +1050,11 @@ class Receipt(models.Model):
     drawn_on = models.CharField(max_length=80, blank=True)  # the customer's bank, for a cheque
     narration = models.TextField(blank=True)
     on_account = models.DecimalField(**MONEY, default=Decimal("0"))
+    # Earlier advances used on the invoices ticked, in rupees at their own rates
+    # (ReceiptAdvanceUse): `total` is what came in less these. All of it from
+    # advances = an "Advance Set-Off" (Sidharth, 2026-12-19, preview
+    # mockups/receipt-advances/1).
+    advance_used = models.DecimalField(**MONEY, default=Decimal("0"))
     tds_total = models.DecimalField(**MONEY, default=Decimal("0"))
     total = models.DecimalField(**MONEY, default=Decimal("0"))  # into the bank or cash
     # A customer with a foreign currency ledger pays in it (Sidharth, 2026-12-18,
@@ -1093,6 +1098,27 @@ class Receipt(models.Model):
 
     def __str__(self) -> str:
         return self.number or f"Draft receipt {self.pk}"
+
+
+class ReceiptAdvanceUse(models.Model):
+    """An earlier receipt's "On Account" advance used on this receipt's invoices
+    (Sidharth, 2026-12-19, preview mockups/receipt-advances/1). It posts nothing
+    in rupees: the advance was credited to the customer when it came in; this
+    only settles the invoices invoice-wise. Cancelling the receipt frees it."""
+
+    receipt = models.ForeignKey(Receipt, on_delete=models.CASCADE, related_name="advances_used")
+    position = models.PositiveSmallIntegerField()
+    advance = models.ForeignKey(Receipt, on_delete=models.PROTECT, related_name="advance_uses")
+    amount = models.DecimalField(**MONEY)
+    # In a foreign currency: the amount used in it; `amount` is its rupees at
+    # the advance's own rate.
+    fc_amount = models.DecimalField(**MONEY, null=True, blank=True)
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.advance_id} used on {self.receipt_id}: {self.amount}"
 
 
 class ReceiptLine(models.Model):

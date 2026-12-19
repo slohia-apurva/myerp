@@ -537,6 +537,17 @@ export function ReceivablesPage({ companyId, canMail, canReceive = false }: { co
                   <tr className={ticked[r.id] ? "selected" : ""}>
                     <td className="no-print tick-col">
                       {Number(r.balance) > 0 && <input type="checkbox" aria-label={`Tick invoice ${r.invoice_no}`} checked={!!ticked[r.id]} onChange={(e) => tick(r, e.target.checked)} />}
+                      {/* An advance On Account: "Set Off" against the customer's oldest invoices (2026-12-19, preview receipt-advances/1). */}
+                      {canReceive && String(r.id).startsWith("rv-") && Number(r.balance) < 0 && (
+                        <button
+                          type="button"
+                          className="link"
+                          title="Use this advance on the customer's open invoices"
+                          onClick={() => openTab(`#/companies/${companyId}/receipts?form=new&customer=${r.customer_id}&setoff=${String(r.id).slice(3)}`)}
+                        >
+                          Set Off
+                        </button>
+                      )}
                     </td>
                     {shown.map((c) => (
                       <td key={c.key} className={c.num ? "num" : c.nowrap ? "nowrap" : undefined}>

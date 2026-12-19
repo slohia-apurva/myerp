@@ -54,8 +54,18 @@ register_entries(
     lambda c: _material_requests(c).count(),
     lambda c: _material_requests(c).delete(),
 )
+
+
+def _drop_receipts(company):
+    from selling.models import ReceiptAdvanceUse
+
+    # Advances used point at other receipts: those links go first.
+    ReceiptAdvanceUse.objects.filter(receipt__in=_receipts(company)).delete()
+    return _receipts(company).delete()
+
+
 # Receipts point at invoices, so they go before them.
-register_entries("Receipts", lambda c: _receipts(c).count(), lambda c: _receipts(c).delete())
+register_entries("Receipts", lambda c: _receipts(c).count(), _drop_receipts)
 # Credit notes point at invoices, invoices at delivery notes, notes at pick lists,
 # and those at sales orders,
 # so they go first.
