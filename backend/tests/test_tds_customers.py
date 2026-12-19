@@ -197,3 +197,50 @@ def test_the_customer_tan_is_kept_on_the_party(sold, accountant, owner):
     assert saved.json()["party"]["tan"] == TAN
     bad = call(owner, "patch", f"ledgers/{w['customer']}/", {"party": {**party, "tan": "12345"}})
     assert bad.status_code == 400 and "TAN" in str(bad.json())
+
+
+def test_form_16a_is_marked_and_asked_for(sold, accountant, seller):
+    w = sold
+    key = f"si-{w['inv']['id']}"
+    done = _receive(
+        accountant,
+        w,
+        [{"key": key, "amount": "1000.00", "tds": "22.80", "tds_section": "194Q"}],
+        submit=True,
+    )
+    assert done.status_code == 201, done.json()
+    number = done.json()["number"]
+    base = f"companies/{w['company']}/tds-deducted-by-customers/"
+    got = report(accountant, w)
+    assert got["results"][0]["form16a"] is None and got["summary"]["f16a_received"] == 0
+    now = next(q for q in got["summary"]["by_quarter"] if q["now"])
+    assert (now["f16a_received"], now["f16a_due"]) == (0, 1)
+
+    # "Ask for 16A": the draft names the receipt and the TDS.
+    q = got["quarter"]
+    draft = call(accountant, "get", f"{base}mail/{w['customer']}/{q}/")
+    assert draft.status_code == 200, draft.json()
+    assert number in draft.json()["message"] and "22.80" in draft.json()["message"]
+    assert "Form 16A" in draft.json()["subject"]
+    assert call(seller, "get", f"{base}mail/{w['customer']}/{q}/").status_code == 403
+
+    body = {
+        "customer": w["customer"],
+        "quarter": q,
+        "certificate_no": "ABCDEFG",
+        "amount": "22.80",
+        "received_on": TODAY.isoformat(),
+    }
+    assert call(seller, "post", f"{base}form-16a/", body).status_code == 403
+    made = call(accountant, "post", f"{base}form-16a/", body)
+    assert made.status_code == 201, made.json()
+    again = call(accountant, "post", f"{base}form-16a/", {**body, "certificate_no": "XYZ"})
+    assert again.status_code == 201 and again.json()["id"] == made.json()["id"]
+    got = report(accountant, w)
+    assert got["results"][0]["form16a"]["certificate_no"] == "XYZ"
+    assert got["summary"]["f16a_received"] == 1
+    gone = call(accountant, "delete", f"{base}form-16a/{made.json()['id']}/")
+    assert gone.status_code == 204
+    assert report(accountant, w)["results"][0]["form16a"] is None
+    bad = call(accountant, "post", f"{base}form-16a/", {**body, "received_on": ""})
+    assert bad.status_code == 400
