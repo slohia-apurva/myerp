@@ -914,11 +914,17 @@ export function PartyFields({
               />
             </label>
           )}
-          {supplier && (
+          {supplier ? (
             <label className="check">
               <input type="checkbox" checked={!!p.no_auto_reminders} onChange={(e) => set({ no_auto_reminders: e.target.checked })} />
               No Automatic Reminders
               <span className="small">This company's automatic reminders (Masters › Reminder schedule) leave this supplier out.</span>
+            </label>
+          ) : (
+            <label className="check">
+              <input type="checkbox" checked={!!p.no_auto_reminders} onChange={(e) => set({ no_auto_reminders: e.target.checked })} />
+              No Automatic Collection Mails
+              <span className="small">The Collection Agent (Masters › Collection schedule) sends this customer no payment reminders from this company.</span>
             </label>
           )}
         </div>
@@ -1406,7 +1412,7 @@ export function PartySummary({ party: p, states, supplier }: { party: Party; sta
         ] as [string, string][])
       : []),
     ...(p.preferred_transporter_name ? ([["Preferred Transporter", p.preferred_transporter_name]] as [string, string][]) : []),
-    ...(supplier && p.no_auto_reminders ? ([["Automatic Reminders", "Left out"]] as [string, string][]) : []),
+    ...(p.no_auto_reminders ? ([[supplier ? "Automatic Reminders" : "Collection Mails", "Left out"]] as [string, string][]) : []),
     ...(supplier && p.qc_extra_checks_name
       ? ([["Extra Quality Checks", `${p.qc_extra_checks_name}${p.qc_extra_until ? ` until ${p.qc_extra_until.split("-").reverse().join("-")}` : ""}`]] as [string, string][])
       : []),

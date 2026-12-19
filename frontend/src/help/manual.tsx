@@ -275,7 +275,7 @@ export const MANUAL: Chapter[] = [
             item groups, brands, units, batches, BOMs, warehouses), "Pricing &
             Terms" (price lists, credit terms, terms and conditions), "People &
             Transport" (people, transporters), "Mail" (mail templates, reminder
-            schedule) "GST & Places" (HSN codes, countries, PIN codes) and
+            schedule, collection schedule) "GST & Places" (HSN codes, countries, PIN codes) and
             "ImExp" (advance licences, EPCG licences). Point at a group, or
             click it, to see its list to the right; on a phone the list opens
             under the group. Ledger groups, ledgers, insurance policies, fixed
@@ -1000,8 +1000,9 @@ export const MANUAL: Chapter[] = [
             Click "New Mail Template", or "Open" on a line. Give it a "Name",
             such as "Second Reminder (firm)", and pick what it is "Used For".
             That decides which lines the mail shows (the pending lines for a
-            reminder, the short or excess lines for "Short / Excess Supply") and
-            which document "Attach" adds.
+            reminder, the short or excess lines for "Short / Excess Supply", the
+            bills due for "Payment Reminder to Customer") and which document
+            "Attach" adds.
           </li>
           <li>
             Write the "Subject", "Opening" and "Closing". The box "Fields You
@@ -1077,6 +1078,80 @@ export const MANUAL: Chapter[] = [
           On a supplier's ledger, tick "No Automatic Reminders" under "Purchaser
           And Transport" (for that company). On one order, tick "No Automatic
           Reminders" in its "Reminders" box.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "collection-schedule",
+    title: "Collection schedule",
+    summary:
+      "The Collection Agent: payment reminders mailed to customers with money due, by themselves.",
+    body: (
+      <>
+        <p>
+          The collection schedule is the Collection Agent. It mails customers
+          who owe money a payment reminder by itself, step by step, from a
+          friendly note before the due date to a final reminder. It is one
+          schedule for every company in the group; each company mails from its
+          own mail account. It starts switched off: only the Owner can tick
+          "Automatic Collection Mails On" under "Switches" and click "Save".
+        </p>
+        <h3>Set the steps</h3>
+        <ol>
+          <li>
+            Click "Masters" in the top menu, then "Mail", then "Collection
+            schedule".
+          </li>
+          <li>
+            Under "Steps", each line is one mail, counted from the due date of
+            the customer's oldest unpaid bill. It starts with "3 days before"
+            ("Payment Due Soon"), then "3", "10", "20" and "30 days after"
+            ("Payment Reminder", "2nd", "3rd" and "Final"). Pick the mail
+            template for each; change the wording under "Mail templates" (use
+            "Payment Reminder to Customer"). "Add Step" adds a line and "Remove"
+            takes one off.
+          </li>
+          <li>
+            The "Then" line repeats a mail "every … days, up to … more mails"
+            after the last step. Put 0 days for no repeats.
+          </li>
+          <li>
+            Under "Sending", pick the hour ("Send At"), the smallest amount worth
+            a mail ("Leave Out Due Below ₹", after any advance the customer has
+            with us), whether the salesman gets a copy, and whether to skip
+            Sundays. Click "Save".
+          </li>
+          <li>
+            "If Switched On Today" lists the customers of the company picked at
+            the top who would get a mail today, with the template, the oldest
+            due date, the amount and the address. Nothing is sent from here, so
+            check it before switching the mails on.
+          </li>
+        </ol>
+        <h3>What the customer gets</h3>
+        <p>
+          One mail per customer, never one per bill: every bill due by then,
+          with its date, due date, days late and amount, the total, less any
+          advance the customer has with us, and the company's bank details. The
+          "Outstanding Bills" PDF is attached when the template's "Attach" is
+          ticked. It goes to the customer's contacts ticked "Accounts" (else its
+          main contact), with a copy to its salesman, and replies go to the
+          salesman.
+        </p>
+        <p>
+          A customer gets at most one mail a day, and each step goes only once.
+          If a step was missed (the schedule was switched on late, or the
+          mailbox was down), only the latest step due goes, not all of them.
+          When the oldest bill is paid, the steps count again from the next
+          unpaid bill. If a mail cannot go (no mail account, or no contact with
+          an email), the salesman (else Accounts) gets a bell notice once and it
+          is tried again the next day.
+        </p>
+        <h3>Leave a customer out</h3>
+        <p>
+          On a customer's ledger, tick "No Automatic Collection Mails" under
+          "Salesman And Transport" (for that company).
         </p>
       </>
     ),
