@@ -7546,3 +7546,8 @@ a.item-link:hover {
 
 /* Collection Schedule "Call Today When": a small number inside a tick line. */
 input.inline-num { width: 90px; display: inline-block; margin: 0 4px; }
+
+/* "Save" comes first in the page (Enter means Save) but shows last, after "Save & New" (Create.tsx `SaveButtons`). */
+.buttons .save-last {
+  order: 1;
+}

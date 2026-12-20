@@ -1,4 +1,4 @@
-import { withSavedNote } from "./Create";
+import { SaveButtons, withSavedNote } from "./Create";
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { PageHeader } from "./Brand";
@@ -189,11 +189,7 @@ export function FormPage(props: {
             <button type="button" className="link" onClick={props.onCancel}>
               Close
             </button>
-            {!props.readOnly && (
-              <button type="submit" form={props.formId} disabled={props.busy}>
-                Save
-              </button>
-            )}
+            {!props.readOnly && <SaveButtons formId={props.formId} busy={props.busy} />}
           </>
         }
       />

@@ -124,23 +124,64 @@ export function closeThisTab(stay: () => void) {
  * and the screen opens it afresh with what the server now holds. A tab opened by "Create …" in a
  * dropdown (`?new=`) still closes on Save, as the form it came from is waiting for the record.
  * Without `saved` (Cancel, Close) it is `closeThisTab`. */
-export function closeOrStay(saved: { id: number } | undefined, stay: () => void) {
+export function closeOrStay(saved: { id: number; name?: string } | undefined, stay: () => void) {
   const [path, query = ""] = window.location.hash.split("?");
   const params = new URLSearchParams(query);
+  const andNew = saveAndNewAsked && offersSaveAndNew();
+  saveAndNewAsked = false;
   if (!saved || params.has("new")) {
     closeThisTab(stay);
     return;
   }
-  params.set("form", String(saved.id));
+  // "Save & New": a blank Add form again (the same `?form=new…`, so a warehouse or group chosen
+  // with it stays), naming the record just saved in the band.
+  const form = params.get("form") ?? "";
+  params.set("form", andNew ? (form.startsWith("copy-") ? "new" : form) : String(saved.id));
+  params.delete("savedname");
+  if (andNew && saved.name) params.set("savedname", saved.name);
   params.set("saved", String(Date.now()));
   window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${path}?${params}`);
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
-/** When the form on screen was last saved (`?saved=`), as "Saved at 3:15 PM"; empty otherwise. */
+let saveAndNewAsked = false;
+
+/** "Save & New" (Sidharth, 2026-12-20) is offered on a master's Add form (`?form=new…`, or a
+ * Duplicate's `?form=copy-…` or a new sub-group's `?form=sub-…`), never on an Edit form nor in a tab opened by "Create …" from a
+ * dropdown (`?new=`), which closes on Save. */
+export function offersSaveAndNew(): boolean {
+  const params = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
+  const form = params.get("form") ?? "";
+  return !params.has("new") && ["new", "copy-", "sub-"].some((start) => form.startsWith(start));
+}
+
+/** Save and, on an Add form, "Save & New" for the band of a master form `formId`. "Save & New"
+ * saves like Save, then `closeOrStay` opens a blank Add form instead of the saved record. Save
+ * comes first in the page so that Enter in a field means Save; the styles put it last. */
+export function SaveButtons(props: { formId: string; busy?: boolean }) {
+  return (
+    <>
+      <button type="submit" form={props.formId} disabled={props.busy} className="save-last" onClick={() => (saveAndNewAsked = false)}>
+        Save
+      </button>
+      {offersSaveAndNew() && (
+        <button type="submit" form={props.formId} disabled={props.busy} className="link" onClick={() => (saveAndNewAsked = true)}>
+          Save &amp; New
+        </button>
+      )}
+    </>
+  );
+}
+
+/** When the form on screen was last saved (`?saved=`), as "Saved at 3:15 PM", or after "Save &
+ * New" as '"Packing Material" saved at 3:15 PM'; empty otherwise. */
 export function savedNote(): string {
-  const at = Number(new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("saved"));
-  return at > 0 ? `Saved at ${new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}` : "";
+  const params = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
+  const at = Number(params.get("saved"));
+  if (!(at > 0)) return "";
+  const time = new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  const name = params.get("savedname");
+  return name ? `"${name}" saved at ${time}` : `Saved at ${time}`;
 }
 
 /** The green band's line under the title, with "Saved at …" after a Save. */

@@ -4,7 +4,7 @@ import { ChangeLog } from "./Audit";
 import { Chevron, LevelPicker, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { type Company, type Detail, type Group, NATURE } from "./Companies";
-import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName, withSavedNote } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, SaveButtons, useCreated, useNewName, withSavedNote } from "./Create";
 import { ErrorNote, useOpenParam } from "./ErrorNote";
 import { useExchange } from "./Exchange";
 import { hashParam, openTab, SidePanel, SideRows } from "./Master";
@@ -378,9 +378,7 @@ function GroupForm(props: {
             <button type="button" className="link" onClick={props.onCancel}>
               Close
             </button>
-            <button type="submit" form="group-form" disabled={busy}>
-              Save
-            </button>
+            <SaveButtons formId="group-form" busy={busy} />
           </>
         }
       />
