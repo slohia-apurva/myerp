@@ -4962,8 +4962,8 @@ export const MANUAL: Chapter[] = [
             manufacturing orders have not already claimed, plus what is coming
             on open Purchase Orders); a draft Purchase Order for only the rest
             is made for the item's Preferred Supplier, tied to the order, and
-            none when stock covers it all. The order's "Shortages planned on
-            Submit" note says how much comes from stock: hold that part with
+            none when stock covers it all. The order's "Shortages Planned on
+            Submit" box says how much comes from stock: hold that part with
             "Bill and Hold Now". Check the Purchase Order and submit it as
             usual. You may raise its quantity (say buy 200 for an order of 100):
             only what the order wants is held for the customer, the rest stays
@@ -9045,9 +9045,14 @@ export const MANUAL: Chapter[] = [
           the branch gets by transfer gets a draft stock transfer from its
           source branch, one per source, in its sales unit; the box "Stock
           Transfers" counts them. Goods already on order or on the way, drafts
-          included, count as "Incoming", so they are not ordered again. The note
-          "Shortages planned on Submit" lists each item that is short and what
-          was done; the box "Purchase Orders" counts the drafts made for the
+          included, count as "Incoming", so they are not ordered again. The box
+          "Shortages Planned on Submit" is a table of each item that is short:
+          "Expected Stock" (red when below zero), "Safety Stock", "What Was
+          Made" (a link to the draft), "From" (supplier, branch or customer),
+          "Qty" and "Due". A material sits under the item it goes into with a
+          "↳", one step in per level, and an item where nothing could be made
+          gets a red line saying what to set. An order that waits shows a short
+          "Waiting for Stock" band with how many items are in stock now; the box "Purchase Orders" counts the drafts made for the
           order. In "Items", "Expected" shows what the branch will have once its
           orders go out and come in, and "Covered By" shows the draft purchase
           order or "Draft ST" (the stock transfer), "Draft MO" for an item the
@@ -9911,8 +9916,8 @@ export const MANUAL: Chapter[] = [
           Material Request to that customer: one request per customer per order.
           A material needed by several products on the order is one line with
           the total; its "For" column shows each Manufacturing Order and how
-          much of the total it needs. The order's "Shortages planned on Submit"
-          note links the draft. Quantities are in the item's stock unit and are
+          much of the total it needs. The order's "Shortages Planned on Submit"
+          box links the draft. Quantities are in the item's stock unit and are
           only what is short (the Manufacturing Order already holds the Bill of
           Materials' loss % and any retention samples). "Needed By" is the day
           before the earliest Manufacturing Order is due, and never before
