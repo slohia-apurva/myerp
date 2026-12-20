@@ -2387,6 +2387,11 @@ class PartyVerification(models.Model):
         "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     held_at = models.DateTimeField(null=True, blank=True)
+    # Why the party is On Hold: "" its details are not verified, "payment" the
+    # Owner held it for long-overdue bills (Collections, selling/collection_hold.py),
+    # and the status to go back to when that hold is lifted.
+    held_for = models.CharField(max_length=10, blank=True)
+    status_before_hold = models.CharField(max_length=10, blank=True)
     last_note = models.CharField(max_length=300, blank=True)
 
     def __str__(self) -> str:

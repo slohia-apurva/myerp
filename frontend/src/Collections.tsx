@@ -50,7 +50,7 @@ type Tiles = {
   failed_today: number;
   collected_month: string;
 };
-type List = Paged<Row> & { company_name: string; as_on: string; tiles: Tiles; mails_on: boolean; can_act: boolean; totals: { overdue: string } };
+type List = Paged<Row> & { company_name: string; as_on: string; tiles: Tiles; mails_on: boolean; can_act: boolean; is_owner?: boolean; totals: { overdue: string } };
 type Bill = { key: string; no: string; date: string; due: string; late: number; balance: string; dispute: { id: number; reason: string; amount: string } | null };
 type Panel = {
   id: number;
@@ -72,6 +72,8 @@ type Panel = {
   outcomes: { value: string; label: string }[];
   reasons: string[];
   sent_to?: string[];
+  suggestion: { id: number; late: number; overdue: string; made_on: string } | null;
+  on_hold: { for_payment: boolean; since: string } | null;
 };
 
 const TABS: [string, string][] = [
@@ -320,6 +322,7 @@ export function CollectionsPage({ companyId }: { companyId: number }) {
             companyId={companyId}
             id={picked}
             canAct={!!data?.can_act}
+            isOwner={!!data?.is_owner}
             onChange={() => setStamp((n) => n + 1)}
             onClose={() => setPicked(null)}
           />
@@ -329,7 +332,7 @@ export function CollectionsPage({ companyId }: { companyId: number }) {
   );
 }
 
-function CustomerPanel(props: { companyId: number; id: number; canAct: boolean; onChange: () => void; onClose: () => void }) {
+function CustomerPanel(props: { companyId: number; id: number; canAct: boolean; isOwner: boolean; onChange: () => void; onClose: () => void }) {
   const { companyId, id } = props;
   const base = `v1/companies/${companyId}/collections/${id}/`;
   const [p, setP] = useState<Panel | null>(null);
@@ -375,6 +378,43 @@ function CustomerPanel(props: { companyId: number; id: number; canAct: boolean; 
             ["Reminders", p.left_out ? "Left out on the ledger" : p.paused ? `Paused${p.paused.until ? ` till ${p.paused.until}` : ""}: ${p.paused.reason}` : ""],
           ]}
         />
+        {p.suggestion && !p.on_hold && (
+          <div className="party-hold" aria-label="Suggest Hold">
+            <p>
+              <b>Put {p.name} on hold?</b> A bill is {p.suggestion.late} days past due; ₹{rupees(p.suggestion.overdue)} is overdue.
+            </p>
+            <p>On Hold stops new sales orders, delivery notes and invoices for it; receipts go on.</p>
+            {props.isOwner ? (
+              <div className="buttons">
+                <button type="button" onClick={() => act("hold/", { action: "hold" }, "POST", "Put on hold.")}>
+                  Hold
+                </button>
+                <button type="button" className="link" onClick={() => act("hold/", { action: "not_now" }, "POST", "Not now: asked again in 30 days if still unpaid.")}>
+                  Not Now
+                </button>
+              </div>
+            ) : (
+              <p className="small">The Owner decides.</p>
+            )}
+          </div>
+        )}
+        {p.on_hold && (
+          <div className="party-hold" aria-label="On Hold">
+            <p>
+              <b>On Hold</b> {p.on_hold.for_payment ? "for overdue payments" : "until its details are verified"}
+              {p.on_hold.since ? ` since ${p.on_hold.since}` : ""}.
+            </p>
+            {props.isOwner && p.on_hold.for_payment ? (
+              <div className="buttons">
+                <button type="button" className="link" onClick={() => act("hold/", { action: "lift" }, "POST", "Hold lifted.")}>
+                  Lift Hold
+                </button>
+              </div>
+            ) : !p.on_hold.for_payment ? (
+              <p className="small">Lifted in Masters › Accounts › Party Verification.</p>
+            ) : null}
+          </div>
+        )}
         {note && <p className="use-note">{note}</p>}
         <ErrorNote error={error} />
         {props.canAct && (

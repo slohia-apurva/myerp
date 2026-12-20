@@ -627,11 +627,18 @@ def clear_disputes(company: Company, today: date) -> int:
 
 def check_due(schedule: CollectionSchedule, now=None) -> bool:
     now = timezone.localtime(now)
-    return now.hour >= schedule.send_hour and schedule.last_check_on != now.date()
+    # Before the salesmen's morning lists too, so a promise broken yesterday is on them.
+    hour = (
+        min(schedule.send_hour, schedule.morning_hour)
+        if schedule.morning_list
+        else schedule.send_hour
+    )
+    return now.hour >= hour and schedule.last_check_on != now.date()
 
 
 def daily_check(now=None) -> tuple[int, int]:
-    """Once a day, whether the mails are on or not: promises and disputes."""
+    """Once a day, whether the mails are on or not: promises, disputes and the
+    Owner's hold suggestions."""
     today = timezone.localtime(now).date()
     schedule = current()
     CollectionSchedule.objects.filter(pk=schedule.pk).update(last_check_on=today)
@@ -639,4 +646,7 @@ def daily_check(now=None) -> tuple[int, int]:
     for company in Company.objects.order_by("id"):
         if "sales" in company.modules:
             clear_disputes(company, today)
+    from selling import collection_hold
+
+    collection_hold.run(today, schedule)
     return kept, broken

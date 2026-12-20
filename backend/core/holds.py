@@ -42,7 +42,15 @@ def hold_of(ledger: Ledger | None) -> dict | None:
     v = PV.objects.filter(party_id=ledger.party_id, status=PV.ON_HOLD).first()
     if v is None:
         return None
-    if v.sent_at and not v.replied_at:
+    if v.held_for == "payment" and ledger.party_side != "customer":
+        return None  # held for overdue bills: buying from it goes on
+    if v.held_for == "payment":
+        why = (
+            f"for overdue payments since {_date(v.held_at)}"
+            if v.held_at
+            else "for overdue payments"
+        )
+    elif v.sent_at and not v.replied_at:
         why = f"no reply since {_date(v.sent_at)}"
     else:
         why = f"since {_date(v.held_at)}" if v.held_at else ""
@@ -51,6 +59,8 @@ def hold_of(ledger: Ledger | None) -> dict | None:
         "name": ledger.party.name,
         "why": why,
         "note": v.last_note,
+        "for_payment": v.held_for == "payment",
+        "ledger": ledger.pk,
     }
 
 
@@ -72,12 +82,19 @@ def refusal(record, record_type: str) -> dict | None:
     if hold is None:
         return None
     why = f" ({hold['why']})" if hold["why"] else ""
-    return {
-        "on_hold": [
+    if hold["for_payment"]:
+        words = (
+            f"{hold['name']} is On Hold{why}. This {label} can be saved as a draft but not "
+            "submitted; the Owner lifts the hold in Entry › Accounts › Collections."
+        )
+    else:
+        words = (
             f"{hold['name']} is On Hold until its details are verified{why}. This {label} "
             "can be saved as a draft but not submitted; an Admin lifts the hold in "
             "Masters › Accounts › Party Verification."
-        ],
+        )
+    return {
+        "on_hold": [words],
         "id": record.pk,
     }
 

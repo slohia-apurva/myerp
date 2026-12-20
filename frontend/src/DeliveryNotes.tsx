@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { useCallback, useEffect, useState } from "react";
 import { HoldBanner, useHold } from "./HoldBanner";
 import { BatchLink } from "./BatchLink";
@@ -750,7 +751,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                       <tr key={l.id} id={`dn-line-${l.position}`}>
                         <td>{l.position}</td>
                         <td>
-                          <b>{l.item_name}</b>
+                          <ItemLink id={l.item} name={l.item_name} />
                           <div className="small">{l.item_number && `${l.item_number} · `}HSN {l.hsn}</div>
                           {l.not_sent && <span className="tag" title="Billed with this note's invoice; kept by the supplier, so it is not picked and does not travel">Not Sent</span>}
                           <LineLicenceNote line={l} unitName={l.unit_name} />
