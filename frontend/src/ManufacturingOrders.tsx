@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
@@ -1017,7 +1018,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                       {foldCell(l.item)}
                       <td>{k + 1}</td>
                       <td>
-                        <b>{l.item_name}</b> <span className="pill">BOM</span>
+                        <ItemLink id={l.item} name={l.item_name} /> <span className="pill">BOM</span>
                         {l.bom_note && <span className="small error"> {l.bom_note}</span>}
                       </td>
                       <td className="num">{l.per_unit}</td>
@@ -1087,7 +1088,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                         <tr key={`a${l.item}`}>
                           <td>{l.position}</td>
                           <td>
-                            <b>{l.item_name}</b> <span className="pill warn">Added</span>
+                            <ItemLink id={l.item} name={l.item_name} /> <span className="pill warn">Added</span>
                           </td>
                           <td className="num">{l.per_unit}</td>
                           <td className="num">{Number(l.loss_pct) ? l.loss_pct : ""}</td>

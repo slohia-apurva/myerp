@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { MadeBy, MadeByNote } from "./InPlace";
 import { HoldBanner, useHold } from "./HoldBanner";
@@ -98,6 +99,7 @@ export type ReceiptLine = LineInfo & {
 };
 /** A charge on the receipt's orders and what it added to each line's stock value (2026-12-04). */
 type ReceiptCharge = {
+  item: number;
   item_name: string;
   sac: string;
   order_number: string;
@@ -1728,7 +1730,7 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
                     <tr>
                       <td>{i + 1}</td>
                       <td className="po-item">
-                        <b>{l.item_name}</b> <span className="small-inline">{l.item_number}</span>
+                        <ItemLink id={l.item} name={l.item_name} /> <span className="small-inline">{l.item_number}</span>
                         <span className="small">
                           {`${l.order_number} line ${l.order_position} · Rate ${sym}${money(l.rate)}`}
                           {Number(l.charges_value) ? ` · charges ₹${money(l.charges_value)}` : ""}
@@ -1902,7 +1904,7 @@ function ChargesBox({ charges, draft }: { charges: ReceiptCharge[]; draft: boole
             <tbody key={i}>
               <tr>
                 <td>
-                  <b>{c.item_name}</b>
+                  <ItemLink id={c.item} name={c.item_name} />
                 </td>
                 <td>{c.sac}</td>
                 <td className="nowrap">{c.order_number}</td>

@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { BatchLink } from "./BatchLink";
 import { useTransporterSearch } from "./Shipments";
@@ -729,7 +730,7 @@ function TransferView({ companyId, id, session }: { companyId: number; id: numbe
                       <tr key={l.id} id={`st-line-${l.position}`}>
                         <td>{l.position}</td>
                         <td>
-                          <b>{l.item_name}</b>
+                          <ItemLink id={l.item} name={l.item_name} />
                           <div className="small">{l.item_number && `${l.item_number} · `}HSN {l.hsn}</div>
                         </td>
                         <td className="num">{l.qty}</td>

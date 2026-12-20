@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { BatchLink } from "./BatchLink";
 import { StockEntries } from "./StockEntries";
@@ -30,6 +31,7 @@ import { FoldAllBoxes } from "./FoldAll";
 type Line = {
   id: number;
   position: number;
+  item: number;
   item_name: string;
   item_number: string;
   hsn: string;
@@ -616,7 +618,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                       <tr>
                         <td>{l.position}</td>
                         <td>
-                          <b>{l.item_name}</b>
+                          <ItemLink id={l.item} name={l.item_name} />
                           <div className="small">
                             {[l.item_number, `HSN ${l.hsn}`, back && l.sent_from && `went out from ${l.sent_from}`, back && l.cost_rate && `back at cost ₹${money(l.cost_rate)} a ${l.unit_name}`]
                               .filter(Boolean)

@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useTransporterSearch } from "./Shipments";
 import { StockEntries } from "./StockEntries";
@@ -1027,7 +1028,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                       <tr key={l.id} id={`cs-line-${l.position}`}>
                         <td>{l.position}</td>
                         <td>
-                          <b>{l.item_name}</b>
+                          <ItemLink id={l.item} name={l.item_name} />
                           <div className="small">{l.item_number && `${l.item_number} · `}HSN {l.hsn}</div>
                           {l.held_as && <div className="small">{l.held_as}</div>}
                         </td>

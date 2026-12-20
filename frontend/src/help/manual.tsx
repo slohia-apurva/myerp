@@ -1884,6 +1884,15 @@ export const MANUAL: Chapter[] = [
           To change many at once, use "Actions" at the top of the screen. See
           the chapter "Import, export and print".
         </p>
+        <h3>From an entry</h3>
+        <p>
+          On any saved entry (order, receipt, invoice, return, note, stock
+          entry, Manufacturing Order), an item's name in the "Items" box is
+          green: click it to open that item's own page, read only. It opens in
+          the same tab and "Close" there comes back to the entry; Ctrl+click
+          opens it in a new tab. On a form still being filled the item opens in
+          a new tab, so the form is kept.
+        </p>
       </>
     ),
   },
@@ -6052,6 +6061,10 @@ export const MANUAL: Chapter[] = [
             order, saying "Submitted as …" with the time; "Close" closes it.
           </li>
         </ol>
+        <p>
+          On the order's page, click an item's name to open the item itself
+          (read only); "Close" there comes back to the order.
+        </p>
         <p>
           The screen runs across the whole width. The boxes at the bottom show
           the "Totals" (taxable value, GST and the round off to the rupee), when
