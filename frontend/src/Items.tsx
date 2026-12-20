@@ -9,7 +9,7 @@ import { Combobox } from "./Combobox";
 import { HsnDescription, HsnPicker } from "./Hsn";
 import { RequestAdditionLink } from "./RequestAddition";
 import { useBrands } from "./Brands";
-import { announceCreated, announceSaved, closeOrStay, closeThisTab, creatable, partyCreatable, withSavedNote, useCreated, useNewName } from "./Create";
+import { announceCreated, announceSaved, closeOrStay, closeThisTab, creatable, partyCreatable, SaveButtons, withSavedNote, useCreated, useNewName } from "./Create";
 import { groupPaths, useItemGroups } from "./ItemGroups";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
 import { Fold, hashParam, openNewTab, useFoldTop, openTab, SidePanel, SideRows } from "./Master";
@@ -1763,9 +1763,7 @@ function ItemForm(props: {
             <button type="button" className="link" onClick={props.onCancel}>
               Close
             </button>
-            <button type="submit" form="item-form" disabled={busy}>
-              Save
-            </button>
+            <SaveButtons formId="item-form" busy={busy} />
           </>
         }
       />

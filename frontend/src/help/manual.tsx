@@ -330,8 +330,15 @@ export const MANUAL: Chapter[] = [
           Every form that adds or changes something has a green "Save" button.
           "Save" only saves: the form stays open, now showing what was saved,
           with "Saved at" and the time beside the buttons, so you can carry on
-          changing it. A new record stays open as its "Edit" form. "Close" goes
-          back to the list (anything not yet saved is left out). If something
+          changing it. A new record stays open as its "Edit" form. When you are
+          adding several records one after another (racks, bins, items, parties
+          and so on), use "Save &amp; New" instead: it saves the record and opens
+          a blank "Add" form straight away, with the record just saved named in
+          the band (for example '"Packing Material" saved at 5:55 pm'). Things
+          chosen before the form opened, such as the warehouse for a new area,
+          stay filled in. "Save &amp; New" is only on forms that add a record,
+          not on "Edit" forms. "Close" goes back to the list (anything not yet
+          saved is left out). If something
           is missing or wrong, a message says what to fix, and nothing is saved
           until you fix it. A form opened by 'Create "…"' from a list in
           another form is the one exception: its "Save" closes it and hands the
