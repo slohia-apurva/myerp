@@ -22,6 +22,7 @@ import { NotificationBell } from "./Notifications";
 import { SignIn } from "./Login";
 import { helpTopicFor } from "./help/topic";
 import { ErrorNote } from "./ErrorNote";
+import { ScreenLoadGuard } from "./NewVersion";
 
 // Each screen is fetched when it is first opened, instead of everything in one
 // file of 1.35 MB before anything shows (2026-11-25). The browser then keeps it.
@@ -661,9 +662,9 @@ function routeFromHash(): Route {
 /** While a screen's own file is on its way: the page's empty band, so nothing jumps. */
 function Opening({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={<section className="page" aria-busy="true" />}>
-      {children}
-    </Suspense>
+    <ScreenLoadGuard>
+      <Suspense fallback={<section className="page" aria-busy="true" />}>{children}</Suspense>
+    </ScreenLoadGuard>
   );
 }
 
