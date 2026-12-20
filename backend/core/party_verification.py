@@ -633,6 +633,13 @@ class VerificationSendView(APIView):
         for n, party in enumerate(chosen.order_by("name", "pk")):
             with tenant_atomic():
                 v = row_for(party, lock=True)
+                if v.status == PV.ON_HOLD and v.held_for == "payment":
+                    # Held by the Owner for overdue bills (Collections): a fresh
+                    # verification mail would lift that hold.
+                    failed.append(
+                        {"party": party.name, "why": "On Hold for overdue payments (Collections)"}
+                    )
+                    continue
                 if n >= SEND_NOW:
                     v.status, v.company, v.queued_at = PV.QUEUED, company, now
                     v.sent_by, v.failed = request.user, ""
@@ -756,6 +763,8 @@ class VerificationPartyView(APIView):
             words = f"{label}. {words}" if words else f"{label}."
             now = timezone.now()
             v.status = mark
+            if mark != PV.ON_HOLD:
+                v.held_for = v.status_before_hold = ""  # a hold for payment ends too
             if mark == PV.VERIFIED:
                 v.verified_at, v.verified_by = now, request.user
             if mark == PV.ON_HOLD:

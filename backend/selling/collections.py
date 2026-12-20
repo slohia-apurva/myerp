@@ -34,12 +34,14 @@ from core.api import Signed
 from core.companies import visible_companies
 from core.models import Ledger, SalesPerson
 from selling import collection_agent as agent
+from selling import collection_hold
 from selling.cash_inflow import SLOW_BY, _credit_days, paying_days
 from selling.models import (
     BillDispute,
     CollectionCall,
     CollectionMail,
     CollectionPause,
+    HoldSuggestion,
     PaymentPromise,
     Receipt,
 )
@@ -396,6 +398,7 @@ class CollectionsView(APIView):
                 "tiles": tiles(company, today, all_rows),
                 "mails_on": schedule.is_on,
                 "can_act": any(request.user.can(c) for c in ("sales.create", "accounts.create")),
+                "is_owner": request.user.is_owner,
                 "totals": {"overdue": _rs(sum((Decimal(r["overdue"]) for r in shown), ZERO))},
             }
         )
@@ -472,6 +475,16 @@ def activity(c: Ledger) -> list[dict]:
         add(p.at, f"Reminders paused{until}", _who(p.by), p.reason)
         if p.ended_at:
             add(p.ended_at, "Reminders resumed", _who(p.ended_by))
+    for h in HoldSuggestion.objects.filter(customer=c).select_related("decided_by"):
+        add(
+            timezone.make_aware(datetime.datetime.combine(h.made_on, datetime.time(12, 2))),
+            "Hold suggested to the Owner",
+            "the agent",
+            f"a bill {h.late} days past due, Rs. {agent.money(h.overdue)} overdue",
+        )
+        if h.status in (HoldSuggestion.HELD, HoldSuggestion.NOT_NOW) and h.decided_at:
+            what = "Put On Hold" if h.status == HoldSuggestion.HELD else "Hold: Not Now"
+            add(h.decided_at, what, _who(h.decided_by))
     items.sort(key=lambda x: x[0], reverse=True)
     return [x for _, x in items]
 
@@ -537,6 +550,7 @@ def detail(company, c: Ledger, today: datetime.date) -> dict:
             for p in PaymentPromise.objects.filter(customer=c, status=PaymentPromise.OPEN)
         ],
         "activity": activity(c),
+        **collection_hold.state(c),
         "outcomes": [{"value": v, "label": label} for v, label in CollectionCall.OUTCOMES],
         "reasons": sorted(
             set(BillDispute.objects.values_list("reason", flat=True))
@@ -726,3 +740,35 @@ class EmailNowView(APIView):
         row = agent.send_now(company, c, request.user, today)
         out = detail(company, c, today)
         return Response({**out, "sent_to": row.sent_to})
+
+
+class HoldView(APIView):
+    """POST companies/<id>/collections/<ledger>/hold/ {action: hold | not_now | lift}:
+    the Owner's answer to "Put <name> on hold?", or lifting a hold made here."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int, ledger: int):
+        if not request.user.is_owner:
+            raise PermissionDenied("Only the Owner puts a customer on hold or lifts it.")
+        company = _company(request, pk)
+        c = _customer(request, company, ledger)
+        if not c.party_id:
+            raise ValidationError({"detail": "This ledger has no party to hold."})
+        action = request.data.get("action")
+        if action == "hold":
+            collection_hold.hold(c, request.user)
+        elif action == "not_now":
+            collection_hold.not_now(c, request.user)
+        elif action == "lift":
+            if not collection_hold.lift(c, request.user):
+                raise ValidationError(
+                    {
+                        "detail": "This customer is not on hold for payments. A hold until its "
+                        "details are verified is lifted in Party Verification."
+                    }
+                )
+        else:
+            raise ValidationError({"action": ["Give hold, not_now or lift."]})
+        return Response(detail(company, c, timezone.localdate()))

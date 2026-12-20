@@ -25,6 +25,8 @@ CALL_FLAGS = (
     "call_broken_promise", "call_after_final", "call_over_limit", "call_slow_payer",
     "call_mail_failed",
 )  # fmt: skip
+# Suggest Hold and the salesmen's morning list; also left as they are when not sent.
+MORE = ("suggest_hold", "hold_after_days", "morning_list", "morning_hour")
 
 
 def _template(pk) -> MailTemplate | None:
@@ -62,6 +64,8 @@ def _out(s: CollectionSchedule) -> dict:
         **{f: getattr(s, f) for f in CALL_FLAGS},
         "call_after_final_days": s.call_after_final_days,
         "slow_payer_above": str(s.slow_payer_above),
+        **{f: getattr(s, f) for f in MORE},
+        "last_morning_on": s.last_morning_on,
     }
 
 
@@ -91,6 +95,10 @@ class _Schedule(serializers.Serializer):
         max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False
     )
     call_mail_failed = serializers.BooleanField(required=False)
+    suggest_hold = serializers.BooleanField(required=False)
+    hold_after_days = serializers.IntegerField(min_value=1, max_value=365, required=False)
+    morning_list = serializers.BooleanField(required=False)
+    morning_hour = serializers.IntegerField(min_value=0, max_value=23, required=False)
 
 
 class ScheduleView(APIView):
@@ -117,7 +125,7 @@ class ScheduleView(APIView):
         for f in ("is_on", "send_hour", "skip_sundays", "copy_salesman", "min_due",
                   "repeat_days", "repeat_max"):  # fmt: skip
             setattr(s, f, d[f])
-        for f in (*CALL_FLAGS, "call_after_final_days", "slow_payer_above"):
+        for f in (*CALL_FLAGS, "call_after_final_days", "slow_payer_above", *MORE):
             if f in d:
                 setattr(s, f, d[f])
         s.repeat_template = _template(d.get("repeat_template"))

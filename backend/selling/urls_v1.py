@@ -81,6 +81,11 @@ urlpatterns = [
         name="collections-pause",
     ),
     path(
+        "companies/<int:pk>/collections/<int:ledger>/hold/",
+        collections.HoldView.as_view(),
+        name="collections-hold",
+    ),
+    path(
         "companies/<int:pk>/collections/<int:ledger>/email/",
         collections.EmailNowView.as_view(),
         name="collections-email",

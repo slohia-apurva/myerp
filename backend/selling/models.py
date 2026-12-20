@@ -1250,6 +1250,16 @@ class CollectionSchedule(models.Model):
     call_mail_failed = models.BooleanField(default=True)
     # The daily look at promises falling due (kept or broken) and disputes ended.
     last_check_on = models.DateField(null=True, blank=True)
+    # "Suggest Hold" (preview collection-agent/3): when a bill is this many days
+    # past due the Owner is asked, by a bell, to put the customer On Hold
+    # (selling/collection_hold.py). The agent never holds anyone by itself.
+    suggest_hold = models.BooleanField(default=True)
+    hold_after_days = models.PositiveSmallIntegerField(default=60)
+    # Each salesman's morning list of calls and promises due, by mail and bell
+    # (selling/collection_morning.py), from this hour on working days.
+    morning_list = models.BooleanField(default=True)
+    morning_hour = models.PositiveSmallIntegerField(default=9, validators=[MaxValueValidator(23)])
+    last_morning_on = models.DateField(null=True, blank=True)
 
     def __str__(self) -> str:
         return "Collection Schedule"
@@ -1450,3 +1460,37 @@ class CollectionPause(models.Model):
 
     def __str__(self) -> str:
         return f"Pause for {self.customer_id}"
+
+
+class HoldSuggestion(models.Model):
+    """The Collection Agent asking the Owner to put a customer On Hold because a
+    bill is long past due (Sidharth, 2026-12-19, preview collection-agent/3).
+    The Owner answers "Hold" (the party goes On Hold, as in Party Verification)
+    or "Not Now" (asked again after NOT_NOW_DAYS if still unpaid). An open one
+    ends by itself ("Cleared") once nothing is that late any more."""
+
+    OPEN, HELD, NOT_NOW, CLEARED = "open", "held", "not_now", "cleared"
+    STATUSES = [(OPEN, "Waiting"), (HELD, "Put On Hold"), (NOT_NOW, "Not Now"), (CLEARED, "Paid")]
+
+    company = models.ForeignKey("core.Company", on_delete=models.CASCADE, related_name="+")
+    customer = models.ForeignKey(
+        "core.Ledger", on_delete=models.CASCADE, related_name="hold_suggestions"
+    )
+    made_on = models.DateField()
+    late = models.PositiveIntegerField(default=0)  # days the oldest bill was past due
+    overdue = models.DecimalField(**MONEY, default=Decimal("0"))
+    status = models.CharField(max_length=10, choices=STATUSES, default=OPEN)
+    decided_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["customer"], condition=models.Q(status="open"), name="hold_suggestion_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Hold {self.customer} · {self.get_status_display()}"
