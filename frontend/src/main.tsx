@@ -4,6 +4,9 @@ import { App } from "./App";
 import { followLinksHere } from "./Master";
 import { labelTablesOnPhones } from "./PhoneTables";
 import { sumsInNumberBoxes } from "./Calc";
+import { reloadWhenFilesGone } from "./NewVersion";
+
+reloadWhenFilesGone();
 
 followLinksHere();
 labelTablesOnPhones();
