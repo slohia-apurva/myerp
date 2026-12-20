@@ -337,7 +337,6 @@ def test_racks_bins_and_areas_import_and_export(alpha, owner, company, warehouse
     names = [r[col["Name"]] for r in cells[1:]]
     assert names.index("Receiving") < names.index("R1") < names.index("A1")
 
-
     # Sidharth 2026-12-20: re-importing the exported file with a changed row stopped
     # with HTTP 500 (the list counts bins, and PostgreSQL refuses FOR UPDATE on it).
     cells[names.index("R1") + 1][col["Notes"]] = "Near the gate"
