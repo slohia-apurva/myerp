@@ -476,8 +476,12 @@ def activity(c: Ledger) -> list[dict]:
         if p.ended_at:
             add(p.ended_at, "Reminders resumed", _who(p.ended_by))
     for h in HoldSuggestion.objects.filter(customer=c).select_related("decided_by"):
+        asked = timezone.make_aware(datetime.datetime.combine(h.made_on, datetime.time(12, 2)))
+        if h.decided_at and h.decided_at <= asked:
+            # Answered the same morning: the question still comes before the answer.
+            asked = h.decided_at - datetime.timedelta(seconds=1)
         add(
-            timezone.make_aware(datetime.datetime.combine(h.made_on, datetime.time(12, 2))),
+            asked,
             "Hold suggested to the Owner",
             "the agent",
             f"a bill {h.late} days past due, Rs. {agent.money(h.overdue)} overdue",
