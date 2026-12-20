@@ -1,0 +1,20 @@
+Codemap scan report, 2026-12-20 (main at 49366fb, PR #631)
+
+Previous codemaps: none. docs/CODEMAPS/ created fresh, so there is no diff percentage.
+Written: architecture.md, backend.md, frontend.md, data.md, dependencies.md
+
+Scanned: 1070 files (550 backend .py incl. 299 migrations, 200 frontend/src files, terraform + workflows)
+
+Snapshot
+- Backend apps: tenancy, core, accounts, audit, buying, selling, stock, manufacturing, posting, shipping, insurance, fixed_assets
+- API: about 610 paths under /api/v1 (buying 178, core 153, selling 153, manufacturing 44, stock 40, posting 20, other 21)
+- Frontend: about 200 screen files, hash routing in App.tsx, runtime deps react + react-dom only
+- Migrations: 299 (core 130, buying 70, selling 36, tenancy 21)
+
+Dependencies noted: Django 5.2, DRF 3.16, psycopg 3, celery 5.5/redis, reportlab, openpyxl, OCR stack
+(zxing-cpp, pypdfium2, pytesseract); external: Google sign-in, Sandbox.co.in, gstinapi.in, Razorpay IFSC,
+VIES/HMRC/Brønnøysund/ABR/GLEIF, SMTP, courier tracking.
+
+Staleness warnings (docs not changed in 90+ days): none. git shows every file in docs/specs and docs/decisions
+last changed 2026-12-13 or later, so all are under 90 days. docs/specs/00-architecture-and-roadmap.md predates much of
+buying/selling, so it is worth a look at the next roadmap review.
