@@ -873,7 +873,9 @@ def run_import(
             ref = row[id_at].strip() if id_at is not None and id_at < len(row) else ""
             if ref:
                 try:
-                    instance = master.queryset(ctx).select_for_update(of=("self",)).get(pk=int(ref))
+                    instance = _locked(master, ctx, Q(pk=int(ref)))
+                    if instance is None:
+                        raise ObjectDoesNotExist
                 except (ValueError, ObjectDoesNotExist):
                     bad.append(
                         f"ID: there is no {master.noun} with ID {ref}. "
@@ -1360,6 +1362,20 @@ def _code_columns(master: Master, main: Sheet, header: list[str]) -> dict[str, i
     return out
 
 
+def _locked(master: Master, ctx, condition) -> Any:
+    """The first record of the master's list that meets the condition, with its
+    row locked for this import. The lock is taken on the bare table: a list that
+    counts something (bins on a rack, items in a group) has a GROUP BY, and
+    PostgreSQL refuses FOR UPDATE there."""
+    rows = master.queryset(ctx).filter(condition)
+    pk = rows.values_list("pk", flat=True).first()
+    if pk is None:
+        return None
+    model = rows.model
+    list(model._base_manager.select_for_update().filter(pk=pk).values_list("pk", flat=True))
+    return rows.get(pk=pk)
+
+
 def _by_code(
     master: Master, ctx: Context, instance, ref: str, codes: dict[str, str], keep: bool
 ) -> tuple[Any, list[str]]:
@@ -1370,12 +1386,7 @@ def _by_code(
         for path, text in codes.items():
             if not text:
                 continue
-            found = (
-                master.queryset(ctx)
-                .filter(master.codes[path].find(text))
-                .select_for_update(of=("self",))
-                .first()
-            )
+            found = _locked(master, ctx, master.codes[path].find(text))
             if found is not None:
                 instance = found
                 break
