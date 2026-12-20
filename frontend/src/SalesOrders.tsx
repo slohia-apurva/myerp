@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { deliveryBase } from "./DeliveryNotes";
 import { makeInvoiceFromPick } from "./SalesInvoices";
 import { HoldBanner, useHold } from "./HoldBanner";
@@ -537,17 +538,6 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
         sub={`${setup?.company_name ?? ""} · ${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "order" : "orders"}`}
         actions={
           <>
-            {canCreate && (
-              <button
-                type="button"
-                className="secondary"
-                disabled={!selected || !changeable(selected.status)}
-                title={selected ? (changeable(selected.status) ? "" : "Only a draft or an order on hold can be changed") : "Click a draft order first"}
-                onClick={() => selected && openTab(`${base(companyId)}?form=${selected.id}`)}
-              >
-                Edit
-              </button>
-            )}
             {canCreate && <button onClick={() => openTab(`${base(companyId)}?form=new`)}>New sales order</button>}
             {printing.menu([...printing.items, columns.item])}
           </>
@@ -631,6 +621,11 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
                 <button type="button" onClick={() => openTab(`${base(companyId)}?view=${selected.id}`)}>
                   Open
                 </button>
+                {canCreate && changeable(selected.status) && (
+                  <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=${selected.id}`)}>
+                    Edit
+                  </button>
+                )}
                 <button type="button" className="link" onClick={() => openTab(`/api/v1/sales-orders/${selected.id}/pdf/`)}>
                   Print
                 </button>
@@ -1978,7 +1973,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                       <tr key={l.id}>
                         <td>{i + 1}</td>
                         <td>
-                          <b>{l.item_name}</b>
+                          <ItemLink id={l.item} name={l.item_name} />
                           {l.closed_at && <span className="pill closed-mark">Closed</span>}
                           {!l.stock && <span className="tag" title="Billed with the order's first invoice; never picked or sent">Not Sent</span>}
                           <div className="small">{[l.item_number, l.customer_code && `code ${l.customer_code}`].filter(Boolean).join(" · ")}</div>
@@ -2087,7 +2082,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                       <tr key={c.id}>
                         <td>{i + 1}</td>
                         <td>
-                          <b>{c.item_name}</b>
+                          <ItemLink id={c.item} name={c.item_name} />
                         </td>
                         <td>{c.sac}</td>
                         <td>{c.basis_label}</td>
@@ -2323,7 +2318,7 @@ function DeliveredBox({
                 <tr key={l.id}>
                   <td>{order.lines!.indexOf(l) + 1}</td>
                   <td>
-                    <b>{l.item_name}</b>
+                    <ItemLink id={l.item} name={l.item_name} />
                     {(l.not_sent_notes ?? []).map((t) => (
                       <div key={t} className="line-desc">
                         {t}

@@ -1239,6 +1239,27 @@ class CollectionSchedule(models.Model):
         "core.MailTemplate", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     last_run_on = models.DateField(null=True, blank=True)
+    # "Call Today When" (preview collection-agent/3): what puts a customer on the
+    # Collections screen's call list (selling/collections.py).
+    call_broken_promise = models.BooleanField(default=True)
+    call_after_final = models.BooleanField(default=True)
+    call_after_final_days = models.PositiveSmallIntegerField(default=5)
+    call_over_limit = models.BooleanField(default=True)
+    call_slow_payer = models.BooleanField(default=True)
+    slow_payer_above = models.DecimalField(**MONEY, default=Decimal("200000"))
+    call_mail_failed = models.BooleanField(default=True)
+    # The daily look at promises falling due (kept or broken) and disputes ended.
+    last_check_on = models.DateField(null=True, blank=True)
+    # "Suggest Hold" (preview collection-agent/3): when a bill is this many days
+    # past due the Owner is asked, by a bell, to put the customer On Hold
+    # (selling/collection_hold.py). The agent never holds anyone by itself.
+    suggest_hold = models.BooleanField(default=True)
+    hold_after_days = models.PositiveSmallIntegerField(default=60)
+    # Each salesman's morning list of calls and promises due, by mail and bell
+    # (selling/collection_morning.py), from this hour on working days.
+    morning_list = models.BooleanField(default=True)
+    morning_hour = models.PositiveSmallIntegerField(default=9, validators=[MaxValueValidator(23)])
+    last_morning_on = models.DateField(null=True, blank=True)
 
     def __str__(self) -> str:
         return "Collection Schedule"
@@ -1315,3 +1336,161 @@ class Form16a(models.Model):
 
     def __str__(self) -> str:
         return f"Form 16A {self.customer} {self.quarter:%m-%Y}"
+
+
+class CollectionCall(models.Model):
+    """A call to a customer about money due, logged on the Collections screen
+    (preview collection-agent/2): who we spoke to, what came of it."""
+
+    PROMISED, WILL_PAY, DISPUTED, NOT_REACHABLE = "promised", "will_pay", "disputed", "unreachable"
+    COPY, PAID, OTHER = "copy", "paid", "other"
+    OUTCOMES = [
+        (PROMISED, "Promised to Pay"),
+        (WILL_PAY, "Will Pay, No Date"),
+        (DISPUTED, "Disputed"),
+        (NOT_REACHABLE, "Not Reachable"),
+        (COPY, "Asked for Copy of Bill"),
+        (PAID, "Paid Already (check bank)"),
+        (OTHER, "Other"),
+    ]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    customer = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="collection_calls")
+    called_on = models.DateField()
+    spoke_to = models.CharField(max_length=100, blank=True)
+    outcome = models.CharField(max_length=12, choices=OUTCOMES)
+    notes = models.TextField(blank=True)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["called_on", "id"]
+
+    def __str__(self) -> str:
+        return f"Call to {self.customer_id} on {self.called_on}"
+
+
+class PaymentPromise(models.Model):
+    """One part of what a customer promised to pay, by a date. Reminder mails
+    wait for it; the day after `pay_by` the daily check marks it Kept (enough
+    came in since the promise) or Broken. A newer promise replaces open ones."""
+
+    OPEN, KEPT, BROKEN, REPLACED = "open", "kept", "broken", "replaced"
+    STATUSES = [(OPEN, "Open"), (KEPT, "Kept"), (BROKEN, "Broken"), (REPLACED, "Replaced")]
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    customer = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="payment_promises")
+    call = models.ForeignKey(
+        CollectionCall, null=True, blank=True, on_delete=models.CASCADE, related_name="promises"
+    )
+    made_on = models.DateField()
+    pay_by = models.DateField()
+    amount = models.DecimalField(**MONEY, validators=[MinValueValidator(Decimal("0.01"))])
+    bills = models.JSONField(default=list, blank=True)  # invoice numbers, as said
+    status = models.CharField(max_length=10, choices=STATUSES, default=OPEN)
+    received = models.DecimalField(**MONEY, default=Decimal("0"))
+    settled_on = models.DateField(null=True, blank=True)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["pay_by", "id"]
+
+    def __str__(self) -> str:
+        return f"Promise {self.amount} by {self.pay_by}"
+
+
+class BillDispute(models.Model):
+    """A customer's bill in dispute ("Mark Disputed"): no reminders ask for it
+    until it is cleared, by hand or by a credit note against it."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    customer = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="bill_disputes")
+    bill_key = models.CharField(max_length=24)  # "si-<id>" or "ob-<id>", as receivables names it
+    bill_no = models.CharField(max_length=60)
+    reason = models.CharField(max_length=80)
+    amount = models.DecimalField(**MONEY, default=Decimal("0"))
+    notes = models.TextField(blank=True)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(auto_now_add=True)
+    cleared_at = models.DateTimeField(null=True, blank=True)
+    cleared_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    cleared_how = models.CharField(max_length=120, blank=True)
+
+    class Meta:
+        ordering = ["at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                "bill_key",
+                condition=models.Q(cleared_at__isnull=True),
+                name="one_open_dispute_per_bill",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Dispute on {self.bill_no}"
+
+
+class CollectionPause(models.Model):
+    """ "Pause Reminders" for one customer: no mails from the agent until the
+    date (or until resumed)."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    customer = models.ForeignKey(Ledger, on_delete=models.PROTECT, related_name="collection_pauses")
+    until = models.DateField(null=True, blank=True)
+    reason = models.CharField(max_length=200)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    ended_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"Pause for {self.customer_id}"
+
+
+class HoldSuggestion(models.Model):
+    """The Collection Agent asking the Owner to put a customer On Hold because a
+    bill is long past due (Sidharth, 2026-12-19, preview collection-agent/3).
+    The Owner answers "Hold" (the party goes On Hold, as in Party Verification)
+    or "Not Now" (asked again after NOT_NOW_DAYS if still unpaid). An open one
+    ends by itself ("Cleared") once nothing is that late any more."""
+
+    OPEN, HELD, NOT_NOW, CLEARED = "open", "held", "not_now", "cleared"
+    STATUSES = [(OPEN, "Waiting"), (HELD, "Put On Hold"), (NOT_NOW, "Not Now"), (CLEARED, "Paid")]
+
+    company = models.ForeignKey("core.Company", on_delete=models.CASCADE, related_name="+")
+    customer = models.ForeignKey(
+        "core.Ledger", on_delete=models.CASCADE, related_name="hold_suggestions"
+    )
+    made_on = models.DateField()
+    late = models.PositiveIntegerField(default=0)  # days the oldest bill was past due
+    overdue = models.DecimalField(**MONEY, default=Decimal("0"))
+    status = models.CharField(max_length=10, choices=STATUSES, default=OPEN)
+    decided_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["customer"], condition=models.Q(status="open"), name="hold_suggestion_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Hold {self.customer} · {self.get_status_display()}"

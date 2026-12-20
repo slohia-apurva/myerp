@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { MadeBy, MadeByNote } from "./InPlace";
 import { HoldBanner, useHold } from "./HoldBanner";
@@ -98,6 +99,7 @@ export type ReceiptLine = LineInfo & {
 };
 /** A charge on the receipt's orders and what it added to each line's stock value (2026-12-04). */
 type ReceiptCharge = {
+  item: number;
   item_name: string;
   sac: string;
   order_number: string;
@@ -461,17 +463,6 @@ function ReceiptList({ companyId, canCreate, canBill }: { companyId: number; can
         sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "receipt" : "receipts"}`}
         actions={
           <>
-            {canCreate && (
-              <button
-                type="button"
-                className="secondary"
-                disabled={selected?.status !== "draft"}
-                title={selected ? (selected.status === "draft" ? "" : "Only a draft can be changed") : "Click a draft receipt first"}
-                onClick={() => selected && openTab(`${base(companyId)}?form=${selected.id}`)}
-              >
-                Edit
-              </button>
-            )}
             {canCreate && <button onClick={() => openTab(`${base(companyId)}?form=new`)}>New goods receipt</button>}
             {printing.menu([...printing.items, columns.item])}
           </>
@@ -581,6 +572,11 @@ function ReceiptList({ companyId, canCreate, canBill }: { companyId: number; can
                 <button type="button" onClick={() => openTab(`${base(companyId)}?view=${selected.id}`)}>
                   Open
                 </button>
+                {canCreate && selected.status === "draft" && (
+                  <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=${selected.id}`)}>
+                    Edit
+                  </button>
+                )}
                 {(selected.draft_bills ?? []).length > 0 && (
                   <button type="button" className="link" onClick={() => openTab(`#/companies/${companyId}/purchase-invoices?view=${selected.draft_bills![0].id}`)}>
                     Open Saved Draft
@@ -1734,7 +1730,7 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
                     <tr>
                       <td>{i + 1}</td>
                       <td className="po-item">
-                        <b>{l.item_name}</b> <span className="small-inline">{l.item_number}</span>
+                        <ItemLink id={l.item} name={l.item_name} /> <span className="small-inline">{l.item_number}</span>
                         <span className="small">
                           {`${l.order_number} line ${l.order_position} · Rate ${sym}${money(l.rate)}`}
                           {Number(l.charges_value) ? ` · charges ₹${money(l.charges_value)}` : ""}
@@ -1908,7 +1904,7 @@ function ChargesBox({ charges, draft }: { charges: ReceiptCharge[]; draft: boole
             <tbody key={i}>
               <tr>
                 <td>
-                  <b>{c.item_name}</b>
+                  <ItemLink id={c.item} name={c.item_name} />
                 </td>
                 <td>{c.sac}</td>
                 <td className="nowrap">{c.order_number}</td>

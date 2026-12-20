@@ -45,7 +45,7 @@ class Command(BaseCommand):
         from buying.models import ReminderSchedule
         from core import party_verification, report_schedules
         from core.models import Company
-        from selling import collection_agent
+        from selling import collection_agent, collection_morning
         from shipping import tracking
 
         now = timezone.now()
@@ -170,6 +170,27 @@ class Command(BaseCommand):
                     if mailed or missed:
                         self.stdout.write(
                             f"{tenant.slug}: {mailed} scheduled report(s), {missed} not sent"
+                        )
+                if collection_agent.check_due(collection_agent.current(), now):
+                    try:
+                        kept, broken = collection_agent.daily_check(now)
+                    except Exception:
+                        failed += 1
+                        log.exception("Collection promise check failed: %s", tenant.slug)
+                    else:
+                        if kept or broken:
+                            self.stdout.write(
+                                f"{tenant.slug}: {kept} promise(s) kept, {broken} broken"
+                            )
+                if collection_morning.due(collection_agent.current(), now):
+                    try:
+                        sent, missed = collection_morning.run(now)
+                    except Exception:
+                        failed += 1
+                        log.exception("Collection morning lists failed: %s", tenant.slug)
+                    else:
+                        self.stdout.write(
+                            f"{tenant.slug}: {sent} morning list(s) mailed, {missed} not mailed"
                         )
                 if collection_agent.due(collection_agent.current(), now):
                     try:

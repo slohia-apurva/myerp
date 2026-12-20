@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
@@ -434,7 +435,7 @@ function BondTable({ lines, currency }: { lines: Line[]; currency: string }) {
             <tr key={l.receipt_line ?? `b${l.bill_line}`}>
               <td>{i + 1}</td>
               <td className="po-item">
-                <b>{l.item_name}</b>
+                <ItemLink id={l.item} name={l.item_name} />
                 <span className="small">
                   {l.item_number && `${l.item_number} · `}CTH {l.hsn} · {l.receipt_number}
                 </span>
@@ -496,7 +497,7 @@ function DutiesTable({ lines, currency, ex }: { lines: Line[]; currency: string;
             <tr key={l.receipt_line ?? `b${l.bill_line}`}>
               <td>{i + 1}</td>
               <td className="po-item">
-                <b>{l.item_name}</b>
+                <ItemLink id={l.item} name={l.item_name} />
                 <span className="small">
                   {l.item_number && `${l.item_number} · `}CTH {l.hsn} · {l.receipt_number}
                   {l.batches && ` · Batch ${l.batches}`}
@@ -1115,7 +1116,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                       <tr key={l.source ?? l.receipt_line ?? `b${l.bill_line}`}>
                         <td>{i + 1}</td>
                         <td className="po-item">
-                          <b>{l.item_name}</b>
+                          <ItemLink id={l.item} name={l.item_name} newTab />
                           <span className="small">
                             {l.item_number && `${l.item_number} · `}CTH {l.hsn} · {l.receipt_number}
                             {l.batches && ` · Batch ${l.batches}`}

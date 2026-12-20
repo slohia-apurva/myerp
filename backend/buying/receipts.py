@@ -635,6 +635,7 @@ def receipt_charges(r: GoodsReceipt) -> list[dict]:
         ]
         out.append(
             {
+                "item": charge.item_id,
                 "item_name": charge.item.name,
                 "sac": charge.item.hsn,
                 "order_number": order.number,

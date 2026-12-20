@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { CostFollowed } from "./StockEntries";
 import { api, type SignedIn } from "./api";
@@ -228,17 +229,6 @@ function NoteList({ companyId, canCreate }: { companyId: number; canCreate: bool
         sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "debit note" : "debit notes"}`}
         actions={
           <>
-            {canCreate && (
-              <button
-                type="button"
-                className="secondary"
-                disabled={selected?.status !== "draft"}
-                title={selected ? (selected.status === "draft" ? "" : "Only a draft can be changed") : "Click a draft debit note first"}
-                onClick={() => selected && openTab(`${base(companyId)}?form=${selected.id}`)}
-              >
-                Edit
-              </button>
-            )}
             {canCreate && <button onClick={() => openTab(`${base(companyId)}?form=new`)}>New debit note</button>}
             {printing.menu([...printing.items, columns.item])}
           </>
@@ -317,6 +307,11 @@ function NoteList({ companyId, canCreate }: { companyId: number; canCreate: bool
                 <button type="button" onClick={() => openTab(`${base(companyId)}?view=${selected.id}`)}>
                   Open
                 </button>
+                {canCreate && selected.status === "draft" && (
+                  <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=${selected.id}`)}>
+                    Edit
+                  </button>
+                )}
                 <button type="button" className="link" onClick={() => pdf(selected.id)}>
                   Print
                 </button>
@@ -637,7 +632,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
                       {charges.map((c, i) => (
                         <tr key={c.key}>
                           <td>
-                            <b>{c.item_name}</b>
+                            <ItemLink id={Number(c.item)} name={c.item_name ?? ""} newTab />
                           </td>
                           <td>{c.sac}</td>
                           <td className="num">{money(c.bill_amount ?? "0")}</td>
@@ -709,7 +704,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
                         <tr key={`${l.invoice_line}-${l.return_line}`}>
                           <td>{i + 1}</td>
                           <td className="po-item">
-                            <b>{l.item_name}</b>
+                            <ItemLink id={l.item} name={l.item_name} newTab />
                             <span className="small">
                               {l.item_number && `${l.item_number} · `}HSN {l.hsn} · billed {Number(l.billed_qty)} {l.unit_name} at ₹{money(l.rate)}
                             </span>
@@ -1007,7 +1002,7 @@ function NoteView({ companyId, id, can }: { companyId: number; id: number; can: 
                       <tr key={l.id ?? i}>
                         <td>{i + 1}</td>
                         <td className="po-item">
-                          <b>{l.item_name}</b>
+                          <ItemLink id={l.item} name={l.item_name} />
                           <span className="small">{l.item_number && `${l.item_number} · `}HSN {l.hsn}</span>
                         </td>
                         <td className="nowrap">{l.return_number}</td>

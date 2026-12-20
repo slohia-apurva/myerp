@@ -1151,7 +1151,108 @@ export const MANUAL: Chapter[] = [
         <h3>Leave a customer out</h3>
         <p>
           On a customer's ledger, tick "No Automatic Collection Mails" under
-          "Salesman And Transport" (for that company).
+          "Salesman And Transport" (for that company). No mails go either while
+          a customer's reminders are paused, while it has an open promise to
+          pay, or for a bill marked disputed (see "Collections").
+        </p>
+        <h3>Call Today When</h3>
+        <p>
+          Tick which customers go on the "Call Today" list of Collections: a
+          promise to pay was broken; still unpaid a number of days after the
+          final reminder; over its credit limit; a slow payer with more than an
+          amount overdue; or a reminder mail could not be sent. A customer
+          someone logged a call with in the last 7 days stays off the list.
+        </p>
+        <h3>Suggest Hold</h3>
+        <p>
+          With "Suggest putting a customer On Hold" ticked, when a customer's
+          bill is the given number of days past due (60 to start) the Owner
+          gets a bell "Put … on hold?". It opens the customer on Collections,
+          where the Owner clicks "Hold" or "Not Now". The agent never holds a
+          customer by itself. "Not Now" asks again after 30 days if the bill is
+          still unpaid, and the question goes away by itself once nothing is
+          that late.
+        </p>
+        <h3>Salesman's Morning List</h3>
+        <p>
+          With "Mail each salesman their calls and promises due today" ticked,
+          every working day from the hour under "Send At" each salesman gets
+          one mail and a bell: "Please call" (their Call Today customers, with
+          the contact, the amount overdue and why), "Promised today", and how
+          many customers the agent mailed yesterday. Customers with no salesman
+          go to Accounts. It is sent even while the automatic customer mails
+          are switched off; a salesman with nothing to do that day gets none.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "collections",
+    title: "Collections",
+    summary:
+      "One worklist of customers with money due: who to call today, promises to pay, reminders sent, disputed bills and paused customers.",
+    body: (
+      <>
+        <p>
+          Collections shows every customer that owes money, one line each,
+          with what is overdue, the oldest due date, days late, the last
+          reminder sent and what to do next. Click "Entry" in the top menu,
+          then "Accounts", then "Collections"; or click "Collections" on a
+          customer in Accounts Receivable. A salesman sees only their own
+          customers.
+        </p>
+        <p>
+          The tiles at the top count "Overdue", "Call Today", "Promised This
+          Week", "Mailed Today" and "Collected This Month". The tabs "Call
+          Today", "Promised", "Being Reminded", "Disputed", "Paused" and "All"
+          sort the customers by what is next for them; "Call Today" says why
+          each customer is there.
+        </p>
+        <h3>Work a customer</h3>
+        <ol>
+          <li>
+            Click a customer. The side panel shows its open bills, any promise
+            and the "Collection Activity": calls, promises, mails, disputes and
+            pauses, newest first.
+          </li>
+          <li>
+            "Log Call": pick the "Outcome", who you spoke to and notes. For
+            "Promised to pay", add one or more parts with "Pay By", "Amount"
+            and the bills it is for. No reminder mails go until the last "Pay
+            By" date. The day after it, the promise is checked against the
+            receipts: "Kept" when the money came, else "Broken", and the
+            salesman gets a bell notice and the customer goes on "Call Today".
+          </li>
+          <li>
+            "Mark Disputed": pick a bill, the reason and the amount in dispute.
+            That bill leaves the reminder mails until the dispute is cleared,
+            by a credit note against it, by the bill being paid, or by "Clear"
+            on the dispute.
+          </li>
+          <li>
+            "Pause Reminders": no mails to the customer until a date, with a
+            reason; "Resume Reminders" ends it early.
+          </li>
+          <li>
+            "Email Now" sends the customer the reminder for its step at once,
+            with the "Outstanding Bills" PDF, from the company's mail account.
+          </li>
+        </ol>
+        <h3>On Hold for overdue payments</h3>
+        <p>
+          When the Owner is asked "Put … on hold?", the customer's panel shows
+          the question with "Hold" and "Not Now". "Hold" puts the customer On
+          Hold, the same hold as Party Verification: new sales orders, delivery
+          notes and invoices for it can be saved as drafts but not submitted,
+          and their screens show a red line saying it is held for overdue
+          payments. Receipts go on, and buying from the same party is not
+          stopped. When it has paid, the Owner clicks "Lift Hold" on its panel
+          (or "Lift Hold…" on the red line).
+        </p>
+        <p>
+          The steps, the mails, the "Call Today When" rules, Suggest Hold and
+          the salesman's morning list are set in Masters › Mail › "Collection
+          schedule".
         </p>
       </>
     ),
@@ -1814,6 +1915,15 @@ export const MANUAL: Chapter[] = [
         <p>
           To change many at once, use "Actions" at the top of the screen. See
           the chapter "Import, export and print".
+        </p>
+        <h3>From an entry</h3>
+        <p>
+          On any saved entry (order, receipt, invoice, return, note, stock
+          entry, Manufacturing Order), an item's name in the "Items" box is
+          green: click it to open that item's own page, read only. It opens in
+          the same tab and "Close" there comes back to the entry; Ctrl+click
+          opens it in a new tab. On a form still being filled the item opens in
+          a new tab, so the form is kept.
         </p>
       </>
     ),
@@ -5859,8 +5969,9 @@ export const MANUAL: Chapter[] = [
           "Total" line adds up every order found, on all pages. Coming back to
           the list shows it at once and brings it up to date as you look. Click
           an order to see its details and activity at the right, with "Open" and
-          "Print"; click it again to close the panel. With a draft clicked,
-          "Edit" beside "New purchase order" at the top opens it for changes.
+          "Print"; click it again to close the panel. "Edit" shows in that box
+          only while the order can still be changed (a draft, or a submitted
+          order with no goods receipt against it yet) and opens it for changes.
           Double-click an order or press Enter to open it. "Duplicate" is on the
           order's own page. Print and PDF of the list are under "Actions"; they
           hold every order found, not just the page shown.
@@ -5982,6 +6093,10 @@ export const MANUAL: Chapter[] = [
             order, saying "Submitted as …" with the time; "Close" closes it.
           </li>
         </ol>
+        <p>
+          On the order's page, click an item's name to open the item itself
+          (read only); "Close" there comes back to the order.
+        </p>
         <p>
           The screen runs across the whole width. The boxes at the bottom show
           the "Totals" (taxable value, GST and the round off to the rupee), when

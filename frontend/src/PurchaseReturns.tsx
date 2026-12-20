@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { FormEvent, Fragment, useCallback, useEffect, useState } from "react";
 import { BatchLink } from "./BatchLink";
 import { useTransporterSearch } from "./Shipments";
@@ -222,17 +223,6 @@ function ReturnList({ companyId, canCreate, canDebit }: { companyId: number; can
         sub={`${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "return" : "returns"}`}
         actions={
           <>
-            {canCreate && (
-              <button
-                type="button"
-                className="secondary"
-                disabled={selected?.status !== "draft"}
-                title={selected ? (selected.status === "draft" ? "" : "Only a draft can be changed") : "Click a draft return first"}
-                onClick={() => selected && openTab(`${base(companyId)}?form=${selected.id}`)}
-              >
-                Edit
-              </button>
-            )}
             {canCreate && <button onClick={() => openTab(`${base(companyId)}?form=new`)}>New purchase return</button>}
             {printing.menu([...printing.items, columns.item])}
           </>
@@ -313,6 +303,11 @@ function ReturnList({ companyId, canCreate, canDebit }: { companyId: number; can
                 <button type="button" onClick={() => openTab(`${base(companyId)}?view=${selected.id}`)}>
                   Open
                 </button>
+                {canCreate && selected.status === "draft" && (
+                  <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=${selected.id}`)}>
+                    Edit
+                  </button>
+                )}
                 <button type="button" className="link" onClick={() => pdf(selected.id)}>
                   Print
                 </button>
@@ -611,7 +606,7 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
                         <tr>
                           <td>{i + 1}</td>
                           <td className="po-item">
-                            <b>{l.item_name}</b>
+                            <ItemLink id={l.item} name={l.item_name} newTab />
                             <span className="small">
                               {l.item_number && `${l.item_number} · `}HSN {l.hsn}
                               {num(l.qty) > 0 && !l.billed && " · not billed yet: the bill will need a Debit Note for what goes back"}
@@ -928,7 +923,7 @@ function ReturnView({ companyId, id, can, canDebit }: { companyId: number; id: n
                     <tr key={l.id ?? i}>
                       <td>{i + 1}</td>
                       <td className="po-item">
-                        <b>{l.item_name}</b>
+                        <ItemLink id={l.item} name={l.item_name} />
                         <span className="small">{l.item_number && `${l.item_number} · `}HSN {l.hsn}</span>
                       </td>
                       <td>{l.batch_number ? <BatchLink id={l.batch} number={l.batch_number} /> : "—"}</td>

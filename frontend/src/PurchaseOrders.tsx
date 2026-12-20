@@ -1,3 +1,4 @@
+import { ItemLink } from "./ItemLink";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { MadeBy, MadeByNote } from "./InPlace";
 import { HoldBanner, useHold } from "./HoldBanner";
@@ -418,6 +419,23 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
     setSelectedId(c.id);
   });
   const selected = shown.find((o) => o.id === selectedId) ?? null;
+  // "Edit" sits in the order's box at the right, only when the order can still be
+  // changed (Sidharth, 2026-12-19): a draft, or a submitted order until goods come.
+  const canSubmit = session.permissions.includes("purchase.submit");
+  const [editBlock, setEditBlock] = useState<{ id: number; why: string } | null>(null);
+  useEffect(() => {
+    if (selected?.status !== "ordered" || !canSubmit) return;
+    let live = true;
+    api<PurchaseOrder>(`v1/purchase-orders/${selected.id}/`).then(
+      (o) => live && setEditBlock({ id: o.id, why: o.edit_block ?? "" }),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [selected?.id, selected?.status, canSubmit]);
+  const editable =
+    !!selected && (selected.status === "draft" ? canCreate : selected.status === "ordered" && canSubmit && editBlock?.id === selected.id && !editBlock.why);
   const viewLabel = VIEWS.find(([v]) => v === view)?.[1] ?? "";
   const printing = usePrintMenu({ title: `Purchase orders: ${viewLabel}`, scope: setup?.company_name ?? "", load: list.load });
   const count = list.data?.count ?? 0;
@@ -430,23 +448,6 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
         sub={`${setup?.company_name ?? ""} · ${list.data ? count.toLocaleString("en-IN") : "…"} ${count === 1 ? "order" : "orders"}`}
         actions={
           <>
-            {canCreate && (
-              <button
-                type="button"
-                className="secondary"
-                disabled={!(selected?.status === "draft" || (selected?.status === "ordered" && session.permissions.includes("purchase.submit")))}
-                title={
-                  selected
-                    ? selected.status === "draft" || selected.status === "ordered"
-                      ? ""
-                      : "Only a draft, or an order with no goods received yet, can be changed"
-                    : "Click an order first"
-                }
-                onClick={() => selected && openTab(`${base(companyId)}?form=${selected.id}`)}
-              >
-                Edit
-              </button>
-            )}
             {canCreate && <button onClick={() => openTab(`${base(companyId)}?form=new`)}>New purchase order</button>}
             {printing.menu([...printing.items, columns.item])}
           </>
@@ -529,6 +530,11 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
                 <button type="button" onClick={() => openTab(`${base(companyId)}?view=${selected.id}`)}>
                   Open
                 </button>
+                {editable && (
+                  <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=${selected.id}`)}>
+                    Edit
+                  </button>
+                )}
                 <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?print=${selected.id}`)}>
                   Print
                 </button>
@@ -2313,7 +2319,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                     <tr key={l.id}>
                       <td>{i + 1}</td>
                       <td>
-                        <b>{l.item_name}</b>
+                        <ItemLink id={l.item} name={l.item_name} />
                         {l.bill_only && <span className="tag" title="A service, or goods not kept in stock: billed from this order, never on a Goods Receipt">Bill Only</span>}
                         <div className="small">{l.item_number}</div>
                         {l.batch_number && <div className="small">Batch No {l.batch_number}</div>}
@@ -2656,7 +2662,7 @@ function ChargesView({ order }: { order: PurchaseOrder }) {
               <tr key={c.id}>
                 <td>{i + 1}</td>
                 <td>
-                  <b>{c.item_name}</b>
+                  <ItemLink id={c.item} name={c.item_name} />
                 </td>
                 <td>{c.sac}</td>
                 <td>{c.basis_label}</td>
@@ -2755,7 +2761,7 @@ function ReceivedBox({ order, canClose, onDone }: { order: PurchaseOrder; canClo
                 <tr key={l.id} className={differs ? "differs" : undefined}>
                   <td>{order.lines!.indexOf(l) + 1}</td>
                   <td>
-                    <b>{l.item_name}</b>
+                    <ItemLink id={l.item} name={l.item_name} />
                     {l.closed_at && (
                       <div className="line-desc">
                         Closed by {l.closed_by_name} on {shortDate(l.closed_at.slice(0, 10))}: {l.close_reason}
