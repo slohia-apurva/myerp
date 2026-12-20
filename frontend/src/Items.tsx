@@ -16,7 +16,7 @@ import { Fold, hashParam, openNewTab, useFoldTop, openTab, SidePanel, SideRows }
 import { ItemBoms } from "./Boms";
 import { labelFor, unitLabel, useUnits, type Unit } from "./Units";
 import { longDate, type Company } from "./Companies";
-import { ItemStockBox, openItemStock, qty, useItemStock } from "./Reports";
+import { ItemInventory, ItemStockBox, openItemStock, qty, useItemStock } from "./Reports";
 import { PriceTable, priceBody, rowFromServer, type PriceRow } from "./PriceLines";
 import { ColumnSearch } from "./ColumnSearch";
 import { accountsSummary, ItemAccountsEditor, saveItemAccounts, useItemAccounts, type ItemAccount } from "./ItemAccounts";
@@ -928,6 +928,14 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                 ]}
               />
             </Fold>
+            {session.permissions.includes("stock.view") &&
+              (!i.maintain_stock ? (
+                <Fold off title="Inventory" summary="Not used: stock is not kept for this item." />
+              ) : company ? (
+                <ItemInventory companyId={company.id} itemId={i.id} />
+              ) : (
+                <Fold title="Inventory" summary="Pick a company at the top right" />
+              ))}
             {off.purchase ? (
               <Fold off title="Purchase" summary={off.purchase} />
             ) : (

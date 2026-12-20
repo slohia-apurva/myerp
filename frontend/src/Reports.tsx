@@ -7,7 +7,7 @@ import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { ErrorNote } from "./ErrorNote";
 import { usePrintMenu, type MenuItem, type PrintSheet } from "./Exchange";
-import { openTab } from "./Master";
+import { Fold, openTab } from "./Master";
 import { useKept } from "./Keep";
 import { useScheduleEmail } from "./ReportSchedules";
 import { FoldAll } from "./FoldAll";
@@ -827,6 +827,173 @@ export function useItemStock(companyId: number | undefined) {
 /** Opens the Stock Summary of one item, opened down to its batches and bins. */
 export function openItemStock(companyId: number, itemId: number) {
   openTab(`#/companies/${companyId}/stock-summary?item=${itemId}`);
+}
+
+/** The "Inventory" box on an item's page (Sidharth, 2026-12-20, preview
+ * mockups/item-inventory/1): the item's Stock Summary in the company picked at the top right,
+ * on an As On date, one line per batch, warehouse and bin, with Held and Free for today. */
+export function ItemInventory({ companyId, itemId }: { companyId: number; itemId: number }) {
+  const [asOn, setAsOn] = useState(today());
+  const [data, setData] = useState<Summary | null>(null);
+  const [error, setError] = useState<unknown>("");
+  useEffect(() => {
+    setError("");
+    api<Summary>(`v1/companies/${companyId}/stock-summary/?${new URLSearchParams({ as_on: asOn, item: String(itemId) })}`).then(setData, (e) => {
+      setData(null);
+      setError(e);
+    });
+  }, [companyId, itemId, asOn]);
+  const lines = data?.lines ?? [];
+  const live = !!data?.holds;
+  const sum = (k: "qty" | "held" | "free" | "value") => lines.reduce((t, r) => t + Number(r[k]), 0);
+  const total = { qty: sum("qty"), held: sum("held"), free: sum("free"), value: sum("value") };
+  const rate = total.qty ? String(total.value / total.qty) : "";
+  const unit = lines[0]?.unit ?? "";
+  const batches = new Set(lines.map((r) => r.batch_id ?? 0)).size;
+  const n = (v: number) => String(v);
+  const heldQty = (v: string) => (Number(v) ? qty(v) : "");
+  const ledgerHref = (r?: SummaryLine) => {
+    const p = new URLSearchParams({ item: String(itemId), to: asOn });
+    if (r) {
+      p.set("branch", String(r.branch_id));
+      p.set("location", String(r.location_id));
+      if (r.batch_id) p.set("batch", String(r.batch_id));
+    }
+    return `#/companies/${companyId}/stock-ledger?${p}`;
+  };
+  const go = (href: string) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    openTab(href);
+  };
+  const holders = lines.flatMap((r) => r.held_for);
+  const summary = !data
+    ? ""
+    : lines.length === 0
+      ? `Nothing in stock on ${dmy(asOn)}`
+      : [`${qty(n(total.qty))} ${unit} in stock`, live && total.held ? `${qty(n(total.held))} Held` : "", `₹${rupees(total.value.toFixed(2))}`].filter(Boolean).join(" · ");
+  return (
+    <Fold open title="Inventory" summary={summary}>
+      <div className="row report-filters">
+        <label>
+          As On
+          <input type="date" value={asOn} max="9999-12-31" onChange={(e) => setAsOn(e.target.value || today())} />
+        </label>
+        {data && <span className="small">{data.company_name}{unit ? ` · quantities in ${unit}` : ""}</span>}
+      </div>
+      <ErrorNote error={error} />
+      {data && lines.length === 0 && <p className="small">Nothing in stock on {dmy(asOn)} in {data.company_name}.</p>}
+      {lines.length > 0 && (
+        <>
+          <div className="stats">
+            <div className="stat">
+              <span className="stat-label">Quantity</span>
+              <span className="stat-value">{qty(n(total.qty))}</span>
+            </div>
+            {live && (
+              <>
+                <div className="stat">
+                  <span className="stat-label">Held</span>
+                  <span className={total.held ? "stat-value warn" : "stat-value"}>{qty(n(total.held))}</span>
+                </div>
+                <div className="stat">
+                  <span className="stat-label">Free</span>
+                  <span className="stat-value">{qty(n(total.free))}</span>
+                </div>
+              </>
+            )}
+            <div className="stat">
+              <span className="stat-label">Average Rate ₹</span>
+              <span className="stat-value">{rate ? rupees(Number(rate).toFixed(2)) : ""}</span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">Value ₹</span>
+              <span className="stat-value">{rupees(total.value.toFixed(2))}</span>
+            </div>
+          </div>
+          <div className="table-scroll">
+            <table className="report">
+              <thead>
+                <tr>
+                  <th>Batch</th>
+                  <th>Warehouse</th>
+                  <th>Bin</th>
+                  <th className="num">Quantity</th>
+                  {live && (
+                    <>
+                      <th className="num">Held</th>
+                      <th className="num">Free</th>
+                    </>
+                  )}
+                  <th className="num">Rate ₹</th>
+                  <th className="num">Value ₹</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((r) => (
+                  <tr key={`${r.batch_id}-${r.location_id}`}>
+                    <td>
+                      <BatchLink id={r.batch_id} number={r.batch} />
+                    </td>
+                    <td>{r.warehouse}</td>
+                    <td>{r.bin}</td>
+                    <td className="num">
+                      <a href={ledgerHref(r)} title="Open the Stock Ledger of this batch and bin up to the As On date" onClick={go(ledgerHref(r))}>
+                        {qty(r.qty)}
+                      </a>
+                    </td>
+                    {live && (
+                      <>
+                        <td className="num stock-held">{heldQty(r.held)}</td>
+                        <td className="num">{qty(r.free)}</td>
+                      </>
+                    )}
+                    <td className="num">{r.rate ? rupees(r.rate) : ""}</td>
+                    <td className="num">{rupees(r.value)}</td>
+                  </tr>
+                ))}
+                <tr className="report-total">
+                  <td colSpan={3}>
+                    Total · {batches} {batches === 1 ? "batch" : "batches"} · {lines.length} {lines.length === 1 ? "bin" : "bins"}
+                  </td>
+                  <td className="num">{qty(n(total.qty))}</td>
+                  {live && (
+                    <>
+                      <td className="num stock-held">{heldQty(n(total.held))}</td>
+                      <td className="num">{qty(n(total.free))}</td>
+                    </>
+                  )}
+                  <td className="num">{rate ? rupees(Number(rate).toFixed(2)) : ""}</td>
+                  <td className="num">{rupees(total.value.toFixed(2))}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          {live && holders.length > 0 && (
+            <p className="small">
+              Held for{" "}
+              {holders.map((h, k) => (
+                <span key={`${h.page}-${h.id}-${k}`}>
+                  {k > 0 && " · "}
+                  <a href={`#/companies/${companyId}/${h.page}?view=${h.id}`} onClick={go(`#/companies/${companyId}/${h.page}?view=${h.id}`)}>
+                    {h.label}
+                  </a>{" "}
+                  {qty(h.qty)}
+                </span>
+              ))}
+            </p>
+          )}
+        </>
+      )}
+      <div className="side-buttons">
+        <button type="button" className="link" onClick={() => openItemStock(companyId, itemId)}>
+          Open in Stock Summary
+        </button>
+        <button type="button" className="link" onClick={() => openTab(ledgerHref())}>
+          Stock Ledger
+        </button>
+      </div>
+    </Fold>
+  );
 }
 
 /** The "Stock" box beside an item: quantity and value per warehouse, batches, last receipt. */
