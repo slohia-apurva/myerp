@@ -833,7 +833,8 @@ export function openItemStock(companyId: number, itemId: number) {
  * mockups/item-inventory/1): the item's Stock Summary in the company picked at the top right,
  * on an As On date, one line per batch, warehouse and bin, with Held and Free for today. */
 export function ItemInventory({ companyId, itemId, open = true }: { companyId: number; itemId: number; open?: boolean }) {
-  const [asOn, setAsOn] = useState(today());
+  // Always today's stock (Sidharth, 2026-12-21: no "As On" date, no summary tiles).
+  const asOn = today();
   const [data, setData] = useState<Summary | null>(null);
   const [error, setError] = useState<unknown>("");
   useEffect(() => {
@@ -842,7 +843,7 @@ export function ItemInventory({ companyId, itemId, open = true }: { companyId: n
       setData(null);
       setError(e);
     });
-  }, [companyId, itemId, asOn]);
+  }, [companyId, itemId]);
   const lines = data?.lines ?? [];
   const live = !!data?.holds;
   const sum = (k: "qty" | "held" | "free" | "value") => lines.reduce((t, r) => t + Number(r[k]), 0);
@@ -869,47 +870,14 @@ export function ItemInventory({ companyId, itemId, open = true }: { companyId: n
   const summary = !data
     ? ""
     : lines.length === 0
-      ? `Nothing in stock on ${dmy(asOn)}`
+      ? "Nothing in stock today"
       : [`${qty(n(total.qty))} ${unit} in stock`, live && total.held ? `${qty(n(total.held))} Held` : "", `₹${rupees(total.value.toFixed(2))}`].filter(Boolean).join(" · ");
   return (
     <Fold open={open} title="Inventory" summary={summary}>
-      <div className="row report-filters">
-        <label>
-          As On
-          <input type="date" value={asOn} max="9999-12-31" onChange={(e) => setAsOn(e.target.value || today())} />
-        </label>
-        {data && <span className="small">{data.company_name}{unit ? ` · quantities in ${unit}` : ""}</span>}
-      </div>
       <ErrorNote error={error} />
-      {data && lines.length === 0 && <p className="small">Nothing in stock on {dmy(asOn)} in {data.company_name}.</p>}
+      {data && lines.length === 0 && <p className="small">Nothing in stock today in {data.company_name}.</p>}
       {lines.length > 0 && (
         <>
-          <div className="stats">
-            <div className="stat">
-              <span className="stat-label">Quantity</span>
-              <span className="stat-value">{qty(n(total.qty))}</span>
-            </div>
-            {live && (
-              <>
-                <div className="stat">
-                  <span className="stat-label">Held</span>
-                  <span className={total.held ? "stat-value warn" : "stat-value"}>{qty(n(total.held))}</span>
-                </div>
-                <div className="stat">
-                  <span className="stat-label">Free</span>
-                  <span className="stat-value">{qty(n(total.free))}</span>
-                </div>
-              </>
-            )}
-            <div className="stat">
-              <span className="stat-label">Average Rate ₹</span>
-              <span className="stat-value">{rate ? rupees(Number(rate).toFixed(2)) : ""}</span>
-            </div>
-            <div className="stat">
-              <span className="stat-label">Value ₹</span>
-              <span className="stat-value">{rupees(total.value.toFixed(2))}</span>
-            </div>
-          </div>
           <div className="table-scroll">
             <table className="report">
               <thead>
@@ -917,7 +885,7 @@ export function ItemInventory({ companyId, itemId, open = true }: { companyId: n
                   <th>Batch</th>
                   <th>Warehouse</th>
                   <th>Bin</th>
-                  <th className="num">Quantity</th>
+                  <th className="num">Quantity{unit ? ` (${unit})` : ""}</th>
                   {live && (
                     <>
                       <th className="num">Held</th>
