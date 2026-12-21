@@ -157,10 +157,25 @@ export function LevelPicker(props: { levels: number; value: number | null; onPic
 }
 
 /** A titled box inside a form: the one way every screen groups its fields. */
-export function Section(props: { title?: string; children: React.ReactNode }) {
+/** "* Required" at the right of a form's first heading, so it takes no line of its own (Sidharth,
+ * 2026-12-21: moved there on the item form first, then on every form). */
+export function RequiredNote() {
+  return (
+    <span className="req-note">
+      <span className="req-star">*</span> Required
+    </span>
+  );
+}
+
+export function Section(props: { title?: string; required?: boolean; children: React.ReactNode }) {
   return (
     <div className="panel-card">
-      {props.title && <h4>{props.title}</h4>}
+      {props.title && (
+        <h4 className={props.required ? "with-note" : undefined}>
+          {props.title}
+          {props.required && <RequiredNote />}
+        </h4>
+      )}
       {props.children}
     </div>
   );

@@ -418,10 +418,7 @@ function PolicyForm(props: {
       activity={p ? <ChangeLog company={props.companyId} type="insurance_policy" id={p.id} stamp={JSON.stringify(p) + files} /> : undefined}
     >
       <InUseNote lock={p?.lock} />
-      <Section title="General">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="General" required>
         <div className="item-fields">
           <label>
             <span className="req">Policy Number</span>

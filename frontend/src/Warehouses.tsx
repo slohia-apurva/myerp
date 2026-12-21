@@ -535,10 +535,7 @@ function LocationForm(props: {
       share={location ? { type: "warehouse_location", id: location.id } : undefined}
     >
       <InUseNote lock={location?.lock} />
-      <Section title={heading}>
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title={heading} required>
         <div className="item-fields">
           <label>
             <span className="req">Name</span>

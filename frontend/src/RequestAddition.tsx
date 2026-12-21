@@ -120,10 +120,7 @@ export function RequestAdditionPage() {
       />
       <form id="request-form" className="side-layout" onSubmit={send}>
         <div className="side-main">
-          <Section title="Request">
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Section title="Request" required>
             <div className="item-fields">
               <label>
                 <span className="req">List</span>

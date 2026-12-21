@@ -473,10 +473,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
       }
       activity={l ? <ChangeLog company={props.companyId} type="epcg_licence" id={l.id} stamp={JSON.stringify(l) + files} /> : undefined}
     >
-      <Section title="Licence">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="Licence" required>
         <div className="item-fields">
           <label>
             <span className="req">Licence No</span>

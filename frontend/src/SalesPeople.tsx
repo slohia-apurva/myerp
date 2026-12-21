@@ -408,10 +408,7 @@ function PersonForm(props: {
       activity={p ? <ChangeLog type="sales_person" id={p.id} stamp={JSON.stringify(p)} /> : undefined}
       share={p ? { type: "sales_person", id: p.id, master: true } : undefined}
     >
-      <Section title="General">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="General" required>
         <div className="item-fields">
           <label>
             <span className="req">Name</span>

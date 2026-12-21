@@ -907,10 +907,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
             </p>
           </div>
           <ErrorNote error={error} />
-          <Fold title="Bill of Entry" open>
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Fold title="Bill of Entry" open required>
             <div className="item-fields">
               <label>
                 <span className="req">Bill of Entry No</span>

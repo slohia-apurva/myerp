@@ -2,7 +2,7 @@ import { SaveButtons, withSavedNote } from "./Create";
 import { pageZoom } from "./Zoom";
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useRef } from "react";
-import { PageHeader } from "./Brand";
+import { PageHeader, RequiredNote } from "./Brand";
 import { ErrorNote, type FieldPlace, SaveErrorPopup } from "./ErrorNote";
 import { ShareWith } from "./ShareWith";
 
@@ -60,13 +60,14 @@ export function useFoldTop<T extends HTMLElement>(open: boolean) {
 }
 
 /** A folding section: the title strip always shows a one-line summary of what is inside. */
-export function Fold(props: { title: string; summary?: string; open?: boolean; off?: boolean; children?: ReactNode }) {
+export function Fold(props: { title: string; summary?: string; open?: boolean; off?: boolean; required?: boolean; children?: ReactNode }) {
   // `off`: a section not used here, a grey bar saying why (the item's page, Sidharth 2026-12-08).
   return (
     <details className={props.off ? "fold off" : "fold"} open={props.open}>
       <summary>
         <span className="fold-title">{props.title}</span>
         {props.summary && <span className="fold-summary">{props.summary}</span>}
+        {props.required && <RequiredNote />}
       </summary>
       {props.children && <div className="fold-body">{props.children}</div>}
     </details>

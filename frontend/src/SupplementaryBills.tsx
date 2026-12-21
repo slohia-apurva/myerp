@@ -214,10 +214,7 @@ function SupplementaryForm(props: { companyId: number; from: DraftFrom; bill?: S
             </p>
           </div>
           <ErrorNote error={error} />
-          <Fold title="Supplier's Bill" open>
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Fold title="Supplier's Bill" open required>
             <div className="item-fields">
               <label>
                 <span className="req">Supplier</span>

@@ -429,10 +429,7 @@ function AccountForm(props: {
       share={a ? { type: "courier_account", id: a.id } : undefined}
     >
       <InUseNote lock={a?.lock} />
-      <Section title="Transporter">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="Transporter" required>
         <div className="item-fields">
           <label>
             <span className="req">Name</span>

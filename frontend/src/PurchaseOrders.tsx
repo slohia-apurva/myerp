@@ -1120,10 +1120,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
               </div>
             </Fold>
           )}
-          <Fold title="Supplier and Dates" open summary={sup ? `${sup.name} · ${showDate(orderDate)}` : ""}>
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Fold title="Supplier and Dates" open summary={sup ? `${sup.name} · ${showDate(orderDate)}` : ""} required>
             <div className="item-fields">
               <label>
                 <span className="req">Supplier</span>

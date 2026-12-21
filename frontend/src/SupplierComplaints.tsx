@@ -488,10 +488,7 @@ function ComplaintForm(props: { companyId: number; title: string; complaint: Com
             </p>
           </div>
           <ErrorNote error={error} />
-          <Fold title="Complaint" open>
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Fold title="Complaint" open required>
             <div className="item-fields">
               <label>
                 <span className="req">Purchase Invoice</span>

@@ -375,10 +375,7 @@ function RequestForm({ companyId, title, req }: { companyId: number; title: stri
             </p>
           </div>
           <ErrorNote error={error} />
-          <Fold title="Request" open>
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Fold title="Request" open required>
             <div className="item-fields">
               <label>
                 <span className="req">Customer</span>
