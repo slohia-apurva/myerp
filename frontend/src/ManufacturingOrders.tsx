@@ -55,7 +55,12 @@ type Line = {
 type Byproduct = { item: number; item_name: string; qty: string; unit_name: string; kind_label: string };
 type Cost = { materials: string; per_unit: string | null; unit_name: string; per_stock_unit: string | null; stock_unit_name: string; missing: string[] };
 type Materials = { lines: Line[]; byproducts: Byproduct[]; cost: Cost | null; bom?: number | null };
+type Short = { item: number; item_name: string; item_number: string; unit_name: string; needed: string; picked: string; short: string };
+type Coming = { kind: "purchase_order" | "stock_transfer" | "manufacturing_order"; id: number; number: string; draft: boolean; due: string | null };
 type Order = Materials & {
+  /** List rows of open orders: how many stock materials, and the short ones. */
+  materials?: number;
+  waiting?: Short[];
   id: number;
   company: number;
   number: string;
@@ -140,8 +145,12 @@ type Setup = {
   cleaning_standard: string;
 };
 
+// "Ready for Production" replaced "Open" (Sidharth, 2026-12-21): orders still short of a
+// material wait under "Waiting for Inputs", so only ready ones are taken into production.
 const VIEWS: [string, string][] = [
-  ["open", "Open (Not Started, In Process)"],
+  ["ready", "Ready for Production"],
+  ["waiting", "Waiting for Inputs"],
+  ["open", "All Open (Ready and Waiting)"],
   ["draft", "Draft"],
   ["completed", "Completed"],
   ["closed", "Closed"],
@@ -225,11 +234,102 @@ const COLUMNS: Column<Order>[] = [
   },
   { key: "batch", label: "Batch No", standard: true, text: (o) => o.batch_no, cell: (o) => o.batch_no },
   { key: "due", label: "Due", standard: true, nowrap: true, text: (o) => shortDate(o.due_date), cell: (o) => shortDate(o.due_date) },
-  { key: "status", label: "Status", standard: true, text: (o) => o.status_label, cell: (o) => <span className={pillClass(o.status)}>{o.status_label}</span> },
+  {
+    key: "waiting_for",
+    label: "Waiting For",
+    standard: true,
+    nowrap: true,
+    text: (o) => (o.waiting?.length ? `${o.waiting.length} of ${o.materials} materials` : ""),
+    cell: (o) => (o.waiting?.length ? <span className="mo-waiting">{`${o.waiting.length} of ${o.materials} materials`}</span> : ""),
+  },
+  {
+    key: "status",
+    label: "Status",
+    standard: true,
+    text: (o) => o.status_label,
+    cell: (o) => (
+      <>
+        <span className={pillClass(o.status)}>{o.status_label}</span>
+        {o.waiting?.length ? (
+          <>
+            <br />
+            <span className="mo-waiting-tag">Waiting for Inputs</span>
+          </>
+        ) : null}
+      </>
+    ),
+  },
 ];
 
+const PAGES: Record<Coming["kind"], string> = {
+  purchase_order: "purchase-orders",
+  stock_transfer: "stock-transfers",
+  manufacturing_order: "manufacturing-orders",
+};
+
+/** The short materials of an open order, with what is coming in for each (preview mockups/mo-waiting-inputs/1). */
+function WaitingBox({ companyId, order }: { companyId: number; order: Order }) {
+  const [lines, setLines] = useState<(Short & { coming_in: Coming | null })[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    setLines(null);
+    api<{ lines: (Short & { coming_in: Coming | null })[] }>(`v1/manufacturing-orders/${order.id}/waiting/`)
+      .then((d) => live && setLines(d.lines))
+      .catch(() => live && setLines([]));
+    return () => {
+      live = false;
+    };
+  }, [order.id, order.waiting?.length]);
+  const rows = lines ?? (order.waiting ?? []).map((l) => ({ ...l, coming_in: null }));
+  return (
+    <div className="mo-waiting-box">
+    <SidePanel title="Waiting for Inputs" tag={`${order.waiting?.length ?? 0} of ${order.materials ?? 0} materials`}>
+      <table className="report mo-waiting-table">
+        <thead>
+          <tr>
+            <th>Material</th>
+            <th className="num">Needed</th>
+            <th className="num">Picked</th>
+            <th className="num">Short</th>
+            <th>Coming In</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((l) => (
+            <tr key={l.item}>
+              <td>{l.item_name}</td>
+              <td className="num">{`${qtyIN(l.needed)} ${l.unit_name}`}</td>
+              <td className="num">{qtyIN(l.picked)}</td>
+              <td className="num bad">{`${qtyIN(l.short)} ${l.unit_name}`}</td>
+              <td>
+                {l.coming_in ? (
+                  <>
+                    <a href={`#/companies/${companyId}/${PAGES[l.coming_in.kind]}?view=${l.coming_in.id}`}>
+                      {l.coming_in.draft ? `Draft ${l.coming_in.kind === "purchase_order" ? "PO" : l.coming_in.kind === "stock_transfer" ? "Transfer" : "MO"}` : l.coming_in.number}
+                    </a>
+                    {l.coming_in.due && <div className="small">due {shortDate(l.coming_in.due)}</div>}
+                  </>
+                ) : lines ? (
+                  <span className="small">Nothing yet</span>
+                ) : (
+                  ""
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="small">Only short materials are listed; picked ones are on the order itself. When stock comes in they are picked by themselves.</p>
+    </SidePanel>
+    </div>
+  );
+}
+
+/** A quantity in Indian style, up to 3 decimals. */
+const qtyIN = (v: string) => Number(v || 0).toLocaleString("en-IN", { maximumFractionDigits: 3 });
+
 function OrderList({ companyId, session }: { companyId: number; session: SignedIn }) {
-  const [view, setView] = useKept("ManufacturingOrders.view", hashParam("status") ?? "open");
+  const [view, setView] = useKept("ManufacturingOrders.view", hashParam("status") ?? listStart("ready").view);
   // 25 a page, searched and sorted on the server (Sidharth, 2026-11-30).
   const list = useEntryList<Order>({
     name: "ManufacturingOrders",
@@ -342,6 +442,7 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
                 </button>
               </div>
             </SidePanel>
+            {selected.waiting && selected.waiting.length > 0 && <WaitingBox companyId={companyId} order={selected} />}
             <SidePanel title="Activity">
               <ChangeLog company={companyId} type="manufacturing_order" id={selected.id} stamp={JSON.stringify(selected)} />
             </SidePanel>

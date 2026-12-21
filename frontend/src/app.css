@@ -7551,3 +7551,39 @@ input.inline-num { width: 90px; display: inline-block; margin: 0 4px; }
 .buttons .save-last {
   order: 1;
 }
+
+/* Manufacturing Orders "Waiting for Inputs" (Sidharth, 2026-12-21, mockups/mo-waiting-inputs/1). */
+.mo-waiting {
+  color: #7a4b00;
+  font-weight: 600;
+}
+.mo-waiting-tag {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 8px;
+  border: 1px solid #f0d58a;
+  border-radius: 10px;
+  background: #fff3d6;
+  color: #7a4b00;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.mo-waiting-box .side-panel h3 {
+  background: #fff3d6;
+  color: #5c4400;
+}
+.mo-waiting-box .side-panel h3 em {
+  color: #5c4400;
+}
+.mo-waiting-box .side-body {
+  display: block;
+}
+.mo-waiting-table {
+  width: 100%;
+  font-size: 13.5px;
+}
+.mo-waiting-table td.bad {
+  color: #b42318;
+  font-weight: 700;
+}

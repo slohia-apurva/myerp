@@ -883,12 +883,29 @@ ORDER_SORTS = {
 }
 
 
+def _list_rows(shown) -> list[dict]:
+    """List rows; an open order also says how many materials it waits for and
+    which (manufacturing/waiting.py)."""
+    from manufacturing import waiting
+
+    shown = list(shown)
+    short = waiting.shortages(shown)
+    out = []
+    for mo in shown:
+        row = order_out(mo, full=False)
+        s = short.get(mo.pk)
+        row["materials"] = s["materials"] if s else 0
+        row["waiting"] = s["lines"] if s else []
+        out.append(row)
+    return out
+
+
 def _order_page(rows, params) -> dict:
     """?page=N: one page of 25 for the Manufacturing Order list (core/paging.py entry_page)."""
     return paging.entry_page(
         rows,
         params,
-        lambda shown: [order_out(mo, full=False) for mo in shown],
+        _list_rows,
         searches=ORDER_SEARCHES,
         sorts=ORDER_SORTS,
         then=("-order_date", "-pk"),
@@ -896,7 +913,7 @@ def _order_page(rows, params) -> dict:
 
 
 class OrderListView(APIView):
-    """GET ?view=draft|open|completed|closed|cancelled|all&q=text&branch=ID.
+    """GET ?view=ready|waiting|open|draft|completed|closed|cancelled|all&q=text&branch=ID.
     POST: a new draft (with "submit": true, submitted at once)."""
 
     permission_classes = [Signed]
@@ -908,6 +925,13 @@ class OrderListView(APIView):
         view = request.query_params.get("view", "all")
         if view == "open":
             rows = rows.filter(status__in=MO.OPEN)
+        elif view in ("ready", "waiting"):
+            # Ready for Production / Waiting for Inputs (Sidharth, 2026-12-21).
+            from manufacturing.waiting import waiting_ids
+
+            rows = rows.filter(status__in=MO.OPEN)
+            short = waiting_ids(rows)
+            rows = rows.filter(pk__in=short) if view == "waiting" else rows.exclude(pk__in=short)
         elif view in dict(MO.STATUSES):
             rows = rows.filter(status=view)
         if branch := request.query_params.get("branch"):
@@ -923,7 +947,7 @@ class OrderListView(APIView):
             )
         if "page" in request.query_params:
             return Response(_order_page(rows, request.query_params))
-        return Response([order_out(mo, full=False) for mo in rows[:1000]])
+        return Response(_list_rows(rows[:1000]))
 
     @tenant_atomic()
     def post(self, request, pk: int):
@@ -938,6 +962,19 @@ class OrderListView(APIView):
         if data.get("submit"):
             _submit(mo, request.user)
         return Response(_fresh(mo), status=status.HTTP_201_CREATED)
+
+
+class OrderWaitingView(APIView):
+    """GET: what an open order waits for: each short material with Needed,
+    Picked, Short and what is coming in for it."""
+
+    permission_classes = [Signed]
+
+    def get(self, request, pk: int):
+        from manufacturing.waiting import detail
+
+        _check(request, "view")
+        return Response(detail(_order(request, pk)))
 
 
 class OrderDetailView(APIView):

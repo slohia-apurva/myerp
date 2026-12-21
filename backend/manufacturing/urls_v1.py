@@ -33,6 +33,7 @@ urlpatterns = [
     ),
     path("manufacturing-orders/<int:pk>/", orders.OrderDetailView.as_view(), name="mo"),
     path("manufacturing-orders/<int:pk>/submit/", orders.OrderSubmitView.as_view()),
+    path("manufacturing-orders/<int:pk>/waiting/", orders.OrderWaitingView.as_view()),
     path("manufacturing-orders/<int:pk>/cancel/", orders.OrderCancelView.as_view()),
     path("manufacturing-orders/<int:pk>/close/", orders.OrderCloseView.as_view()),
     path(

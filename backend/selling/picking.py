@@ -238,7 +238,9 @@ def recheck(company, branch, user) -> list[PickList]:
     came out short (and nobody has started scanning) chooses its bins again once
     its place now holds everything (Sidharth, 2026-12-09). Earliest Delivery
     date first, so an earlier order keeps the stock it takes. Never fails the
-    entry that called it. Returns the lists made or filled again."""
+    entry that called it. Manufacturing orders there waiting for inputs then
+    pick what they lack (manufacturing/waiting.py). Returns the lists made or
+    filled again."""
     import logging
 
     from tenancy.context import tenant_atomic
@@ -281,6 +283,10 @@ def recheck(company, branch, user) -> list[PickList]:
             continue
         if got is not None:
             done.append(got)
+    # Then manufacturing orders there waiting for inputs (Sidharth, 2026-12-21).
+    from manufacturing.waiting import recheck as recheck_orders
+
+    recheck_orders(company, branch)
     return done
 
 

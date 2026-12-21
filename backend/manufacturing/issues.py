@@ -866,6 +866,10 @@ def _submit_return(e: MaterialReturn, user) -> None:
     e.submitted_by = user
     e.save()
     _make_packages(e, rows)
+    # Orders there waiting for inputs may pick what came back (Sidharth, 2026-12-21).
+    from manufacturing.waiting import recheck
+
+    recheck(e.company, e.branch)
 
 
 # Cancel ------------------------------------------------------------------------------------

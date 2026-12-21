@@ -34,6 +34,7 @@ type Home = {
     due_week_sales: number;
     late: number;
     waiting: number;
+    ready: number;
     materials_short: number;
     in_process: number;
     not_started: number;
@@ -50,7 +51,7 @@ type Home = {
 
 const STATUS: Record<Status, [string, string, string]> = {
   late: ["solid-bad", "Late", "#b42318"],
-  waiting: ["warn", "Waiting for Materials", "#c9a227"],
+  waiting: ["warn", "Waiting for Inputs", "#c9a227"],
   in_process: ["info", "In Process", "#1e7a4c"],
   not_started: ["", "Not Started", "#a6dbbd"],
   draft: ["", "Draft", GREY],
@@ -174,10 +175,10 @@ export function ManufacturingDashboard({ session, companyId, tabs }: { session: 
               <span className="stat-note">past Due Date, not completed</span>
             </div>
             <div className={`stat ${f.waiting ? "warn" : ""}`}>
-              <span className="stat-label">Waiting for Materials</span>
+              <span className="stat-label">Waiting for Inputs</span>
               <span className={`stat-value ${f.waiting ? "warn" : ""}`}>{f.waiting}</span>
               <span className="stat-note">
-                {plural(f.waiting, "order", "orders")} · {plural(f.materials_short, "material", "materials")} short
+                {plural(f.waiting, "order", "orders")} · {plural(f.materials_short, "material", "materials")} short · {f.ready} ready for production
               </span>
             </div>
             <div className="stat">

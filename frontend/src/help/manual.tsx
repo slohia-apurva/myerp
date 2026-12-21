@@ -653,8 +653,9 @@ export const MANUAL: Chapter[] = [
           <li>
             Six figures: "Drafts to Check" (with those made from sales orders),
             "Due This Week", "Late Orders" (past Due Date, not completed),
-            "Waiting for Materials" (open orders whose materials are not all
-            picked, and how many materials are short) and "In Process" (with
+            "Waiting for Inputs" (open orders whose materials are not all
+            picked, how many materials are short and how many orders are
+            ready for production) and "In Process" (with
             those not started). "Made This Month" stays grey until Production
             Entry is built.
           </li>
@@ -5604,13 +5605,40 @@ export const MANUAL: Chapter[] = [
           A Manufacturing Order says what to make, how much, by when and with
           which BOM version. Open "Entry", then "Production", then
           "Manufacturing Order" (the company needs the Production module). The
-          list shows "MO No", "Item", "Qty", "BOM Version", "Batch No", "Due"
-          and "Status"; "Show" picks open, draft, completed, closed, cancelled
-          or all orders. The order posts nothing in the books or the stock: the
+          list shows "MO No", "Item", "Qty", "BOM Version", "Batch No", "Due",
+          "Waiting For" and "Status"; "Show" picks "Ready for Production",
+          "Waiting for Inputs", "All Open (Ready and Waiting)", draft,
+          completed, closed, cancelled or all orders. The order posts nothing in the books or the stock: the
           materials leave with a Material Issue (and what is not used comes back
           with a Material Return), both from "Create ▾" on the submitted order;
           the goods come in with a Production Entry, one each day, also from
           "Create ▾".
+        </p>
+        <h3>Ready for Production and Waiting for Inputs</h3>
+        <p>
+          The list opens on "Ready for Production": submitted orders (Not
+          Started or In Process) with every material still to issue picked
+          from stock, so these are the ones the floor can take up. An order
+          with any material not fully picked shows under "Waiting for Inputs"
+          instead, with "Waiting For" saying how many materials are short
+          ("3 of 6 materials") and an amber "Waiting for Inputs" tag under its
+          status. Material already issued counts as covered. Click a waiting
+          order to see the "Waiting for Inputs" box at the right: each short
+          material with "Needed", "Picked", "Short" and "Coming In" (the first
+          purchase order, stock transfer or manufacturing order that will
+          bring it, with its due date).
+        </p>
+        <p>
+          Nobody needs to move an order by hand. When stock comes in at the
+          branch (a Goods Receipt, a Stock Transfer received, a Stock
+          Adjustment gain, Opening Stock, a Production Entry, a customer's
+          Stock Receipt or a Material Return), the short materials of the
+          waiting orders there are picked by themselves, earliest Due date
+          first, keeping what each order already picked. Once nothing is
+          short the order shows under "Ready for Production". A waiting order
+          can still have what is picked issued with a Material Issue, so a
+          part start is not blocked. The Manufacturing home page shows the
+          "Waiting for Inputs" count with how many are ready for production.
         </p>
         <p>
           The list shows 25 orders a page, newest first, with the page buttons
