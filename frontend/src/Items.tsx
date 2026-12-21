@@ -1256,6 +1256,8 @@ function ItemFold(props: {
   tab: { isOpen: (k: ItemSection) => boolean; toggle: (k: ItemSection) => void };
   folds: Record<string, [string, string]>;
   off?: string;
+  /** Shown at the right of an open section's heading ("* Required" on General). */
+  note?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const [title, summary] = props.folds[props.k];
@@ -1275,6 +1277,7 @@ function ItemFold(props: {
       <button type="button" className="fold-head" aria-expanded={open} onClick={() => props.tab.toggle(props.k)}>
         <span className="fold-title">{title}</span>
         {!open && <span className="fold-summary">{summary}</span>}
+        {open && props.note && <span className="fold-note">{props.note}</span>}
       </button>
       {open && <div className="fold-body">{props.children}</div>}
     </div>
@@ -1800,10 +1803,9 @@ function ItemForm(props: {
 
         <InUseNote lock={it?.lock} />
         <FoldAll className="fold-all-over" onExpand={() => sections.expand([...ITEM_SECTIONS])} onCollapse={sections.collapse} />
-        <ItemFold k="general" tab={sections} folds={folds}>
+        <ItemFold k="general" tab={sections} folds={folds} note={<><span className="req-star">*</span> Required</>}>
         {true && (
         <Section>
-          <p className="small"><span className="req-star">*</span> Required</p>
           <div className="item-general single">
             <div>
               <label>

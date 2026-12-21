@@ -7587,3 +7587,20 @@ input.inline-num { width: 90px; display: inline-block; margin: 0 4px; }
   color: #b42318;
   font-weight: 700;
 }
+/* Item form: "* Required" sits at the right of the open General heading, not on a line of its own. */
+:is(#item-form, #ledger-form) .fold-head .fold-note {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--slate);
+}
+:is(#item-form, #ledger-form) .fold-all-over + .fold > .fold-head {
+  padding-right: 76px; /* clear of the Expand All / Collapse All buttons that sit over it */
+}
+/* Item form 2pt smaller (Sidharth, 2026-12-21: "2pt smaller for the item screen once and then see"):
+   the whole form (text, boxes and gaps) is drawn 14% smaller, labels about 12.4px instead of 14.4px.
+   The green title band and top menu keep their size. A trial on this one screen before any other. */
+#item-form .side-main,
+#item-form .side-col > * {
+  zoom: 0.86;
+}
