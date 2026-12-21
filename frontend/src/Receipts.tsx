@@ -811,10 +811,7 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
             </p>
           </div>
           <ErrorNote error={error} />
-          <Fold title="Receipt" open>
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Fold title="Receipt" open required>
             <div className="item-fields">
               <label>
                 <span className="req">Date</span>

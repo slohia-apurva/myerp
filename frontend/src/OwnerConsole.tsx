@@ -1079,10 +1079,7 @@ function AddCustomer() {
       }
     >
       {busy && <MakingProgress name={form.name} />}
-      <Section title="Customer">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="Customer" required>
         <div className="item-fields">
           <label>
             <span className="req">Name</span>

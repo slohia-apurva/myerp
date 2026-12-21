@@ -407,10 +407,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
           </div>
           <HoldBanner companyId={companyId} {...hold} entry="purchase invoice" />
           <ErrorNote error={error} />
-          <Fold title="Supplier's Bill" open>
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Fold title="Supplier's Bill" open required>
             <div className="item-fields">
               <BillTypePicker companyId={companyId} direct locked={!!draftId} />
               <label>

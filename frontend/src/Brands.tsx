@@ -264,10 +264,7 @@ function BrandForm(props: {
       activity={b ? <ChangeLog type="brand" id={b.id} stamp={JSON.stringify(b)} /> : undefined}
       share={b ? { type: "brand", id: b.id, master: true } : undefined}
     >
-      <Section title="General">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="General" required>
         <div className="item-fields">
           <label>
             <span className="req">Name</span>

@@ -1017,10 +1017,7 @@ function ReceiptForm(props: {
           {draftId && <BillCheckBox invoiceId={draftId} path={`v1/goods-receipts/${draftId}/challan-check/`} words={CHALLAN_WORDS} stamp={`${files}-${saves}`} canSeen={!!setup?.can_submit} />}
           <HoldBanner companyId={companyId} {...hold} entry="goods receipt" />
           <ErrorNote error={error} />
-          <Fold title="Supplier and Receipt" open summary={sup ? `${showDate(date)} · ${br?.name ?? ""}` : ""}>
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Fold title="Supplier and Receipt" open summary={sup ? `${showDate(date)} · ${br?.name ?? ""}` : ""} required>
             <div className="item-fields">
               <label>
                 <span className="req">Supplier</span>

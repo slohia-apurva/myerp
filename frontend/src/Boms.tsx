@@ -675,10 +675,7 @@ function BomForm(props: { title: string; bom: BomDetail | null; copyOf: BomDetai
       share={b ? { type: "bom", id: b.id, master: true } : undefined}
     >
       <InUseNote lock={b?.lock} />
-      <Section title="What It Makes">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="What It Makes" required>
         <div className="item-fields">
           <label>
             <span className="req">Item</span>

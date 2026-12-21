@@ -7587,12 +7587,24 @@ input.inline-num { width: 90px; display: inline-block; margin: 0 4px; }
   color: #b42318;
   font-weight: 700;
 }
-/* Item form: "* Required" sits at the right of the open General heading, not on a line of its own. */
-:is(#item-form, #ledger-form) .fold-head .fold-note {
+/* "* Required" at the right of a form's first heading (Sidharth, 2026-12-21: item form first, then every
+   form), not on a line of its own. RequiredNote in Brand.tsx; Section and Fold take `required`. */
+h4.with-note {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.req-note {
   margin-left: auto;
   font-weight: 400;
   font-size: 13px;
   color: var(--slate);
+  text-transform: none;
+  white-space: nowrap;
+}
+.fold:not([open]) > summary .req-note {
+  display: none;
 }
 :is(#item-form, #ledger-form) .fold-all-over + .fold > .fold-head {
   padding-right: 76px; /* clear of the Expand All / Collapse All buttons that sit over it */

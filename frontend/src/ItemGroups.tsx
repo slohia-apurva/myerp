@@ -505,10 +505,7 @@ function GroupForm(props: {
       <InUseNote lock={g?.lock}>
         The group can move only within its own main group. Everything else stays open.
       </InUseNote>
-      <Section title="General">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="General" required>
         <div className="item-fields">
           <label>
             <span className="req">Name</span>

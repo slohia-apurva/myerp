@@ -500,10 +500,7 @@ function ContactForm(props: { title: string; contact: Contact | null; startName?
         ) : undefined
       }
     >
-      <Section title="Contact Details">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="Contact Details" required>
         <div className="item-fields">
           <label>
             <span className="req">Name</span>

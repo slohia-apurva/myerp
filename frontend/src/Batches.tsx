@@ -341,10 +341,7 @@ function BatchForm(props: {
       activity={b ? <ChangeLog type="batch" id={b.id} stamp={JSON.stringify(b)} /> : undefined}
       share={b ? { type: "batch", id: b.id, master: true } : undefined}
     >
-      <Section title="General">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="General" required>
         <div className="item-fields">
           <label>
             <span className="req">Item</span>
