@@ -1,4 +1,5 @@
 import { SaveButtons, withSavedNote } from "./Create";
+import { pageZoom } from "./Zoom";
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { PageHeader } from "./Brand";
@@ -52,7 +53,8 @@ export function useFoldTop<T extends HTMLElement>(open: boolean) {
     const el = ref.current;
     if (!opened || !el) return;
     const stick = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--stick-top")) || 0;
-    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - stick - 8) });
+    // --stick-top is in page pixels; the page is drawn smaller on a computer (Zoom.ts).
+    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - (stick + 8) * pageZoom()) });
   }, [open]);
   return ref;
 }

@@ -1128,7 +1128,7 @@ table.help-fields th {
   .help-cover {
     display: block;
     page-break-after: always;
-    padding-top: 30vh;
+    padding-top: calc(30 * var(--vh, 1vh));
   }
   .help-cover h1 {
     font-size: 28pt;
@@ -1164,7 +1164,7 @@ table.help-fields th {
 .activity {
   position: sticky;
   top: 16px;
-  max-height: calc(100vh - 32px);
+  max-height: calc(100 * var(--vh, 1vh) - 32px);
   overflow-y: auto;
   border-left: 1px solid var(--line);
   padding-left: 20px;
@@ -1995,7 +1995,7 @@ fieldset.item-checks {
   border-radius: 12px;
   padding: 20px 24px;
   width: min(560px, 100%);
-  max-height: 85vh;
+  max-height: calc(85 * var(--vh, 1vh));
   overflow-y: auto;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
 }
@@ -2443,7 +2443,7 @@ table.grid {
 .side-col {
   position: sticky;
   top: calc(var(--stick-top, 0px) + 12px);
-  max-height: calc(100vh - var(--stick-top, 0px) - 24px);
+  max-height: calc(100 * var(--vh, 1vh) - var(--stick-top, 0px) - 24px);
   overflow-y: auto;
 }
 @media screen and (max-width: 900px) {
@@ -3463,7 +3463,7 @@ td.nowrap {
   left: auto;
   right: 0;
   width: 360px;
-  max-height: 70vh;
+  max-height: calc(70 * var(--vh, 1vh));
   overflow-y: auto;
   border-radius: 10px;
 }
@@ -3542,7 +3542,7 @@ td.nowrap {
 }
 .attach-view {
   width: 100%;
-  height: 72vh;
+  height: calc(72 * var(--vh, 1vh));
   min-height: 420px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -3554,7 +3554,7 @@ td.nowrap {
   justify-content: center;
   height: auto;
   min-height: 0;
-  max-height: 72vh;
+  max-height: calc(72 * var(--vh, 1vh));
   overflow: auto;
   background: var(--mist);
 }
@@ -3567,7 +3567,7 @@ td.nowrap {
 }
 @media screen and (max-width: 700px) {
   .attach-image {
-    max-height: 60vh;
+    max-height: calc(60 * var(--vh, 1vh));
   }
   iframe.attach-view {
     display: none;
@@ -5260,7 +5260,7 @@ button.scan-pick {
 }
 .popup.scan-camera video {
   width: 100%;
-  max-height: 60vh;
+  max-height: calc(60 * var(--vh, 1vh));
   background: #000;
   border-radius: 8px;
 }
@@ -7051,7 +7051,7 @@ table.report.owner-depts .dept-late .pill {
   left: 0;
   z-index: 30;
   margin-top: 4px;
-  width: min(760px, 90vw);
+  width: min(760px, calc(90 * var(--vw, 1vw)));
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -7597,10 +7597,20 @@ input.inline-num { width: 90px; display: inline-block; margin: 0 4px; }
 :is(#item-form, #ledger-form) .fold-all-over + .fold > .fold-head {
   padding-right: 76px; /* clear of the Expand All / Collapse All buttons that sit over it */
 }
-/* Item form 2pt smaller (Sidharth, 2026-12-21: "2pt smaller for the item screen once and then see"):
-   the whole form (text, boxes and gaps) is drawn 14% smaller, labels about 12.4px instead of 14.4px.
-   The green title band and top menu keep their size. A trial on this one screen before any other. */
-#item-form .side-main,
-#item-form .side-col > * {
-  zoom: 0.86;
+/* The whole site 2pt smaller on a computer (Sidharth, 2026-12-21, after a trial on the item form: "this
+   size looks good, lets do this for the entire site"): text, boxes and gaps are drawn 14% smaller, so
+   labels read about 12.4px instead of 14.4px. Phones (their own compact layout) and prints keep their size.
+   Code that places things from screen positions converts with pageZoom() (Zoom.ts). */
+@media screen and (min-width: 769px) {
+  html {
+    zoom: 0.86;
+    /* Window heights and widths are drawn smaller too, so they are made up for here: a box that
+       fills "the window" still fills it. Use var(--vh) / var(--vw), never bare vh or vw. */
+    --vh: calc(1vh / 0.86);
+    --vw: calc(1vw / 0.86);
+  }
+  /* The page colour runs to the bottom of the window even on a short page. */
+  body {
+    min-height: calc(100 * var(--vh));
+  }
 }

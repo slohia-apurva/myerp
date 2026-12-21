@@ -1,4 +1,5 @@
 import { FormEvent, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { pageZoom } from "./Zoom";
 import { createPortal } from "react-dom";
 import { api, download, upload, type SignedIn } from "./api";
 import { Section } from "./Brand";
@@ -422,14 +423,15 @@ export function ActionsMenu({
       const width = view ? view.width : document.documentElement.clientWidth;
       const height = view ? view.offsetTop + view.height : window.innerHeight;
       const gap = 8;
+      const z = pageZoom(); // screen pixels in, page pixels out (Zoom.ts)
       el.style.transform = "";
-      el.style.maxWidth = `${width - 2 * gap}px`;
+      el.style.maxWidth = `${(width - 2 * gap) / z}px`;
       const r = el.getBoundingClientRect();
       let shift = 0;
       if (r.right > left + width - gap) shift = left + width - gap - r.right;
       if (r.left + shift < left + gap) shift = left + gap - r.left;
-      if (shift) el.style.transform = `translateX(${Math.round(shift)}px)`;
-      el.style.maxHeight = `${Math.max(160, height - r.top - gap)}px`;
+      if (shift) el.style.transform = `translateX(${Math.round(shift / z)}px)`;
+      el.style.maxHeight = `${Math.max(160, (height - r.top - gap) / z)}px`;
     };
     place();
     window.addEventListener("resize", place);

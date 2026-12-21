@@ -13,6 +13,8 @@
  * Whole-number boxes (`inputMode="numeric"`: PIN codes, phone-like numbers, days) are left alone.
  */
 
+import { pageZoom } from "./Zoom";
+
 const BOX = 'input[inputmode="decimal"]';
 const PLAIN = /^[-+]?(\d+\.?\d*|\.\d+)$/;
 const BAD = "Not a complete sum";
@@ -141,9 +143,10 @@ function showNote(input: HTMLInputElement) {
 function place() {
   if (!note || !noteFor) return;
   const box = noteFor.getBoundingClientRect();
-  note.style.top = `${box.bottom + 3}px`;
-  note.style.left = `${box.left}px`;
-  note.style.width = `${box.width}px`;
+  const z = pageZoom(); // screen pixels in, page pixels out (Zoom.ts)
+  note.style.top = `${(box.bottom + 3) / z}px`;
+  note.style.left = `${box.left / z}px`;
+  note.style.width = `${box.width / z}px`;
 }
 function hideNote() {
   if (note) note.remove();
