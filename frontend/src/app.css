@@ -7328,26 +7328,33 @@ table.report.stock-summary .stock-summary-under {
   white-space: pre-line;
 }
 
-/* "Expand All" / "Collapse All" (Sidharth, 2026-12-14; made small 2026-12-15, mockups/collapse-all/3):
- * two small icon buttons, named on hover. On a report they sit in the empty heading cell above
- * the ▸ column; on an entry screen at the right end of its title box; on the item and party pages
- * over the right end of the first box's title strip. They never take a row of their own. */
+/* "Expand All" / "Collapse All" (Sidharth, 2026-12-14; small icons 2026-12-15, mockups/collapse-all/3;
+ * moved 2026-12-21, mockups/collapse-all/5 option A): two icon buttons, named on hover, at the top
+ * right of the page band just left of "Actions ▾" / "Print ▾", on every screen. FoldAll draws them
+ * into the band's .fold-all-slot wherever a screen places them. They never take a row of their own. */
+.fold-all-slot:empty {
+  display: none;
+}
+.fold-all-slot {
+  display: inline-flex;
+  gap: 6px;
+}
 .fold-all {
   display: inline-flex;
-  gap: 3px;
+  gap: 6px;
   align-items: center;
   vertical-align: middle;
 }
 .fold-all button,
 .fold-all button.link {
-  width: 22px;
-  height: 22px;
+  width: 34px;
+  height: 34px;
   min-height: 0;
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--green);
   background: #fff;
 }
@@ -7356,39 +7363,6 @@ th.fold-all-cell {
   white-space: nowrap;
   padding-left: 4px;
   padding-right: 4px;
-}
-th > .fold-all:not(:only-child) {
-  margin-right: 6px;
-}
-.fold-all-at[hidden] {
-  display: none;
-}
-.doc-head:has(> .fold-all-head:not([hidden])) {
-  position: relative;
-  padding-right: 72px;
-}
-.doc-head > .fold-all-head {
-  position: absolute;
-  top: 8px;
-  right: 10px;
-}
-/* Over the first box: no height of its own, the icons sit in the right end of its title strip. */
-.fold-all-over {
-  display: flex;
-  justify-content: flex-end;
-  height: 0;
-  margin-bottom: -10px; /* takes back the 10px gap of the column it stands in */
-  position: relative;
-  z-index: 1;
-}
-.fold-all-over > .fold-all,
-span.fold-all.fold-all-over {
-  transform: translateY(8px);
-  margin-right: 10px;
-}
-.fold-all-over + .fold > summary,
-.fold-all-over + .fold > .fold-head {
-  padding-right: 72px;
 }
 /* Sales Register: "By GST Rate" and "By Invoice Type" side by side on a wide screen. */
 .register-boxes {
@@ -7606,9 +7580,6 @@ h4.with-note {
 .fold:not([open]) > summary .req-note {
   display: none;
 }
-:is(#item-form, #ledger-form) .fold-all-over + .fold > .fold-head {
-  padding-right: 76px; /* clear of the Expand All / Collapse All buttons that sit over it */
-}
 /* The whole site 2pt smaller on a computer (Sidharth, 2026-12-21, after a trial on the item form: "this
    size looks good, lets do this for the entire site"): text, boxes and gaps are drawn 14% smaller, so
    labels read about 12.4px instead of 14.4px. Phones (their own compact layout) and prints keep their size.
@@ -7624,5 +7595,58 @@ h4.with-note {
   /* The page colour runs to the bottom of the window even on a short page. */
   body {
     min-height: calc(100 * var(--vh));
+  }
+}
+
+/* Report "Show" box on one line (Sidharth, 2026-12-21, mockups/collapse-all/6): on a computer the
+   "Show" title sits at the left of the box and each filter's label beside its own box, so a report
+   with one date reads "Show  As On [date]" on a single line. Many filters wrap onto as few lines as
+   fit. Phones keep the stacked layout. */
+@media screen and (min-width: 769px) {
+  .panel-card:has(> h4 + .report-filters) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 14px;
+    row-gap: 0;
+    align-items: center;
+    padding: 8px 12px 8px 0;
+  }
+  .panel-card:has(> h4 + .report-filters) > h4 {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    margin: -8px 0;
+    padding: 0 16px;
+    border-radius: 7px 0 0 7px;
+    white-space: nowrap;
+  }
+  .panel-card:has(> h4 + .report-filters) > :not(h4) {
+    grid-column: 2;
+  }
+  .panel-card:has(> h4 + .report-filters) > :not(h4) + :not(h4) {
+    margin-top: 6px;
+  }
+  .panel-card > .report-filters {
+    align-items: center;
+    row-gap: 8px;
+    column-gap: 20px;
+  }
+  .panel-card > .report-filters > label:not(.check):not(.report-tick) {
+    flex: 0 1 auto;
+    max-width: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .panel-card > .report-filters > label:not(.check):not(.report-tick) > :is(input, .combo) {
+    width: 190px;
+    flex: 0 0 190px;
+  }
+  .panel-card > .report-filters > label.report-tick {
+    align-self: center;
+    padding-bottom: 0;
   }
 }

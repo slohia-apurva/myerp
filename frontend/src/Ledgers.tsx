@@ -1106,7 +1106,7 @@ function LedgerForm(props: {
           <b>Fixed system ledger.</b> MyERP posts to it itself, so its name stays and it cannot be disabled. Its group can be changed at any time; past entries move with it.
         </div>
       )}
-      <FoldAll className="fold-all-over" onExpand={() => sections.expand(Object.keys(ORDER) as PartyTab[])} onCollapse={sections.collapse} />
+      <FoldAll onExpand={() => sections.expand(Object.keys(ORDER) as PartyTab[])} onCollapse={sections.collapse} />
       {fold(
         "general",
         <div className="item-fields">

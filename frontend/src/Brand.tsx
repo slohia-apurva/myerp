@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { FOLD_ALL_SLOT_EVENT } from "./FoldAll";
 
 /** The MyERP mark: a leaf-green rounded square with a white M. */
 export function Mark({ size = 28 }: { size?: number }) {
@@ -82,6 +83,10 @@ export function PageHeader(props: {
       root.style.removeProperty("--list-bar-h");
     };
   }, []);
+  // Tell any "Expand All" / "Collapse All" icons on the page that their place in the band is ready.
+  useEffect(() => {
+    window.dispatchEvent(new Event(FOLD_ALL_SLOT_EVENT));
+  }, []);
   return (
     <header className="band" ref={band}>
       <div className="band-inner">
@@ -100,7 +105,11 @@ export function PageHeader(props: {
             <h1>{props.title}</h1>
             {props.sub && <p className="band-sub">{props.sub}</p>}
           </div>
-          {props.actions && <div className="buttons">{props.actions}</div>}
+          <div className="buttons">
+            {/* "Expand All" / "Collapse All" icons are drawn here by FoldAll (FoldAll.tsx). */}
+            <span className="fold-all-slot" />
+            {props.actions}
+          </div>
         </div>
         {props.children}
       </div>

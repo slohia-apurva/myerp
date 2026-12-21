@@ -414,18 +414,24 @@ export const MANUAL: Chapter[] = [
         <p>
           Every other screen whose rows or boxes fold open with ▸ has two
           small icon buttons: ⇊ "Expand All" and ⇈ "Collapse All" (point at
-          one to see its name). On a report they sit in the heading above the
-          ▸ column (on the Balance Sheet and Profit and Loss, before
-          "Particulars"): ⇊ opens every row on the page and ⇈ folds them all
+          one to see its name). They always sit at the top right of the green
+          band at the top of the page, just before "Actions ▾" or "Print ▾".
+          On a report ⇊ opens every row on the page and ⇈ folds them all
           again. Rows also stay open together when you open them one by one
-          with ▸. On an entry (a purchase order, a goods receipt…) they sit at
-          the right end of the title box at the top, and on the item and party
-          pages at the right end of the first box's title strip: ⇊ opens every
+          with ▸. On an entry (a purchase order, a goods receipt…) and on the
+          item and party pages ⇊ opens every
           box, such as "Ledger Posting", "Stock Entries" and "Connections", and
           ⇈ folds each box to its title and one-line summary. Greyed-out boxes
           that do not apply stay shut. On the item, ledger and party forms, ⇊
           opens every section; they then fold one by one, and ⇈ goes back to
           one section at a time.
+        </p>
+        <p>
+          On a computer, the "Show" box at the top of every report (the dates
+          and choices that decide what the report shows) reads on one line:
+          "Show" at the left, then each label beside its own box, such as "As
+          On" and the date. Reports with many choices use as few lines as fit.
+          On a phone the box keeps one choice under the other.
         </p>
 
         <h3>Dashboard</h3>
@@ -10274,8 +10280,8 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Click ▸ at the left of an item, or its "Quantity", to see its lines
-            per batch and bin under it; ▾ closes them. ⇊ "Expand All" in the
-            heading above the ▸ column opens every item at once, and ⇈
+            per batch and bin under it; ▾ closes them. ⇊ "Expand All" at the
+            top right of the page opens every item at once, and ⇈
             "Collapse All" folds them all. The warehouse shows the branch's
             name as typed on the branch, and a bin shows its own name alone,
             without its rack. This is how bins read everywhere in MyERP, on
@@ -10438,7 +10444,7 @@ export const MANUAL: Chapter[] = [
           <li>
             "Batch" shows the item's batch when it has only one, or how many it
             has ("3 batches"). Click ▸ beside the item to see its batches, one
-            line each, or ⇊ "Expand All" in the heading above the ▸ column to
+            line each, or ⇊ "Expand All" at the top right of the page to
             open every item (⇈ "Collapse All" folds them again). Type in the
             search box above "Item" to find items by code or name, and above
             "Batch" to find batches by number: the items open to show only the
@@ -12127,7 +12133,7 @@ export const MANUAL: Chapter[] = [
             Click ▸ on a line to see the items that customer bought, each
             figure under its own column: the item under "Customer", its
             quantity under "Salesman", then invoices, taxable, credit notes,
-            net and share. "Collapse All / Expand All" is at the top left.
+            net and share. "Collapse All / Expand All" is at the top right of the page.
           </li>
           <li>
             Below the list, "By State" splits net sales by the customer's state
