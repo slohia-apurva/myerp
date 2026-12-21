@@ -313,10 +313,7 @@ function TermsForm(props: {
       share={t ? { type: "terms", id: t.id, master: true } : undefined}
     >
       <InUseNote lock={t?.lock} />
-      <Section title="General">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="General" required>
         <div className="item-fields">
           <label>
             <span className="req">Name</span>

@@ -572,10 +572,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
             </p>
           </div>
           <ErrorNote error={error} />
-          <Fold title="Debit Note Details" open>
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Fold title="Debit Note Details" open required>
             <div className="item-fields">
               <label>
                 <span className="req">Supplier</span>

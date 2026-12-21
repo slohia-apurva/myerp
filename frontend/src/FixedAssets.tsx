@@ -448,10 +448,7 @@ function AssetForm(props: {
       activity={a ? <ChangeLog company={companyId} type="fixed_asset" id={a.id} stamp={JSON.stringify(a) + files} /> : undefined}
     >
       <InUseNote lock={lock} />
-      <Section title="General">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="General" required>
         <div className="item-fields">
           <label>
             Asset No

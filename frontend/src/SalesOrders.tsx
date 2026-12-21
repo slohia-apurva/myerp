@@ -1073,10 +1073,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
           <HoldBanner companyId={companyId} {...partyHold} entry="sales order" />
           <ErrorNote error={error} />
           {warning && <p className="use-note">{warning}</p>}
-          <Fold title="Customer and Dates" open summary={cust ? `${cust.name} · ${showDate(orderDate)}` : ""}>
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Fold title="Customer and Dates" open summary={cust ? `${cust.name} · ${showDate(orderDate)}` : ""} required>
             <div className="item-fields">
               <label>
                 <span className="req">Customer</span>

@@ -309,10 +309,7 @@ function ListForm(props: {
       share={l ? { type: "price_list", id: l.id, master: true } : undefined}
     >
       <InUseNote lock={l?.lock} />
-      <Section title="General">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="General" required>
         <div className="item-fields">
           <label>
             <span className="req">Name</span>

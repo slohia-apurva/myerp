@@ -3,7 +3,7 @@ import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useState } f
 import { ErrorNote, type FieldPlace, SaveErrorPopup, useOpenParam } from "./ErrorNote";
 import { ApiError, api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { PageHeader, RequiredNote, Section } from "./Brand";
 import { exportSearch, useExchange } from "./Exchange";
 import { Combobox } from "./Combobox";
 import { HsnDescription, HsnPicker } from "./Hsn";
@@ -1277,7 +1277,7 @@ function ItemFold(props: {
       <button type="button" className="fold-head" aria-expanded={open} onClick={() => props.tab.toggle(props.k)}>
         <span className="fold-title">{title}</span>
         {!open && <span className="fold-summary">{summary}</span>}
-        {open && props.note && <span className="fold-note">{props.note}</span>}
+        {open && props.note}
       </button>
       {open && <div className="fold-body">{props.children}</div>}
     </div>
@@ -1803,7 +1803,7 @@ function ItemForm(props: {
 
         <InUseNote lock={it?.lock} />
         <FoldAll className="fold-all-over" onExpand={() => sections.expand([...ITEM_SECTIONS])} onCollapse={sections.collapse} />
-        <ItemFold k="general" tab={sections} folds={folds} note={<><span className="req-star">*</span> Required</>}>
+        <ItemFold k="general" tab={sections} folds={folds} note={<RequiredNote />}>
         {true && (
         <Section>
           <div className="item-general single">

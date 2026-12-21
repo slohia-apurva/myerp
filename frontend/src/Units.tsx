@@ -304,10 +304,7 @@ function UnitForm(props: {
       share={u ? { type: "unit", id: u.id, master: true } : undefined}
     >
       <InUseNote lock={u?.lock} />
-      <Section title="General">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="General" required>
         <div className="item-fields">
           <label>
             <span className="req">Name</span>

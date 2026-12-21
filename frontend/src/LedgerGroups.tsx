@@ -384,10 +384,7 @@ function GroupForm(props: {
       />
       <form id="group-form" className="side-layout" onSubmit={save}>
         <div className="side-main">
-          <Section title="General">
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Section title="General" required>
             <div className="item-fields">
               <label>
                 <span className="req">Group Name</span>

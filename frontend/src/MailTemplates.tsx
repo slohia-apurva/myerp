@@ -304,10 +304,7 @@ function TemplateForm(props: {
       activity={t ? <ChangeLog type="mail_template" id={t.id} stamp={JSON.stringify(t)} /> : undefined}
       share={t ? { type: "mail_template", id: t.id, master: true } : undefined}
     >
-      <Section title="General">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="General" required>
         <div className="item-fields">
           <label>
             <span className="req">Name</span>

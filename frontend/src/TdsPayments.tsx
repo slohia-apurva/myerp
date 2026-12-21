@@ -421,10 +421,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
             </p>
           </div>
           <ErrorNote error={error} />
-          <Fold title="Payment" open>
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Fold title="Payment" open required>
             <div className="item-fields">
               <label>
                 <span className="req">TDS Of</span>

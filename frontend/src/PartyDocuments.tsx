@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, upload } from "./api";
-import { Section } from "./Brand";
+import { RequiredNote, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { renewalNote } from "./Companies";
 import { ErrorNote } from "./ErrorNote";
@@ -225,7 +225,10 @@ function DocumentForm(props: {
         if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") e.preventDefault();
       }}
     >
-      <h4>{x ? `${props.readOnly ? "View" : "Edit"} ${x.kind_label}` : "Add document"}</h4>
+      <h4 className={props.readOnly ? undefined : "with-note"}>
+        {x ? `${props.readOnly ? "View" : "Edit"} ${x.kind_label}` : "Add document"}
+        {!props.readOnly && <RequiredNote />}
+      </h4>
       <FormBody readOnly={props.readOnly}>
         <Section>
           <div className="doc-grid">
@@ -258,9 +261,6 @@ function DocumentForm(props: {
               <input value={premises} placeholder="Blank for the whole party" onChange={(e) => setPremises(e.target.value)} />
             </label>
           </div>
-          <p className="small">
-            <span className="req-star">*</span> Required
-          </p>
         </Section>
         <Section title="Attachments">
           {kept.map((f) => (

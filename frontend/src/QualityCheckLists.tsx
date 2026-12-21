@@ -365,10 +365,7 @@ function ListForm(props: {
       activity={l ? <ChangeLog type="quality_check_list" id={l.id} stamp={JSON.stringify(l)} /> : undefined}
       share={l ? { type: "quality_check_list", id: l.id, master: true } : undefined}
     >
-      <Section title="Details">
-        <p className="small">
-          <span className="req-star">*</span> Required
-        </p>
+      <Section title="Details" required>
         <div className="item-fields">
           <label>
             <span className="req">Name</span>

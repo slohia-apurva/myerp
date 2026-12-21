@@ -423,10 +423,7 @@ function AdjustmentForm(props: { companyId: number; title: string; adj: Adjustme
             </p>
           </div>
           <ErrorNote error={error} />
-          <Fold title="Adjustment" open>
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Fold title="Adjustment" open required>
             <div className="item-fields">
               <label>
                 <span className="req">Date</span>

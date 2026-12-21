@@ -535,10 +535,7 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
             </p>
           </div>
           <ErrorNote error={error} />
-          <Fold title="Return Details" open>
-            <p className="small">
-              <span className="req-star">*</span> Required
-            </p>
+          <Fold title="Return Details" open required>
             <div className="item-fields">
               <label>
                 <span className="req">Supplier</span>
