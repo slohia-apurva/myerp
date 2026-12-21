@@ -7585,3 +7585,56 @@ input.inline-num { width: 90px; display: inline-block; margin: 0 4px; }
     min-height: calc(100 * var(--vh));
   }
 }
+
+/* Report "Show" box on one line (Sidharth, 2026-12-21, mockups/collapse-all/6): on a computer the
+   "Show" title sits at the left of the box and each filter's label beside its own box, so a report
+   with one date reads "Show  As On [date]" on a single line. Many filters wrap onto as few lines as
+   fit. Phones keep the stacked layout. */
+@media screen and (min-width: 769px) {
+  .panel-card:has(> h4 + .report-filters) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 14px;
+    row-gap: 0;
+    align-items: center;
+    padding: 8px 12px 8px 0;
+  }
+  .panel-card:has(> h4 + .report-filters) > h4 {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    margin: -8px 0;
+    padding: 0 16px;
+    border-radius: 7px 0 0 7px;
+    white-space: nowrap;
+  }
+  .panel-card:has(> h4 + .report-filters) > :not(h4) {
+    grid-column: 2;
+  }
+  .panel-card:has(> h4 + .report-filters) > :not(h4) + :not(h4) {
+    margin-top: 6px;
+  }
+  .panel-card > .report-filters {
+    align-items: center;
+    row-gap: 8px;
+    column-gap: 20px;
+  }
+  .panel-card > .report-filters > label:not(.check):not(.report-tick) {
+    flex: 0 1 auto;
+    max-width: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .panel-card > .report-filters > label:not(.check):not(.report-tick) > :is(input, .combo) {
+    width: 190px;
+    flex: 0 0 190px;
+  }
+  .panel-card > .report-filters > label.report-tick {
+    align-self: center;
+    padding-bottom: 0;
+  }
+}

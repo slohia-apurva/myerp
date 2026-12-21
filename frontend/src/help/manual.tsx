@@ -426,6 +426,13 @@ export const MANUAL: Chapter[] = [
           opens every section; they then fold one by one, and ⇈ goes back to
           one section at a time.
         </p>
+        <p>
+          On a computer, the "Show" box at the top of every report (the dates
+          and choices that decide what the report shows) reads on one line:
+          "Show" at the left, then each label beside its own box, such as "As
+          On" and the date. Reports with many choices use as few lines as fit.
+          On a phone the box keeps one choice under the other.
+        </p>
 
         <h3>Dashboard</h3>
         <p>
