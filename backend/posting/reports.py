@@ -18,6 +18,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.api import Signed, _company
+from core.companies import visible_companies
 from core.models import Batch, Branch, Item, WarehouseLocation
 from posting.models import StockMove, StockRevaluation
 
@@ -314,94 +315,112 @@ class StockSummaryView(APIView):
         _see_stock(request)
         company = _company(request, pk)
         as_on = _day(request, "as_on", date.today())
-        moves = StockMove.objects.filter(company=company, date__lte=as_on)
-        revals = StockRevaluation.objects.filter(company=company, date__lte=as_on)
         branch = _id(request, "branch")
-        if branch is not None:
-            moves = moves.filter(branch_id=branch)
-            revals = revals.filter(branch_id=branch)
         item = _id(request, "item")
-        if item is not None:
-            moves = moves.filter(item_id=item)
-            revals = revals.filter(item_id=item)
-
-        # (item, batch, location) -> [qty, value]
-        cells: dict[tuple, list[Decimal]] = defaultdict(lambda: [ZERO, ZERO])
-        for row in moves.values("item", "batch", "location").annotate(
-            q=Sum("qty"), v=Sum("value", filter=Q(valued=True))
-        ):
-            key = (row["item"], row["batch"], row["location"])
-            cells[key][0] += row["q"] or ZERO
-            cells[key][1] += row["v"] or ZERO
-        for row in revals.values("item", "lot__move__batch", "lot__move__location").annotate(
-            v=Sum("value")
-        ):
-            key = (row["item"], row["lot__move__batch"], row["lot__move__location"])
-            cells[key][1] += row["v"] or ZERO
-        cells = {k: v for k, v in cells.items() if v[0] != 0 or v[1] != 0}
-
-        items = Item.objects.select_related("stock_unit", "item_group", "brand").in_bulk(
-            {k[0] for k in cells}
-        )
-        batches = Batch.objects.in_bulk({k[1] for k in cells if k[1]})
-        places = WarehouseLocation.objects.select_related("parent", "branch__company").in_bulk(
-            {k[2] for k in cells}
-        )
-
-        # Held and Free (Sidharth, 2026-12-14, preview 13): holds are live, so
-        # only for today.
-        live = as_on == date.today()
-        kept = holds(company, set(cells)) if live else {}
-
-        # One flat line per item, batch and bin (Sidharth, 2026-11-18, preview
-        # mockups/reports/3-stock-summary-flat-preview.png).
+        # "All Companies" (Sidharth, 2026-12-21): every company this person may
+        # work in, each line saying whose it is.
+        every = request.query_params.get("companies") == "all"
+        companies = list(visible_companies(request.user).order_by("name")) if every else [company]
         lines = []
-        for (it, bt, loc), (q, v) in cells.items():
-            held_for = kept.get((it, bt, loc), [])
-            held = sum((Decimal(h["qty"]) for h in held_for), ZERO)
-            item_obj, place = items[it], places[loc]
-            lines.append(
-                {
-                    "item": it,
-                    "item_number": item_obj.item_number,
-                    "item_name": item_obj.name,
-                    # Item Group and Brand columns (Sidharth, 2026-12-04, preview
-                    # mockups/stock-summary/1-group-brand-and-filtered-preview.png).
-                    "item_group": item_obj.item_group.name if item_obj.item_group else "",
-                    "brand": item_obj.brand.name if item_obj.brand else "",
-                    "batch": batches[bt].number if bt else "",
-                    "batch_id": bt or None,
-                    "warehouse": place.branch.name,
-                    "bin": short_bin(place),
-                    # So the Quantity link opens the Stock Ledger for this batch and bin.
-                    "branch_id": place.branch_id,
-                    "location_id": loc,
-                    "unit": item_obj.stock_unit.short_name,
-                    "qty": str(q),
-                    "held": str(held),
-                    "free": str(q - held),
-                    "held_for": held_for,
-                    "rate": str((v / q).quantize(Decimal("0.01"))) if q else "",
-                    "value": str(v),
-                }
-            )
+        for c in companies:
+            lines += _summary_lines(c, as_on, None if every else branch, item, named=every)
         lines.sort(
             key=lambda r: (
                 r["item_name"].lower(),
                 r["batch"].lower(),
+                r.get("company_abbr", "").lower(),
                 r["warehouse"].lower(),
                 r["bin"].lower(),
             )
         )
         return Response(
             {
-                "company_name": company.name,
+                "company_name": "All Companies" if every else company.name,
+                "all_companies": every,
                 "as_on": as_on,
-                "holds": live,
+                "holds": as_on == date.today(),
                 "lines": lines,
                 "total_value": str(sum((Decimal(r["value"]) for r in lines), ZERO)),
             }
         )
+
+
+def _summary_lines(company, as_on: date, branch, item, named: bool) -> list[dict]:
+    """The Stock Summary's lines of one company: one per item, batch and bin;
+    with `named` each also carries its company (the All Companies view)."""
+    moves = StockMove.objects.filter(company=company, date__lte=as_on)
+    revals = StockRevaluation.objects.filter(company=company, date__lte=as_on)
+    if branch is not None:
+        moves = moves.filter(branch_id=branch)
+        revals = revals.filter(branch_id=branch)
+    if item is not None:
+        moves = moves.filter(item_id=item)
+        revals = revals.filter(item_id=item)
+
+    # (item, batch, location) -> [qty, value]
+    cells: dict[tuple, list[Decimal]] = defaultdict(lambda: [ZERO, ZERO])
+    for row in moves.values("item", "batch", "location").annotate(
+        q=Sum("qty"), v=Sum("value", filter=Q(valued=True))
+    ):
+        key = (row["item"], row["batch"], row["location"])
+        cells[key][0] += row["q"] or ZERO
+        cells[key][1] += row["v"] or ZERO
+    for row in revals.values("item", "lot__move__batch", "lot__move__location").annotate(
+        v=Sum("value")
+    ):
+        key = (row["item"], row["lot__move__batch"], row["lot__move__location"])
+        cells[key][1] += row["v"] or ZERO
+    cells = {k: v for k, v in cells.items() if v[0] != 0 or v[1] != 0}
+
+    items = Item.objects.select_related("stock_unit", "item_group", "brand").in_bulk(
+        {k[0] for k in cells}
+    )
+    batches = Batch.objects.in_bulk({k[1] for k in cells if k[1]})
+    places = WarehouseLocation.objects.select_related("parent", "branch__company").in_bulk(
+        {k[2] for k in cells}
+    )
+
+    # Held and Free (Sidharth, 2026-12-14, preview 13): holds are live, so
+    # only for today.
+    live = as_on == date.today()
+    kept = holds(company, set(cells)) if live else {}
+
+    # One flat line per item, batch and bin (Sidharth, 2026-11-18, preview
+    # mockups/reports/3-stock-summary-flat-preview.png).
+    lines = []
+    for (it, bt, loc), (q, v) in cells.items():
+        held_for = kept.get((it, bt, loc), [])
+        held = sum((Decimal(h["qty"]) for h in held_for), ZERO)
+        item_obj, place = items[it], places[loc]
+        lines.append(
+            {
+                "item": it,
+                "item_number": item_obj.item_number,
+                "item_name": item_obj.name,
+                # Item Group and Brand columns (Sidharth, 2026-12-04, preview
+                # mockups/stock-summary/1-group-brand-and-filtered-preview.png).
+                "item_group": item_obj.item_group.name if item_obj.item_group else "",
+                "brand": item_obj.brand.name if item_obj.brand else "",
+                "batch": batches[bt].number if bt else "",
+                "batch_id": bt or None,
+                "warehouse": place.branch.name,
+                "bin": short_bin(place),
+                # So the Quantity link opens the Stock Ledger for this batch and bin.
+                "branch_id": place.branch_id,
+                "location_id": loc,
+                "unit": item_obj.stock_unit.short_name,
+                "qty": str(q),
+                "held": str(held),
+                "free": str(q - held),
+                "held_for": held_for,
+                "rate": str((v / q).quantize(Decimal("0.01"))) if q else "",
+                "value": str(v),
+                # Links on the line (Stock Ledger, held-for entries) open in its company.
+                "company_id": company.pk,
+                **({"company_abbr": company.abbr} if named else {}),
+            }
+        )
+    return lines
 
 
 class StockLedgerView(APIView):

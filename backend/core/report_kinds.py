@@ -162,7 +162,7 @@ def _stock_summary(run: Run) -> Built:
     every batch line, as they did)."""
     from posting.reports import StockSummaryView
 
-    params = {k: run.params.get(k) for k in ("as_on", "branch", "item")}
+    params = {k: run.params.get(k) for k in ("as_on", "branch", "item", "companies")}
     data = fetch(run.user, StockSummaryView, params, pk=run.company.pk).data
     sheet = stock_summary_sheet(data["lines"], (run.params.get("lines") or "batches") == "batches")
     items = len({r["item"] for r in data["lines"]})
@@ -226,7 +226,8 @@ def stock_summary_sheet(lines: list[dict], batches: bool) -> dict:
                 [
                     "",
                     batch,
-                    r["warehouse"],
+                    # With All Companies, the company's short name first (2026-12-21).
+                    " · ".join(x for x in (r.get("company_abbr"), r["warehouse"]) if x),
                     r["bin"],
                     "",
                     printout.indian(_qty(r["qty"])),
