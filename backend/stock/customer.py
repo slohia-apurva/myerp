@@ -740,6 +740,11 @@ def _submit(e: CustomerStock, user) -> None:
         from selling.material_requests import recount
 
         recount(e.material_request)
+    if e.kind == RECEIPT:
+        # Orders there waiting for the customer's goods pick them (Sidharth, 2026-12-21).
+        from manufacturing.waiting import recheck
+
+        recheck(e.company, e.branch)
 
 
 def _make_bags(e: CustomerStock, lines: list[CustomerStockLine]) -> None:

@@ -232,7 +232,7 @@ def dashboard(request, company, params) -> dict:
             "waiting",
             len(waiting),
             "Orders whose materials are not all picked yet (stores)",
-            "manufacturing-orders?show=open",
+            "manufacturing-orders?show=waiting",
             "MO Picking",
         ),
         (
@@ -280,6 +280,7 @@ def dashboard(request, company, params) -> dict:
             "due_week_sales": sum(1 for mo in due_week if mo.sales_order_id),
             "late": len(late),
             "waiting": len(waiting),
+            "ready": len(open_) - len(waiting),
             "materials_short": len(short_rows),
             "in_process": len(in_process),
             "not_started": len(not_started),
