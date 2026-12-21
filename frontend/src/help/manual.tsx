@@ -10239,6 +10239,18 @@ export const MANUAL: Chapter[] = [
             today.
           </li>
           <li>
+            "Company" (shown when you work in more than one company) picks
+            whose stock you see. It starts at the company chosen at the top
+            right. Pick "All Companies" to add up the stock of every company you
+            may work in: each item's line totals all of them, and on its batch
+            and bin lines the "Warehouse" starts with the company's short name,
+            such as "AOL · Sankrail-2". Pick one company to see only its stock.
+            With "All Companies", an item's "Value ₹" opens its lines when the
+            item is in more than one company, since each Stock Ledger belongs to
+            one company; the batch lines still open their own Stock Ledger.
+            Print, PDF, Excel and "Schedule Email…" follow the choice.
+          </li>
+          <li>
             Each item has one line with its totals over all its batches,
             warehouses and bins: "Item No", "Item Name", "Item Group", "Brand",
             "Unit", "Quantity", "Rate ₹" (the average cost) and "Value ₹". When

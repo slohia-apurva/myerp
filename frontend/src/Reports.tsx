@@ -21,8 +21,8 @@ type ItemRow = { id: number; name: string; item_number: string; maintain_stock?:
 
 /** Who keeps stock aside today: a manufacturing order or a sales pick list (preview 13). */
 type Holder = { label: string; page: string; id: number; qty: string; bags: number };
-type SummaryLine = { item: number; item_number: string; item_name: string; item_group: string; brand: string; batch: string; batch_id: number | null; warehouse: string; bin: string; branch_id: number; location_id: number; unit: string; qty: string; held: string; free: string; held_for: Holder[]; rate: string; value: string };
-type Summary = { company_name: string; as_on: string; holds: boolean; lines: SummaryLine[]; total_value: string };
+type SummaryLine = { item: number; item_number: string; item_name: string; item_group: string; brand: string; batch: string; batch_id: number | null; warehouse: string; bin: string; branch_id: number; location_id: number; unit: string; qty: string; held: string; free: string; held_for: Holder[]; rate: string; value: string; company_id: number; company_abbr?: string };
+type Summary = { company_name: string; all_companies?: boolean; as_on: string; holds: boolean; lines: SummaryLine[]; total_value: string };
 
 type Entry = { type: string; type_label: string; id: number; number: string; page: string };
 type LedgerRow = {
@@ -167,21 +167,46 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
   const [error, setError] = useState<unknown>("");
   const [search, setSearch] = useKept<string[]>("Reports.119.search3", []);
   const [heldOnly, setHeldOnly] = useKept("Reports.StockSummary.heldOnly", false);
+  // "All Companies" or one company (Sidharth, 2026-12-21): with all, every company this person
+  // may work in, each batch and bin line naming its company before the warehouse.
+  const [allCompanies, setAllCompanies] = useKept("Reports.StockSummary.allCompanies", false);
+  const [companies, setCompanies] = useState<{ id: number; name: string }[]>([]);
+  useEffect(() => {
+    api<{ id: number; name: string }[]>("v1/companies/").then(setCompanies, () => setCompanies([]));
+  }, []);
   useEffect(() => {
     const params = new URLSearchParams({ as_on: asOn });
     if (item) params.set("item", item);
+    if (allCompanies) params.set("companies", "all");
     setError("");
-    api<Summary>(`v1/companies/${companyId}/stock-summary/?${params}`).then(setData, setError);
-  }, [companyId, asOn, item]);
-  // The Stock Ledger up to the As On date: of one batch and bin, or of the whole item.
-  const ledgerHref = (itemId: number, r?: SummaryLine) => {
+    api<Summary>(`v1/companies/${companyId}/stock-summary/?${params}`).then(
+      (d) => setData({ ...d, lines: d.lines.map((r) => (r.company_abbr ? { ...r, warehouse: `${r.company_abbr} · ${r.warehouse}` } : r)) }),
+      setError,
+    );
+  }, [companyId, asOn, item, allCompanies]);
+  const companyChoices = useMemo(() => [{ value: "all", label: "All Companies" }, ...companies.map((c) => ({ value: String(c.id), label: c.name }))], [companies]);
+  const pickCompany = (v: string) => {
+    if (v === "all") return setAllCompanies(true);
+    setAllCompanies(false);
+    if (v && Number(v) !== companyId) openTab(`#/companies/${v}/stock-summary`);
+  };
+  // The Stock Ledger up to the As On date: of one batch and bin, or of the whole item, in the
+  // company the stock is in.
+  const ledgerHref = (itemId: number, r: SummaryLine | undefined, inCompany: number) => {
     const p = new URLSearchParams({ item: String(itemId), to: asOn });
     if (r) {
       p.set("branch", String(r.branch_id));
       p.set("location", String(r.location_id));
       if (r.batch_id) p.set("batch", String(r.batch_id));
     }
-    return `#/companies/${companyId}/stock-ledger?${p}`;
+    return `#/companies/${inCompany}/stock-ledger?${p}`;
+  };
+  const lineLedger = (g: ItemGroup, r: SummaryLine) => ledgerHref(g.item, r, r.company_id ?? companyId);
+  // An item's whole Stock Ledger is one company's: with All Companies and stock in two, its value
+  // opens the batch and bin lines instead.
+  const itemCompany = (g: ItemGroup) => {
+    const ids = new Set(g.lines.map((r) => r.company_id ?? companyId));
+    return ids.size === 1 ? [...ids][0] : null;
   };
   // Each column's search text: the screen's column searches, without the ▸ column.
   const typedAt = (i: number) => search[i + 1]?.trim() ?? "";
@@ -307,13 +332,16 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
         : { ...it, detail: count(shown.length) };
   // "Schedule Email…": every item (column searches are not kept), with a moving "as on" date
   // (Sidharth, 2026-12-06), with or without the batch lines as the tick says.
-  const scheduleParams = useMemo((): Record<string, string> => ({ ...(item ? { item } : {}), lines: withLines ? "batches" : "items" }), [item, withLines]);
+  const scheduleParams = useMemo(
+    (): Record<string, string> => ({ ...(item ? { item } : {}), ...(allCompanies ? { companies: "all" } : {}), lines: withLines ? "batches" : "items" }),
+    [item, withLines, allCompanies],
+  );
   const schedule = useScheduleEmail({
     report: "stock-summary",
     title: "Stock Summary",
     company: companyId,
     params: scheduleParams,
-    settings: [item ? "One item only" : "All items", withLines ? "with batches and bins" : "one line per item"].join(", "),
+    settings: [allCompanies ? "All Companies" : "", item ? "One item only" : "All items", withLines ? "with batches and bins" : "one line per item"].filter(Boolean).join(", "),
   });
   const menuItems: MenuItem[] = [
     { label: "Print All", onClick: printAll.items[0].onClick, detail: count(all.length) },
@@ -354,6 +382,12 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
       <ErrorNote error={excelError} />
       <Section title="Show">
         <div className="row report-filters">
+          {companies.length > 1 && (
+            <label>
+              Company
+              <Combobox options={companyChoices} value={allCompanies ? "all" : String(companyId)} onChange={pickCompany} ariaLabel="Company" />
+            </label>
+          )}
           <label>
             As On
             <input type="date" value={asOn} max="9999-12-31" onChange={(e) => setAsOn(e.target.value || today())} />
@@ -450,7 +484,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                     <td>{f.unit}</td>
                     <td className="num">
                       {one ? (
-                        <a href={ledgerHref(g.item, one)} title="Open the Stock Ledger of this item, batch and bin up to the As On date" onClick={go(ledgerHref(g.item, one))}>
+                        <a href={lineLedger(g, one)} title="Open the Stock Ledger of this item, batch and bin up to the As On date" onClick={go(lineLedger(g, one))}>
                           {qty(g.qty)}
                         </a>
                       ) : (
@@ -474,9 +508,22 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                     )}
                     <td className="num">{g.rate ? rupees(g.rate) : ""}</td>
                     <td className="num">
-                      <a href={ledgerHref(g.item)} title="Open the Stock Ledger of this item, all batches and bins, up to the As On date" onClick={go(ledgerHref(g.item))}>
-                        {rupees(g.value)}
-                      </a>
+                      {itemCompany(g) !== null ? (
+                        <a href={ledgerHref(g.item, undefined, itemCompany(g)!)} title="Open the Stock Ledger of this item, all batches and bins, up to the As On date" onClick={go(ledgerHref(g.item, undefined, itemCompany(g)!))}>
+                          {rupees(g.value)}
+                        </a>
+                      ) : (
+                        <a
+                          href="#"
+                          title="In more than one company: show its batches and bins"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            toggle(g);
+                          }}
+                        >
+                          {rupees(g.value)}
+                        </a>
+                      )}
                     </td>
                   </tr>
                   {open &&
@@ -495,7 +542,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                         <td>{r.bin}</td>
                         <td>{r.unit}</td>
                         <td className="num">
-                          <a href={ledgerHref(g.item, r)} title="Open the Stock Ledger of this item, batch and bin up to the As On date" onClick={go(ledgerHref(g.item, r))}>
+                          <a href={lineLedger(g, r)} title="Open the Stock Ledger of this item, batch and bin up to the As On date" onClick={go(lineLedger(g, r))}>
                             {qty(r.qty)}
                           </a>
                         </td>
@@ -507,7 +554,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                         )}
                         <td className="num">{r.rate ? rupees(r.rate) : ""}</td>
                         <td className="num">
-                          <a href={ledgerHref(g.item, r)} title="Open the Stock Ledger of this item, batch and bin up to the As On date" onClick={go(ledgerHref(g.item, r))}>
+                          <a href={lineLedger(g, r)} title="Open the Stock Ledger of this item, batch and bin up to the As On date" onClick={go(lineLedger(g, r))}>
                             {rupees(r.value)}
                           </a>
                         </td>
@@ -520,7 +567,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                             {r.held_for.map((h, n) => (
                               <span key={`${h.page}-${h.id}`}>
                                 {n > 0 && " · "}
-                                <a href={`#/companies/${companyId}/${h.page}?view=${h.id}`} onClick={go(`#/companies/${companyId}/${h.page}?view=${h.id}`)}>
+                                <a href={`#/companies/${r.company_id ?? companyId}/${h.page}?view=${h.id}`} onClick={go(`#/companies/${r.company_id ?? companyId}/${h.page}?view=${h.id}`)}>
                                   {h.label}
                                 </a>
                                 {h.bags ? ` · ${h.bags} ${h.bags === 1 ? "bag" : "bags"}` : ""} {qty(h.qty)}
