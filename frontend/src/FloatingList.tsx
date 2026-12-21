@@ -7,6 +7,11 @@ import { createPortal } from "react-dom";
  * in the purchase order's Items box showed only one item). It is placed on the page, not the screen, so it
  * stays under its field when the page scrolls or a phone keyboard slides the view, and keeps the
  * field's own text size. */
+/** How much a field is enlarged or shrunk by a CSS zoom on it or a box around it (1 when none). */
+function zoomOf(el: Element): number {
+  return (el as Element & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
+}
+
 export function FloatingList(props: {
   anchor: RefObject<HTMLElement>;
   listRef?: RefObject<HTMLUListElement>;
@@ -39,7 +44,9 @@ export function FloatingList(props: {
       setPlace({
         left: r.left + window.scrollX,
         width: r.width,
-        fontSize: getComputedStyle(input).fontSize,
+        // The list sits on the page itself, outside any zoomed form (the item form is drawn 14% smaller),
+        // so it takes the field's size as seen on screen.
+        fontSize: parseFloat(getComputedStyle(input).fontSize) * zoomOf(input) + "px",
         maxHeight: Math.max(120, Math.min(280, up ? above : below)),
         top: (up ? r.top - 2 : r.bottom + 2) + window.scrollY,
         ...(up ? { transform: "translateY(-100%)" } : {}),
