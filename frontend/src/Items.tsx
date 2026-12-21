@@ -1944,6 +1944,8 @@ function ItemForm(props: {
         </Section>
         )}
         </ItemFold>
+        {/* The item's stock, also on the form (Sidharth, 2026-12-21: opens items in Edit). */}
+        {it && it.maintain_stock && props.companyId && <ItemInventory companyId={props.companyId} itemId={it.id} open={false} />}
         <ItemFold k="purchase" tab={sections} folds={folds} off={offWhy.purchase}>
           <Section>
             <div className="item-fields">

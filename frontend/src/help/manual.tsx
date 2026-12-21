@@ -1870,17 +1870,18 @@ export const MANUAL: Chapter[] = [
             same panel and the same sections in the same order.
           </li>
           <li>
-            The item's own page (open it from the list) also has an "Inventory"
-            section just under "General": the item's stock in the company picked
-            at the top right, the same figures as Reports › Stock › Stock
-            Summary. Pick an "As On" date (today at first). It shows
-            "Quantity", "Held", "Free", "Average Rate ₹" and "Value ₹", then one
-            line for each batch, warehouse and bin with a total. A batch number
-            opens Batch Trace and a quantity opens the Stock Ledger of that
-            batch and bin; under the lines, "Held for" names the pick lists and
-            manufacturing orders keeping stock aside ("Held" and "Free" show
-            only for today). "Open in Stock Summary" and "Stock Ledger" open
-            those reports for this item. An item that does not keep stock shows
+            The item's own page and its "Edit item" form also have an
+            "Inventory" section just under "General" (closed at first on the
+            form; click it to open): the item's stock today in the company
+            picked at the top right, the same figures as Reports › Stock ›
+            Stock Summary. It has one line for each batch, warehouse and bin
+            ("Quantity", "Held", "Free", "Rate ₹", "Value ₹") with a total. A
+            batch number opens Batch Trace and a quantity opens the Stock
+            Ledger of that batch and bin; under the lines, "Held for" names the
+            pick lists and manufacturing orders keeping stock aside. "Open in
+            Stock Summary" and "Stock Ledger" open those reports for this item,
+            where you can also pick another date. An item that does not keep
+            stock shows
             a grey "Not used" bar, and people whose role may not see stock do
             not see the section.
           </li>
