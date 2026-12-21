@@ -832,7 +832,7 @@ export function openItemStock(companyId: number, itemId: number) {
 /** The "Inventory" box on an item's page (Sidharth, 2026-12-20, preview
  * mockups/item-inventory/1): the item's Stock Summary in the company picked at the top right,
  * on an As On date, one line per batch, warehouse and bin, with Held and Free for today. */
-export function ItemInventory({ companyId, itemId }: { companyId: number; itemId: number }) {
+export function ItemInventory({ companyId, itemId, open = true }: { companyId: number; itemId: number; open?: boolean }) {
   const [asOn, setAsOn] = useState(today());
   const [data, setData] = useState<Summary | null>(null);
   const [error, setError] = useState<unknown>("");
@@ -872,7 +872,7 @@ export function ItemInventory({ companyId, itemId }: { companyId: number; itemId
       ? `Nothing in stock on ${dmy(asOn)}`
       : [`${qty(n(total.qty))} ${unit} in stock`, live && total.held ? `${qty(n(total.held))} Held` : "", `₹${rupees(total.value.toFixed(2))}`].filter(Boolean).join(" · ");
   return (
-    <Fold open title="Inventory" summary={summary}>
+    <Fold open={open} title="Inventory" summary={summary}>
       <div className="row report-filters">
         <label>
           As On

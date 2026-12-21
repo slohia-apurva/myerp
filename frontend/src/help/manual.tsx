@@ -1870,8 +1870,9 @@ export const MANUAL: Chapter[] = [
             same panel and the same sections in the same order.
           </li>
           <li>
-            The item's own page (open it from the list) also has an "Inventory"
-            section just under "General": the item's stock in the company picked
+            The item's own page and its "Edit item" form also have an
+            "Inventory" section just under "General" (closed at first on the
+            form; click it to open): the item's stock in the company picked
             at the top right, the same figures as Reports › Stock › Stock
             Summary. Pick an "As On" date (today at first). It shows
             "Quantity", "Held", "Free", "Average Rate ₹" and "Value ₹", then one
