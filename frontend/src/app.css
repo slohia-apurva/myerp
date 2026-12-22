@@ -598,10 +598,11 @@ table {
   border-spacing: 0;
   overflow: hidden;
 }
+/* Column headings in bold dark ink on every table (Sidharth, 2026-12-22: grey 600 read too faint). */
 th {
   font-size: 12px;
-  font-weight: 600;
-  color: var(--slate);
+  font-weight: 700;
+  color: var(--ink);
   background: var(--mist);
   text-transform: uppercase;
   letter-spacing: 0.4px;
