@@ -5,7 +5,8 @@ import { Combobox } from "./Combobox";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, type MenuItem, usePrintMenu } from "./Exchange";
 import { openTab } from "./Master";
-import { dmy, EntryLink, rupees } from "./Reports";
+import { dmy, EntryLink, Line, rupees } from "./Reports";
+import { useColumns, type Column } from "./Columns";
 import { useItemSearch } from "./ItemSearch";
 import { useKept } from "./Keep";
 
@@ -212,6 +213,16 @@ export function TrialBalancePage({ companyId }: { companyId: number }) {
 type LedgerPick = { id: number; name: string; group_name?: string };
 
 /** Reports › Ledger Statement: every entry to one ledger, with the balance after each. */
+/** The Ledger Statement's columns; each line fills them by key. */
+const STATEMENT_COLUMNS: Column<never>[] = [
+  { key: "date", label: "Date", fixed: true, cell: () => null },
+  { key: "entry", label: "Entry", fixed: true, cell: () => null },
+  { key: "particulars", label: "Particulars", standard: true, cell: () => null },
+  { key: "debit", label: "Debit ₹", standard: true, num: true, cell: () => null },
+  { key: "credit", label: "Credit ₹", standard: true, num: true, cell: () => null },
+  { key: "balance", label: "Balance ₹", standard: true, num: true, cell: () => null },
+];
+
 export function LedgerStatementPage({ companyId }: { companyId: number }) {
   const [ledger, setLedger] = useKept("Books.215.ledger", hashParam("ledger"));
   // The picker asks the server as the person types (first 50 matches and the picked one),
@@ -244,6 +255,10 @@ export function LedgerStatementPage({ companyId }: { companyId: number }) {
     if (download) q.set("download", "1");
     return `/api/v1/companies/${companyId}/ledger-statement/pdf/?${q}`;
   };
+  // "Choose Columns…" (Sidharth, 2026-12-22) picks and orders the columns on the screen; the
+  // print keeps its approved layout.
+  const columns = useColumns<never>("ledger-statement", STATEMENT_COLUMNS, { sort: false });
+  const shown = columns.shown;
   const printItems: MenuItem[] = [
     { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !data },
     { label: "Download PDF", href: pdfUrl(true), disabled: !data },
@@ -254,8 +269,9 @@ export function LedgerStatementPage({ companyId }: { companyId: number }) {
       <PageHeader
         title={title}
         sub={data ? `${data.group_name}: every entry, with the balance after each.` : "Pick a ledger to see every entry to it."}
-        actions={<ActionsMenu items={printItems} />}
+        actions={<ActionsMenu items={[...printItems, columns.item]} />}
       />
+      {columns.panel}
       <Section title="Show">
         <div className="row report-filters">
           <label>
@@ -284,53 +300,49 @@ export function LedgerStatementPage({ companyId }: { companyId: number }) {
         <table className="report" data-title={title}>
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Entry</th>
-              <th>Particulars</th>
-              <th className="num">Debit ₹</th>
-              <th className="num">Credit ₹</th>
-              <th className="num">Balance ₹</th>
+              {shown.map((c) => (
+                <th key={c.key} className={c.num ? "num" : undefined}>
+                  {c.label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <td>{dmy(data.from)}</td>
-              <td>
-                <i>Opening</i>
-              </td>
-              <td />
-              <td />
-              <td />
-              <td className="num">{drCr(data.opening) || "0.00"}</td>
-            </tr>
+            <Line shown={shown} cells={{ date: dmy(data.from), entry: <i>Opening</i>, balance: drCr(data.opening) || "0.00" }} />
             {data.rows.map((r, n) => (
-              <tr key={n} className={r.cancel ? "inactive" : ""}>
-                <td>{dmy(r.date)}</td>
-                <td>
-                  <EntryLink companyId={companyId} entry={r.entry} />
-                  <span className="small">
-                    {" "}
-                    {r.entry.type_label}
-                    {r.cancel ? " (cancelled)" : ""}
-                  </span>
-                </td>
-                <td>
-                  {r.particulars}
-                  {r.remarks && <div className="small">{r.remarks}</div>}
-                </td>
-                <td className="num">{amount(r.debit)}</td>
-                <td className="num">{amount(r.credit)}</td>
-                <td className="num">{drCr(r.balance) || "0.00"}</td>
-              </tr>
+              <Line
+                key={n}
+                shown={shown}
+                className={r.cancel ? "inactive" : ""}
+                cells={{
+                  date: dmy(r.date),
+                  entry: (
+                    <>
+                      <EntryLink companyId={companyId} entry={r.entry} />
+                      <span className="small">
+                        {" "}
+                        {r.entry.type_label}
+                        {r.cancel ? " (cancelled)" : ""}
+                      </span>
+                    </>
+                  ),
+                  particulars: (
+                    <>
+                      {r.particulars}
+                      {r.remarks && <div className="small">{r.remarks}</div>}
+                    </>
+                  ),
+                  debit: amount(r.debit),
+                  credit: amount(r.credit),
+                  balance: drCr(r.balance) || "0.00",
+                }}
+              />
             ))}
-            <tr className="report-total">
-              <td>{dmy(data.to)}</td>
-              <td>Closing</td>
-              <td />
-              <td className="num">{rupees(data.total_debit)}</td>
-              <td className="num">{rupees(data.total_credit)}</td>
-              <td className="num">{drCr(data.closing) || "0.00"}</td>
-            </tr>
+            <Line
+              shown={shown}
+              className="report-total"
+              cells={{ date: dmy(data.to), entry: "Closing", debit: rupees(data.total_debit), credit: rupees(data.total_credit), balance: drCr(data.closing) || "0.00" }}
+            />
           </tbody>
         </table>
       )}
