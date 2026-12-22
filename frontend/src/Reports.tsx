@@ -707,6 +707,31 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
   );
 }
 
+/** The Stock Ledger's columns; each line fills them by key. */
+const LEDGER_COLUMNS: Column<never>[] = [
+  { key: "date", label: "Date", fixed: true, cell: () => null },
+  { key: "entry", label: "Entry", fixed: true, cell: () => null },
+  { key: "batch", label: "Batch", standard: true, cell: () => null },
+  { key: "bin", label: "Bin", standard: true, cell: () => null },
+  { key: "in", label: "In", standard: true, num: true, cell: () => null },
+  { key: "out", label: "Out", standard: true, num: true, cell: () => null },
+  { key: "balance", label: "Balance", standard: true, num: true, cell: () => null },
+  { key: "value", label: "Value ₹", standard: true, num: true, cell: () => null },
+];
+
+/** One line of a statement, its cells by column key, in the person's columns. */
+export function Line(props: { shown: Column<never>[]; cells: Partial<Record<string, ReactNode>>; className?: string }) {
+  return (
+    <tr className={props.className}>
+      {props.shown.map((c) => (
+        <td key={c.key} className={c.num ? "num" : undefined}>
+          {props.cells[c.key] ?? null}
+        </td>
+      ))}
+    </tr>
+  );
+}
+
 /** Reports › Stock Ledger: every move of one item in a period, with the balance after each. */
 export function StockLedgerPage({ companyId }: { companyId: number }) {
   const branches = useBranches(companyId);
@@ -749,13 +774,17 @@ export function StockLedgerPage({ companyId }: { companyId: number }) {
     [data, from, to, branch, batch, place, branches],
   );
   const printing = usePrintMenu({ title, scope });
+  // "Choose Columns…" (Sidharth, 2026-12-22): each person picks and orders the columns; the
+  // Opening, Closing and Held Today lines follow them, and so does Print (it reads the table).
+  const columns = useColumns<never>("stock-ledger", LEDGER_COLUMNS, { sort: false });
+  const shown = columns.shown;
 
   return (
     <section className="page">
       <PageHeader
         title={title}
         sub={data ? `${data.item_number} · stock in ${data.unit}: every move in and out, with the balance after each.` : "Pick an item to see every move in and out."}
-        actions={printing.buttons}
+        actions={printing.menu([...printing.items, columns.item])}
       />
       {printing.panel}
       <Section title="Show">
@@ -820,118 +849,97 @@ export function StockLedgerPage({ companyId }: { companyId: number }) {
         </div>
       </Section>
       <ErrorNote error={error} />
+      {columns.panel}
       {data && (
         <table className="report" data-title={title}>
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Entry</th>
-              <th>Batch</th>
-              <th>Bin</th>
-              <th className="num">In</th>
-              <th className="num">Out</th>
-              <th className="num">Balance</th>
-              <th className="num">Value ₹</th>
+              {shown.map((c) => (
+                <th key={c.key} className={c.num ? "num" : undefined}>
+                  {c.label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <td>{dmy(data.from)}</td>
-              <td>
-                <i>Opening</i>
-              </td>
-              <td />
-              <td />
-              <td />
-              <td />
-              <td className="num">{qty(data.opening_qty)}</td>
-              <td className="num">{rupees(data.opening_value)}</td>
-            </tr>
+            <Line shown={shown} cells={{ date: dmy(data.from), entry: <i>Opening</i>, balance: qty(data.opening_qty), value: rupees(data.opening_value) }} />
             {data.rows.map((r, n) => (
-              <tr key={n} className={r.cancel ? "inactive" : ""}>
-                <td>{dmy(r.date)}</td>
-                <td>
-                  <EntryLink companyId={companyId} entry={r.entry} />
-                  <span className="small">
-                    {" "}
-                    {r.entry.type_label}
-                    {r.cancel ? " (cancelled)" : r.revaluation ? " (rate change)" : ""}
-                  </span>
-                </td>
-                <td>
-                  <BatchLink id={r.batch_id} number={r.batch} />
-                </td>
-                <td>{r.place}</td>
-                <td className="num">{qty(r.qty_in)}</td>
-                <td className="num">{qty(r.qty_out)}</td>
-                <td className="num">{qty(r.balance_qty)}</td>
-                <td className="num">{rupees(r.balance_value)}</td>
-              </tr>
+              <Line
+                shown={shown}
+                key={n}
+                className={r.cancel ? "inactive" : ""}
+                cells={{
+                  date: dmy(r.date),
+                  entry: (
+                    <>
+                      <EntryLink companyId={companyId} entry={r.entry} />
+                      <span className="small">
+                        {" "}
+                        {r.entry.type_label}
+                        {r.cancel ? " (cancelled)" : r.revaluation ? " (rate change)" : ""}
+                      </span>
+                    </>
+                  ),
+                  batch: <BatchLink id={r.batch_id} number={r.batch} />,
+                  bin: r.place,
+                  in: qty(r.qty_in),
+                  out: qty(r.qty_out),
+                  balance: qty(r.balance_qty),
+                  value: rupees(r.balance_value),
+                }}
+              />
             ))}
-            <tr className="report-total">
-              <td>{dmy(data.to)}</td>
-              <td>Closing</td>
-              <td />
-              <td />
-              <td />
-              <td />
-              <td className="num">{qty(data.closing_qty)}</td>
-              <td className="num">{rupees(data.closing_value)}</td>
-            </tr>
+            <Line shown={shown} className="report-total" cells={{ date: dmy(data.to), entry: "Closing", balance: qty(data.closing_qty), value: rupees(data.closing_value) }} />
             {data.held && (
               <>
                 <tr className="ledger-held-head">
-                  <td colSpan={8}>
+                  <td colSpan={shown.length}>
                     Held Today <span className="small">· kept aside, not yet delivered or issued</span>
                   </td>
                 </tr>
                 {data.held.length === 0 && (
                   <tr className="ledger-held">
                     <td />
-                    <td colSpan={7}>Nothing held.</td>
+                    {shown.length > 1 && <td colSpan={shown.length - 1}>Nothing held.</td>}
                   </tr>
                 )}
                 {data.held.map((h, n) => (
-                  <tr key={`h${n}`} className="ledger-held">
-                    <td>{dmy(h.date)}</td>
-                    <td>
-                      <EntryLink companyId={companyId} entry={h.entry} />
-                      <span className="small">
-                        {" "}
-                        {h.entry.type_label}
-                        {h.for_entry && (
-                          <>
-                            {" for "}
-                            <EntryLink companyId={companyId} entry={h.for_entry} />
-                          </>
-                        )}
-                        {h.party && ` · ${h.party}`}
-                      </span>{" "}
-                      <span className={`held-status ${h.status === "Open" || h.status === "Draft" ? "" : "taken"}`}>{h.status}</span>
-                    </td>
-                    <td>
-                      <BatchLink id={h.batch_id} number={h.batch} />
-                    </td>
-                    <td>
-                      {h.place}
-                      {h.bags > 0 && ` · ${h.bags} ${h.bags === 1 ? "bag" : "bags"}`}
-                    </td>
-                    <td />
-                    <td className="num stock-held">{qty(h.qty)}</td>
-                    <td className="num">{qty(h.balance_qty)}</td>
-                    <td />
-                  </tr>
+                  <Line
+                shown={shown}
+                    key={`h${n}`}
+                    className="ledger-held"
+                    cells={{
+                      date: dmy(h.date),
+                      entry: (
+                        <>
+                          <EntryLink companyId={companyId} entry={h.entry} />
+                          <span className="small">
+                            {" "}
+                            {h.entry.type_label}
+                            {h.for_entry && (
+                              <>
+                                {" for "}
+                                <EntryLink companyId={companyId} entry={h.for_entry} />
+                              </>
+                            )}
+                            {h.party && ` · ${h.party}`}
+                          </span>{" "}
+                          <span className={`held-status ${h.status === "Open" || h.status === "Draft" ? "" : "taken"}`}>{h.status}</span>
+                        </>
+                      ),
+                      batch: <BatchLink id={h.batch_id} number={h.batch} />,
+                      bin: (
+                        <>
+                          {h.place}
+                          {h.bags > 0 && ` · ${h.bags} ${h.bags === 1 ? "bag" : "bags"}`}
+                        </>
+                      ),
+                      out: <span className="stock-held">{qty(h.qty)}</span>,
+                      balance: qty(h.balance_qty),
+                    }}
+                  />
                 ))}
-                <tr className="ledger-free">
-                  <td>{dmy(data.to)}</td>
-                  <td>Free to Use</td>
-                  <td />
-                  <td />
-                  <td />
-                  <td className="num">{qty(data.held_qty)}</td>
-                  <td className="num">{qty(data.free_qty)}</td>
-                  <td />
-                </tr>
+                <Line shown={shown} className="ledger-free" cells={{ date: dmy(data.to), entry: "Free to Use", out: qty(data.held_qty), balance: qty(data.free_qty) }} />
               </>
             )}
           </tbody>

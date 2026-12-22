@@ -10387,6 +10387,14 @@ export const MANUAL: Chapter[] = [
             when "To" is today. Held stock is still in the balance and value
             until it is delivered or issued.
           </li>
+          <li>
+            "Actions ▾" › "Choose Columns…" picks which columns show and in
+            what order: untick "Batch", "Bin", "Value ₹" or any other you do not
+            need, and drag the rest into your own order. "Date" and "Entry"
+            always show. The Opening, Closing and "Held Today" lines and "Print"
+            and "Download PDF" follow your columns. Your choice is kept under
+            your own sign-in.
+          </li>
         </ul>
         <h3>Stock Ageing</h3>
         <ul>
@@ -12494,6 +12502,12 @@ export const MANUAL: Chapter[] = [
             Credit" and the closing balance. Then come the entries as on the
             screen, with the entry's type under its number and its note under
             "Particulars", and the table headings repeat on every page.
+          </li>
+          <li>
+            "Actions ▾" › "Choose Columns…" picks which columns the screen shows
+            and in what order ("Date" and "Entry" always show), kept under your
+            own sign-in. "Print" and "Download PDF" keep the statement's own
+            printed layout with every column.
           </li>
         </ul>
         <Note>
