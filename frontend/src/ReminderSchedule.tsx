@@ -5,6 +5,7 @@ import { PageHeader, Section } from "./Brand";
 import { closeThisTab } from "./Create";
 import { Combobox } from "./Combobox";
 import { FormPage } from "./Master";
+import { Hint } from "./Hint";
 
 /** Masters › Reminder Schedule (Sidharth, 2026-11-27, preview po-reminder/5): automatic
  * reminders to suppliers for purchase orders with goods still to come. One schedule for
@@ -189,7 +190,7 @@ export function ReminderSchedulePage({ session }: { session: SignedIn }) {
           <label>
             Send At
             <Combobox ariaLabel="Send At" value={String(s.send_hour)} options={HOURS} onChange={(v) => set({ send_hour: Number(v) })} />
-            <span className="small">Checked once a day; a step missed (holiday, mailbox down) goes the next day.</span>
+            <Hint>Checked once a day; a step missed (holiday, mailbox down) goes the next day.</Hint>
           </label>
           <div>
             <span className="fact-label">Copy To</span>

@@ -10,6 +10,7 @@ import { useKept } from "./Keep";
 import { Pager, type Paged } from "./Pager";
 import { excelItem } from "./PurchaseReports";
 import { TdsSectionPicker } from "./Tds";
+import { Hint } from "./Hint";
 
 /** A supplier's lower or nil TDS certificates (section 197, now 395; Sidharth, 2026-12-02,
  * previews mockups/lower-tds/1): one line each, with how much of its limit is used. Only an
@@ -141,12 +142,12 @@ export function TdsCertificates(props: { partyId?: number; companyId: number; pa
               ariaLabel="Company"
             />
           )}
-          <span className="small">The certificate names one deductor (its TAN).</span>
+          <Hint>The certificate names one deductor (its TAN).</Hint>
         </label>
         <label>
           <span className="req">Certificate No.</span>
           <input value={draft.number} disabled={locked} onChange={(e) => set({ number: e.target.value.toUpperCase() })} />
-          <span className="small">As on the certificate from TRACES.</span>
+          <Hint>As on the certificate from TRACES.</Hint>
         </label>
         <label>
           <span className="req">Section</span>
@@ -155,7 +156,7 @@ export function TdsCertificates(props: { partyId?: number; companyId: number; pa
         <label>
           <span className="req">Rate %</span>
           <input inputMode="decimal" value={draft.rate} disabled={locked} onChange={(e) => set({ rate: e.target.value })} />
-          <span className="small">0 for a nil certificate.</span>
+          <Hint>0 for a nil certificate.</Hint>
         </label>
       </div>
       <div className="row">
@@ -166,12 +167,12 @@ export function TdsCertificates(props: { partyId?: number; companyId: number; pa
         <label>
           <span className="req">Valid To</span>
           <input type="date" value={draft.valid_to} min={draft.valid_from || undefined} disabled={locked} onChange={(e) => set({ valid_to: e.target.value })} />
-          <span className="small">Within one financial year.</span>
+          <Hint>Within one financial year.</Hint>
         </label>
         <label>
           <span className="req">Amount Limit</span>
           <input inputMode="decimal" value={draft.limit} disabled={locked} onChange={(e) => set({ limit: e.target.value })} />
-          <span className="small">Bills (before GST) the lower rate covers.</span>
+          <Hint>Bills (before GST) the lower rate covers.</Hint>
         </label>
         <label>
           Notes

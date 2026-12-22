@@ -19,6 +19,7 @@ import { useItemSearch } from "./ItemSearch";
 import { useReturns } from "./Refresh";
 import { StatementMail } from "./Payables";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry › Accounts › Payment (Sidharth, 2026-12-10, previews mockups/payment-voucher/1-3): money paid to
  * ONE supplier from a bank or cash ledger, set against its open bills (Dr supplier, Cr bank). Pay Now can
@@ -616,14 +617,14 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
                 <label>
                   {`Bank Rate (₹ per ${cur})`}
                   <input className="num" inputMode="decimal" value={bankRate} placeholder="from the bank's advice" onChange={(e) => setBankRate(e.target.value)} />
-                  <span className="small">Needed to Submit. Each bill keeps the rate it was booked at; the difference is exchange gain or loss.</span>
+                  <Hint>Needed to Submit. Each bill keeps the rate it was booked at; the difference is exchange gain or loss.</Hint>
                 </label>
               )}
               {fc && (
                 <label>
                   Bank Charges ₹
                   <input className="num" inputMode="decimal" value={charges} placeholder="0.00" onChange={(e) => setCharges(e.target.value)} />
-                  <span className="small">As on the bank's advice, if any.</span>
+                  <Hint>As on the bank's advice, if any.</Hint>
                 </label>
               )}
               <label>
@@ -650,7 +651,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
                 <label>
                   {mode === "cheque" ? "Cheque No" : "UTR"}
                   <input value={reference} maxLength={40} onChange={(e) => setReference(e.target.value)} />
-                  <span className="small">Not needed to Submit: fill it in once the bank has paid.</span>
+                  <Hint>Not needed to Submit: fill it in once the bank has paid.</Hint>
                 </label>
               )}
               {mode === "cheque" && (
@@ -1379,7 +1380,7 @@ function BankFilePopup({ companyId, onClose }: { companyId: number; onClose: (ma
           <label>
             <span className="req">Payment Date On File</span>
             <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-            <span className="small">"Chq / Trn Date" column</span>
+            <Hint>"Chq / Trn Date" column</Hint>
           </label>
           <label className="check">
             <input type="checkbox" checked={sent} onChange={(e) => setSent(e.target.checked)} /> Show already sent

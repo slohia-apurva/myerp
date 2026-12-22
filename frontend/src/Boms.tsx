@@ -17,6 +17,7 @@ import { dmy, rupees } from "./Reports";
 import { ActionCells, ActionHeads } from "./RowActions";
 import { useUnits } from "./Units";
 import { useKept } from "./Keep";
+import { Hint } from "./Hint";
 
 /** Bills of materials (Masters › BOMs; Sidharth, 2026-11-22, preview 14): what one batch
  * of an item needs. An item can have several versions; exactly one is its Default (★). */
@@ -738,12 +739,12 @@ function BomForm(props: { title: string; bom: BomDetail | null; copyOf: BomDetai
           <label className="wide">
             Packing Notes
             <textarea rows={2} value={packingNotes} onChange={(e) => setPackingNotes(e.target.value)} placeholder="e.g. Pouch 12 µ, 24 pouches a carton, carton taped twice" />
-            <span className="small">Copied onto each Manufacturing Order, where they can be changed; they print on its batch sheet.</span>
+            <Hint>Copied onto each Manufacturing Order, where they can be changed; they print on its batch sheet.</Hint>
           </label>
           <label className="wide">
             Cleaning Notes
             <textarea rows={2} value={cleaningNotes} onChange={(e) => setCleaningNotes(e.target.value)} placeholder="e.g. After flavoured tea: food-grade alcohol wipe of hopper and jaws" />
-            <span className="small">This product's own checks before production, one per line. They follow the company's Pre-Production Cleaning list on each Manufacturing Order.</span>
+            <Hint>This product's own checks before production, one per line. They follow the company's Pre-Production Cleaning list on each Manufacturing Order.</Hint>
           </label>
         </div>
         {jobFor && chosen && !(chosen.item_type === "service" && chosen.delivery_hsn) && (

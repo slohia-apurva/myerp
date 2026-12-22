@@ -31,6 +31,7 @@ import { priceExpired, RateBox, RateSource, useExpiredPrices } from "./RateLock"
 import { ExportLicenceBoxes, ExportLicencePicker, LineLicenceNote, partsOf, useExportLicences, type ExportSummary, type LineLicences, type Part } from "./ExportLicences";
 import { FoldAllBoxes } from "./FoldAll";
 import { OrderExportBox, orderExportRows, type OrderExport } from "./ExportMasters";
+import { Hint } from "./Hint";
 
 /** Entry > Sales > Sales Order: what a customer asked the company for. A draft can be
  * changed; Submit gives it its number and fixes it. Nothing here posts to the books.
@@ -1111,7 +1112,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                     onType={findSalesmen}
                     options={salesmen.filter((s) => s.is_active || String(s.id) === salesman).map((s) => ({ value: String(s.id), label: s.name }))}
                   />
-                  <span className="small">From the customer; you can change it here</span>
+                  <Hint>From the customer; you can change it here</Hint>
                 </label>
                 <label>
                   Transporter
@@ -1125,7 +1126,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                       .filter((t) => t.is_active || String(t.id) === transporter)
                       .map((t) => ({ value: String(t.id), label: t.name }))}
                   />
-                  <span className="small">From the customer; "By Customer" if the customer collects</span>
+                  <Hint>From the customer; "By Customer" if the customer collects</Hint>
                 </label>
                 <label>
                   Customer's PO No
@@ -1154,7 +1155,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                     create={newTerm}
                     options={terms.filter((t) => t.is_active || String(t.id) === term).map((t) => ({ value: String(t.id), label: t.name }))}
                   />
-                  <span className="small">From the customer; you can change it here</span>
+                  <Hint>From the customer; you can change it here</Hint>
                 </label>
                 <label>
                   <span className="req">Despatch From</span>
@@ -1167,7 +1168,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                       .filter((d) => !setup?.branches.find((b) => b.id === d.branch)?.no_stock)
                       .map((d) => ({ value: d.value, label: d.label, hint: d.hint }))}
                   />
-                  <span className="small">A branch, or one area of it. "In Stock" counts only there.</span>
+                  <Hint>A branch, or one area of it. "In Stock" counts only there.</Hint>
                 </label>
               </div>
               {heldLines.length > 0 && (
@@ -1483,7 +1484,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                   create={newTerms}
                   options={(setup?.terms_sets ?? []).filter((t) => t.is_active || String(t.id) === termsSet).map((t) => ({ value: String(t.id), label: t.name }))}
                 />
-                <span className="small">From the customer (its own set), else the company's default. Picking a set brings its text.</span>
+                <Hint>From the customer (its own set), else the company's default. Picking a set brings its text.</Hint>
               </label>
               <label className="wide">
                 Terms for the Customer
@@ -1496,7 +1497,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                   }}
                   placeholder="Delivery, payment and other terms printed on the order"
                 />
-                <span className="small">Change it for this order if needed; a line ending in ":" prints as a heading.</span>
+                <Hint>Change it for this order if needed; a line ending in ":" prints as a heading.</Hint>
               </label>
               <label>
                 Internal Note

@@ -28,6 +28,7 @@ import { GoodsGoingOut, goodsBody, goodsValueOf, ProblemsPopup, type GoodsValue,
 import { ApiError } from "./api";
 import { InvoicePalletLoad, type InvoiceLoad } from "./PalletLoad";
 import { useItemSearch } from "./ItemSearch";
+import { Hint } from "./Hint";
 
 /** Entry > Sales > Sales Invoice: the tax invoice for one or more submitted delivery notes of a
  * customer (Sidharth, 2026-11-20, previews 14a/14b in mockups/sales). Quantities are what the notes
@@ -1656,7 +1657,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                         onType={findTransporters}
                         options={transporters.filter((t) => t.is_active || String(t.id) === transport.transporter).map((t) => ({ value: String(t.id), label: t.name }))}
                       />
-                      <span className="small">From the delivery note; "By Customer" if the customer collects</span>
+                      <Hint>From the delivery note; "By Customer" if the customer collects</Hint>
                     </label>
                     <label>
                       Mode
@@ -1680,7 +1681,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                     <label>
                       LR / Docket No
                       <input value={transport.lr_no} maxLength={40} onChange={(e) => setT({ lr_no: e.target.value })} />
-                      <span className="small">With a transporter, this is the number its tracking follows</span>
+                      <Hint>With a transporter, this is the number its tracking follows</Hint>
                     </label>
                     <label>
                       LR Date
@@ -1689,7 +1690,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                     <label>
                       Dispatched On
                       <input type="date" value={transport.dispatched_on} onChange={(e) => setT({ dispatched_on: e.target.value })} />
-                      <span className="small">The day the goods left</span>
+                      <Hint>The day the goods left</Hint>
                     </label>
                     <label>
                       Freight
@@ -1698,7 +1699,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                     <label>
                       Freight Amount ₹
                       <input className="num" inputMode="decimal" value={transport.freight_amount} placeholder="0.00" onChange={(e) => setT({ freight_amount: e.target.value.replace(/[^\d.]/g, "") })} />
-                      <span className="small">What the transporter charges; filled from its API where it gives it</span>
+                      <Hint>What the transporter charges; filled from its API where it gives it</Hint>
                     </label>
                   </div>
                   {submitted && (
@@ -2218,7 +2219,7 @@ function ExportDetailsBox({
           <label>
             Export Type
             <input value="Under LUT (no IGST)" readOnly />
-            <span className="small">An overseas customer's invoice carries no GST</span>
+            <Hint>An overseas customer's invoice carries no GST</Hint>
           </label>
           <label>
             <span className="req">Currency</span>
@@ -2227,7 +2228,7 @@ function ExportDetailsBox({
           <label>
             <span className="req">Exchange Rate ₹</span>
             <input value={f.rate} inputMode="decimal" onChange={(e) => set({ rate: e.target.value })} />
-            <span className="small">Customs notified rate on the invoice date</span>
+            <Hint>Customs notified rate on the invoice date</Hint>
           </label>
           <label>
             Terms
@@ -2255,7 +2256,7 @@ function ExportDetailsBox({
               <label>
                 Shipping Bill No
                 <input value={f.shipping_bill_no} maxLength={20} inputMode="numeric" onChange={(e) => set({ shipping_bill_no: e.target.value })} />
-                <span className="small">With it the export counts on its licences</span>
+                <Hint>With it the export counts on its licences</Hint>
               </label>
               <label>
                 Shipping Bill Date
@@ -2382,7 +2383,7 @@ function ShipmentFields({ value: v, onChange: set }: { value: ExportShipment; on
           options={partyOptions(agents.items, v.customs_agent, v.customs_agent_name)}
           onChange={(x) => set({ customs_agent: x ? Number(x) : null, customs_agent_name: agents.items.find((p) => String(p.id) === x)?.name ?? "" })}
         />
-        <span className="small">Suppliers ticked "Customs Agent" under Exports</span>
+        <Hint>Suppliers ticked "Customs Agent" under Exports</Hint>
       </label>
       <label>
         Freight Forwarder
@@ -2402,7 +2403,7 @@ function ShipmentFields({ value: v, onChange: set }: { value: ExportShipment; on
       <label>
         Advance Received
         <input className="num" inputMode="decimal" value={v.advance_received ?? ""} onChange={(e) => set({ advance_received: e.target.value })} />
-        <span className="small">In the invoice's currency; the bank letter asks for the rest</span>
+        <Hint>In the invoice's currency; the bank letter asks for the rest</Hint>
       </label>
       <label>
         Advance Date

@@ -10,6 +10,7 @@ import { SignIn } from "./Login";
 import { HelpPage } from "./help/Help";
 import { FormPage } from "./Master";
 import { Pager, type Paged } from "./Pager";
+import { Hint } from "./Hint";
 
 /**
  * The Owner Console (Sidharth, 2026-12-01): for the MyERP software owner, at #/owner.
@@ -1099,7 +1100,7 @@ function AddCustomer() {
           <label>
             <span className="req">Start Date</span>
             <input required type="date" {...field("start_date")} />
-            <span className="small">The day the customer starts on MyERP. Monthly or yearly billing will count from here.</span>
+            <Hint>The day the customer starts on MyERP. Monthly or yearly billing will count from here.</Hint>
           </label>
         </div>
       </Section>
@@ -1129,7 +1130,7 @@ function AddCustomer() {
           <label>
             Billing Email
             <input type="email" {...field("billing_email")} />
-            <span className="small">MyERP's own invoices go here.</span>
+            <Hint>MyERP's own invoices go here.</Hint>
           </label>
           <label className="wide">
             <span className="req">Address</span>
@@ -1138,7 +1139,7 @@ function AddCustomer() {
           <label>
             <span className="req">PIN Code</span>
             <input required inputMode="numeric" maxLength={6} {...field("pincode")} />
-            <span className="small">City and state come from the central PIN list when the PIN is in it.</span>
+            <Hint>City and state come from the central PIN list when the PIN is in it.</Hint>
           </label>
           <label>
             City
@@ -1163,7 +1164,7 @@ function AddCustomer() {
           <label>
             <span className="req">Mobile</span>
             <input required type="tel" {...field("contact_mobile")} />
-            <span className="small">10-digit Indian mobile; +country code for others.</span>
+            <Hint>10-digit Indian mobile; +country code for others.</Hint>
           </label>
           <label className="check">
             <input type="checkbox" checked={sameOwner} onChange={(e) => setSameOwner(e.target.checked)} />

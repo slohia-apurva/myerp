@@ -15,6 +15,7 @@ import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry › Quality › Quality Inspection (Sidharth, 2026-12-12, preview 3 in
  * mockups/quality-receiving): a submitted Goods Receipt makes one draft per batch of an item whose
@@ -650,7 +651,7 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
                     empty="Not given"
                     options={RESULTS.filter((r) => r.value !== "some" || (q.batch && packages.length > 1))}
                   />
-                  <span className="small">Pass releases the batch for picking and issue; rejected goods are held, Purchase is told and a draft Purchase Return is made.</span>
+                  <Hint>Pass releases the batch for picking and issue; rejected goods are held, Purchase is told and a draft Purchase Return is made.</Hint>
                 </label>
                 {result === "some" && (
                   <div className="wide">

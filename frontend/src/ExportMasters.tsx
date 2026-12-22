@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { Combobox } from "./Combobox";
 import { RequestAdditionLink } from "./RequestAddition";
+import { Hint } from "./Hint";
 
 /** Export fields in the masters (Sidharth, 2026-12-17, mockups/export-docs/1). */
 
@@ -152,7 +153,7 @@ export function ExportBox(props: { party: PartyExport; onChange: (change: PartyE
         <label>
           Place
           <input value={p.incoterm_place ?? ""} placeholder="Hamburg" maxLength={60} onChange={(e) => set({ incoterm_place: e.target.value })} />
-          <span className="small">Printed after the term: "CIF Hamburg".</span>
+          <Hint>Printed after the term: "CIF Hamburg".</Hint>
         </label>
       </div>
       <div className="row">
@@ -208,7 +209,7 @@ export function ExportBox(props: { party: PartyExport; onChange: (change: PartyE
         <label>
           Consignee On Bill Of Lading
           <input value={p.bl_consignee ?? ""} placeholder="The buyer" maxLength={150} onChange={(e) => set({ bl_consignee: e.target.value })} />
-          <span className="small">Blank: the buyer. For D/P or LC often "To Order of" the buyer's bank.</span>
+          <Hint>Blank: the buyer. For D/P or LC often "To Order of" the buyer's bank.</Hint>
         </label>
         <label>
           Original Bills Of Lading
@@ -219,7 +220,7 @@ export function ExportBox(props: { party: PartyExport; onChange: (change: PartyE
         <label>
           Buyer's Bank
           <textarea rows={3} value={p.buyer_bank ?? ""} placeholder="Name and address" onChange={(e) => set({ buyer_bank: e.target.value })} />
-          <span className="small">Where our bank sends the documents for D/P or D/A.</span>
+          <Hint>Where our bank sends the documents for D/P or D/A.</Hint>
         </label>
         <label>
           Buyer's Bank SWIFT
@@ -343,7 +344,7 @@ export function OrderExportBox(props: {
         <label>
           Currency
           <input value={props.currency} disabled />
-          <span className="small">The customer's currency (Export box). Rates on the lines are typed in it.</span>
+          <Hint>The customer's currency (Export box). Rates on the lines are typed in it.</Hint>
         </label>
         <label>
           Booking Rate ₹ <span className="req-star">*</span>
@@ -411,7 +412,7 @@ export function OrderExportBox(props: {
         <label>
           Shipment By
           <input type="date" value={d.shipment_by ?? ""} onChange={(e) => set({ shipment_by: e.target.value })} />
-          <span className="small">Blank: the delivery date.</span>
+          <Hint>Blank: the delivery date.</Hint>
         </label>
         <label>
           Mode
@@ -426,7 +427,7 @@ export function OrderExportBox(props: {
         <label>
           Freight (est.) {props.currency}
           <input className="num" inputMode="decimal" value={d.freight ?? ""} onChange={(e) => set({ freight: e.target.value })} />
-          <span className="small">Part of the price on CIF or CFR; printed "of which".</span>
+          <Hint>Part of the price on CIF or CFR; printed "of which".</Hint>
         </label>
         <label>
           Insurance (est.) {props.currency}

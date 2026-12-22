@@ -21,6 +21,7 @@ import { billOnlyTaxable, BillOnlyLinesTable } from "./BillOnlyLines";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry > Purchase > Debit Note (Sidharth, 2026-11-15, preview 75): goods sent back on a
  * Purchase Return, debited against the supplier's bill at the bill's rate and GST. Submit
@@ -597,7 +598,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
               <label>
                 Supplier's Credit Note No
                 <input value={supNo} maxLength={40} onChange={(e) => setSupNo(e.target.value)} />
-                <span className="small">If the supplier sends a credit note for it</span>
+                <Hint>If the supplier sends a credit note for it</Hint>
               </label>
               <label>
                 Supplier's Credit Note Date

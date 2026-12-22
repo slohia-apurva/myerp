@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Combobox } from "./Combobox";
 import { Fold } from "./Master";
+import { Hint } from "./Hint";
 
 /** Pallet Load on the Delivery Note (Sidharth, 2026-12-09, preview
  * mockups/pallet-load/2). Bins, batches and packages are chosen on the lines as
@@ -208,7 +209,7 @@ export function PalletLoadBox(props: {
           <label>
             Pallet Weight Kg
             <input className="num" inputMode="decimal" value={palletKg} onChange={(e) => onChange?.(rows, e.target.value)} />
-            <span className="small">The empty pallet's own weight, added to each pallet's gross</span>
+            <Hint>The empty pallet's own weight, added to each pallet's gross</Hint>
           </label>
         </div>
       ) : (
@@ -434,7 +435,7 @@ export function InvoicePalletLoad(props: { load: InvoiceLoad; edit: boolean; onS
                   setDirty(true);
                 }}
               />
-              <span className="small">The empty pallet's own weight, added to each pallet's gross</span>
+              <Hint>The empty pallet's own weight, added to each pallet's gross</Hint>
             </label>
           )}
         </div>

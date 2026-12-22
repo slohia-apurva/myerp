@@ -15,6 +15,7 @@ import { useKept } from "./Keep";
 import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { useOnReturn } from "./Refresh";
 import { unitLabel, useUnits } from "./Units";
+import { Hint } from "./Hint";
 
 /** Masters › ImExp › Advance Licences (Sidharth, 2026-12-07, previews
  * mockups/advance-licence/1 and 3): each licence with the imports it allows duty free,
@@ -865,7 +866,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           <label>
             <span className="req">Licence No</span>
             <input required autoFocus maxLength={12} inputMode="numeric" value={number} onChange={(e) => setNumber(e.target.value)} />
-            <span className="small">The 10 digits on the licence</span>
+            <Hint>The 10 digits on the licence</Hint>
           </label>
           <label>
             <span className="req">Licence Date</span>
@@ -882,12 +883,12 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           <label>
             Amendment No
             <input value={amendmentNo} maxLength={10} onChange={(e) => setAmendmentNo(e.target.value)} />
-            <span className="small">The last amendment sheet applied</span>
+            <Hint>The last amendment sheet applied</Hint>
           </label>
           <label>
             <span className="req">Port Of Registration</span>
             <input required value={port} maxLength={6} placeholder="INCCU1" onChange={(e) => setPort(e.target.value.toUpperCase())} />
-            <span className="small">Bills of entry under the licence are filed at this port</span>
+            <Hint>Bills of entry under the licence are filed at this port</Hint>
           </label>
           <label>
             <span className="req">Type Of Norm</span>
@@ -906,12 +907,12 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           <label>
             Export Rate (1 {currency || "USD"})
             <input inputMode="decimal" value={exportRate} onChange={(e) => setExportRate(e.target.value)} />
-            <span className="small">"Foreign Exchange Export Rate" on the licence</span>
+            <Hint>"Foreign Exchange Export Rate" on the licence</Hint>
           </label>
           <label>
             Import Rate (1 {currency || "USD"})
             <input inputMode="decimal" value={importRate} onChange={(e) => setImportRate(e.target.value)} />
-            <span className="small">"Foreign Exchange Import Rate" on the licence</span>
+            <Hint>"Foreign Exchange Import Rate" on the licence</Hint>
           </label>
           <label>
             <span className="req">Import Valid Till</span>
@@ -1080,14 +1081,14 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           <label>
             Status
             <Combobox ariaLabel="Status" value={status} onChange={(v) => setStatus(v || "open")} options={STATUSES} />
-            <span className="small">"Imports Done" and "Export Done" show by themselves while it is open</span>
+            <Hint>"Imports Done" and "Export Done" show by themselves while it is open</Hint>
           </label>
           {(status === "closing_applied" || status === "closed") && (
             <>
               <label>
                 <span className="req">Closing Applied On</span>
                 <input type="date" required={status === "closing_applied"} value={appliedOn} onChange={(e) => setAppliedOn(e.target.value)} />
-                <span className="small">The EODC application</span>
+                <Hint>The EODC application</Hint>
               </label>
               <label>
                 Closing File No
@@ -1100,7 +1101,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
               <label>
                 <span className="req">Closed On</span>
                 <input type="date" required value={closedOn} onChange={(e) => setClosedOn(e.target.value)} />
-                <span className="small">The date of the closing letter (EODC)</span>
+                <Hint>The date of the closing letter (EODC)</Hint>
               </label>
               <label>
                 Closing Letter No

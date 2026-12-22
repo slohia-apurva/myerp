@@ -5,6 +5,7 @@ import { PageHeader, Section } from "./Brand";
 import { closeThisTab } from "./Create";
 import { Combobox } from "./Combobox";
 import { FormPage } from "./Master";
+import { Hint } from "./Hint";
 
 /** Masters › Mail › Collection Schedule (Sidharth, 2026-12-19, preview collection-agent/3): the
  * Collection Agent's mails to customers with money due. Steps count from the due date of each
@@ -212,12 +213,12 @@ export function CollectionSchedulePage({ session, companyId }: { session: Signed
           <label>
             Send At
             <Combobox ariaLabel="Send At" value={String(s.send_hour)} options={HOURS} onChange={(v) => set({ send_hour: Number(v) })} />
-            <span className="small">Checked once a day.</span>
+            <Hint>Checked once a day.</Hint>
           </label>
           <label>
             Leave Out Due Below ₹
             <input inputMode="decimal" value={s.min_due} onChange={(e) => set({ min_due: e.target.value.replace(/[^\d.]/g, "") })} />
-            <span className="small">After any advance the customer has with us.</span>
+            <Hint>After any advance the customer has with us.</Hint>
           </label>
           <div>
             <span className="fact-label">Copy To</span>

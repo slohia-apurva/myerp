@@ -14,6 +14,7 @@ import { useItemSearch } from "./ItemSearch";
 import { useColumns } from "./Columns";
 import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useKept } from "./Keep";
+import { Hint } from "./Hint";
 
 /** People (Sidharth, 2026-11-16, preview 83; "Stores" added 2026-11-17, preview 88): the
  * people who sell to customers, buy from suppliers or receive goods in the stores, with or
@@ -430,7 +431,7 @@ function PersonForm(props: {
               options={users.map((u) => ({ value: String(u.id), label: u.name }))}
               onChange={(v) => setUser(v ? Number(v) : null)}
             />
-            <span className="small">Only if this person also signs in to MyERP</span>
+            <Hint>Only if this person also signs in to MyERP</Hint>
           </label>
           <label>
             Notes

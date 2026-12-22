@@ -16,6 +16,7 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry › Accounts › TDS Payment (Sidharth, 2026-12-12, preview mockups/tds-payments/1): the month's
  * TDS paid to the government. Each section's "Deducted" comes from its "TDS Payable <section>" ledger,
@@ -434,7 +435,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
                     setMonth(e.target.value);
                   }}
                 />
-                <span className="small">The month the TDS was deducted in.</span>
+                <Hint>The month the TDS was deducted in.</Hint>
               </label>
               <label>
                 <span className="req">Pay Date</span>
@@ -447,7 +448,7 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
               <label>
                 Interest ₹
                 <input type="number" min="0" step="0.01" value={interest} onChange={(e) => setInterest(e.target.value)} placeholder="0.00" />
-                <span className="small">For paying late, if any; booked to "Interest on Late TDS".</span>
+                <Hint>For paying late, if any; booked to "Interest on Late TDS".</Hint>
               </label>
               <label className="wide">
                 Narration

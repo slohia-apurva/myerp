@@ -14,6 +14,7 @@ import { useColumns } from "./Columns";
 import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useKept } from "./Keep";
 import { CONTACT_KINDS } from "./Parties";
+import { Hint } from "./Hint";
 
 /** One party a contact is linked to, with the party's ledgers (to open it). */
 export type ContactParty = {
@@ -509,7 +510,7 @@ function ContactForm(props: { title: string; contact: Contact | null; startName?
           <label>
             Phone
             <input value={phone} inputMode="tel" maxLength={20} disabled={props.readOnly} onChange={(e) => setPhone(e.target.value)} />
-            <span className="small">No other contact may have this phone</span>
+            <Hint>No other contact may have this phone</Hint>
           </label>
           <label>
             Email
@@ -518,7 +519,7 @@ function ContactForm(props: { title: string; contact: Contact | null; startName?
           <label>
             Other Phone
             <input value={otherPhone} inputMode="tel" maxLength={20} disabled={props.readOnly} onChange={(e) => setOtherPhone(e.target.value)} />
-            <span className="small">An office line; may be shared</span>
+            <Hint>An office line; may be shared</Hint>
           </label>
           <label>
             Notes

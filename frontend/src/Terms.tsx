@@ -13,6 +13,7 @@ import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { ColumnSearch } from "./ColumnSearch";
 import { useOnReturn } from "./Refresh";
 import { useKept } from "./Keep";
+import { Hint } from "./Hint";
 
 /** Terms and conditions: named sets of the terms printed on orders, for purchase or sales. */
 export type TermsSet = {
@@ -348,7 +349,7 @@ function TermsForm(props: {
             placeholder={"Delivery:\nGoods to reach our store within the delivery date.\nInvoices:\nOriginal bills to come with the material."}
             onChange={(e) => setText(e.target.value)}
           />
-          <span className="small">One term per line. A line ending in ":" prints as a heading over the terms below it.</span>
+          <Hint>One term per line. A line ending in ":" prints as a heading over the terms below it.</Hint>
         </label>
       </Section>
       <Section title="Default For">

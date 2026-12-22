@@ -16,6 +16,7 @@ import { useColumns } from "./Columns";
 import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useOnReturn } from "./Refresh";
 import { useKept } from "./Keep";
+import { Hint } from "./Hint";
 
 type Account = CourierAccount & { lock?: LockInfo; preferred_by?: number };
 
@@ -468,7 +469,7 @@ function AccountForm(props: {
                   .map((c) => ({ value: String(c.id), label: c.name, hint: c.kind_label }))}
               />
             </Locked>
-            <span className="small">Leave empty if it is not there.</span>
+            <Hint>Leave empty if it is not there.</Hint>
           </label>
           <label>
             Service
@@ -490,7 +491,7 @@ function AccountForm(props: {
               placeholder="Anything that helps us add this transporter to the list, such as its website or the routes you use"
               onChange={(e) => setForCentral(e.target.value)}
             />
-            <span className="small">The MyERP team sees this transporter and can add it to the list for everyone.</span>
+            <Hint>The MyERP team sees this transporter and can add it to the list for everyone.</Hint>
           </label>
         )}
       </Section>

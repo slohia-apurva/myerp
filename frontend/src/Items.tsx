@@ -31,6 +31,7 @@ import { ShareWith } from "./ShareWith";
 import { STOCK_COST } from "./StockCost";
 import { setupFixHref, type SetupFix } from "./SetupFix";
 import { FoldAll, FoldAllBoxes, useSectionsOpen } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Items: one catalogue for every company in the group, each item with its chain of units. */
 export type ItemUnit = {
@@ -1961,12 +1962,12 @@ function ItemForm(props: {
                     onType={typeSupplier}
                     options={suppliers.map((x) => ({ value: String(x.id), label: x.vendor_number ? `${x.name} (${x.vendor_number})` : x.name }))}
                   />
-                  <span className="small">The stock check buys a shortage from this supplier, at its Supplier Prices.</span>
+                  <Hint>The stock check buys a shortage from this supplier, at its Supplier Prices.</Hint>
                 </label>
                 <label>
                   Lead Time In Days
                   <input className="num" inputMode="numeric" value={leadTime} onChange={(e) => setLeadTime(e.target.value)} />
-                  <span className="small">The supplier's delivery time.</span>
+                  <Hint>The supplier's delivery time.</Hint>
                 </label>
                 <label>
                   Default Purchase Unit
@@ -1975,13 +1976,13 @@ function ItemForm(props: {
                 <label>
                   TDS Section
                   <TdsSectionPicker value={tdsSection} onChange={setTdsSection} empty={type === "service" ? "None" : "None: 194Q when the company deducts it"} />
-                  <span className="small">e.g. 194C for an Annual Maintenance (AMC). Goods usually leave it empty.</span>
+                  <Hint>e.g. 194C for an Annual Maintenance (AMC). Goods usually leave it empty.</Hint>
                 </label>
               </div>
               <label className="wide">
                 Purchase Description
                 <textarea rows={5} maxLength={5000} value={buyText} onChange={(e) => setBuyText(e.target.value)} />
-                <span className="small">The wording suppliers see for this item on purchase orders. Plain text: on print it shows smaller, under the item name.</span>
+                <Hint>The wording suppliers see for this item on purchase orders. Plain text: on print it shows smaller, under the item name.</Hint>
               </label>
               <div className="item-switches wide">
                 <label className="check">
@@ -2006,10 +2007,10 @@ function ItemForm(props: {
                     <label>
                       Reverse Charge
                       <Combobox value={reverseCharge} onChange={setReverseCharge} empty="No" options={REVERSE_CHARGES.filter(([v]) => v).map(([value, label]) => ({ value, label }))} />
-                      <span className="small">
+                      <Hint>
                         Whether we pay this service's GST to the government instead of the supplier: goods transport (unless the transporter charges GST himself),
                         legal fees, security services from a non-company, services bought from abroad.
-                      </span>
+                      </Hint>
                     </label>
                     {reverseCharge && (
                       <label>
@@ -2022,7 +2023,7 @@ function ItemForm(props: {
                             { value: "no", label: "Cannot be claimed (add to cost)" },
                           ]}
                         />
-                        <span className="small">When it cannot be claimed, the GST paid is added to the expense.</span>
+                        <Hint>When it cannot be claimed, the GST paid is added to the expense.</Hint>
                       </label>
                     )}
                 </div>
@@ -2111,12 +2112,12 @@ function ItemForm(props: {
               <label className="wide">
                 Sales Description
                 <textarea rows={5} maxLength={5000} value={salesText} onChange={(e) => setSalesText(e.target.value)} />
-                <span className="small">The wording customers see for this item on quotations, orders and sales bills. Plain text: on print it shows smaller, under the item name.</span>
+                <Hint>The wording customers see for this item on quotations, orders and sales bills. Plain text: on print it shows smaller, under the item name.</Hint>
               </label>
               <label className="wide">
                 Export Description
                 <textarea rows={2} maxLength={5000} value={exportText} onChange={(e) => setExportText(e.target.value)} />
-                <span className="small">The wording for customs on export invoices and packing lists, e.g. "Indian Black Tea (Assam CTC) in 2 g paper tubes". Blank: the sales name.</span>
+                <Hint>The wording for customs on export invoices and packing lists, e.g. "Indian Black Tea (Assam CTC) in 2 g paper tubes". Blank: the sales name.</Hint>
               </label>
               <div className="item-switches wide">
                 <label className="check">
@@ -2151,7 +2152,7 @@ function ItemForm(props: {
                     onType={typeReportCustomer}
                     options={reportCustomers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
                   />
-                  <span className="small">The customer this item is packed for (white label). Their "Customer Item Stock Report" lists it. Nothing in buying, costing or sales changes.</span>
+                  <Hint>The customer this item is packed for (white label). Their "Customer Item Stock Report" lists it. Nothing in buying, costing or sales changes.</Hint>
                 </label>
               </div>
             </div>
@@ -2175,16 +2176,16 @@ function ItemForm(props: {
                         hint: x.customer_name ?? undefined,
                       }))}
                     />
-                    <span className="small">
+                    <Hint>
                       We buy this item for the customer, bill it and keep their share at our factory as their own stock (CA Stock). Pick their own item (Main Fulfilment "Customer Provided", same stock unit). Anything bought over the order stays our own stock for later sale. Bag labels and prints show both codes.
-                    </span>
+                    </Hint>
                   </label>
                 </div>
                 <div className="item-cols wide">
                   <label>
                     Customer
                     <input readOnly disabled value={heldAs ? (theirItems.find((x) => String(x.id) === heldAs)?.customer_name ?? from?.customer_item_customer ?? "") : ""} />
-                    <span className="small">Comes from the CA Item.</span>
+                    <Hint>Comes from the CA Item.</Hint>
                   </label>
                 </div>
               </div>
@@ -2266,7 +2267,7 @@ function ItemForm(props: {
               <label>
                 Best Before
                 <input className="num" inputMode="numeric" value={bestBefore} onChange={(e) => setBestBefore(e.target.value)} />
-                <span className="small">Counted from the manufacturing date.</span>
+                <Hint>Counted from the manufacturing date.</Hint>
               </label>
               <label>
                 Best Before In
@@ -2286,12 +2287,12 @@ function ItemForm(props: {
               <label>
                 USP
                 <input maxLength={60} placeholder="Rs. 1.65/g" value={usp} onChange={(e) => setUsp(e.target.value)} />
-                <span className="small">Unit Selling Price, printed as typed.</span>
+                <Hint>Unit Selling Price, printed as typed.</Hint>
               </label>
               <label>
                 Retention Sample Qty
                 <input className="num" inputMode="decimal" value={retention} onChange={(e) => setRetention(e.target.value)} />
-                <span className="small">In the default unit. A Manufacturing Order made for a shortage adds it when the item has no Max Stock or Min Order Qty.</span>
+                <Hint>In the default unit. A Manufacturing Order made for a shortage adds it when the item has no Max Stock or Min Order Qty.</Hint>
               </label>
             </div>
           </Section>
@@ -2311,7 +2312,7 @@ function ItemForm(props: {
                     onType={typeCustomer}
                       options={customers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
                     />
-                    <span className="small">Whose goods these are: counted, never valued. Every BOM, Manufacturing Order and Stock Receipt or Delivery takes the customer from here.</span>
+                    <Hint>Whose goods these are: counted, never valued. Every BOM, Manufacturing Order and Stock Receipt or Delivery takes the customer from here.</Hint>
                   </label>
               </div>
             </div>
@@ -2434,7 +2435,7 @@ function ItemForm(props: {
                   ) : (
                     <input readOnly value={from?.qc_check_list_name || (groupCheckList ? `From Item Group: ${groupCheckList}` : "None set yet")} />
                   )}
-                  <span className="small">Leave empty to use the Item Group's list; pick one to use the item's own (Masters › Quality Check Lists).</span>
+                  <Hint>Leave empty to use the Item Group's list; pick one to use the item's own (Masters › Quality Check Lists).</Hint>
                 </label>
               )}
               <p className="small">
@@ -2448,7 +2449,7 @@ function ItemForm(props: {
               <label>
                 Minimum Order Qty
                 <input className="num" inputMode="decimal" value={minOrder} onChange={(e) => setMinOrder(e.target.value)} />
-                <span className="small">Suggested purchases and manufacturing orders are rounded up to this. In the item's default unit.</span>
+                <Hint>Suggested purchases and manufacturing orders are rounded up to this. In the item's default unit.</Hint>
               </label>
             </div>
           </Section>

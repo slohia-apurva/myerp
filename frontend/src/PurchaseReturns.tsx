@@ -21,6 +21,7 @@ import { useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections, draftOr, openDraft, useSavedDrafts } from "./Connections";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry > Purchase > Purchase Return (Sidharth, 2026-11-15, preview 74): goods sent back
  * to the supplier against a goods receipt. Submit takes them out of the bin they were put
@@ -568,7 +569,7 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
               <label>
                 E-way Bill No
                 <input value={ewayNo} maxLength={20} onChange={(e) => setEwayNo(e.target.value)} />
-                <span className="small">Needed only above ₹50,000 of goods</span>
+                <Hint>Needed only above ₹50,000 of goods</Hint>
               </label>
             </div>
           </Fold>

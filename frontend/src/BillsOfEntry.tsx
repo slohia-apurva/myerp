@@ -19,6 +19,7 @@ import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { CostFollowed, StockEntries } from "./StockEntries";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry › Purchase › Bill of Entry (Sidharth, 2026-12-04, previews mockups/bill-of-entry/1-2): the customs
  * bill of entry of an import goods receipt. Its duties (BCD, SWS, other) go onto the cost of the batches still
@@ -916,7 +917,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
               <label>
                 <span className="req">Bill of Entry Date</span>
                 <input type="date" value={boeDate} onChange={(e) => setBoeDate(e.target.value)} />
-                <span className="small">The entries are dated on it</span>
+                <Hint>The entries are dated on it</Hint>
               </label>
               <label>
                 <span className="req">Port Code</span>
@@ -942,12 +943,12 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                   <label>
                     <span className="req">Bonded Warehouse</span>
                     <input value={warehouse} maxLength={120} onChange={(e) => setWarehouse(e.target.value)} placeholder="Code and name, e.g. CCU-WH-017 Balmer Lawrie CFS" />
-                    <span className="small">As on the bill of entry</span>
+                    <Hint>As on the bill of entry</Hint>
                   </label>
                   <label>
                     Warehousing Period Ends
                     <input type="date" value={bondEnds} onChange={(e) => setBondEnds(e.target.value)} />
-                    <span className="small">Left blank: one year from the bill of entry date. Change it if customs extends the period</span>
+                    <Hint>Left blank: one year from the bill of entry date. Change it if customs extends the period</Hint>
                   </label>
                 </>
               ) : (
@@ -975,27 +976,27 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                   <label>
                     Freight %
                     <input inputMode="decimal" value={charges.freight} onChange={(e) => charge({ freight: e.target.value, freightAmt: "" })} />
-                    <span className="small">When the bill of entry gives freight as a % (customs take 20% when the actual freight is not known)</span>
+                    <Hint>When the bill of entry gives freight as a % (customs take 20% when the actual freight is not known)</Hint>
                   </label>
                   <label>
                     Freight ({currency})
                     <input inputMode="decimal" value={charges.freightAmt} onChange={(e) => charge({ freightAmt: e.target.value, freight: "" })} />
-                    <span className="small">Or as an amount, as printed under "2.FREIGHT"</span>
+                    <Hint>Or as an amount, as printed under "2.FREIGHT"</Hint>
                   </label>
                   <label>
                     Insurance %
                     <input inputMode="decimal" value={charges.insurance} onChange={(e) => charge({ insurance: e.target.value, insuranceAmt: "" })} />
-                    <span className="small">Of the invoice value and misc charges (customs take 1.125% when not known)</span>
+                    <Hint>Of the invoice value and misc charges (customs take 1.125% when not known)</Hint>
                   </label>
                   <label>
                     Insurance ({currency})
                     <input inputMode="decimal" value={charges.insuranceAmt} onChange={(e) => charge({ insuranceAmt: e.target.value, insurance: "" })} />
-                    <span className="small">Or as an amount</span>
+                    <Hint>Or as an amount</Hint>
                   </label>
                   <label>
                     Misc Charges ({currency})
                     <input inputMode="decimal" value={charges.misc} onChange={(e) => charge({ misc: e.target.value })} />
-                    <span className="small">As printed under "13.MISC CHARGE": added to the invoice value</span>
+                    <Hint>As printed under "13.MISC CHARGE": added to the invoice value</Hint>
                   </label>
                 </>
               )}
@@ -1017,7 +1018,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                     create={props.mayAddMasters ? creatable("ledger", `companies/${companyId}/ledgers`, () => setAgain((n) => n + 1)) : undefined}
                     ariaLabel="CHA"
                   />
-                  <span className="small">The CHA's ledger is credited with the duty and IGST</span>
+                  <Hint>The CHA's ledger is credited with the duty and IGST</Hint>
                 </label>
               )}
               {!into && (
@@ -1025,7 +1026,7 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                   <label>
                     Duty Challan No
                     <input value={challanNo} maxLength={30} onChange={(e) => setChallanNo(e.target.value)} />
-                    <span className="small">The ICEGATE challan the duty was paid by: "Payment Details" on the bill of entry</span>
+                    <Hint>The ICEGATE challan the duty was paid by: "Payment Details" on the bill of entry</Hint>
                   </label>
                   <label>
                     Duty Paid On

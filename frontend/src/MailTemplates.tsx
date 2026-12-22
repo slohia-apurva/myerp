@@ -12,6 +12,7 @@ import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { ColumnSearch } from "./ColumnSearch";
 import { useOnReturn } from "./Refresh";
 import { useKept } from "./Keep";
+import { Hint } from "./Hint";
 
 /** Mail Templates (Sidharth, 2026-11-27): the wording of the mails "Email Supplier"
  * sends, one list for every company in the group. */
@@ -318,7 +319,7 @@ function TemplateForm(props: {
               onChange={setUsedFor}
               options={props.uses.map((u) => ({ value: u.value, label: u.label }))}
             />
-            <span className="small">Decides which lines the mail's grid shows and when the template is offered.</span>
+            <Hint>Decides which lines the mail's grid shows and when the template is offered.</Hint>
           </label>
           <label className="wide">
             <span className="req">Subject</span>

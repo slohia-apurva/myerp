@@ -12,6 +12,7 @@ import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { ColumnSearch } from "./ColumnSearch";
 import { useOnReturn } from "./Refresh";
 import { useKept } from "./Keep";
+import { Hint } from "./Hint";
 
 /** Masters > ImExp > Export Declarations (Sidharth, 2026-12-17, previews
  * mockups/export-docs/8-9): our own wording, written once, with blanks such as
@@ -375,7 +376,7 @@ function DeclarationForm(props: {
             <label>
               <span className="req">Countries</span>
               <textarea rows={3} value={countries} placeholder={"France\nItaly"} onChange={(e) => setCountries(e.target.value)} />
-              <span className="small">One per line, as the customer's country reads</span>
+              <Hint>One per line, as the customer's country reads</Hint>
             </label>
           )}
         </div>

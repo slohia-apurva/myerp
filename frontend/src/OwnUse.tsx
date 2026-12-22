@@ -19,6 +19,7 @@ import { LedgerPosting, MissingLedgersPopup, missingLedgersOf, type MissingLedge
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry > Stock > Own Use: our own stock used inside the company, for the office, canteen,
  * maintenance, R&D, or damaged and thrown away (Sidharth, 2026-11-22, preview 9c in
@@ -451,7 +452,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                 <label>
                   Area
                   <Combobox value={fields.area} onChange={(v) => set({ area: v })} empty="Whole branch" options={(branch?.areas ?? []).filter((a) => a.is_active || String(a.id) === fields.area).map((a) => ({ value: String(a.id), label: a.name }))} />
-                  <span className="small">Bins and batches are picked from here (earliest expiry first)</span>
+                  <Hint>Bins and batches are picked from here (earliest expiry first)</Hint>
                 </label>
                 <label>
                   <span className="req">Date</span>

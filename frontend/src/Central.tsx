@@ -6,6 +6,7 @@ import { ErrorNote } from "./ErrorNote";
 import { usePrintMenu } from "./Exchange";
 import { ActiveButton } from "./RowActions";
 import type { AdditionRequest } from "./RequestAddition";
+import { Hint } from "./Hint";
 
 type Info = {
   tables: {
@@ -1089,10 +1090,10 @@ function LoadLists() {
             accept=".csv,.tsv,.txt,.xlsx"
             onChange={(e) => choose("hsn", e.target.files?.[0])}
           />
-          <span className="small">
+          <Hint>
             An Excel, CSV or tab-separated file with the code in the first column and the description in the second (every sheet
             of an Excel file is read). New codes are added and descriptions of existing ones refreshed.
-          </span>
+          </Hint>
         </label>
         <label>
           PIN codes and a courier's coverage
@@ -1109,10 +1110,10 @@ function LoadLists() {
             accept=".csv"
             onChange={(e) => choose("pins", e.target.files?.[0])}
           />
-          <span className="small">
+          <Hint>
             The courier's serviceability CSV (Pin, Facility City, Facility State, ODA…). PIN codes we lack are added and that
             courier's earlier coverage is replaced by the file's.
-          </span>
+          </Hint>
         </label>
       </div>
       <ErrorNote error={error} />
