@@ -228,7 +228,9 @@ export const MANUAL: Chapter[] = [
           "Goods Receipt", "Purchase Invoice", "Purchase Return", "Debit Note",
           "Sales Order", "Pick List", "Delivery Note", "Sales Invoice", "Credit
           Note", "Manufacturing Order", "Stock Transfer", "Stock Receipt",
-          "Stock Delivery", "Own Use" and "TDS Adjustment").
+          "Stock Delivery", "Own Use" and "TDS Adjustment"), and the reports
+          such as "Stock Summary", "Stock Ageing", "Batch Cost", "Purchase
+          Register", "Sales Register" and "Accounts Payable".
         </p>
         <p>
           Tick the columns you want and untick the rest. Many lists offer more
@@ -10316,6 +10318,15 @@ export const MANUAL: Chapter[] = [
             the searches under the title; they are greyed out until something is
             typed in a search box. The grey figure at the right of each says how
             many items it holds.
+          </li>
+          <li>
+            "Actions ▾" › "Choose Columns…" picks which columns show and in
+            what order, as on every list: untick "Item Group", "Brand", "Rate ₹"
+            or any other you do not need, and drag the rest into your own order.
+            "Item No" and "Item Name" always show. Your choice is kept under your
+            own sign-in. The search boxes, the "Total" line, Print, PDF and
+            Excel all follow the columns you chose. "Held" and "Free" are offered
+            only when "As On" is today.
           </li>
           <li>
             Print and PDF follow "Expand All" and "Collapse All". After

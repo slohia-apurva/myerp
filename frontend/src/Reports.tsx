@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { BatchLink } from "./BatchLink";
 import { api, download } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
+import { useColumns, type Column } from "./Columns";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { ErrorNote } from "./ErrorNote";
@@ -132,11 +133,9 @@ const matches = (text: string, typed: string) =>
     .filter(Boolean)
     .every((w) => text.toLowerCase().includes(w));
 
-const BASE_HEADINGS = ["Item No", "Item Name", "Item Group", "Brand", "Batch", "Warehouse", "Bin", "Unit", "Quantity", "Rate ₹", "Value ₹"];
-/** With "Held" and "Free" after Quantity when the As On date is today (Sidharth, 2026-12-14, preview 13). */
-const HELD_HEADINGS = ["Item No", "Item Name", "Item Group", "Brand", "Batch", "Warehouse", "Bin", "Unit", "Quantity", "Held", "Free", "Rate ₹", "Value ₹"];
-/** Searches on these columns look at the batch and bin lines; the rest at the item's own line. */
-const LINE_COLUMNS = [4, 5, 6];
+/** The columns of the Stock Summary. "Batch", "Warehouse" and "Bin" are the line columns: their
+ * searches look at the batch and bin lines; the rest at the item's own line. */
+const LINE_KEYS = ["batch", "warehouse", "bin"];
 
 /** One item with its batch and bin lines, totalled. */
 type ItemGroup = { item: number; first: SummaryLine; lines: SummaryLine[]; qty: string; held: string; free: string; rate: string; value: string };
@@ -150,12 +149,29 @@ function group(item: number, lines: SummaryLine[]): ItemGroup {
 /** "Held for MO/LLP/2627/0014 · 4 bags 85.000; Pick List …" for prints. */
 const heldText = (hs: Holder[]) => `Held for ${hs.map((h) => `${h.label}${h.bags ? ` · ${h.bags} ${h.bags === 1 ? "bag" : "bags"}` : ""} ${qty(h.qty)}`).join("; ")}`;
 
+type Totals = { unit: string; qty: string; held: string; free: string; value: string };
+/** A Stock Summary column: what it shows on an item's line and on a batch line, on the screen
+ * and in print and Excel, and in the Total line. */
+type SummaryColumn = Column<ItemGroup> & {
+  /** On a batch and bin line under the item. */
+  line: (g: ItemGroup, r: SummaryLine) => ReactNode;
+  /** The search text of a line column on a batch and bin line. */
+  lineText?: (r: SummaryLine) => string;
+  /** Print and Excel: the item's line, a batch line (Excel repeats the item's own fields). */
+  out: (g: ItemGroup) => string;
+  outLine: (g: ItemGroup, r: SummaryLine) => string;
+  /** The printed batch line, where it differs from Excel's. */
+  printLine?: (g: ItemGroup, r: SummaryLine) => string;
+  foot: (t: Totals) => string;
+};
+
 /** Reports › Stock Summary: what is on hand on a day, one line per item with its totals; ▸ opens
  * the item's lines per batch and bin under it, and "Expand All" opens every item (it was the
  * "Show Batches and Bins" tick until 2026-12-14; prints still follow it)
  * (Sidharth, 2026-12-14, previews mockups/stock-summary/7-stock-summary-drill-down-preview.png,
  * 8-…-print-preview.png, 9-…-excel-preview.png; it was one flat line per item, batch and bin
- * since 2026-11-18). The totals add up the lines shown. */
+ * since 2026-11-18). The totals add up the lines shown. "Choose Columns…" picks and orders the
+ * columns for each person, and print, PDF and Excel follow them (Sidharth, 2026-12-22). */
 export function StockSummaryPage({ companyId }: { companyId: number }) {
   const [asOn, setAsOn] = useKept("Reports.114.asOn", today());
   // From the Items screen: one item only, opened down to its batches, until "Show all items".
@@ -208,118 +224,298 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
     const ids = new Set(g.lines.map((r) => r.company_id ?? companyId));
     return ids.size === 1 ? [...ids][0] : null;
   };
-  // Each column's search text: the screen's column searches, without the ▸ column.
-  const typedAt = (i: number) => search[i + 1]?.trim() ?? "";
   const live = !!data?.holds;
-  const HEADINGS = live ? HELD_HEADINGS : BASE_HEADINGS;
-  const lineSearch = LINE_COLUMNS.some((i) => typedAt(i));
-  const typed = HEADINGS.some((_, i) => typedAt(i));
   const heldQty = (v: string) => (Number(v) ? qty(v) : "");
-  const lineCells = (r: SummaryLine) => [r.batch, r.warehouse, r.bin];
-  const itemCells = (g: ItemGroup) => [g.first.item_number, g.first.item_name, g.first.item_group, g.first.brand, "", "", "", g.first.unit, qty(g.qty), ...(live ? [heldQty(g.held), qty(g.free)] : []), g.rate ? rupees(g.rate) : "", rupees(g.value)];
-  const all = useMemo(() => {
+  const money = (v: string) => (v ? rupees(v) : "");
+  const isOpen = (g: ItemGroup) => lineSearch || (opened[g.item] ?? (withLines || !!item));
+  const toggle = (g: ItemGroup) => setOpened({ ...opened, [g.item]: !isOpen(g) });
+  const go = (href: string) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    openTab(href);
+  };
+  const openLink = (g: ItemGroup, text: string, title: string) => (
+    <a
+      href="#"
+      title={title}
+      onClick={(e) => {
+        e.preventDefault();
+        toggle(g);
+      }}
+    >
+      {text}
+    </a>
+  );
+  const ledgerLink = (href: string, text: string, title: string) => (
+    <a href={href} title={title} onClick={go(href)}>
+      {text}
+    </a>
+  );
+  const LINE_TITLE = "Open the Stock Ledger of this item, batch and bin up to the As On date";
+  const grey = (text: string) => <span className="muted">{text}</span>;
+  const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+  const single = (g: ItemGroup) => (g.lines.length === 1 ? g.first : null);
+  // A line column on the item's line: the one batch and bin, nothing while open, else how many.
+  const lineColumn = (key: "batch" | "warehouse" | "bin", label: string, count: (g: ItemGroup) => string, show: (r: SummaryLine) => ReactNode): SummaryColumn => ({
+    key,
+    label,
+    standard: true,
+    cell: (g) => {
+      const one = single(g);
+      if (one) return show(one);
+      return isOpen(g) ? null : grey(count(g));
+    },
+    line: (_g, r) => show(r),
+    lineText: (r) => r[key],
+    out: () => "",
+    outLine: (_g, r) => r[key],
+    foot: () => "",
+  });
+  const all: SummaryColumn[] = [
+    {
+      key: "item_no",
+      label: "Item No",
+      fixed: true,
+      cell: (g) => (
+        <a href={`#/items?view=${g.item}`} title="Open this item in the Items master" onClick={go(`#/items?view=${g.item}`)}>
+          {g.first.item_number}
+        </a>
+      ),
+      line: () => null,
+      text: (g) => g.first.item_number,
+      out: (g) => g.first.item_number,
+      outLine: (g) => g.first.item_number,
+      printLine: () => "",
+      foot: () => "Total",
+    },
+    {
+      key: "item_name",
+      label: "Item Name",
+      fixed: true,
+      cell: (g) => g.first.item_name,
+      line: () => <span className="muted stock-summary-under">└</span>,
+      text: (g) => g.first.item_name,
+      out: (g) => g.first.item_name,
+      outLine: (g) => g.first.item_name,
+      printLine: (_g, r) => (r.batch ? `Batch ${r.batch}` : "No batch"),
+      foot: () => "",
+    },
+    {
+      key: "item_group",
+      label: "Item Group",
+      standard: true,
+      cell: (g) => g.first.item_group,
+      line: () => null,
+      text: (g) => g.first.item_group,
+      out: (g) => g.first.item_group,
+      outLine: (g) => g.first.item_group,
+      foot: () => "",
+    },
+    {
+      key: "brand",
+      label: "Brand",
+      standard: true,
+      cell: (g) => g.first.brand,
+      line: () => null,
+      text: (g) => g.first.brand,
+      out: (g) => g.first.brand,
+      outLine: (g) => g.first.brand,
+      foot: () => "",
+    },
+    lineColumn("batch", "Batch", (g) => many(new Set(g.lines.map((r) => r.batch)).size, "batch", "batches"), (r) => <BatchLink id={r.batch_id} number={r.batch} />),
+    lineColumn(
+      "warehouse",
+      "Warehouse",
+      (g) => {
+        const stores = new Set(g.lines.map((r) => r.warehouse));
+        return stores.size === 1 ? [...stores][0] : many(stores.size, "warehouse", "warehouses");
+      },
+      (r) => r.warehouse,
+    ),
+    lineColumn("bin", "Bin", (g) => many(g.lines.length, "bin", "bins"), (r) => r.bin),
+    {
+      key: "unit",
+      label: "Unit",
+      standard: true,
+      cell: (g) => g.first.unit,
+      line: (_g, r) => r.unit,
+      text: (g) => g.first.unit,
+      out: (g) => g.first.unit,
+      outLine: (g) => g.first.unit,
+      printLine: () => "",
+      foot: (t) => t.unit,
+    },
+    {
+      key: "qty",
+      label: "Quantity",
+      standard: true,
+      num: true,
+      cell: (g) => {
+        const one = single(g);
+        if (one) return ledgerLink(lineLedger(g, one), qty(g.qty), LINE_TITLE);
+        return openLink(g, qty(g.qty), isOpen(g) ? "Hide its batches and bins" : "Show its batches and bins");
+      },
+      line: (g, r) => ledgerLink(lineLedger(g, r), qty(r.qty), LINE_TITLE),
+      text: (g) => qty(g.qty),
+      out: (g) => qty(g.qty),
+      outLine: (_g, r) => qty(r.qty),
+      foot: (t) => t.qty,
+    },
+    // "Held" and "Free" after Quantity when the As On date is today (Sidharth, 2026-12-14, preview 13).
+    ...(live
+      ? ([
+          {
+            key: "held",
+            label: "Held",
+            standard: true,
+            num: true,
+            cell: (g) => <span className="stock-held">{heldQty(g.held)}</span>,
+            line: (_g, r) => <span className="stock-held">{heldQty(r.held)}</span>,
+            text: (g) => heldQty(g.held),
+            out: (g) => heldQty(g.held),
+            outLine: (_g, r) => heldQty(r.held),
+            foot: (t) => t.held,
+          },
+          {
+            key: "free",
+            label: "Free",
+            standard: true,
+            num: true,
+            cell: (g) => <span className="stock-free">{qty(g.free)}</span>,
+            line: (_g, r) => <span className="stock-free">{qty(r.free)}</span>,
+            text: (g) => qty(g.free),
+            out: (g) => qty(g.free),
+            outLine: (_g, r) => qty(r.free),
+            foot: (t) => t.free,
+          },
+        ] as SummaryColumn[])
+      : []),
+    {
+      key: "rate",
+      label: "Rate ₹",
+      standard: true,
+      num: true,
+      cell: (g) => money(g.rate),
+      line: (_g, r) => money(r.rate),
+      text: (g) => money(g.rate),
+      out: (g) => money(g.rate),
+      outLine: (_g, r) => money(r.rate),
+      foot: () => "",
+    },
+    {
+      key: "value",
+      label: "Value ₹",
+      standard: true,
+      num: true,
+      cell: (g) => {
+        const inCompany = itemCompany(g);
+        if (inCompany !== null) return ledgerLink(ledgerHref(g.item, undefined, inCompany), rupees(g.value), "Open the Stock Ledger of this item, all batches and bins, up to the As On date");
+        return openLink(g, rupees(g.value), "In more than one company: show its batches and bins");
+      },
+      line: (g, r) => ledgerLink(lineLedger(g, r), rupees(r.value), LINE_TITLE),
+      text: (g) => rupees(g.value),
+      out: (g) => rupees(g.value),
+      outLine: (_g, r) => rupees(r.value),
+      foot: (t) => t.value,
+    },
+  ];
+  const columns = useColumns<ItemGroup>("stock-summary", all, { sort: false });
+  const shown = columns.shown as SummaryColumn[];
+  // Each shown column's search text: the screen's column searches, past the ▸ column.
+  const typedOf = (key: string) => search[shown.findIndex((c) => c.key === key) + 1]?.trim() ?? "";
+  const lineCols = shown.filter((c) => LINE_KEYS.includes(c.key));
+  const itemCols = shown.filter((c) => !LINE_KEYS.includes(c.key));
+  const lineSearch = lineCols.some((c) => typedOf(c.key));
+  const typed = shown.some((c) => typedOf(c.key));
+  const groups = useMemo(() => {
     const by = new Map<number, SummaryLine[]>();
     for (const r of data?.lines ?? []) by.set(r.item, [...(by.get(r.item) ?? []), r]);
     return [...by.entries()].map(([id, lines]) => group(id, lines));
   }, [data]);
   // A batch, warehouse or bin search keeps the items that have a matching line, with only those
   // lines (and their totals); the other searches look at the item's line.
-  const shown = useMemo(
-    () =>
-      all
-        .map((g) => {
-          if (!lineSearch) return g;
-          const lines = g.lines.filter((r) => LINE_COLUMNS.every((c, k) => !typedAt(c) || matches(lineCells(r)[k], typedAt(c))));
-          return lines.length ? group(g.item, lines) : null;
-        })
-        .filter((g): g is ItemGroup => !!g && (!live || !heldOnly || Number(g.held) > 0) && itemCells(g).every((text, i) => LINE_COLUMNS.includes(i) || !typedAt(i) || matches(text, typedAt(i)))),
-    [all, search, heldOnly, live],
-  );
-  const isOpen = (g: ItemGroup) => lineSearch || (opened[g.item] ?? (withLines || !!item));
-  const toggle = (g: ItemGroup) => setOpened({ ...opened, [g.item]: !isOpen(g) });
-  const totals = (groups: ItemGroup[]) => {
-    const units = new Set(groups.map((g) => g.first.unit));
+  const found = groups
+    .map((g) => {
+      if (!lineSearch) return g;
+      const lines = g.lines.filter((r) => lineCols.every((c) => !typedOf(c.key) || matches(c.lineText!(r), typedOf(c.key))));
+      return lines.length ? group(g.item, lines) : null;
+    })
+    .filter((g): g is ItemGroup => !!g && (!live || !heldOnly || Number(g.held) > 0) && itemCols.every((c) => !typedOf(c.key) || matches(c.text?.(g) ?? "", typedOf(c.key))));
+  const totals = (list: ItemGroup[]): Totals => {
+    const units = new Set(list.map((g) => g.first.unit));
     const unit = units.size === 1 ? [...units][0] : "";
     return {
       unit,
-      qty: unit ? qty(String(groups.reduce((t, g) => t + Number(g.qty), 0))) : "",
-      held: unit ? heldQty(String(groups.reduce((t, g) => t + Number(g.held), 0))) : "",
-      free: unit ? qty(String(groups.reduce((t, g) => t + Number(g.free), 0))) : "",
-      value: rupees(String(groups.reduce((t, g) => t + Number(g.value), 0))),
+      qty: unit ? qty(String(list.reduce((t, g) => t + Number(g.qty), 0))) : "",
+      held: unit ? heldQty(String(list.reduce((t, g) => t + Number(g.held), 0))) : "",
+      free: unit ? qty(String(list.reduce((t, g) => t + Number(g.free), 0))) : "",
+      value: rupees(String(list.reduce((t, g) => t + Number(g.value), 0))),
     };
   };
-  const total = totals(shown);
+  const total = totals(found);
 
   // Print and PDF follow the tick: each item's line, or with its batch and bin lines under it in
-  // bold; Excel keeps every column and groups the batch lines under their item so Excel's 1 | 2
-  // buttons fold them (Sidharth, 2026-12-14, previews 8 and 9 in mockups/stock-summary). Each is
-  // "All" or "Filtered" (the column searches) as before (2026-12-04).
-  const sheetOf = (groups: ItemGroup[], excel: boolean): PrintSheet["sheets"] => {
-    const t = totals(groups);
-    const money = (v: string) => (v ? rupees(v) : "");
-    // Held and Free after Quantity when the holds are live (preview 13).
-    const hf = (held: string, free: string) => (live ? [heldQty(held), qty(free)] : []);
-    const hfHead = live ? ["Held", "Free"] : [];
-    const hfTotal = live ? [t.held, t.free] : [];
-    const nums = live ? 5 : 3;
+  // bold; Excel keeps every chosen column and groups the batch lines under their item so Excel's
+  // 1 | 2 buttons fold them (Sidharth, 2026-12-14, previews 8 and 9 in mockups/stock-summary).
+  // Each is "All" or "Filtered" (the column searches) as before (2026-12-04). All of them show the
+  // person's chosen columns in their order (2026-12-22).
+  const sheetOf = (list: ItemGroup[], excel: boolean): PrintSheet["sheets"] => {
+    const t = totals(list);
+    const sheet = (cols: SummaryColumn[], rows: string[][], extra: { bold?: number[]; outline?: number[] } = {}) => ({
+      title: "Stock Summary",
+      columns: cols.map((c) => (!excel && withLines && c.key === "item_name" ? "Item Name / Batch" : c.label)),
+      rows: [...rows, cols.map((c) => c.foot(t))],
+      right: cols.map((c) => !!c.num),
+      text: cols.map((c, i) => (c.num ? -1 : i)).filter((i) => i >= 0),
+      ...extra,
+    });
     if (!withLines) {
-      const columns = ["Item No", "Item Name", "Item Group", "Brand", "Unit", "Quantity", ...hfHead, "Rate ₹", "Value ₹"];
-      return [
-        {
-          title: "Stock Summary",
-          columns,
-          rows: [...groups.map((g) => [g.first.item_number, g.first.item_name, g.first.item_group, g.first.brand, g.first.unit, qty(g.qty), ...hf(g.held, g.free), money(g.rate), rupees(g.value)]), ["Total", "", "", "", t.unit, t.qty, ...hfTotal, "", t.value]],
-          right: columns.map((_, i) => i >= columns.length - nums),
-          text: [0, 1, 2, 3, 4],
-        },
-      ];
+      const cols = itemCols;
+      return [sheet(cols, list.map((g) => cols.map((c) => c.out(g))))];
     }
     const rows: string[][] = [];
     const bold: number[] = [];
     const outline: number[] = [];
-    for (const g of groups) {
-      const f = g.first;
-      bold.push(rows.length);
-      if (excel) {
-        rows.push([f.item_number, f.item_name, f.item_group, f.brand, "", "", "", f.unit, qty(g.qty), ...hf(g.held, g.free), money(g.rate), rupees(g.value)]);
+    if (excel) {
+      for (const g of list) {
+        bold.push(rows.length);
+        rows.push(shown.map((c) => c.out(g)));
         for (const r of g.lines) {
           outline.push(rows.length);
-          rows.push([f.item_number, f.item_name, f.item_group, f.brand, r.batch, r.warehouse, r.bin, f.unit, qty(r.qty), ...hf(r.held, r.free), money(r.rate), rupees(r.value)]);
-        }
-      } else {
-        const under = [f.item_group, f.brand].filter(Boolean).join(" · ");
-        rows.push([f.item_number, under ? `${f.item_name}\n${under}` : f.item_name, "", "", f.unit, qty(g.qty), ...hf(g.held, g.free), money(g.rate), rupees(g.value)]);
-        for (const r of g.lines) {
-          rows.push(["", r.batch ? `Batch ${r.batch}` : "No batch", r.warehouse, r.bin, "", qty(r.qty), ...hf(r.held, r.free), money(r.rate), rupees(r.value)]);
-          if (live && r.held_for.length) rows.push(["", heldText(r.held_for), "", "", "", "", ...hf("", ""), "", ""]);
+          rows.push(shown.map((c) => c.outLine(g, r)));
         }
       }
+      return [sheet(shown, rows, { bold, outline })];
     }
-    const columns = excel ? HEADINGS : ["Item No", "Item Name / Batch", "Warehouse", "Bin", "Unit", "Quantity", ...hfHead, "Rate ₹", "Value ₹"];
-    const totalRow = excel ? ["Total", "", "", "", "", "", "", t.unit, t.qty, ...hfTotal, "", t.value] : ["Total", "", "", "", t.unit, t.qty, ...hfTotal, "", t.value];
-    return [
-      {
-        title: "Stock Summary",
-        columns,
-        rows: [...rows, totalRow],
-        right: columns.map((_, i) => i >= columns.length - nums),
-        text: columns.map((_, i) => i).filter((i) => i < columns.length - nums),
-        bold,
-        outline,
-      },
-    ];
+    // The print puts the batch under the item's name and the group and brand beside it.
+    const cols = shown.filter((c) => c.key !== "batch" && c.key !== "item_group" && c.key !== "brand");
+    const under = (g: ItemGroup) =>
+      shown
+        .filter((c) => c.key === "item_group" || c.key === "brand")
+        .map((c) => c.out(g))
+        .filter(Boolean)
+        .join(" · ");
+    for (const g of list) {
+      bold.push(rows.length);
+      rows.push(cols.map((c) => (c.key === "item_name" && under(g) ? `${g.first.item_name}\n${under(g)}` : LINE_KEYS.includes(c.key) ? "" : c.out(g))));
+      for (const r of g.lines) {
+        rows.push(cols.map((c) => (c.printLine ?? c.outLine)(g, r)));
+        if (live && r.held_for.length) rows.push(cols.map((c) => (c.key === "item_name" ? heldText(r.held_for) : "")));
+      }
+    }
+    return [sheet(cols, rows, { bold })];
   };
   const scope = [data?.company_name, `As on ${dmy(asOn)}`, withLines ? "Batches and Bins" : ""].filter(Boolean).join(" · ");
-  const searched = HEADINGS.map((h, i) => (typedAt(i) ? `${h} "${typedAt(i)}"` : ""))
+  const searched = shown
+    .map((c) => (typedOf(c.key) ? `${c.label} "${typedOf(c.key)}"` : ""))
     .filter(Boolean)
     .join(", ");
   const filteredScope = `${scope} · Filtered: ${searched}`;
-  const printAll = usePrintMenu({ title: "Stock Summary", scope, load: async () => sheetOf(all, false) });
-  const printFiltered = usePrintMenu({ title: "Stock Summary", scope: filteredScope, load: async () => sheetOf(shown, false) });
+  const printAll = usePrintMenu({ title: "Stock Summary", scope, load: async () => sheetOf(groups, false) });
+  const printFiltered = usePrintMenu({ title: "Stock Summary", scope: filteredScope, load: async () => sheetOf(found, false) });
   const [excelError, setExcelError] = useState("");
-  const excel = (groups: ItemGroup[], scopeText: string, stem: string) => () => {
+  const excel = (list: ItemGroup[], scopeText: string, stem: string) => () => {
     setExcelError("");
-    download("v1/print/xlsx/", { title: "Stock Summary", scope: scopeText, sheets: sheetOf(groups, true) }, `${stem}-${today()}.xlsx`).catch((e) =>
+    download("v1/print/xlsx/", { title: "Stock Summary", scope: scopeText, sheets: sheetOf(list, true) }, `${stem}-${today()}.xlsx`).catch((e) =>
       setExcelError((e as Error).message),
     );
   };
@@ -327,9 +523,9 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
   const filtered = (it: MenuItem): MenuItem =>
     !typed
       ? { ...it, disabled: true, detail: "type a search first", title: "Type in a column search first" }
-      : shown.length === 0
+      : found.length === 0
         ? { ...it, disabled: true, detail: count(0), title: "Nothing matches the column searches" }
-        : { ...it, detail: count(shown.length) };
+        : { ...it, detail: count(found.length) };
   // "Schedule Email…": every item (column searches are not kept), with a moving "as on" date
   // (Sidharth, 2026-12-06), with or without the batch lines as the tick says.
   const scheduleParams = useMemo(
@@ -344,39 +540,30 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
     settings: [allCompanies ? "All Companies" : "", item ? "One item only" : "All items", withLines ? "with batches and bins" : "one line per item"].filter(Boolean).join(", "),
   });
   const menuItems: MenuItem[] = [
-    { label: "Print All", onClick: printAll.items[0].onClick, detail: count(all.length) },
+    { label: "Print All", onClick: printAll.items[0].onClick, detail: count(groups.length) },
     filtered({ label: "Print Filtered", onClick: printFiltered.items[0].onClick }),
-    { label: "Download PDF All", onClick: printAll.items[1].onClick, detail: count(all.length) },
+    { label: "Download PDF All", onClick: printAll.items[1].onClick, detail: count(groups.length) },
     filtered({ label: "Download PDF Filtered", onClick: printFiltered.items[1].onClick }),
-    { label: "Export All", onClick: excel(all, scope, "stock-summary"), detail: count(all.length) },
-    filtered({ label: "Export Filtered", onClick: excel(shown, filteredScope, "stock-summary-filtered") }),
+    { label: "Export All", onClick: excel(groups, scope, "stock-summary"), detail: count(groups.length) },
+    filtered({ label: "Export Filtered", onClick: excel(found, filteredScope, "stock-summary-filtered") }),
   ];
-  const go = (href: string) => (e: React.MouseEvent) => {
-    e.preventDefault();
-    openTab(href);
-  };
-  const itemLink = (r: SummaryLine) => (
-    <a href={`#/items?view=${r.item}`} title="Open this item in the Items master" onClick={go(`#/items?view=${r.item}`)}>
-      {r.item_number}
-    </a>
-  );
-  const grey = (text: string) => <span className="muted">{text}</span>;
-  const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+  const heldAt = shown.findIndex((c) => c.key === "held");
 
   return (
     <section className="page">
       <PageHeader
         title="Stock Summary"
         sub={`${data?.company_name ?? ""}: what is in stock on a day, one line per item; open an item for its batches and bins.${
-          data ? ` ${count(all.length)}${typed ? ` · ${shown.length.toLocaleString("en-IN")} match your searches` : ""}` : ""
+          data ? ` ${count(groups.length)}${typed ? ` · ${found.length.toLocaleString("en-IN")} match your searches` : ""}` : ""
         }`}
         actions={
           <>
-            {printAll.menu([...menuItems, schedule.item])}
+            {printAll.menu([...menuItems, schedule.item, columns.item])}
             {schedule.panel}
           </>
         }
       />
+      {columns.panel}
       {printAll.panel}
       {printFiltered.panel}
       <ErrorNote error={excelError} />
@@ -411,7 +598,8 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
       {data && (
         <table className="report stock-summary" data-title="Stock Summary">
           <thead>
-            <ColumnSearch onSearch={setSearch} />
+            {/* A new set of columns gets its own search boxes (ColumnSearch reads the headings once). */}
+            <ColumnSearch key={shown.map((c) => c.key).join("|")} onSearch={setSearch} />
             <tr>
               <th className="no-print fold-all-cell" data-no-search="">
                 <FoldAll
@@ -425,178 +613,86 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
                   }}
                 />
               </th>
-              {HEADINGS.map((h, i) => (
-                <th key={h} className={i >= 8 ? "num" : undefined}>
-                  {h}
+              {shown.map((c) => (
+                <th key={c.key} className={c.num ? "num" : undefined}>
+                  {c.label}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {shown.length === 0 && (
+            {found.length === 0 && (
               <tr>
-                <td colSpan={HEADINGS.length + 1} className="small">
+                <td colSpan={shown.length + 1} className="small">
                   {typed ? "Nothing matches the column searches." : `Nothing in stock on ${dmy(data.as_on)}.`}
                 </td>
               </tr>
             )}
-            {shown.map((g) => {
-              const f = g.first;
-              const one = g.lines.length === 1 ? f : null;
-              const open = !one && isOpen(g);
-              const batches = new Set(g.lines.map((r) => r.batch)).size;
-              const stores = new Set(g.lines.map((r) => r.warehouse));
+            {found.map((g) => {
+              const open = !single(g) && isOpen(g);
               return (
                 <Fragment key={g.item}>
                   <tr className={`stock-summary-item${open ? " open" : ""}`}>
                     <td className="no-print">
-                      {!one && (
+                      {!single(g) && (
                         <button type="button" className="fold" aria-label={open ? "Hide its batches and bins" : "Show its batches and bins"} aria-expanded={open} onClick={() => toggle(g)}>
                           {open ? "▾" : "▸"}
                         </button>
                       )}
                     </td>
-                    <td>{itemLink(f)}</td>
-                    <td>{f.item_name}</td>
-                    <td>{f.item_group}</td>
-                    <td>{f.brand}</td>
-                    {one ? (
-                      <>
-                        <td>
-                          <BatchLink id={one.batch_id} number={one.batch} />
-                        </td>
-                        <td>{one.warehouse}</td>
-                        <td>{one.bin}</td>
-                      </>
-                    ) : open ? (
-                      <>
-                        <td />
-                        <td />
-                        <td />
-                      </>
-                    ) : (
-                      <>
-                        <td>{grey(many(batches, "batch", "batches"))}</td>
-                        <td>{grey(stores.size === 1 ? [...stores][0] : many(stores.size, "warehouse", "warehouses"))}</td>
-                        <td>{grey(many(g.lines.length, "bin", "bins"))}</td>
-                      </>
-                    )}
-                    <td>{f.unit}</td>
-                    <td className="num">
-                      {one ? (
-                        <a href={lineLedger(g, one)} title="Open the Stock Ledger of this item, batch and bin up to the As On date" onClick={go(lineLedger(g, one))}>
-                          {qty(g.qty)}
-                        </a>
-                      ) : (
-                        <a
-                          href="#"
-                          title={open ? "Hide its batches and bins" : "Show its batches and bins"}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            toggle(g);
-                          }}
-                        >
-                          {qty(g.qty)}
-                        </a>
-                      )}
-                    </td>
-                    {live && (
-                      <>
-                        <td className="num stock-held">{heldQty(g.held)}</td>
-                        <td className="num stock-free">{qty(g.free)}</td>
-                      </>
-                    )}
-                    <td className="num">{g.rate ? rupees(g.rate) : ""}</td>
-                    <td className="num">
-                      {itemCompany(g) !== null ? (
-                        <a href={ledgerHref(g.item, undefined, itemCompany(g)!)} title="Open the Stock Ledger of this item, all batches and bins, up to the As On date" onClick={go(ledgerHref(g.item, undefined, itemCompany(g)!))}>
-                          {rupees(g.value)}
-                        </a>
-                      ) : (
-                        <a
-                          href="#"
-                          title="In more than one company: show its batches and bins"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            toggle(g);
-                          }}
-                        >
-                          {rupees(g.value)}
-                        </a>
-                      )}
-                    </td>
+                    {shown.map((c) => (
+                      <td key={c.key} className={c.num ? "num" : undefined}>
+                        {c.cell(g)}
+                      </td>
+                    ))}
                   </tr>
                   {open &&
                     g.lines.map((r) => (
                       <Fragment key={`${r.batch_id}-${r.location_id}`}>
-                      <tr className="stock-summary-line">
-                        <td className="no-print" />
-                        <td />
-                        <td className="muted stock-summary-under">└</td>
-                        <td />
-                        <td />
-                        <td>
-                          <BatchLink id={r.batch_id} number={r.batch} />
-                        </td>
-                        <td>{r.warehouse}</td>
-                        <td>{r.bin}</td>
-                        <td>{r.unit}</td>
-                        <td className="num">
-                          <a href={lineLedger(g, r)} title="Open the Stock Ledger of this item, batch and bin up to the As On date" onClick={go(lineLedger(g, r))}>
-                            {qty(r.qty)}
-                          </a>
-                        </td>
-                        {live && (
-                          <>
-                            <td className="num stock-held">{heldQty(r.held)}</td>
-                            <td className="num stock-free">{qty(r.free)}</td>
-                          </>
-                        )}
-                        <td className="num">{r.rate ? rupees(r.rate) : ""}</td>
-                        <td className="num">
-                          <a href={lineLedger(g, r)} title="Open the Stock Ledger of this item, batch and bin up to the As On date" onClick={go(lineLedger(g, r))}>
-                            {rupees(r.value)}
-                          </a>
-                        </td>
-                      </tr>
-                      {live && r.held_for.length > 0 && (
-                        <tr className="stock-held-for">
+                        <tr className="stock-summary-line">
                           <td className="no-print" />
-                          <td colSpan={9} className="stock-held-who">
-                            Held for{" "}
-                            {r.held_for.map((h, n) => (
-                              <span key={`${h.page}-${h.id}`}>
-                                {n > 0 && " · "}
-                                <a href={`#/companies/${r.company_id ?? companyId}/${h.page}?view=${h.id}`} onClick={go(`#/companies/${r.company_id ?? companyId}/${h.page}?view=${h.id}`)}>
-                                  {h.label}
-                                </a>
-                                {h.bags ? ` · ${h.bags} ${h.bags === 1 ? "bag" : "bags"}` : ""} {qty(h.qty)}
-                              </span>
-                            ))}
-                          </td>
-                          <td className="num">{qty(r.held)}</td>
-                          <td colSpan={3} />
+                          {shown.map((c) => (
+                            <td key={c.key} className={c.num ? "num" : undefined}>
+                              {c.line(g, r)}
+                            </td>
+                          ))}
                         </tr>
-                      )}
+                        {live && r.held_for.length > 0 && (
+                          <tr className="stock-held-for">
+                            <td className="no-print" />
+                            <td colSpan={heldAt >= 0 ? heldAt : shown.length} className="stock-held-who">
+                              Held for{" "}
+                              {r.held_for.map((h, n) => (
+                                <span key={`${h.page}-${h.id}`}>
+                                  {n > 0 && " · "}
+                                  <a href={`#/companies/${r.company_id ?? companyId}/${h.page}?view=${h.id}`} onClick={go(`#/companies/${r.company_id ?? companyId}/${h.page}?view=${h.id}`)}>
+                                    {h.label}
+                                  </a>
+                                  {h.bags ? ` · ${h.bags} ${h.bags === 1 ? "bag" : "bags"}` : ""} {qty(h.qty)}
+                                </span>
+                              ))}
+                            </td>
+                            {heldAt >= 0 && (
+                              <>
+                                <td className="num">{qty(r.held)}</td>
+                                {shown.length - heldAt - 1 > 0 && <td colSpan={shown.length - heldAt - 1} />}
+                              </>
+                            )}
+                          </tr>
+                        )}
                       </Fragment>
                     ))}
                 </Fragment>
               );
             })}
-            {shown.length > 0 && (
+            {found.length > 0 && (
               <tr className="report-total">
                 <td className="no-print" />
-                <td>Total</td>
-                <td />
-                <td />
-                <td />
-                <td />
-                <td />
-                <td />
-                <td>{total.unit}</td>
-                <td className="num">{total.qty}</td>
-                <td />
-                <td className="num">{total.value}</td>
+                {shown.map((c) => (
+                  <td key={c.key} className={c.num ? "num" : undefined}>
+                    {c.foot(total)}
+                  </td>
+                ))}
               </tr>
             )}
           </tbody>
@@ -604,7 +700,7 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
       )}
       {data && data.lines.length > 0 && (
         <p className="small no-print">
-          Click ▸ or an item's quantity to see its batches and bins under it, or "Expand All" to open every item ("Collapse All" folds them again; Print, PDF and Excel show the batches and bins after "Expand All"). An item in one batch and bin shows them on its own line. Click an item number to open the item, a batch to trace it, an item's value for its Stock Ledger, and a quantity or value on a batch line for the Stock Ledger of that batch and bin. The totals add up the lines shown; the quantity total shows when they are all in one unit.
+          Click ▸ or an item's quantity to see its batches and bins under it, or "Expand All" to open every item ("Collapse All" folds them again; Print, PDF and Excel show the batches and bins after "Expand All"). An item in one batch and bin shows them on its own line. Click an item number to open the item, a batch to trace it, an item's value for its Stock Ledger, and a quantity or value on a batch line for the Stock Ledger of that batch and bin. The totals add up the lines shown; the quantity total shows when they are all in one unit. "Actions ▾" › "Choose Columns…" picks which columns show and in what order.
         </p>
       )}
     </section>
