@@ -1730,14 +1730,24 @@ export function TotalsPanel(p: {
   more?: [string, string, string][];
   /** A warning under the totals. */
   warning?: string;
+  /** A customer's Invoice Discount: the items before it, what it took off and its label ("Invoice Discount 2%"). */
+  discount?: { gross: number; amount: number; label: string };
 }) {
+  const off = p.discount && p.discount.amount > 0 ? p.discount : undefined;
   return (
     <SidePanel title="Totals">
       <SideRows
         rows={[
+          ...(off
+            ? ([
+                ["Items", money(off.gross)],
+                [off.label, `− ${money(off.amount)}`],
+                ...(p.charges !== undefined ? ([["Items after Discount", money(p.items ?? 0)]] as [string, string][]) : []),
+              ] as [string, string][])
+            : []),
           ...(p.charges !== undefined
             ? ([
-                ["Items", money(p.items ?? 0)],
+                ...(off ? [] : ([["Items", money(p.items ?? 0)]] as [string, string][])),
                 ["Charges", money(p.charges)],
               ] as [string, string][])
             : []),

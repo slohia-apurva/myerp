@@ -68,7 +68,7 @@ from core.price_lists import TYPED
 from posting import accounts, service
 from posting import api as posting_api
 from posting.service import GLLine, Voucher
-from selling import export_licences
+from selling import discount, export_licences
 from selling.api import _charges, _company, _split, charges_gst, place_state
 from selling.models import (
     DeliveryNote,
@@ -145,6 +145,8 @@ def _line_out(ln: SalesInvoiceLine) -> dict:
         "rate": _plain(ln.rate),
         "note_number": ln.note_line.note.number,
         "rate_source": "" if ol.rate_source == TYPED else ol.rate_source,
+        "discount_pct": _plain(ln.discount_pct),
+        "discount": str(ln.discount),
         "taxable": str(ln.taxable),
         "gst_rate": _plain(ln.gst_rate),
         "cgst": str(ln.cgst),
@@ -288,6 +290,10 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
         "gross_weight": _plain(sum((n.gross_weight or ZERO for n in notes), ZERO)),
         "notes": inv.notes,
         "interstate": inv.interstate,
+        # The customer's Invoice Discount: before it and what it took off.
+        "items_gross": str(sum((ln.taxable + ln.discount for ln in inv.lines.all()), ZERO)),
+        "discount_total": str(sum((ln.discount for ln in inv.lines.all()), ZERO)),
+        "discount_pcts": sorted({_plain(ln.discount_pct) for ln in inv.lines.all() if ln.discount}),
         "taxable_total": str(inv.taxable_total),
         "cgst_total": str(inv.cgst_total),
         "sgst_total": str(inv.sgst_total),
@@ -559,7 +565,10 @@ def einvoice_party(party: Party | None) -> bool:
 
 
 def _price(ln, interstate: bool) -> None:
-    ln.taxable = _money(ln.qty * ln.rate)
+    """The line's value at its rate less its Invoice Discount, and its GST."""
+    gross = _money(ln.qty * ln.rate)
+    ln.discount = discount.amount(gross, ln.discount_pct)
+    ln.taxable = gross - ln.discount
     ln.cgst, ln.sgst, ln.igst = _split(_money(ln.taxable * ln.gst_rate / 100), interstate)
     ln.amount = ln.taxable + ln.cgst + ln.sgst + ln.igst
 
@@ -680,7 +689,11 @@ def _fill(inv: SalesInvoice, notes: list[DeliveryNote]) -> None:
     inv.charges.all().delete()
     lines, by_order = [], defaultdict(list)
     for n in notes:
-        for nl in n.lines.select_related("item", "unit").filter(qty__gt=0).order_by("position"):
+        for nl in (
+            n.lines.select_related("item", "unit", "order_line")
+            .filter(qty__gt=0)
+            .order_by("position")
+        ):
             ln = SalesInvoiceLine(
                 invoice=inv,
                 position=len(lines) + 1,
@@ -689,6 +702,7 @@ def _fill(inv: SalesInvoice, notes: list[DeliveryNote]) -> None:
                 unit=nl.unit,
                 qty=nl.qty,
                 rate=nl.rate,
+                discount_pct=nl.order_line.discount_pct,
                 gst_rate=nl.gst_rate,
                 cost=nl.cost,
             )
@@ -1414,8 +1428,8 @@ def einvoice_json(inv: SalesInvoice) -> list[dict]:
             "Qty": _num(round(ln.qty, 3)),
             "Unit": ln.unit.gst_code or "OTH",
             "UnitPrice": _num(round(ln.rate, 3)),
-            "TotAmt": _num(ln.taxable),
-            "Discount": 0,
+            "TotAmt": _num(ln.taxable + ln.discount),
+            "Discount": _num(ln.discount),
             "AssAmt": _num(ln.taxable),
             "GstRt": _num(ln.gst_rate),
             "IgstAmt": _num(ln.igst),

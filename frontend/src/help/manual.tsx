@@ -1757,7 +1757,9 @@ export const MANUAL: Chapter[] = [
             name in bold). Tick "Offer to All" to offer the item to every
             customer and supplier even when theirs has a Products list, and "No
             Commission to Salesman" for an item on which the salesman gets no
-            commission. For a service, "Use as Sales Charge" offers it under
+            commission. Tick "No Invoice Discount" for an item that never gets
+            a customer's "Invoice Discount": on a mixed bill its lines keep their
+            full value. For a service, "Use as Sales Charge" offers it under
             "Charges" on a sales order. "Stock Report Customer" is the customer
             a white-label item is packed for. A traded item we buy for one
             customer, bill to them and keep at our factory as their goods (Bill
@@ -4291,6 +4293,10 @@ export const MANUAL: Chapter[] = [
             [
               "Minimum Order Value",
               'Customers only: this company\'s smallest order for the customer, in rupees before GST (freight and other charges do not count). Leave blank for no minimum. A sales order below it is put "On Hold" on Submit; see "Sales orders".',
+            ],
+            [
+              "Invoice Discount (%)",
+              'Customers only: this company\'s discount for the customer, taken off the items before GST on every sales order and sales invoice. Leave blank for none. Freight and other charges, and items ticked "No Invoice Discount", are not discounted. Sales are booked after the discount; see "Sales orders".',
             ],
             [
               "Credit terms",
@@ -9042,6 +9048,28 @@ export const MANUAL: Chapter[] = [
           orders, which accepts the order as it is. Either way the pick list and
           purchase orders are then made, and the Activity keeps a note. "Cancel
           order" also works on an order on hold.
+        </p>
+        <h3>Invoice discount</h3>
+        <p>
+          A customer may have an "Invoice Discount (%)" (in its "GST And Credit"
+          section, per company). The order takes it when it is first saved and
+          keeps it: a later change on the customer reaches new orders only. Each
+          item line is worth its quantity times its rate less the discount, shown
+          as "less 2%" under the line's amount, and GST is worked on the value
+          after the discount, line by line. Items ticked "No Invoice Discount"
+          on the item, and freight and other charges, keep their full value. The
+          "Totals" panel shows "Items" before the discount, the "Invoice
+          Discount" taken off, and the "Taxable Value" after it. The Minimum
+          Order Value counts the items before the discount.
+        </p>
+        <p>
+          The sales invoice takes the same discount from the order, line by
+          line; its print shows "Items before Discount" and "Less: Invoice
+          Discount" in the totals, and the e-invoice gives each line's discount
+          in its own field. Sales are booked after the discount: the Sales
+          Ledger gets the value after it, and there is no separate discount
+          ledger. A credit note gives back the value after the discount, so the
+          customer is never credited more than was billed.
         </p>
         <h3>After Submit</h3>
         <p>

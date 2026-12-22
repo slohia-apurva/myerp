@@ -47,6 +47,7 @@ from core.models import Ledger, Package, Party, WarehouseLocation
 from posting import accounts, service
 from posting import api as posting_api
 from posting.service import GLLine, StockLine, Voucher
+from selling import discount
 from selling import invoices as inv_api
 from selling.api import _company, _split
 from selling.delivery import _use_package
@@ -248,6 +249,7 @@ def _line_out(ln: CreditNoteLine) -> dict:
         "qty": _plain(ln.qty),
         "rate": _plain(ln.rate),
         "new_rate": _plain(ln.new_rate),
+        "discount": str(ln.discount),
         "taxable": str(ln.taxable),
         "gst_rate": _plain(ln.gst_rate),
         "cgst": str(ln.cgst),
@@ -465,7 +467,11 @@ def make(inv: SalesInvoice, kind: str, user) -> CreditNote:
 
 
 def _price(ln: CreditNoteLine, interstate: bool) -> None:
-    ln.taxable = _money(ln.qty * ln.rate)
+    """The value credited: qty × rate less the invoice line's Invoice Discount, so
+    the customer gets back what was billed, never more."""
+    gross = _money(ln.qty * ln.rate)
+    ln.discount = discount.amount(gross, ln.invoice_line.discount_pct)
+    ln.taxable = gross - ln.discount
     ln.cgst, ln.sgst, ln.igst = _split(_money(ln.taxable * ln.gst_rate / 100), interstate)
     ln.amount = ln.taxable + ln.cgst + ln.sgst + ln.igst
 
@@ -634,6 +640,7 @@ def _save(note: CreditNote, data: dict) -> None:
             "rate",
             "new_rate",
             "location",
+            "discount",
             "taxable",
             "cgst",
             "sgst",
@@ -948,8 +955,8 @@ def einvoice_json(note: CreditNote) -> list[dict]:
                 "Qty": num(round(ln.qty, 3)),
                 "Unit": ln.unit.gst_code or "OTH",
                 "UnitPrice": num(round(ln.rate, 3)),
-                "TotAmt": num(ln.taxable),
-                "Discount": 0,
+                "TotAmt": num(ln.taxable + ln.discount),
+                "Discount": num(ln.discount),
                 "AssAmt": num(ln.taxable),
                 "GstRt": num(ln.gst_rate),
                 "IgstAmt": num(ln.igst),

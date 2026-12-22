@@ -631,6 +631,16 @@ class Ledger(models.Model):
     min_order_value = models.DecimalField(
         max_digits=18, decimal_places=2, default=Decimal("0"), validators=[MinValueValidator(0)]
     )
+    # A customer's Invoice Discount (Sidharth, 2026-12-22, preview
+    # mockups/invoice-discount/1): a % taken off the items before GST on every Sales
+    # Order and Sales Invoice (not off charges, nor items ticked "No Invoice
+    # Discount"). Sales are booked net of it. 0 = none.
+    invoice_discount_pct = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("0"),
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
     # Each company has its own salesman (customers) or purchaser (suppliers),
     # from the Salesmen and Purchasers list.
     salesman = models.ForeignKey(
@@ -1236,6 +1246,9 @@ class Item(models.Model):
     # is worked out. Tracking only for now; nothing calculates commission yet.
     no_salesman_commission = models.BooleanField(default=False)
     no_purchaser_commission = models.BooleanField(default=False)
+    # Left out of the customer's Invoice Discount on a mixed bill (Sidharth,
+    # 2026-12-22, preview mockups/invoice-discount/1): its lines keep their full value.
+    no_invoice_discount = models.BooleanField(default=False)
     # The TDS section a purchase of this item deducts under (e.g. 194C for an
     # AMC). Blank: goods go by 194Q when the company deducts it, services
     # deduct none unless chosen on the bill.
