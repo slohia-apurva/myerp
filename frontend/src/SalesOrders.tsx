@@ -1075,97 +1075,101 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
           {warning && <p className="use-note">{warning}</p>}
           <Fold title="Customer and Dates" open summary={cust ? `${cust.name} · ${showDate(orderDate)}` : ""} required>
             <div className="item-fields">
-              {/* Read across in pairs: left Customer, Salesman, Transporter, PO No, PO Date; right Order Date, Delivery Date, Credit Term, Despatch From (Sidharth 2026-12-22). */}
-              <label>
-                <span className="req">Customer</span>
-                <Combobox
-                  required
-                  value={customer}
-                  onChange={pickCustomer}
-                  create={addCustomer}
-                  placeholder="Type to search customers…"
-                  options={customers
-                    .filter((c) => c.is_active || String(c.id) === customer)
-                    .map((c) => ({ value: String(c.id), label: c.name, hint: c.customer_number, mark: c.on_hold ? "On Hold" : undefined }))}
-                  onType={findCustomers}
-                />
-                {cust && (
-                  <span className="small">
-                    {[
-                      cust.gstin ? `GSTIN ${cust.gstin}` : cust.gst_type_label,
-                      `Outstanding ₹${money(owing)}`,
-                      Number(cust.credit_limit) ? `limit ₹${money(cust.credit_limit)}` : "no credit limit",
-                      ...(Number(cust.min_order_value) ? [`minimum order ₹${money(cust.min_order_value)} before GST`] : []),
-                    ].join(" · ")}
-                  </span>
-                )}
-              </label>
-              <label>
-                <span className="req">Order Date</span>
-                <input type="date" required value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
-              </label>
-              <label>
-                Salesman
-                <Combobox
-                  value={salesman}
-                  onChange={setSalesman}
-                  empty="None"
-                  create={newSalesman}
-                  onType={findSalesmen}
-                  options={salesmen.filter((s) => s.is_active || String(s.id) === salesman).map((s) => ({ value: String(s.id), label: s.name }))}
-                />
-                <span className="small">From the customer; you can change it here</span>
-              </label>
-              <label>
-                <span className="req">Delivery Date</span>
-                <input type="date" required value={delivery} min={orderDate} onChange={(e) => setDelivery(e.target.value)} />
-              </label>
-              <label>
-                Transporter
-                <Combobox
-                  value={transporter}
-                  onChange={setTransporter}
-                  empty="By Customer"
-                  create={newTransporter}
-                  onType={findTransporters}
-                  options={transporters
-                    .filter((t) => t.is_active || String(t.id) === transporter)
-                    .map((t) => ({ value: String(t.id), label: t.name }))}
-                />
-                <span className="small">From the customer; "By Customer" if the customer collects</span>
-              </label>
-              <label>
-                Credit Term
-                <Combobox
-                  value={term}
-                  onChange={setTerm}
-                  empty="None"
-                  create={newTerm}
-                  options={terms.filter((t) => t.is_active || String(t.id) === term).map((t) => ({ value: String(t.id), label: t.name }))}
-                />
-                <span className="small">From the customer; you can change it here</span>
-              </label>
-              <label>
-                Customer's PO No
-                <input value={poNo} maxLength={60} onChange={(e) => setPoNo(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Despatch From</span>
-                <Combobox
-                  required
-                  value={despatch}
-                  onChange={setDespatch}
-                  options={(setup?.despatch ?? [])
-                    .filter((d) => d.is_active || d.value === despatch)
-                    .filter((d) => !setup?.branches.find((b) => b.id === d.branch)?.no_stock)
-                    .map((d) => ({ value: d.value, label: d.label, hint: d.hint }))}
-                />
-                <span className="small">A branch, or one area of it. "In Stock" counts only there.</span>
-              </label>
-              <label>
-                Customer's PO Date
-                <input type="date" value={poDate} onChange={(e) => setPoDate(e.target.value)} />
-              </label>
+              {/* Two columns that stack on their own, so a help line under one field never leaves a gap in the other column (Sidharth 2026-12-22). */}
+              <div className="field-column">
+                <label>
+                  <span className="req">Customer</span>
+                  <Combobox
+                    required
+                    value={customer}
+                    onChange={pickCustomer}
+                    create={addCustomer}
+                    placeholder="Type to search customers…"
+                    options={customers
+                      .filter((c) => c.is_active || String(c.id) === customer)
+                      .map((c) => ({ value: String(c.id), label: c.name, hint: c.customer_number, mark: c.on_hold ? "On Hold" : undefined }))}
+                    onType={findCustomers}
+                  />
+                  {cust && (
+                    <span className="small">
+                      {[
+                        cust.gstin ? `GSTIN ${cust.gstin}` : cust.gst_type_label,
+                        `Outstanding ₹${money(owing)}`,
+                        Number(cust.credit_limit) ? `limit ₹${money(cust.credit_limit)}` : "no credit limit",
+                        ...(Number(cust.min_order_value) ? [`minimum order ₹${money(cust.min_order_value)} before GST`] : []),
+                      ].join(" · ")}
+                    </span>
+                  )}
+                </label>
+                <label>
+                  Salesman
+                  <Combobox
+                    value={salesman}
+                    onChange={setSalesman}
+                    empty="None"
+                    create={newSalesman}
+                    onType={findSalesmen}
+                    options={salesmen.filter((s) => s.is_active || String(s.id) === salesman).map((s) => ({ value: String(s.id), label: s.name }))}
+                  />
+                  <span className="small">From the customer; you can change it here</span>
+                </label>
+                <label>
+                  Transporter
+                  <Combobox
+                    value={transporter}
+                    onChange={setTransporter}
+                    empty="By Customer"
+                    create={newTransporter}
+                    onType={findTransporters}
+                    options={transporters
+                      .filter((t) => t.is_active || String(t.id) === transporter)
+                      .map((t) => ({ value: String(t.id), label: t.name }))}
+                  />
+                  <span className="small">From the customer; "By Customer" if the customer collects</span>
+                </label>
+                <label>
+                  Customer's PO No
+                  <input value={poNo} maxLength={60} onChange={(e) => setPoNo(e.target.value)} />
+                </label>
+                <label>
+                  Customer's PO Date
+                  <input type="date" value={poDate} onChange={(e) => setPoDate(e.target.value)} />
+                </label>
+              </div>
+              <div className="field-column">
+                <label>
+                  <span className="req">Order Date</span>
+                  <input type="date" required value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
+                </label>
+                <label>
+                  <span className="req">Delivery Date</span>
+                  <input type="date" required value={delivery} min={orderDate} onChange={(e) => setDelivery(e.target.value)} />
+                </label>
+                <label>
+                  Credit Term
+                  <Combobox
+                    value={term}
+                    onChange={setTerm}
+                    empty="None"
+                    create={newTerm}
+                    options={terms.filter((t) => t.is_active || String(t.id) === term).map((t) => ({ value: String(t.id), label: t.name }))}
+                  />
+                  <span className="small">From the customer; you can change it here</span>
+                </label>
+                <label>
+                  <span className="req">Despatch From</span>
+                  <Combobox
+                    required
+                    value={despatch}
+                    onChange={setDespatch}
+                    options={(setup?.despatch ?? [])
+                      .filter((d) => d.is_active || d.value === despatch)
+                      .filter((d) => !setup?.branches.find((b) => b.id === d.branch)?.no_stock)
+                      .map((d) => ({ value: d.value, label: d.label, hint: d.hint }))}
+                  />
+                  <span className="small">A branch, or one area of it. "In Stock" counts only there.</span>
+                </label>
+              </div>
               {heldLines.length > 0 && (
                 <div className="hold-note wide">
                   <span className="tag">Bill and Hold</span> <b>Set by the items</b>:{" "}

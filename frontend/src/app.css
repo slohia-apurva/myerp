@@ -1895,6 +1895,13 @@ fieldset.item-checks {
   gap: 12px 20px;
   align-content: start;
 }
+/* One column of fields inside .item-fields that stacks by itself (Sales Order "Customer and Dates"). */
+.item-fields > .field-column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
 .item-general > .item-fields {
   display: grid;
 }
