@@ -10,6 +10,7 @@ import { money } from "./Companies";
 import { canAddMasters, closeOrStay, creatable, itemCreatable } from "./Create";
 import { ErrorNote, useOpenParam } from "./ErrorNote";
 import { usePrintMenu } from "./Exchange";
+import { Cells, useColumns, type Column } from "./Columns";
 import { useItemSearch } from "./ItemSearch";
 import { useKept } from "./Keep";
 import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
@@ -179,6 +180,40 @@ export function AdvanceLicencesPage({ companyId, session, companyName }: { compa
   return <LicenceList companyId={companyId} owner={session.user.is_owner} companyName={companyName} />;
 }
 
+/** The licence list's columns. */
+const LICENCE_COLUMNS: Column<Licence>[] = [
+  { key: "number", label: "Licence No", fixed: true, cell: (r) => r.number },
+  { key: "licence_date", label: "Licence Date", standard: true, cell: (r) => dmy(r.licence_date) },
+  { key: "port", label: "Port", standard: true, cell: (r) => r.port_code },
+  { key: "used", label: "Imports Used", standard: true, num: true, cell: (r) => pct(r.used_share) },
+  { key: "done", label: "Export Done", standard: true, num: true, cell: (r) => pct(r.done_share) },
+  {
+    key: "import_till",
+    label: "Import Valid Till",
+    standard: true,
+    cell: (r) => (
+      <>
+        {dmy(r.import_valid_till)}
+        {r.stage === "open" && <div className="small">{days(r.import_days_left)}</div>}
+      </>
+    ),
+  },
+  {
+    key: "export_till",
+    label: "Export Obligation Till",
+    standard: true,
+    cell: (r) => (
+      <>
+        <span className={r.export_days_left <= 90 && r.status === "open" ? "error" : undefined}>{dmy(r.export_valid_till)}</span>
+        {r.status === "open" && r.stage !== "export_done" && <div className="small">{days(r.export_days_left)}</div>}
+      </>
+    ),
+  },
+  { key: "duty_saved", label: "Duty Saved ₹", standard: true, num: true, cell: (r) => money(r.duty_saved) },
+  { key: "at_risk", label: "Duty At Risk ₹", standard: true, num: true, cell: (r) => money(r.at_risk) },
+  { key: "status", label: "Status", standard: true, cell: (r) => <span className="pill">{r.stage_label}</span> },
+];
+
 function LicenceList(props: { companyId: number; owner: boolean; companyName: string }) {
   const { companyId } = props;
   const [view, setView] = useKept("AdvanceLicences.view", "open");
@@ -209,6 +244,9 @@ function LicenceList(props: { companyId: number; owner: boolean; companyName: st
     title: `${title}: ${VIEWS.find((v) => v.value === view)?.label ?? ""}`,
     scope: props.companyName,
   });
+  // "Choose Columns…" picks and orders the list's columns for each person (Sidharth, 2026-12-22).
+  const columns = useColumns<Licence>("advance-licences", LICENCE_COLUMNS, { sort: false });
+  const shown = columns.shown;
   const rows = data?.rows ?? [];
   const selected = rows.find((r) => r.id === selectedId) ?? null;
   const t = data?.totals;
@@ -221,12 +259,13 @@ function LicenceList(props: { companyId: number; owner: boolean; companyName: st
         sub={`${props.companyName}: what each licence still lets you import duty free, what you still have to export, and by when.`}
         actions={
           <>
-            {printing.menu(printing.items)}
+            {printing.menu([...printing.items, columns.item])}
             {props.owner && <button onClick={() => open("new")}>+ New Licence</button>}
           </>
         }
       />
       {printing.panel}
+      {columns.panel}
       <ErrorNote error={error} />
       {t && (
         <div className="stats">
@@ -272,40 +311,18 @@ function LicenceList(props: { companyId: number; owner: boolean; companyName: st
             <table className="pick">
               <thead>
                 <tr>
-                  <th>Licence No</th>
-                  <th>Licence Date</th>
-                  <th>Port</th>
-                  <th className="num">Imports Used</th>
-                  <th className="num">Export Done</th>
-                  <th>Import Valid Till</th>
-                  <th>Export Obligation Till</th>
-                  <th className="num">Duty Saved ₹</th>
-                  <th className="num">Duty At Risk ₹</th>
-                  <th>Status</th>
+                  {shown.map((c) => (
+                    <th key={c.key} className={c.num ? "num" : undefined}>
+                      {c.label}
+                    </th>
+                  ))}
                   <th className="no-print" />
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className={selectedId === r.id ? "selected" : undefined} onClick={() => setSelected(r.id)} onDoubleClick={() => open(r.id)}>
-                    <td>{r.number}</td>
-                    <td>{dmy(r.licence_date)}</td>
-                    <td>{r.port_code}</td>
-                    <td className="num">{pct(r.used_share)}</td>
-                    <td className="num">{pct(r.done_share)}</td>
-                    <td>
-                      {dmy(r.import_valid_till)}
-                      {r.stage === "open" && <div className="small">{days(r.import_days_left)}</div>}
-                    </td>
-                    <td>
-                      <span className={r.export_days_left <= 90 && r.status === "open" ? "error" : undefined}>{dmy(r.export_valid_till)}</span>
-                      {r.status === "open" && r.stage !== "export_done" && <div className="small">{days(r.export_days_left)}</div>}
-                    </td>
-                    <td className="num">{money(r.duty_saved)}</td>
-                    <td className="num">{money(r.at_risk)}</td>
-                    <td>
-                      <span className="pill">{r.stage_label}</span>
-                    </td>
+                    <Cells shown={shown} row={r} />
                     <td className="no-print">
                       <button type="button" className="link" onClick={() => open(r.id)}>
                         Open
