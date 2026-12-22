@@ -16,6 +16,7 @@ import { Fold, FormPage, hashParam, openTab, SidePanel, SideRows } from "./Maste
 import { useOnReturn } from "./Refresh";
 import { ActionCells, ActionHeads } from "./RowActions";
 import { useKept } from "./Keep";
+import { Hint } from "./Hint";
 
 /** Masters › Insurance Policies (Sidharth, 2026-11-18, previews 93a and 93d): the
  * company's marine, fire and stock policies, with the top-ups that refill a marine
@@ -436,7 +437,7 @@ function PolicyForm(props: {
                 options={(setup?.insurers ?? []).filter((s) => s.is_active || String(s.id) === insurer).map((s) => ({ value: String(s.id), label: s.name }))}
               />
             </Locked>
-            <span className="small">The insurance company, from the company's suppliers</span>
+            <Hint>The insurance company, from the company's suppliers</Hint>
           </label>
           <label>
             <span className="req">Type of Insurance</span>
@@ -464,7 +465,7 @@ function PolicyForm(props: {
               <label>
                 Limit per Transit ₹
                 <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} />
-                <span className="small">An order above this is flagged on the order</span>
+                <Hint>An order above this is flagged on the order</Hint>
               </label>
               <label>
                 Insured Value
@@ -478,7 +479,7 @@ function PolicyForm(props: {
                   empty="None"
                   options={opts(covers === "both" ? COVERS : COVERS.filter(([v]) => v === covers))}
                 />
-                <span className="small">New orders start with this policy</span>
+                <Hint>New orders start with this policy</Hint>
               </label>
             </>
           )}
@@ -493,7 +494,7 @@ function PolicyForm(props: {
           <label>
             <span className="req">Starting Sum Insured ₹</span>
             <input required inputMode="decimal" value={sum} onChange={(e) => setSum(e.target.value)} />
-            <span className="small">The cover when the policy was issued</span>
+            <Hint>The cover when the policy was issued</Hint>
           </label>
           <label>
             Premium ₹
@@ -551,12 +552,12 @@ function PolicyForm(props: {
             <label>
               Alert When Balance Falls Below ₹
               <input inputMode="decimal" value={alertBelow} onChange={(e) => setAlertBelow(e.target.value)} />
-              <span className="small">Owners and Accountants get a bell notice once the balance drops below it</span>
+              <Hint>Owners and Accountants get a bell notice once the balance drops below it</Hint>
             </label>
             <label>
               When Cover Runs Out
               <Combobox value={whenOut} onChange={setWhenOut} options={opts(WHEN_OUT)} />
-              <span className="small">"Stop" refuses Submit on an order the balance cannot cover</span>
+              <Hint>"Stop" refuses Submit on an order the balance cannot cover</Hint>
             </label>
           </div>
         )}
@@ -654,7 +655,7 @@ export function TransitInsuranceFold(props: {
         <label>
           Insured By
           <Combobox value={props.insuredBy} onChange={props.setInsuredBy} options={opts(INSURED_BY)} />
-          <span className="small">"Us" when the goods travel under one of our marine policies</span>
+          <Hint>"Us" when the goods travel under one of our marine policies</Hint>
         </label>
         {props.insuredBy === "us" && (
           <label>
@@ -675,7 +676,7 @@ export function TransitInsuranceFold(props: {
               placeholder="Type to search policies…"
               options={usable.map((p) => ({ value: String(p.id), label: p.number, hint: `${p.insurer_name} · ${p.kind_label}` }))}
             />
-            <span className="small">Valid marine policies covering purchases; the default one is filled in</span>
+            <Hint>Valid marine policies covering purchases; the default one is filled in</Hint>
           </label>
         )}
         {props.insuredBy === "us" && picked && (

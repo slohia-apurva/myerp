@@ -18,6 +18,7 @@ import { useColumns } from "./Columns";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
 import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useKept } from "./Keep";
+import { Hint } from "./Hint";
 
 /** Masters › Accounts › Fixed Assets (Sidharth, 2026-12-07, preview
  * mockups/fixed-assets/1-fixed-asset-register-preview): the basic register, one line per
@@ -463,7 +464,7 @@ function AssetForm(props: {
             <Locked on={isLocked(lock, "group")}>
               <Combobox value={group} onChange={setGroup} options={opts(setup.groups, group)} placeholder="Type to search…" create={props.readOnly ? undefined : ledgerCreate(setup.asset_group)} />
             </Locked>
-            <span className="small">A ledger under Fixed Assets, such as Plant &amp; Machinery</span>
+            <Hint>A ledger under Fixed Assets, such as Plant &amp; Machinery</Hint>
           </label>
           <label>
             <span className="req">Branch</span>
@@ -508,7 +509,7 @@ function AssetForm(props: {
           <label>
             Opening Cost ₹
             <input inputMode="decimal" value={openingCost} onChange={(e) => setOpeningCost(e.target.value)} />
-            <span className="small">Only for an asset bought before the books began in MyERP</span>
+            <Hint>Only for an asset bought before the books began in MyERP</Hint>
           </label>
           <label>
             Put To Use On

@@ -28,6 +28,7 @@ import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts, type SavedDraft } from "./Connections";
 import { answersOf, ChecksTable, type CheckAnswer, type CheckRow } from "./QualityInspections";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry > Purchase > Goods Receipt: what arrived against a supplier's purchase orders, and
  * which bins and batches it went into. Submit posts the stock (Dr Stock, Cr Goods Received
@@ -1039,7 +1040,7 @@ function ReceiptForm(props: {
               <label>
                 <span className="req">Receiving Warehouse</span>
                 <Combobox required value={branch} onChange={setBranch} options={(setup?.branches ?? []).map((b) => ({ value: String(b.id), label: b.name }))} />
-                <span className="small">Our branch the goods came into; bins are chosen on each line</span>
+                <Hint>Our branch the goods came into; bins are chosen on each line</Hint>
               </label>
               <label>
                 Supplier's Challan / Invoice No

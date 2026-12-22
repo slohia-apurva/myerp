@@ -12,6 +12,7 @@ import { EntriesBox, Totals, type Entry } from "./PurchaseInvoices";
 import { TdsBox, type TdsInfo } from "./Tds";
 import { rateCalc, RateLinesTable, type RateLine } from "./RateLines";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Purchase Invoice of type "Supplementary" (Sidharth, 2026-11-16, preview 79): the supplier
  * charges more for goods already billed. Opened from a submitted invoice's "Create ▾"; saved
@@ -227,7 +228,7 @@ function SupplementaryForm(props: { companyId: number; from: DraftFrom; bill?: S
               <label>
                 <span className="req">Supplier Invoice No</span>
                 <input value={billNo} maxLength={40} onChange={(e) => setBillNo(e.target.value)} />
-                <span className="small">The supplier's supplementary invoice (or debit note) number</span>
+                <Hint>The supplier's supplementary invoice (or debit note) number</Hint>
               </label>
               <label>
                 <span className="req">Supplier Invoice Date</span>
@@ -247,7 +248,7 @@ function SupplementaryForm(props: { companyId: number; from: DraftFrom; bill?: S
               <label>
                 Credit Term
                 <input value={from.credit_term_name || "Due on the bill date"} readOnly />
-                <span className="small">From the original bill; due dates count from this bill's date</span>
+                <Hint>From the original bill; due dates count from this bill's date</Hint>
               </label>
               <label>
                 <span className="req">Supplier's Bill Total ₹</span>

@@ -16,6 +16,7 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry › Accounts › TDS Adjustment (Sidharth, 2026-11-19, preview 95c): TDS missed on submitted bills
  * is deducted now (Dr supplier, Cr "TDS Payable <section>"), or TDS deducted in excess is given back.
@@ -428,7 +429,7 @@ function AdjustmentForm(props: { companyId: number; title: string; adj: Adjustme
               <label>
                 <span className="req">Date</span>
                 <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-                <span className="small">The day the TDS is deducted (or given back). Dated on the bill's date: no interest.</span>
+                <Hint>The day the TDS is deducted (or given back). Dated on the bill's date: no interest.</Hint>
               </label>
               <label>
                 <span className="req">Supplier</span>

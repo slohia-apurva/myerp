@@ -20,6 +20,7 @@ import { PackagesBox, type PackageRow } from "./GoodsReceipts";
 import { BAG_PRINT, BagLabelPrint, labelSize, type LabelSize } from "./GrnPrint";
 import { expiryOf } from "./ManufacturingOrders";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry > Production > Production Entry (Sidharth, 2026-12-12, preview 6 in mockups/manufacturing).
  *
@@ -637,7 +638,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                 <label>
                   Pkd Date
                   <input type="date" value={pkdNow} onChange={(ev) => setPkd(ev.target.value)} />
-                  <span className="small">The production date to start with</span>
+                  <Hint>The production date to start with</Hint>
                 </label>
                 <label>
                   Expiry Date
@@ -659,7 +660,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                 <label className="check">
                   <input type="checkbox" checked={complete} onChange={(ev) => setComplete(ev.target.checked)} />
                   Complete The Order
-                  <span className="small">Last day: the order closes and gets one cost per unit</span>
+                  <Hint>Last day: the order closes and gets one cost per unit</Hint>
                 </label>
                 <label className="wide">
                   Notes

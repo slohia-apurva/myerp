@@ -20,6 +20,7 @@ import { money, type Company, StateSelect, useStates, type State } from "./Compa
 import { useReturns } from "./Refresh";
 import { checkListOptions, useCheckLists } from "./QualityCheckLists";
 import { ExportBox, exportRows, useDeclarations, type PartyExport } from "./ExportMasters";
+import { Hint } from "./Hint";
 
 /** Customer or supplier details kept beside a debtor or creditor ledger. */
 export type PartyAddress = {
@@ -817,7 +818,7 @@ export function PartyFields({
               value={Number(p.credit_limit) ? p.credit_limit : ""}
               onChange={(e) => set({ credit_limit: e.target.value })}
             />
-            <span className="small">Blank = no limit</span>
+            <Hint>Blank = no limit</Hint>
           </label>
           {!supplier && (
             <label>
@@ -828,7 +829,7 @@ export function PartyFields({
                 value={Number(p.min_order_value) ? p.min_order_value : ""}
                 onChange={(e) => set({ min_order_value: e.target.value })}
               />
-              <span className="small">Blank = no minimum. A Sales Order below it is put On Hold.</span>
+              <Hint>Blank = no minimum. A Sales Order below it is put On Hold.</Hint>
             </label>
           )}
           <label>
@@ -918,13 +919,13 @@ export function PartyFields({
             <label className="check">
               <input type="checkbox" checked={!!p.no_auto_reminders} onChange={(e) => set({ no_auto_reminders: e.target.checked })} />
               No Automatic Reminders
-              <span className="small">This company's automatic reminders (Masters › Reminder schedule) leave this supplier out.</span>
+              <Hint>This company's automatic reminders (Masters › Reminder schedule) leave this supplier out.</Hint>
             </label>
           ) : (
             <label className="check">
               <input type="checkbox" checked={!!p.no_auto_reminders} onChange={(e) => set({ no_auto_reminders: e.target.checked })} />
               No Automatic Collection Mails
-              <span className="small">The Collection Agent (Masters › Collection schedule) sends this customer no payment reminders from this company.</span>
+              <Hint>The Collection Agent (Masters › Collection schedule) sends this customer no payment reminders from this company.</Hint>
             </label>
           )}
         </div>
@@ -939,7 +940,7 @@ export function PartyFields({
                 options={DEDUCTEE_TYPES}
                 onChange={(v) => set({ deductee_type: v })}
               />
-              <span className="small">Sets the TDS rate; no PAN means the higher rate.</span>
+              <Hint>Sets the TDS rate; no PAN means the higher rate.</Hint>
             </label>
             <label className="check">
               <input
@@ -948,10 +949,10 @@ export function PartyFields({
                 onChange={(e) => set({ transporter_declaration: e.target.checked })}
               />
               Transporter Declaration
-              <span className="small">
+              <Hint>
                 Tick for a transporter who owns 10 or fewer goods carriages and has given the declaration with its PAN. Its bills
                 under 194C then have no TDS; the TDS return shows code "T". Keep the declaration in "Documents".
-              </span>
+              </Hint>
             </label>
           </div>
         )}
@@ -970,13 +971,13 @@ export function PartyFields({
               ) : (
                 <input readOnly value={p.qc_extra_checks_name || "None"} />
               )}
-              <span className="small">Added to every item ticked "Quality Check on Receipt" from this supplier, e.g. a new supplier on trial. Only an Owner changes it.</span>
+              <Hint>Added to every item ticked "Quality Check on Receipt" from this supplier, e.g. a new supplier on trial. Only an Owner changes it.</Hint>
             </label>
             {!!p.qc_extra_checks && (
               <label>
                 Until
                 <input type="date" readOnly={!owner} value={p.qc_extra_until ?? ""} onChange={(e) => set({ qc_extra_until: e.target.value || null })} />
-                <span className="small">Optional: the extra checks stop after this date.</span>
+                <Hint>Optional: the extra checks stop after this date.</Hint>
               </label>
             )}
           </div>
@@ -987,12 +988,12 @@ export function PartyFields({
             <label className="check">
               <input type="checkbox" checked={!!p.customs_agent} onChange={(e) => set({ customs_agent: e.target.checked })} />
               Customs Agent (CHA)
-              <span className="small">Files our shipping bills; offered as the customs agent on export invoices.</span>
+              <Hint>Files our shipping bills; offered as the customs agent on export invoices.</Hint>
             </label>
             <label className="check">
               <input type="checkbox" checked={!!p.freight_forwarder} onChange={(e) => set({ freight_forwarder: e.target.checked })} />
               Freight Forwarder
-              <span className="small">Books the ship or flight; offered as the forwarder on export invoices.</span>
+              <Hint>Books the ship or flight; offered as the forwarder on export invoices.</Hint>
             </label>
           </div>
         )}
@@ -1002,7 +1003,7 @@ export function PartyFields({
             <label className="check">
               <input type="checkbox" checked={!!p.forward_charge} onChange={(e) => set({ forward_charge: e.target.checked })} />
               Charges GST On His Own Bill (Forward Charge)
-              <span className="small">Tick only for a goods transport agency that charges GST itself (12% or 18%). Its bills are then normal bills, not reverse charge.</span>
+              <Hint>Tick only for a goods transport agency that charges GST itself (12% or 18%). Its bills are then normal bills, not reverse charge.</Hint>
             </label>
           </div>
         )}

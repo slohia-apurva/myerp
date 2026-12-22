@@ -16,6 +16,7 @@ import { TdsBox, type TdsInfo } from "./Tds";
 import { useReturns } from "./Refresh";
 import { AgainstFormBox, againstBody, draftsOf, type AgainstRow } from "./ExpenseAgainst";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Purchase Invoice of type "Without goods receipt" (Sidharth, 2026-11-16, preview 82): services
  * and goods not kept in stock. Each line picks an item, booked to the item's "Expense Account"
@@ -454,7 +455,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
               <label>
                 Credit Term
                 <Combobox create={canAddMasters() ? creatable("credit_term", "credit-terms", () => undefined) : undefined} value={term} onChange={setTerm} empty="Due on the bill date" options={terms.map((t) => ({ value: String(t.id), label: t.name }))} />
-                <span className="small">From the supplier; due dates count from the bill date</span>
+                <Hint>From the supplier; due dates count from the bill date</Hint>
               </label>
               <label>
                 <span className="req">Supplier's Bill Total {fc ? currency : "₹"}</span>
@@ -500,7 +501,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                 <label>
                   <span className="req">Reason For The Change</span>
                   <input value={rcmReason} maxLength={200} onChange={(e) => setRcmReason(e.target.value)} placeholder="e.g. The advocate firm charges GST itself" />
-                  <span className="small">Shown on the bill and in Activity</span>
+                  <Hint>Shown on the bill and in Activity</Hint>
                 </label>
               )}
               {rcm && (

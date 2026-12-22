@@ -21,6 +21,7 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry > Stock > Stock Transfer: goods moving between two branches of one company with the same
  * GSTIN (Sidharth, 2026-11-22, preview 9a in mockups/planning). Draft → Dispatch (the goods leave
@@ -584,7 +585,7 @@ function TransferView({ companyId, id, session }: { companyId: number; id: numbe
                   <label>
                     From Area
                     <Combobox value={fields.from_area} onChange={(v) => set({ from_area: v })} empty="Whole branch" options={areaOptions(fields.from_branch, fields.from_area)} />
-                    <span className="small">Bins and batches are picked from here (earliest expiry first)</span>
+                    <Hint>Bins and batches are picked from here (earliest expiry first)</Hint>
                   </label>
                   <label>
                     <span className="req">To Branch</span>
@@ -594,7 +595,7 @@ function TransferView({ companyId, id, session }: { companyId: number; id: numbe
                   <label>
                     To Area
                     <Combobox value={fields.to_area} onChange={(v) => set({ to_area: v })} empty="Default store" options={areaOptions(fields.to_branch, fields.to_area)} />
-                    <span className="small">Where the goods go on Receive, unless another place is picked then</span>
+                    <Hint>Where the goods go on Receive, unless another place is picked then</Hint>
                   </label>
                   <label>
                     <span className="req">Transfer Date</span>
@@ -768,7 +769,7 @@ function TransferView({ companyId, id, session }: { companyId: number; id: numbe
                     <label className="wide">
                       <span className="req">Shortfall Reason</span>
                       <input value={shortReason} maxLength={200} placeholder="e.g. 2 cartons wet in the truck" onChange={(e) => setShortReason(e.target.value)} />
-                      <span className="small">What did not arrive goes out of stock as a transit loss: Dr Stock Adjustment, Cr Stock.</span>
+                      <Hint>What did not arrive goes out of stock as a transit loss: Dr Stock Adjustment, Cr Stock.</Hint>
                     </label>
                   )}
                 </div>

@@ -21,6 +21,7 @@ import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { OperatorCopy } from "./OperatorCopy";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry > Production > Manufacturing Order (Sidharth, 2026-11-23, preview 15d in mockups/planning):
  * what to make, how much, by when and with which BOM version (the item's ★ default to start with, or
@@ -873,7 +874,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                     <label className="wide">
                       <span className="req">BOM Version</span>
                       <Combobox value={str(version?.id)} onChange={pickVersion} required options={versions.map((v) => ({ value: String(v.id), label: versionLabel(v), hint: v.number }))} />
-                      <span className="small">Starts on the ★ default version; any active version can be picked.</span>
+                      <Hint>Starts on the ★ default version; any active version can be picked.</Hint>
                     </label>
                   </>
                 ) : (
@@ -1029,7 +1030,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                   <label>
                     USP
                     <input maxLength={60} placeholder="Rs. 1.65/g" value={fields.usp} onChange={(ev) => set({ usp: ev.target.value })} />
-                    <span className="small">Unit Selling Price, printed as typed.</span>
+                    <Hint>Unit Selling Price, printed as typed.</Hint>
                   </label>
                   <label>
                     Batch No

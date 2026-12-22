@@ -31,6 +31,7 @@ import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts, type SavedDraft } from "./Connections";
 import { priceExpired, RateBox, RateSource, useExpiredPrices } from "./RateLock";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry > Purchase > Purchase Order: what the company asked a supplier for. A draft can
  * be changed; Submit gives it its number and fixes it. Nothing here posts to the books. */
@@ -1178,7 +1179,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                   create={newTerm}
                   options={terms.filter((t) => t.is_active || String(t.id) === term).map((t) => ({ value: String(t.id), label: t.name }))}
                 />
-                <span className="small">From the supplier; you can change it here</span>
+                <Hint>From the supplier; you can change it here</Hint>
               </label>
               <label>
                 Transporter
@@ -1192,7 +1193,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                     .filter((t) => t.is_active || String(t.id) === transporter)
                     .map((t) => ({ value: String(t.id), label: t.name }))}
                 />
-                <span className="small">From the supplier; "By Supplier" if the supplier sends the goods</span>
+                <Hint>From the supplier; "By Supplier" if the supplier sends the goods</Hint>
               </label>
               <label>
                 Supplier's Quote Ref
@@ -1267,7 +1268,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                       .map((u) => ({ value: `p${u.id}`, label: u.name, hint: "Purchaser" })),
                   ]}
                 />
-                <span className="small">Starts as the supplier's Purchaser; or pick a broker firm from the suppliers, or another purchaser.</span>
+                <Hint>Starts as the supplier's Purchaser; or pick a broker firm from the suppliers, or another purchaser.</Hint>
               </label>
             </div>
             {ag && <ContactTicks title="Agent Contacts" contacts={ag.contacts} ticked={mailTo} onTick={tick} wa={waTo} onWa={tickWa} empty="This agent has no contacts yet." />}
@@ -1466,7 +1467,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                     .map((t) => ({ value: String(t.id), label: t.name }))}
                   create={newTerms}
                 />
-                <span className="small">From the supplier (its own set), else the company's default. Picking a set brings its text.</span>
+                <Hint>From the supplier (its own set), else the company's default. Picking a set brings its text.</Hint>
               </label>
               <label className="wide">
                 Terms for the Supplier
@@ -1479,7 +1480,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                   }}
                   placeholder="Delivery, packing, payment and other terms printed on the order"
                 />
-                <span className="small">Change it for this order if needed; a line ending in ":" prints as a heading.</span>
+                <Hint>Change it for this order if needed; a line ending in ":" prints as a heading.</Hint>
               </label>
               <label>
                 Internal Note
@@ -1624,13 +1625,13 @@ function ImportFold(props: {
         <label>
           Currency
           <input value={props.currency} readOnly className="locked-field" />
-          <span className="small">From the supplier's ledger</span>
+          <Hint>From the supplier's ledger</Hint>
         </label>
         {pick("incoterm", "Incoterms")}
         <label>
           Named Place
           <input value={text("named_place")} maxLength={80} placeholder="e.g. Kolkata" onChange={(e) => props.set("named_place", e.target.value)} />
-          <span className="small">Where the Incoterm applies</span>
+          <Hint>Where the Incoterm applies</Hint>
         </label>
         {pick("mode", "Mode of Shipment")}
         <label>

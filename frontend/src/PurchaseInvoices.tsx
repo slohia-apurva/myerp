@@ -29,6 +29,7 @@ import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry > Purchase > Purchase Invoice (Sidharth, 2026-11-15, preview 67): the supplier's
  * bill, entered against goods receipts. Submit clears "Goods Received but Bills not
@@ -727,7 +728,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
                     setPostingTouched(true);
                   }}
                 />
-                <span className="small">The month the entries and GST credit go into; starts as the bill date</span>
+                <Hint>The month the entries and GST credit go into; starts as the bill date</Hint>
               </label>
               <label>
                 <span className="req">Branch</span>
@@ -736,7 +737,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
               <label>
                 Credit Term
                 <Combobox create={canAddMasters() ? creatable("credit_term", "credit-terms", () => undefined) : undefined} value={term} onChange={setTerm} empty="Due on the bill date" options={terms.map((t) => ({ value: String(t.id), label: t.name }))} />
-                <span className="small">Due dates count from the supplier's invoice date</span>
+                <Hint>Due dates count from the supplier's invoice date</Hint>
               </label>
               <label>
                 <span className="req">Supplier's Bill Total {cur}</span>
@@ -753,7 +754,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
                   <label>
                     Currency
                     <input value={currency} readOnly aria-readonly />
-                    <span className="small">From the goods receipt; it cannot be changed</span>
+                    <Hint>From the goods receipt; it cannot be changed</Hint>
                   </label>
                   <label>
                     <span className="req">Exchange Rate</span>

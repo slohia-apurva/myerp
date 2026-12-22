@@ -17,6 +17,7 @@ import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { People } from "./SupplierMail";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry › Purchase › Supplier Complaints (Sidharth, 2026-12-06, previews mockups/supplier-complaints/1-3):
  * a complaint against a submitted purchase bill, the lines with a problem, mailed to the supplier
@@ -522,7 +523,7 @@ function ComplaintForm(props: { companyId: number; title: string; complaint: Com
                     <option key={t} value={t} />
                   ))}
                 </datalist>
-                <span className="small">Type anything. Types used before are offered as you type; the report counts the same words together.</span>
+                <Hint>Type anything. Types used before are offered as you type; the report counts the same words together.</Hint>
               </label>
               <label>
                 Priority
@@ -1019,7 +1020,7 @@ function ComplaintView({ companyId, id, can }: { companyId: number; id: number; 
                 <label>
                   <span className="req">Outcome</span>
                   <Combobox ariaLabel="Outcome" value={outcome} onChange={setOutcome} options={OUTCOMES} placeholder="Pick how it ended" />
-                  <span className="small">The first four mark it Resolved; the others Closed (nothing recovered).</span>
+                  <Hint>The first four mark it Resolved; the others Closed (nothing recovered).</Hint>
                 </label>
                 <label>
                   Debit Note
@@ -1043,7 +1044,7 @@ function ComplaintView({ companyId, id, can }: { companyId: number; id: number; 
                 <label>
                   Amount Recovered ₹
                   <input inputMode="decimal" disabled={!!outcome && !SETTLES.has(outcome)} value={SETTLES.has(outcome) || !outcome ? amount : "0"} onChange={(e) => setAmount(e.target.value)} />
-                  <span className="small">Filled from the debit note (before GST); type it for a replacement.</span>
+                  <Hint>Filled from the debit note (before GST); type it for a replacement.</Hint>
                 </label>
                 <label className="wide">
                   How It Was Settled

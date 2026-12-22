@@ -21,6 +21,7 @@ import { BAG_PRINT, BagLabelPrint, labelSize, type LabelSize } from "./GrnPrint"
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry > Stock > Stock Receipt and Stock Delivery: a customer's own goods coming in (their tea for
  * job work, their packing material, against their challan) and going back to them unused
@@ -759,7 +760,7 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                       .filter((c) => c.is_active || String(c.id) === fields.customer)
                       .map((c) => ({ value: String(c.id), label: c.name, hint: `${c.items} ${c.items === 1 ? "item" : "items"}` }))}
                   />
-                  <span className="small">Only customers with "Customer Provided" items are listed</span>
+                  <Hint>Only customers with "Customer Provided" items are listed</Hint>
                 </label>
                 {receipt && (
                   <label>

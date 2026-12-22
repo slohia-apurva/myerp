@@ -20,6 +20,7 @@ import {
   listStart,
 } from "./Master";
 import { useKept } from "./Keep";
+import { Hint } from "./Hint";
 
 /** Entry > Production > Production Plan (Sidharth, 2026-12-12, preview 8 in mockups/manufacturing).
  *
@@ -770,9 +771,9 @@ function PlanView({
                       Load Products
                     </button>
                   )}
-                  <span className="small">
+                  <Hint>
                     The customer comes from the sales order
-                  </span>
+                  </Hint>
                 </label>
                 <label>
                   Needed By
@@ -789,10 +790,10 @@ function PlanView({
                     onChange={(ev) => setUseFree(ev.target.checked)}
                   />
                   Use free stock of finished products first
-                  <span className="small">
+                  <Hint>
                     Products already in stock and not held for other orders are
                     not made again
-                  </span>
+                  </Hint>
                 </label>
                 <label className="wide">
                   Notes

@@ -9,6 +9,7 @@ import { useKept } from "./Keep";
 import { closeThisTab } from "./Create";
 import { goTo, openTab } from "./Master";
 import { Pager, type Paged } from "./Pager";
+import { Hint } from "./Hint";
 
 /** Report Schedules (Sidharth, 2026-12-05/06, previews mockups/report-schedules/1-3): any report mailed on a
  * schedule. "Schedule Email…" in a report's Actions menu keeps the report's filters with a name, a Period
@@ -235,7 +236,7 @@ export function ScheduleDialog(props: { target: ScheduleTarget; schedule?: Sched
               <label>
                 <span className="req">Period</span>
                 <Combobox ariaLabel="Period" value={f.period} onChange={(v) => set({ period: v })} options={setup.periods} />
-                <span className="small">Moves with each mail, counted from the day it is sent.</span>
+                <Hint>Moves with each mail, counted from the day it is sent.</Hint>
               </label>
               {f.period === "fixed" && (
                 <div className="row">

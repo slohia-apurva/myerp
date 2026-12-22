@@ -15,6 +15,7 @@ import { useKept } from "./Keep";
 import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { useOnReturn } from "./Refresh";
 import { unitLabel, useUnits } from "./Units";
+import { Hint } from "./Hint";
 
 /** Masters › ImExp › EPCG Licences (Sidharth, 2026-12-07/08, previews mockups/epcg-licence/1-4): each
  * EPCG licence with the machines it lets in duty free, the export obligation (6 × the duty saved, half by
@@ -495,7 +496,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           <label>
             <span className="req">Licence No</span>
             <input required autoFocus maxLength={12} inputMode="numeric" value={number} onChange={(e) => setNumber(e.target.value)} />
-            <span className="small">The 10 digits on the licence</span>
+            <Hint>The 10 digits on the licence</Hint>
           </label>
           <label>
             <span className="req">Licence Date</span>
@@ -516,7 +517,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           <label>
             Customs Registration
             <input value={customsReg} maxLength={120} onChange={(e) => setCustomsReg(e.target.value)} />
-            <span className="small">As stamped by the Custom House</span>
+            <Hint>As stamped by the Custom House</Hint>
           </label>
           <label>
             Customs Notification
@@ -533,7 +534,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           <label>
             <span className="req">Obligation Period (Years)</span>
             <input required inputMode="numeric" value={years} onChange={(e) => setYears(e.target.value)} />
-            <span className="small">Block 1 = years 1-4 (50%), Block 2 = the rest (50%)</span>
+            <Hint>Block 1 = years 1-4 (50%), Block 2 = the rest (50%)</Hint>
           </label>
           <label>
             <span className="req">Obligation Ends</span>
@@ -543,7 +544,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           <label>
             Average Exports To Keep ₹
             <input inputMode="decimal" value={average} onChange={(e) => setAverage(e.target.value)} />
-            <span className="small">"Annual Average", a year, over and above the obligation</span>
+            <Hint>"Annual Average", a year, over and above the obligation</Hint>
           </label>
           <label>
             <span className="req">Currency</span>
@@ -552,7 +553,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           <label>
             FOB On Licence ₹
             <input inputMode="decimal" value={fobInr} onChange={(e) => setFobInr(e.target.value)} />
-            <span className="small">The export obligation printed on the licence</span>
+            <Hint>The export obligation printed on the licence</Hint>
           </label>
           <label>
             FOB On Licence {currency || "USD"}
@@ -561,7 +562,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           <label>
             Duty Saved On Licence ₹
             <input readOnly value={savedTotal ? money(savedTotal.toFixed(2)) : ""} />
-            <span className="small">The total of "Duty Saved ₹" on the capital goods; 6 × it is the obligation on the licence</span>
+            <Hint>The total of "Duty Saved ₹" on the capital goods; 6 × it is the obligation on the licence</Hint>
           </label>
           <label>
             Bank Guarantee / Bond
@@ -823,19 +824,19 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           <label>
             Block 1 Report On
             <input type="date" value={blockReport} onChange={(e) => setBlockReport(e.target.value)} />
-            <span className="small">The online export obligation report after year 4</span>
+            <Hint>The online export obligation report after year 4</Hint>
           </label>
           <label>
             Status
             <Combobox ariaLabel="Status" value={status} onChange={(v) => setStatus(v || "open")} options={STATUSES} />
-            <span className="small">"Imports Done" and "Export Done" show by themselves while it is open</span>
+            <Hint>"Imports Done" and "Export Done" show by themselves while it is open</Hint>
           </label>
           {(status === "closing_applied" || status === "closed") && (
             <>
               <label>
                 <span className="req">Closing Applied On</span>
                 <input type="date" required={status === "closing_applied"} value={appliedOn} onChange={(e) => setAppliedOn(e.target.value)} />
-                <span className="small">The EODC application, within 3 months of the end</span>
+                <Hint>The EODC application, within 3 months of the end</Hint>
               </label>
               <label>
                 Closing File No
@@ -848,7 +849,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
               <label>
                 <span className="req">Closed On</span>
                 <input type="date" required value={closedOn} onChange={(e) => setClosedOn(e.target.value)} />
-                <span className="small">The date of the closing letter (EODC)</span>
+                <Hint>The date of the closing letter (EODC)</Hint>
               </label>
               <label>
                 Closing Letter No

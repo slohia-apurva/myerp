@@ -57,6 +57,16 @@ export const MANUAL: Chapter[] = [
           always sign out when you finish.
         </p>
 
+        <h3>Help on a field</h3>
+        <p>
+          A small green "i" after a field's name holds a short note on how to
+          fill it in. On a computer, rest the mouse on the "i" to read it in a
+          dark bubble. On a phone or tablet, tap the "i" to open the note under
+          the field, and tap it again to close it. Notes that change with what
+          you pick, such as a customer's "Outstanding" or a stock warning,
+          always show under the field.
+        </p>
+
         <h3>Picking from a list</h3>
         <p>
           A box with a small down arrow at its right end opens a list. Wherever

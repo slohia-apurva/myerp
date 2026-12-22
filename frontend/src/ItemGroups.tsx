@@ -12,6 +12,7 @@ import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { checkListOptions, useCheckLists } from "./QualityCheckLists";
+import { Hint } from "./Hint";
 
 /** Item groups: one tree for every company in the group, like ledger groups. */
 export type ItemGroup = {
@@ -543,9 +544,9 @@ function GroupForm(props: {
             ) : (
               <input readOnly value={qcFrom?.qc_check_list_name ?? (parent === "" ? "None" : "From the group above")} />
             )}
-            <span className="small">
+            <Hint>
               Used for its items ticked "Quality Check on Receipt" that have no list of their own. Only an Owner changes it.
-            </span>
+            </Hint>
           </label>
         </div>
       </Section>

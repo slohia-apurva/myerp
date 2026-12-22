@@ -11,6 +11,7 @@ import { openTab, SidePanel, SideRows } from "./Master";
 import { Pager, type Paged } from "./Pager";
 import { useServerSearch, type ReportColumn } from "./PurchaseReports";
 import { rupees } from "./Reports";
+import { Hint } from "./Hint";
 
 /** Entry › Accounts › Collections (Sidharth, 2026-12-19, previews collection-agent/1-2): the
  * Collection Agent's work list. The agent mails reminders by itself (Masters › Mail › Collection
@@ -721,7 +722,7 @@ function PausePopup(props: { name: string; onSave: (body: unknown) => void; onCl
           <label>
             Until
             <input type="date" value={until} min={iso(new Date())} onChange={(e) => setUntil(e.target.value)} />
-            <span className="small">Empty: until "Resume Reminders".</span>
+            <Hint>Empty: until "Resume Reminders".</Hint>
           </label>
           <label>
             Reason <span className="req" />

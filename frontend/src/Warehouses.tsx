@@ -11,6 +11,7 @@ import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { useOnReturn } from "./Refresh";
 import { useKept } from "./Keep";
 import { FoldAll } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Masters > Warehouses: a company's warehouses (branches ticked "Warehouse") with their
  * racks, bins and areas. The details of the clicked row are on the right; Add and Edit open
@@ -558,10 +559,10 @@ function LocationForm(props: {
                   .filter((a) => a.is_active || a.id === location?.parent)
                   .map((a) => ({ value: String(a.id), label: a.name }))}
               />
-              <span className="small">
+              <Hint>
                 Leave empty for a rack straight in the warehouse. You can give it an area at any time; its bins and their stock go
                 with it.
-              </span>
+              </Hint>
             </label>
           )}
           {kind === "area" && (

@@ -24,6 +24,7 @@ import { Connections } from "./Connections";
 import { LineLicenceNote, type LineLicences } from "./ExportLicences";
 import { PalletLoadBox, palletBody, palletRowsOf, palletTotals, type PalletLoadData, type PalletRow } from "./PalletLoad";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry > Sales > Delivery Note: the goods going out to the customer (Sidharth, 2026-11-20,
  * previews 7-9 in mockups/sales). Made from a picked pick list with its bins and batches; Submit
@@ -658,7 +659,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                     onType={findTransporters}
                     options={transporters.filter((t) => t.is_active || String(t.id) === fields.transporter).map((t) => ({ value: String(t.id), label: t.name }))}
                   />
-                  <span className="small">From the order; "By Customer" if the customer collects</span>
+                  <Hint>From the order; "By Customer" if the customer collects</Hint>
                 </label>
                 <label>
                   Mode

@@ -16,6 +16,7 @@ import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { People } from "./SupplierMail";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry › Sales › Material Requests (Sidharth, 2026-12-09, previews mockups/customer-material-request/1-5):
  * the customer's own goods (Customer Provided items) that job work for their sales order needs and we do
@@ -397,7 +398,7 @@ function RequestForm({ companyId, title, req }: { companyId: number; title: stri
               <label>
                 <span className="req">Deliver To</span>
                 <Combobox ariaLabel="Deliver To" value={branch} options={(opts?.branches ?? []).map((b) => ({ value: String(b.id), label: b.name }))} onChange={setBranch} />
-                <span className="small">The mail gives this branch's address, GSTIN, Contact Person and Phone (Branch master).</span>
+                <Hint>The mail gives this branch's address, GSTIN, Contact Person and Phone (Branch master).</Hint>
               </label>
               <label>
                 <span className="req">Request Date</span>

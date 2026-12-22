@@ -19,6 +19,7 @@ import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { FoldAll, useSectionsOpen } from "./FoldAll";
+import { Hint } from "./Hint";
 
 export type Ledger = {
   id: number;
@@ -1178,7 +1179,7 @@ function LedgerForm(props: {
             <label>
               TDS Section
               <TdsSectionPicker value={tdsSection} onChange={setTdsSection} empty="None" />
-              <span className="small">e.g. 194I(b) for "Office Rent"; used on purchase bills without goods receipt</span>
+              <Hint>e.g. 194I(b) for "Office Rent"; used on purchase bills without goods receipt</Hint>
             </label>
           )}
           <label>
@@ -1231,12 +1232,12 @@ function LedgerForm(props: {
             <label>
               AD Code
               <input value={adCode} maxLength={14} inputMode="numeric" onChange={(e) => setAdCode(e.target.value.replace(/\D/g, ""))} />
-              <span className="small">For exports: the authorised dealer code the bank gives (7 or 14 digits).</span>
+              <Hint>For exports: the authorised dealer code the bank gives (7 or 14 digits).</Hint>
             </label>
             <label>
               Correspondent Bank
               <input value={corrBank} maxLength={100} placeholder="Citibank N.A. New York" onChange={(e) => setCorrBank(e.target.value)} />
-              <span className="small">The bank abroad that receives foreign currency for this account; printed for buyers who pay by wire.</span>
+              <Hint>The bank abroad that receives foreign currency for this account; printed for buyers who pay by wire.</Hint>
             </label>
             <label>
               Correspondent SWIFT

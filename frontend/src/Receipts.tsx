@@ -19,6 +19,7 @@ import { useItemSearch } from "./ItemSearch";
 import { useReturns } from "./Refresh";
 import { StatementMail } from "./Payables";
 import { FoldAllBoxes } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** Entry › Accounts › Receipt (Sidharth, 2026-12-18, preview mockups/receipt-voucher/1): money received
  * from ONE customer into a bank or cash ledger, set against its open invoices. Each ticked invoice takes
@@ -816,7 +817,7 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
               <label>
                 <span className="req">Date</span>
                 <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-                <span className="small">The day the money reached the bank or the cash came in.</span>
+                <Hint>The day the money reached the bank or the cash came in.</Hint>
               </label>
               <label>
                 <span className="req">Mode</span>
@@ -865,14 +866,14 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
                 <label>
                   Purpose Code
                   <Combobox value={purpose} onChange={setPurpose} empty="By the invoices ticked" options={setup?.purposes ?? []} />
-                  <span className="small">P0102 for export invoices, P0103 for an advance before shipment.</span>
+                  <Hint>P0102 for export invoices, P0103 for an advance before shipment.</Hint>
                 </label>
               )}
               {fc && (
                 <label>
                   FIRC / e-BRC No
                   <input value={firc} maxLength={40} onChange={(e) => setFirc(e.target.value)} />
-                  <span className="small">Can be typed after Submit too.</span>
+                  <Hint>Can be typed after Submit too.</Hint>
                 </label>
               )}
               {mode === "cheque" && (
