@@ -51,6 +51,9 @@ type Line = LineLicences & {
   rate: string;
   rate_source: string;
   rate_locked?: boolean;
+  /** The customer's Invoice Discount on this line ("0" for an item ticked "No Invoice Discount") and its amount. */
+  discount_pct?: string;
+  discount?: string;
   taxable: string;
   gst_rate: string;
   amount: string;
@@ -160,6 +163,10 @@ type SalesOrder = {
   /** While waiting: items that could be picked in full now, of all stock items. */
   stock_cover?: { in_stock: number; items: number };
   min_order_value?: string;
+  /** The customer's Invoice Discount on this order and what it came to. */
+  discount_pct?: string;
+  discount_total?: string;
+  discount_pcts?: string[];
   /** Made on Submit (Sidharth, 2026-11-19): the newest is the one that counts. */
   pick_lists?: PickBrief[];
   delivery_notes?: { id: number; number: string; status: string; status_label: string }[];
@@ -327,6 +334,8 @@ type Customer = {
   credit_limit: string;
   /** Before GST; "0.00" = no minimum. Below it, Submit puts the order On Hold. */
   min_order_value: string;
+  /** Off the items before GST; "0" = none. */
+  invoice_discount_pct?: string;
   outstanding: string;
   terms_set: number | null;
   charges_gst: boolean;
@@ -354,6 +363,8 @@ type SellItem = {
   hsn: string;
   description: string;
   maintain_stock: boolean;
+  /** Left out of the customer's Invoice Discount. */
+  no_invoice_discount?: boolean;
   sales_unit: number;
   units: { unit: number; name: string; whole_numbers: boolean; factor: string }[];
   gst_rate: string | null;
@@ -912,12 +923,20 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   const heldLines = [...new Map(lines.map((l) => items.find((x) => String(x.id) === l.item)).filter((x): x is SellItem => !!x?.held_as).map((x) => [x.id, x])).values()];
   const gstOf = (line: Draft) => (withGst ? Number(items.find((i) => String(i.id) === line.item)?.gst_rate ?? 0) : 0);
   const filled = lines.filter((l) => l.item);
+  // The customer's Invoice Discount: an order keeps the one it was first saved with.
+  const orderPct = foreign ? 0 : Number(order && String(order.customer) === customer ? order.discount_pct : cust?.invoice_discount_pct) || 0;
+  const pctOf = (line: Draft) => (items.find((i) => String(i.id) === line.item)?.no_invoice_discount ? 0 : orderPct);
   const worked = filled.map((l) => {
-    const taxable = round2((Number(l.qty) || 0) * (Number(l.rate) || 0));
+    const gross = round2((Number(l.qty) || 0) * (Number(l.rate) || 0));
+    const pct = pctOf(l);
+    const discount = round2((gross * pct) / 100);
+    const taxable = round2(gross - discount);
     const tax = round2((taxable * gstOf(l)) / 100);
-    return { line: l, taxable, tax };
+    return { line: l, gross, pct, discount, taxable, tax };
   });
   const itemsValue = worked.reduce((s, w) => s + w.taxable, 0);
+  const itemsGross = worked.reduce((s, w) => s + w.gross, 0);
+  const discountTotal = round2(worked.reduce((s, w) => s + w.discount, 0));
   const itemsTax = worked.reduce((s, w) => s + w.tax, 0);
   const lineUnits = new Set(filled.map((l) => l.unit));
   const totalQty = filled.reduce((s, l) => s + (Number(l.qty) || 0), 0);
@@ -1328,7 +1347,10 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                           />
                           <RateSource line={l} />
                         </td>
-                        <td className="num">{l.item ? money(w?.taxable ?? 0) : ""}</td>
+                        <td className="num">
+                          {l.item ? money(w?.taxable ?? 0) : ""}
+                          {l.item && w && w.discount > 0 && <div className="small">less {w.pct}%</div>}
+                        </td>
                         <td className="num">{l.item ? gstOf(l) : ""}</td>
                         <td className="num">{l.item ? money((w?.taxable ?? 0) + (w?.tax ?? 0)) : ""}</td>
                         <td className={short ? "num error" : "num"} title={short ? "Not enough in stock at the Despatch From place" : undefined}>
@@ -1506,6 +1528,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
           <TotalsPanel
             items={chargeRows.length ? itemsValue : undefined}
             charges={chargeRows.length ? chargesValue : undefined}
+            discount={{ gross: itemsGross, amount: discountTotal, label: `Invoice Discount ${orderPct}%` }}
             taxable={taxable}
             cgst={interstate ? 0 : half}
             sgst={interstate ? 0 : tax - half}
@@ -1517,12 +1540,12 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
             more={[
               ...(foreign && Number(bookRate) ? ([["In Rupees", `₹${money(inRupees(rounded))} at ${bookRate}`, ""]] as [string, string, string][]) : []),
               ...(cust && Number(cust.min_order_value)
-                ? ([["Minimum Order", `₹${money(cust.min_order_value)}`, inRupees(itemsValue) < Number(cust.min_order_value) ? "error" : ""]] as [string, string, string][])
+                ? ([["Minimum Order", `₹${money(cust.min_order_value)}`, inRupees(itemsGross) < Number(cust.min_order_value) ? "error" : ""]] as [string, string, string][])
                 : []),
             ]}
             warning={
-              cust && Number(cust.min_order_value) && inRupees(itemsValue) < Number(cust.min_order_value)
-                ? `Items come to ₹${money(inRupees(itemsValue))} before GST, below the customer's minimum. Submit will put the order On Hold and mail the customer and the salesman.`
+              cust && Number(cust.min_order_value) && inRupees(itemsGross) < Number(cust.min_order_value)
+                ? `Items come to ₹${money(inRupees(itemsGross))} before GST, below the customer's minimum. Submit will put the order On Hold and mail the customer and the salesman.`
                 : ""
             }
           />
@@ -1987,7 +2010,10 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                           {viewFc && <div className="small">₹{money(l.rate)} at {order.exchange_rate}</div>}
                           {l.rate_source && <div className={priceExpired(l.rate_source) ? "small rate-from expired" : "small"}>{l.rate_source}</div>}
                         </td>
-                        <td className="num">{money(l.taxable)}</td>
+                        <td className="num">
+                          {money(l.taxable)}
+                          {Number(l.discount) > 0 && <div className="small">less {l.discount_pct}%</div>}
+                        </td>
                         <td className="num">{l.gst_rate}</td>
                         <td className="num">{money(l.amount)}</td>
                         {order.status !== "cancelled" && <td className={short ? "num error" : "num"}>{l.stock ? `${l.in_stock ?? ""} ${l.unit_name}` : "–"}</td>}
@@ -2118,6 +2144,11 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
           <TotalsPanel
             items={order.charges?.length ? sumOf(order.lines, "taxable") : undefined}
             charges={order.charges?.length ? sumOf(order.charges, "amount") : undefined}
+            discount={{
+              gross: sumOf(order.lines, "taxable") + Number(order.discount_total || 0),
+              amount: Number(order.discount_total || 0),
+              label: `Invoice Discount${order.discount_pcts?.length === 1 ? ` ${order.discount_pcts[0]}%` : ""}`,
+            }}
             taxable={Number(order.taxable_total)}
             cgst={Number(order.cgst_total)}
             sgst={Number(order.sgst_total)}

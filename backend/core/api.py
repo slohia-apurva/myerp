@@ -333,6 +333,7 @@ class LedgerSerializer(serializers.ModelSerializer):
         if data.get("party") is not None:
             data["party"]["credit_limit"] = str(ledger.credit_limit)
             data["party"]["min_order_value"] = str(ledger.min_order_value)
+            data["party"]["invoice_discount_pct"] = str(ledger.invoice_discount_pct)
             # Each company's own salesman or purchaser.
             data["party"]["salesman"] = ledger.salesman_id
             data["party"]["salesman_name"] = ledger.salesman.name if ledger.salesman_id else ""

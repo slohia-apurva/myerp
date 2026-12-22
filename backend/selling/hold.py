@@ -16,7 +16,7 @@ from __future__ import annotations
 import html
 from decimal import Decimal
 
-from django.db.models import Sum
+from django.db.models import F, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -53,9 +53,9 @@ def _indian(value: Decimal) -> str:
 
 
 def items_value(o: SalesOrder) -> Decimal:
-    """What counts against the minimum: the items' taxable value, before GST.
-    Charges such as freight do not count."""
-    return o.lines.aggregate(t=Sum("taxable"))["t"] or ZERO
+    """What counts against the minimum: the items' value before GST and before
+    the customer's Invoice Discount. Charges such as freight do not count."""
+    return o.lines.aggregate(t=Sum(F("taxable") + F("discount")))["t"] or ZERO
 
 
 def minimum_of(o: SalesOrder) -> Decimal:

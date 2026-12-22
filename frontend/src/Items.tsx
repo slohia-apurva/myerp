@@ -113,6 +113,8 @@ export type Item = {
   offer_to_all: boolean;
   no_salesman_commission: boolean;
   no_purchaser_commission: boolean;
+  /** Left out of a customer's Invoice Discount on a mixed bill. */
+  no_invoice_discount: boolean;
   notes: string;
   is_active: boolean;
   units: ItemUnit[];
@@ -412,6 +414,7 @@ function ItemList({ session, company, partyCompanyId }: { session: SignedIn; com
     { key: "allow_purchase", label: "Allow Purchase", cell: (i) => yes(i.allow_purchase) },
     { key: "allow_sales", label: "Allow Sales", cell: (i) => yes(i.allow_sales) },
     { key: "no_salesman_commission", label: "No Salesman Commission", cell: (i) => yes(i.no_salesman_commission) },
+    { key: "no_invoice_discount", label: "No Invoice Discount", cell: (i) => yes(i.no_invoice_discount) },
     { key: "no_purchaser_commission", label: "No Purchaser Commission", cell: (i) => yes(i.no_purchaser_commission) },
     { key: "lead", label: "Lead Time (days)", num: true, cell: (i) => (i.lead_time_days == null ? "" : String(i.lead_time_days)) },
     { key: "moq", label: "Min Order Qty", num: true, cell: (i) => plain(i.min_order_qty) },
@@ -983,6 +986,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                       ["Default sales unit", unit(i.sales_unit, i.sales_unit_name)],
                       ["Offer to all", i.offer_to_all ? "Yes" : "No"],
                       ["Salesman commission", i.no_salesman_commission ? "None" : "Given"],
+                      ["Invoice Discount", i.no_invoice_discount ? "Not given" : "Given"],
                       ...(i.item_type === "service" ? ([["Use as Sales Charge", i.sales_charge ? "Yes" : "No"]] as [string, string][]) : []),
                       ["Stock Report Customer", i.stock_report_customer_name ?? ""],
                       ...(i.default_request_type === "purchase_customer"
@@ -1376,6 +1380,7 @@ function ItemForm(props: {
   const [allowSales, setAllowSales] = useState(from?.allow_sales ?? true);
   const [offerAll, setOfferAll] = useState(from?.offer_to_all ?? false);
   const [noSalesmanCommission, setNoSalesmanCommission] = useState(from?.no_salesman_commission ?? false);
+  const [noInvoiceDiscount, setNoInvoiceDiscount] = useState(from?.no_invoice_discount ?? false);
   const [noPurchaserCommission, setNoPurchaserCommission] = useState(from?.no_purchaser_commission ?? false);
   const [stock, setStock] = useState(from ? String(from.stock_unit) : "");
   const { groups: itemGroups, refresh: refreshGroups } = useItemGroups();
@@ -1604,6 +1609,7 @@ function ItemForm(props: {
       allow_sales: allowSales,
       offer_to_all: offerAll,
       no_salesman_commission: noSalesmanCommission,
+      no_invoice_discount: noInvoiceDiscount,
       no_purchaser_commission: noPurchaserCommission,
       is_active: !disabled,
       stock_unit: Number(stock),
@@ -2127,6 +2133,10 @@ function ItemForm(props: {
                 <label className="check">
                   <input type="checkbox" checked={noSalesmanCommission} onChange={(e) => setNoSalesmanCommission(e.target.checked)} />
                   No Commission to Salesman
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={noInvoiceDiscount} onChange={(e) => setNoInvoiceDiscount(e.target.checked)} />
+                  No Invoice Discount
                 </label>
                 {type === "service" && (
                   <label className="check">

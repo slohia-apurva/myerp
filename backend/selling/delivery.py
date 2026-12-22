@@ -44,7 +44,7 @@ from posting import accounts, service
 from posting import api as posting_api
 from posting.models import StockLot
 from posting.service import GLLine, StockLine, Voucher
-from selling import export_licences, job_work_eway, pallets, picking, stock
+from selling import discount, export_licences, job_work_eway, pallets, picking, stock
 from selling.api import _company, _split, order_status
 from selling.models import (
     DeliveryNote,
@@ -268,8 +268,10 @@ def _totals(n: DeliveryNote, lines: list[DeliveryNoteLine]) -> None:
 
 
 def _price(ln: DeliveryNoteLine, interstate: bool) -> None:
-    """The line's value at the order's rate and GST, for the challan."""
-    ln.taxable = _money(ln.qty * ln.rate)
+    """The line's value at the order's rate, less its Invoice Discount, and GST,
+    for the challan."""
+    gross = _money(ln.qty * ln.rate)
+    ln.taxable = gross - discount.amount(gross, ln.order_line.discount_pct)
     ln.cgst, ln.sgst, ln.igst = _split(_money(ln.taxable * ln.gst_rate / 100), interstate)
     ln.amount = ln.taxable + ln.cgst + ln.sgst + ln.igst
 

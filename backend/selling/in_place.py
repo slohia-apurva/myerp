@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -243,7 +243,10 @@ def after_invoice(inv: SalesInvoice, user) -> InPlaceTransfer:
             item=ln.item,
             unit=ln.unit,
             qty=ln.qty,
-            rate=ln.rate,
+            # Bought at what was billed: the rate after any Invoice Discount.
+            rate=ln.rate
+            if not ln.discount
+            else (ln.taxable / ln.qty).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP),
             rate_source=f"Sales Invoice {inv.number}"[:80],
             taxable=ln.taxable,
             gst_rate=ln.gst_rate,
