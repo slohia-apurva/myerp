@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Attachments } from "./Attachments";
 import { PageHeader, Section } from "./Brand";
+import { Cells, useColumns, type Column } from "./Columns";
 import { Combobox } from "./Combobox";
 import { money, type Company } from "./Companies";
 import { ErrorNote } from "./ErrorNote";
@@ -288,7 +289,38 @@ const SHOWS = [
   { value: "expired", label: "Expired" },
   { value: "all", label: "All" },
 ];
-const HEADS = ["Supplier", "PAN", "Certificate No.", "Section", "Rate %", "Valid From", "Valid To", "Limit ₹", "Used ₹", "Left ₹", "Bills", "Status"];
+type CertTotals = CertReport["totals"];
+/** The report's columns; "Choose Columns…" picks and orders them for each person (Sidharth,
+ * 2026-12-22), and print and Excel follow. */
+type CertColumn = Column<ReportRow> & { out: (r: ReportRow) => string; foot: (t: CertTotals) => string; printText?: boolean };
+const CERT_COLUMNS: CertColumn[] = [
+  { key: "supplier", label: "Supplier", fixed: true, cell: (r) => r.supplier, out: (r) => r.supplier, foot: () => "Total", printText: true },
+  { key: "pan", label: "PAN", standard: true, cell: (r) => r.pan, out: (r) => r.pan, foot: () => "", printText: true },
+  { key: "number", label: "Certificate No.", standard: true, nowrap: true, cell: (r) => r.number, out: (r) => r.number, foot: (t) => `${t.certificates}`, printText: true },
+  { key: "section", label: "Section", standard: true, cell: (r) => r.section_shown, out: (r) => r.section_shown, foot: () => "", printText: true },
+  { key: "rate", label: "Rate %", standard: true, num: true, cell: (r) => r.rate, out: (r) => r.rate, foot: () => "" },
+  { key: "valid_from", label: "Valid From", standard: true, nowrap: true, cell: (r) => dmy(r.valid_from), out: (r) => dmy(r.valid_from), foot: () => "", printText: true },
+  {
+    key: "valid_to",
+    label: "Valid To",
+    standard: true,
+    nowrap: true,
+    cell: (r) => (
+      <>
+        {dmy(r.valid_to)}
+        {r.status === "Valid" && r.days_left <= 15 && <div className="small">ends in {r.days_left} days</div>}
+      </>
+    ),
+    out: (r) => dmy(r.valid_to),
+    foot: () => "",
+    printText: true,
+  },
+  { key: "limit", label: "Limit ₹", standard: true, num: true, cell: (r) => money(r.limit), out: (r) => money(r.limit), foot: (t) => money(t.limit) },
+  { key: "used", label: "Used ₹", standard: true, num: true, cell: (r) => money(r.used), out: (r) => money(r.used), foot: (t) => money(t.used) },
+  { key: "left", label: "Left ₹", standard: true, num: true, cell: (r) => money(r.left), out: (r) => money(r.left), foot: (t) => money(t.left) },
+  { key: "bills", label: "Bills", standard: true, num: true, cell: (r) => r.bills, out: (r) => String(r.bills), foot: () => "" },
+  { key: "status", label: "Status", standard: true, cell: (r) => (r.status === "Valid" ? <span className="tag">Valid</span> : r.status), out: (r) => r.status, foot: () => "", printText: true },
+];
 
 /** Reports › Purchase › Lower TDS Certificates (previews mockups/lower-tds/2): the company's
  * certificates with what each has used and has left. */
@@ -316,14 +348,23 @@ export function TdsCertificatesReportPage({ companyId }: { companyId: number }) 
 
   const title = "Lower TDS Certificates";
   const scope = [data?.company_name, SHOWS.find((s) => s.value === show)?.label].filter(Boolean).join(" · ");
-  const cells = (r: ReportRow) => [r.supplier, r.pan, r.number, r.section_shown, r.rate, dmy(r.valid_from), dmy(r.valid_to), money(r.limit), money(r.used), money(r.left), String(r.bills), r.status];
+  const columns = useColumns<ReportRow>("tds-certificates", CERT_COLUMNS, { sort: false });
+  const shown = columns.shown as CertColumn[];
+  const shownKeys = shown.map((c) => c.key).join("|");
   const load = useCallback(async (): Promise<PrintSheet["sheets"]> => {
     const d = await api<CertReport>(`${base}&all=1`);
-    const rows = d.results.map(cells);
-    const t = d.totals;
-    rows.push(["Total", "", `${t.certificates}`, "", "", "", "", money(t.limit), money(t.used), money(t.left), "", ""]);
-    return [{ title, columns: HEADS, rows, text: [0, 1, 2, 3, 5, 6, 11], right: HEADS.map((_, i) => [4, 7, 8, 9, 10].includes(i)) }];
-  }, [base]);
+    const rows = d.results.map((r) => shown.map((c) => c.out(r)));
+    rows.push(shown.map((c) => c.foot(d.totals)));
+    return [
+      {
+        title,
+        columns: shown.map((c) => c.label),
+        rows,
+        text: shown.map((c, i) => (c.printText ? i : -1)).filter((i) => i >= 0),
+        right: shown.map((c) => !!c.num),
+      },
+    ];
+  }, [base, shownKeys]);
   const printing = usePrintMenu({ title, scope, load });
   const excel = excelItem(title, scope, load, setError);
   const t = data?.totals;
@@ -332,9 +373,10 @@ export function TdsCertificatesReportPage({ companyId }: { companyId: number }) 
       <PageHeader
         title={title}
         sub={`${data?.company_name ?? ""}: suppliers' lower or nil TDS certificates for this company, with what each has used and has left. Add them on the supplier's ledger.`}
-        actions={printing.menu([...printing.items, excel])}
+        actions={printing.menu([...printing.items, excel, columns.item])}
       />
       {printing.panel}
+      {columns.panel}
       <Section title="Show">
         <div className="row report-filters narrow">
           <label>
@@ -360,9 +402,9 @@ export function TdsCertificatesReportPage({ companyId }: { companyId: number }) 
         <table className="report" data-title={title}>
           <thead>
             <tr>
-              {HEADS.map((h, i) => (
-                <th key={h} className={[4, 7, 8, 9, 10].includes(i) ? "num" : undefined}>
-                  {h}
+              {shown.map((c) => (
+                <th key={c.key} className={c.num ? "num" : undefined}>
+                  {c.label}
                 </th>
               ))}
             </tr>
@@ -370,40 +412,23 @@ export function TdsCertificatesReportPage({ companyId }: { companyId: number }) 
           <tbody>
             {data && data.results.length === 0 && (
               <tr>
-                <td colSpan={HEADS.length} className="small">
+                <td colSpan={shown.length} className="small">
                   No certificates to show.
                 </td>
               </tr>
             )}
             {data?.results.map((r) => (
               <tr key={r.id}>
-                <td>{r.supplier}</td>
-                <td>{r.pan}</td>
-                <td className="nowrap">{r.number}</td>
-                <td>{r.section_shown}</td>
-                <td className="num">{r.rate}</td>
-                <td className="nowrap">{dmy(r.valid_from)}</td>
-                <td className="nowrap">
-                  {dmy(r.valid_to)}
-                  {r.status === "Valid" && r.days_left <= 15 && <div className="small">ends in {r.days_left} days</div>}
-                </td>
-                <td className="num">{money(r.limit)}</td>
-                <td className="num">{money(r.used)}</td>
-                <td className="num">{money(r.left)}</td>
-                <td className="num">{r.bills}</td>
-                <td>{r.status === "Valid" ? <span className="tag">Valid</span> : r.status}</td>
+                <Cells shown={shown} row={r} />
               </tr>
             ))}
             {t && data && data.results.length > 0 && (
               <tr className="report-total">
-                <td>Total</td>
-                <td />
-                <td>{t.certificates}</td>
-                <td colSpan={4} />
-                <td className="num">{money(t.limit)}</td>
-                <td className="num">{money(t.used)}</td>
-                <td className="num">{money(t.left)}</td>
-                <td colSpan={2} />
+                {shown.map((c) => (
+                  <td key={c.key} className={c.num ? "num" : undefined}>
+                    {c.foot(t)}
+                  </td>
+                ))}
               </tr>
             )}
           </tbody>

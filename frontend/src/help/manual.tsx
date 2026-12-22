@@ -230,7 +230,11 @@ export const MANUAL: Chapter[] = [
           Note", "Manufacturing Order", "Stock Transfer", "Stock Receipt",
           "Stock Delivery", "Own Use" and "TDS Adjustment"), and the reports
           such as "Stock Summary", "Stock Ageing", "Batch Cost", "Purchase
-          Register", "Sales Register" and "Accounts Payable".
+          Register", "Sales Register", "Accounts Payable", "Customer Item Stock
+          Report", "Customer Item Summary" and "Lower TDS Certificates", and the
+          "Advance Licences" and "EPCG Licences" lists. On the two customer
+          reports, Print and Excel follow your columns; the scheduled email to
+          the customer keeps every column.
         </p>
         <p>
           Tick the columns you want and untick the rest. Many lists offer more

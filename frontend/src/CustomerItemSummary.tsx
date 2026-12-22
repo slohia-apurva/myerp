@@ -10,6 +10,7 @@ import { useScheduleEmail } from "./ReportSchedules";
 import { openTab } from "./Master";
 import { excelItem } from "./PurchaseReports";
 import { dmy } from "./Reports";
+import { Cells, useColumns, type Column } from "./Columns";
 
 /** Reports › Stock › Customer Item Summary (Sidharth, 2026-12-05, preview
  * mockups/customer-stock-report/8): for one customer and a period, every item marked with them,
@@ -30,7 +31,6 @@ type Line = {
 };
 type Data = { customer: string; from: string; to: string; groups: { group: string; lines: Line[] }[] };
 
-const COLUMNS = ["Item Code", "Item Name", "Customer Item Code", "Item Group", "Opening Stock", "Inwards", "Outwards", "Closing Stock", "Unit"];
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function lastMonth(): [string, string] {
   const now = new Date();
@@ -50,13 +50,47 @@ export function CustomerItemSummaryPage({ companyId }: { companyId: number }) {
     if (!customer || !from || !to) return;
     api<Data>(`v1/customer-item-summary/?customer=${customer}&from=${from}&to=${to}`).then(setData, setError);
   }, [customer, from, to]);
+  // The report's columns; "Choose Columns…" picks and orders them for each person (Sidharth,
+  // 2026-12-22), and print and Excel follow. The scheduled email keeps every column.
+  const ledger = (r: Line, text: string) => <a href={`#/companies/${companyId}/stock-ledger?item=${r.id}&from=${data?.from ?? ""}&to=${data?.to ?? ""}`}>{text}</a>;
+  const all: (Column<Line> & { out: (r: Line) => string })[] = [
+    {
+      key: "item_number",
+      label: "Item Code",
+      fixed: true,
+      cell: (r) => (
+        <a
+          href={`#/items?open=${r.id}`}
+          onClick={(e) => {
+            if (e.ctrlKey || e.metaKey) return;
+            e.preventDefault();
+            openTab(`#/items?open=${r.id}`);
+          }}
+        >
+          {r.item_number}
+        </a>
+      ),
+      out: (r) => r.item_number,
+    },
+    { key: "name", label: "Item Name", standard: true, cell: (r) => r.name, out: (r) => r.name },
+    { key: "customer_code", label: "Customer Item Code", standard: true, cell: (r) => r.customer_code, out: (r) => r.customer_code },
+    { key: "group", label: "Item Group", standard: true, cell: (r) => r.group, out: (r) => r.group },
+    { key: "opening", label: "Opening Stock", standard: true, num: true, cell: (r) => r.opening, out: (r) => r.opening },
+    { key: "inwards", label: "Inwards", standard: true, num: true, cell: (r) => ledger(r, r.inwards), out: (r) => r.inwards },
+    { key: "outwards", label: "Outwards", standard: true, num: true, cell: (r) => ledger(r, r.outwards), out: (r) => r.outwards },
+    { key: "closing", label: "Closing Stock", standard: true, num: true, cell: (r) => <b>{r.closing}</b>, out: (r) => r.closing },
+    { key: "unit", label: "Unit", standard: true, cell: (r) => r.unit, out: (r) => r.unit },
+  ];
+  const columns = useColumns<Line>("customer-item-summary", all, { sort: false });
+  const shown = columns.shown as typeof all;
   const scope = data ? `${data.customer} · ${dmy(data.from)} to ${dmy(data.to)} · all group companies` : "";
   const read = (): PrintSheet["sheets"] =>
     (data?.groups ?? []).map((g) => ({
       title: g.group,
-      columns: COLUMNS,
-      rows: g.lines.map((r) => [r.item_number, r.name, r.customer_code, r.group, r.opening, r.inwards, r.outwards, r.closing, r.unit]),
-      text: [0, 2],
+      columns: shown.map((c) => c.label),
+      rows: g.lines.map((r) => shown.map((c) => c.out(r))),
+      right: shown.map((c) => !!c.num),
+      text: shown.map((c, i) => (["item_number", "customer_code"].includes(c.key) ? i : -1)).filter((i) => i >= 0),
     }));
   const print = usePrintMenu({ title: "Customer Item Summary", scope, read });
   const menu = [...print.items, excelItem("Customer Item Summary", scope, () => Promise.resolve(read()), setError)];
@@ -72,12 +106,13 @@ export function CustomerItemSummaryPage({ companyId }: { companyId: number }) {
         sub="Opening stock, inwards, outwards and closing stock of the items marked with a customer, in all group companies together. Transfers inside the group are left out of inwards and outwards."
         actions={
           <>
-            <ActionsMenu items={[...menu, schedule.item]} />
+            <ActionsMenu items={[...menu, schedule.item, columns.item]} />
             {schedule.panel}
           </>
         }
       />
       {print.panel}
+      {columns.panel}
       <Section title="Show">
         <div className="row report-filters narrow">
           <label>
@@ -114,9 +149,9 @@ export function CustomerItemSummaryPage({ companyId }: { companyId: number }) {
             <table className="report" data-title="Customer Item Summary">
               <thead>
                 <tr>
-                  {COLUMNS.map((c, i) => (
-                    <th key={c} className={i >= 4 && i <= 7 ? "num" : undefined}>
-                      {c}
+                  {shown.map((c) => (
+                    <th key={c.key} className={c.num ? "num" : undefined}>
+                      {c.label}
                     </th>
                   ))}
                 </tr>
@@ -125,36 +160,11 @@ export function CustomerItemSummaryPage({ companyId }: { companyId: number }) {
                 {data.groups.map((g) => (
                   <Fragment key={g.group}>
                     <tr className="report-group">
-                      <td colSpan={COLUMNS.length}>{g.group}</td>
+                      <td colSpan={shown.length}>{g.group}</td>
                     </tr>
                     {g.lines.map((r) => (
                       <tr key={r.id}>
-                        <td>
-                          <a
-                            href={`#/items?open=${r.id}`}
-                            onClick={(e) => {
-                              if (e.ctrlKey || e.metaKey) return;
-                              e.preventDefault();
-                              openTab(`#/items?open=${r.id}`);
-                            }}
-                          >
-                            {r.item_number}
-                          </a>
-                        </td>
-                        <td>{r.name}</td>
-                        <td>{r.customer_code}</td>
-                        <td>{r.group}</td>
-                        <td className="num">{r.opening}</td>
-                        <td className="num">
-                          <a href={`#/companies/${companyId}/stock-ledger?item=${r.id}&from=${data.from}&to=${data.to}`}>{r.inwards}</a>
-                        </td>
-                        <td className="num">
-                          <a href={`#/companies/${companyId}/stock-ledger?item=${r.id}&from=${data.from}&to=${data.to}`}>{r.outwards}</a>
-                        </td>
-                        <td className="num">
-                          <b>{r.closing}</b>
-                        </td>
-                        <td>{r.unit}</td>
+                        <Cells shown={shown} row={r} />
                       </tr>
                     ))}
                   </Fragment>
