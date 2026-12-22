@@ -8836,7 +8836,13 @@ export const MANUAL: Chapter[] = [
         <ol>
           <li>Click "New sales order".</li>
           <li>
-            Under "Customer and Dates" pick the "Customer". The line under it
+            "Customer and Dates" has two columns: on the left "Customer",
+            "Salesman", "Transporter", "Customer's PO No" and "Customer's PO
+            Date"; on the right "Order Date", "Delivery Date", "Credit Term" and
+            "Despatch From".
+          </li>
+          <li>
+            Pick the "Customer". The line under it
             shows its GSTIN, what it owes now ("Outstanding") and its credit
             limit. A new customer can be made with 'Create "…"', which opens the
             "Add ledger" form under "Sundry Debtors". The customer's "Salesman",
