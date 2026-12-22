@@ -1,7 +1,7 @@
 import { canAddMasters, itemCreatable } from "./Create";
 import { useMemo } from "react";
 import { Combobox } from "./Combobox";
-import { Section } from "./Brand";
+import { Field, Fields, Section } from "./Brand";
 import { usePrintMenu } from "./Exchange";
 import { useReturns } from "./Refresh";
 import { useItemSearch } from "./ItemSearch";
@@ -95,8 +95,8 @@ export function PartyProducts({
         </div>
         {printing.panel}
         {canEdit && (
-          <label>
-            Add Product
+          <Fields inset>
+          <Field name="Add Product" span={2}>
             <Combobox create={canAddMasters() ? itemCreatable(() => undefined) : undefined}
               options={options}
               value=""
@@ -108,7 +108,8 @@ export function PartyProducts({
                 if (id) onChange([...value, { item: id }]);
               }}
             />
-          </label>
+          </Field>
+          </Fields>
         )}
         <table>
           <thead>

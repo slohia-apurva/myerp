@@ -7741,3 +7741,196 @@ label:has(> .field-hint) > :is(span, b, strong):first-child {
     display: none;
   }
 }
+
+/* Fields with their names on the left and boxes on the right (Field / Fields / FieldBoxes in Brand.tsx;
+   Sidharth 2026-12-22, preview mockups/form-layout/5). Every box of a form uses the same columns, so the
+   names and boxes line up from top to bottom. Titled boxes side by side are 12px apart and 11px thick
+   (1px border + 10px padding), so the gap between columns is 12 + 2 × 11 = 34px, and a grid that is not
+   in such a box (`inset`) keeps 11px in from each side. */
+.lf-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 34px;
+  align-items: start;
+}
+.lf-grid.lf-one {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lf-grid.lf-inset {
+  padding: 0 11px;
+}
+.lf-grid > .lf-span2 {
+  grid-column: span 2;
+}
+.lf-grid > .lf-span3,
+.lf-grid > .help-note {
+  grid-column: 1 / -1;
+}
+.lf-boxes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+form.card .lf-boxes > .panel-card,
+form.card .lf-card,
+.lf-boxes > .panel-card,
+.lf-card {
+  padding: 12px 10px;
+  gap: 10px;
+}
+form.card .lf-boxes > .panel-card > h4,
+.lf-boxes > .panel-card > h4 {
+  margin: -12px -10px 0;
+  padding: 9px 10px;
+}
+table.row-list td.row-open:has(> .lf-card) {
+  padding-left: 0;
+  padding-right: 0;
+}
+/* One field: its name in a 112px column, then its box. A long name wraps onto a second line. */
+label.lf,
+div.lf {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 4px 6px;
+  align-items: center;
+  min-width: 0;
+}
+.lf > .lf-name {
+  grid-column: 1;
+  justify-self: start;
+  line-height: 1.25;
+}
+/* Room for the green "i" after a name that has one. */
+.lf:has(> .field-hint) > .lf-name {
+  max-width: 90px;
+}
+.lf > .lf-box {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  min-width: 0;
+}
+.lf > .lf-box > :not(.check) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.lf > .lf-box.lf-short > :not(.check) {
+  flex: 0 1 170px;
+}
+.lf > :not(.lf-name):not(.lf-box):not(.field-hint) {
+  grid-column: 2;
+}
+.lf .hint-text {
+  grid-column: 1 / -1;
+}
+.lf.lf-top {
+  align-items: start;
+}
+.lf.lf-top > .lf-name {
+  padding-top: 8px;
+}
+.lf textarea {
+  resize: vertical;
+  field-sizing: content;
+  min-height: 3lh;
+}
+.lf-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.lf-actions {
+  justify-content: flex-end;
+}
+.lf-actions .danger {
+  margin-left: 0;
+}
+/* A narrower window: two columns. */
+@media screen and (max-width: 1279px) {
+  .lf-grid,
+  .lf-boxes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* A phone: one column, each name back above its box. */
+@media screen and (max-width: 768px) {
+  .lf-grid,
+  .lf-boxes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lf-grid > .lf-span2 {
+    grid-column: auto;
+  }
+  .lf-grid.lf-inset {
+    padding: 0;
+  }
+  label.lf,
+  div.lf {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .lf > .lf-name,
+  .lf > .lf-box,
+  .lf > :not(.lf-name):not(.lf-box):not(.field-hint) {
+    grid-column: 1;
+  }
+  .lf.lf-top > .lf-name {
+    padding-top: 0;
+  }
+  .lf:has(> .field-hint) > .lf-name {
+    max-width: none;
+  }
+}
+/* In the folding sections of the item and ledger forms, boxes side by side keep their own border. */
+:is(#item-form, #ledger-form) .fold-body .lf-boxes > .panel-card {
+  border: 1px solid var(--mint-line);
+  border-radius: 8px;
+  padding: 12px 10px;
+  background: #fff;
+}
+:is(#item-form, #ledger-form) .fold-body .lf-boxes > .panel-card > h4 {
+  margin: -12px -10px 0;
+  padding: 9px 10px;
+}
+div.lf > .lf-name {
+  color: var(--green);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.address-card .lf .hint-i,
+.lf .hint-i {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  font-size: 11px;
+}
+.lf-grid > .lf-left {
+  grid-column: 1;
+}
+.lf-grid > .lf-right {
+  grid-column: -2 / -1;
+}
+.lf-grid.lf-one > :is(.lf-left, .lf-right) {
+  grid-column: auto;
+}
+.lf-boxes {
+  margin-bottom: 12px;
+}
+@media screen and (max-width: 768px) {
+  .lf-grid > :is(.lf-left, .lf-right) {
+    grid-column: auto;
+  }
+}
+.lf-grid > .lf-left.lf-span2 {
+  grid-column: 1 / span 2;
+}
+@media screen and (max-width: 768px) {
+  .lf-grid > .lf-left.lf-span2 {
+    grid-column: auto;
+  }
+}

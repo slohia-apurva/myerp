@@ -1181,7 +1181,7 @@ export const MANUAL: Chapter[] = [
         <h3>Leave a customer out</h3>
         <p>
           On a customer's ledger, tick "No Automatic Collection Mails" under
-          "Salesman And Transport" (for that company). No mails go either while
+          "Prices, Salesman And Transport" (for that company). No mails go either while
           a customer's reminders are paused, while it has an open promise to
           pay, or for a bill marked disputed (see "Collections").
         </p>
@@ -4216,16 +4216,21 @@ export const MANUAL: Chapter[] = [
           page moves so it starts at the top); the closed ones show a short
           summary. "Close" and "Save" are in the green band at the top ("Save"
           saves and stays on the form),
-          "Disabled" and "Bill-Wise" under "Switches" at the right. In the
-          "Ledger" section, "Under Group" is followed by the "Customer Number"
-          (or "Vendor Number") and then the "GSTIN". The number is given
+          "Disabled" and "Bill-Wise" under "Switches" at the right. Every
+          section shows each field's name on the left with its box beside it,
+          in three columns on a computer (two on a narrower window), and the
+          columns line up from one section to the next; on a phone each name
+          sits above its box. In the "Ledger" section, "Name" and "Under Group"
+          are on the left, and the "Customer Number" (or "Vendor Number") and
+          the "GSTIN" are in the right-hand column, with "Notes" across the
+          bottom. The number is given
           automatically when you Save (CUST-00001, VEND-00001 and so on, running
           on across the group); a party that is a customer and a vendor (in one
           company or in different ones) has both. You may type your own number
           over it, but no two parties can share one. Search for a ledger by its
           number in the Ledgers list. Typing the GSTIN makes the party a
           registered one and fills in the state and PAN; the state decides the
-          place of supply on invoices. "Fetch details" asks the GST portal for
+          place of supply on invoices. "Fetch" beside it asks the GST portal for
           the name and address and fills them in (the name only when the box is
           empty or still holds the name typed in a 'Create "…"' picker). The
           registered address goes in the "Addresses" section, named after the
@@ -4249,7 +4254,7 @@ export const MANUAL: Chapter[] = [
           An overseas customer or supplier has no GSTIN. Choose "Overseas" as
           the "GST type" and pick the "Country"; a "Tax Number" box appears
           beside it, with a line under the heading saying which number to type
-          for that country. "Fetch details" checks the number in a free public
+          for that country ("i" after "Tax Number"). "Fetch" checks the number in a free public
           register and fills in the name and, when the party has no address yet,
           one address for "Billing" and "Shipping". It says which register
           answered and when. The registers are: the EU VAT check (VIES) for the
@@ -4274,14 +4279,16 @@ export const MANUAL: Chapter[] = [
           hand.
         </p>
         <p>
-          The "GST And Credit" section starts with the "GST" box. Under it, four
-          smaller boxes sit two side by side (one under another on a phone):
-          "Credit" ("Credit Limit", "Credit Terms", and for a customer "Minimum
-          Order Value"), "Prices And Terms" ("Price List", "Terms And
-          Conditions"), "Purchaser And Transport" ("Salesman And Transport" for
-          a customer) and, for a supplier only, "TDS" ("Deductee Type") and
-          "Quality" ("Extra Checks" and "Until", which only an Owner changes;
-          see "Quality check lists"). Together they hold:
+          The "GST And Credit" section has a row of three boxes, one per column
+          (one under another on a phone): "GST" ("GST Type", "State", "PAN" and,
+          for a customer, "TAN"), "Credit" ("Credit Limit", "Credit Terms", and
+          for a customer "Minimum Order Value") and "Prices, Salesman And
+          Transport" ("Prices, Purchaser And Transport" for a supplier: "Price
+          List", "Terms And Conditions", the salesman or purchaser and the
+          "Preferred Transporter"). A supplier has a second row: "TDS"
+          ("Deductee Type"), "Quality" ("Extra Checks" and "Until", which only
+          an Owner changes; see "Quality check lists"), "Exports" and "Reverse
+          Charge". Together they hold:
         </p>
         <Fields
           rows={[
@@ -4292,7 +4299,7 @@ export const MANUAL: Chapter[] = [
             ["Country", "For an overseas party, in place of the state."],
             [
               "Tax Number",
-              'For an overseas party: its VAT number, ABN, organisation number, LEI, EIN or other tax number, as it gives it. "Fetch details" checks it where a free register exists.',
+              'For an overseas party: its VAT number, ABN, organisation number, LEI, EIN or other tax number, as it gives it. "Fetch" checks it where a free register exists.',
             ],
             [
               "TAN",
@@ -4337,8 +4344,8 @@ export const MANUAL: Chapter[] = [
           party has: office, godown, shop. Give each a name, and tick which one
           is the default billing address and which the default shipping address;
           documents pick these first. If the party is registered in another
-          state too, enter that GSTIN on that address, then click "Fetch
-          details" beside it: the address's name, state, address and PIN code
+          state too, enter that GSTIN in "GSTIN Here" on that address, then
+          click "Fetch" beside it: the address's name, state, address and PIN code
           are filled in from the GST portal, and you can change any of them.
         </p>
         <p>
@@ -4347,7 +4354,12 @@ export const MANUAL: Chapter[] = [
           its "Name", "Designation", "Phone", "Email" and "Type". Click "Edit"
           at the end of a line to open it, change what you need, and click
           "Done" to fold it back into a line ("Remove" takes it off). A new
-          address or contact opens ready to fill in. Nothing is kept until you
+          address or contact opens ready to fill in. On the last address, "Done
+          &amp; New" folds it and opens a blank one for the next address. An open
+          address has "Name" and "Address" (the box grows to show the whole
+          address) on the left with "PIN Code" under them, and "GSTIN Here",
+          "City", "State" and the "Default For" ticks ("Billing", "Shipping")
+          on the right. Nothing is kept until you
           click "Save" at the top of the page.
         </p>
         <p>
@@ -4391,7 +4403,7 @@ export const MANUAL: Chapter[] = [
           each account you pay it into. Type the "IFSC": MyERP fills "Bank" and
           "Branch" from it (they cannot be typed), and says so if no bank branch
           has that IFSC. Type the "Account Number", then again in "Confirm
-          Account Number" (it cannot be pasted). "Account Holder Name" starts as
+          Account Number" (it cannot be pasted). "Account Holder" starts as
           the supplier's name. Tick "Main" on the account to pay into; with one
           account it is the main one. Click "Done" to fold the line. A supplier
           can be saved without a bank account: its section title then says
@@ -4406,7 +4418,7 @@ export const MANUAL: Chapter[] = [
           the check" until you click "Save". Clicking it sends ₹1 to the account through the GST
           portal connection (each check is paid for, so it runs only when
           clicked) and brings back the name the bank holds for the account. That
-          name replaces "Account Holder Name" and cannot be changed after; the
+          name replaces "Account Holder" and cannot be changed after; the
           line shows "✓ Verified" with the date and the name that had been
           typed. If the bank's name does not look like the supplier's, it also
           shows "Name differs": check with the supplier before paying. If the

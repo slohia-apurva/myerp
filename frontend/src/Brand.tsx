@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { FOLD_ALL_SLOT_EVENT } from "./FoldAll";
+import { Hint } from "./Hint";
 
 /** The MyERP mark: a leaf-green rounded square with a white M. */
 export function Mark({ size = 28 }: { size?: number }) {
@@ -165,6 +166,54 @@ export function RequiredNote() {
       <span className="req-star">*</span> Required
     </span>
   );
+}
+
+/** Fields with their names on the left and boxes on the right, in columns that line up across every
+ * box of a form (Sidharth, 2026-12-22, preview mockups/form-layout/5): three columns on a wide screen,
+ * two on a narrow one, one on a phone (where the name goes back above its box). `one` makes a single
+ * column, for a box that sits in a `FieldBoxes` row; `inset` lines a grid that is not inside such a box
+ * up with one that is. */
+export function Fields(props: { one?: boolean; inset?: boolean; children: ReactNode }) {
+  return <div className={`lf-grid${props.one ? " lf-one" : ""}${props.inset ? " lf-inset" : ""}`}>{props.children}</div>;
+}
+
+/** Titled boxes (`Section`) side by side, each one column of `Fields one`, on the same columns as `Fields`. */
+export function FieldBoxes(props: { children: ReactNode }) {
+  return <div className="lf-boxes">{props.children}</div>;
+}
+
+/** One field in `Fields`: its name (with a red "*" when `required`, and the "i" of `hint`), then its box.
+ * `span` widens it over 2 or 3 columns (names, notes, addresses); `place` puts it in the first or the last
+ * column whatever comes before it (the rest flow left to right); `short` keeps a box for a code or a
+ * number short; `top` puts the name level with the first line of a tall box. Anything in `note` (a live
+ * line that changes with the data) shows under the box. */
+export function Field(props: {
+  name: ReactNode;
+  required?: boolean;
+  hint?: ReactNode;
+  span?: 2 | 3;
+  place?: "left" | "right";
+  short?: boolean;
+  top?: boolean;
+  note?: ReactNode;
+  children: ReactNode;
+}) {
+  const cls = ["lf", props.span && `lf-span${props.span}`, props.place && `lf-${props.place}`, props.top && "lf-top"]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <label className={cls}>
+      <span className={props.required ? "lf-name req" : "lf-name"}>{props.name}</span>
+      {props.hint && <Hint>{props.hint}</Hint>}
+      <span className={props.short ? "lf-box lf-short" : "lf-box"}>{props.children}</span>
+      {props.note}
+    </label>
+  );
+}
+
+/** Fields stacked in one column of `Fields`, e.g. City and State beside a tall Address box. */
+export function FieldStack(props: { place?: "left" | "right"; children: ReactNode }) {
+  return <div className={`lf-stack${props.place ? ` lf-${props.place}` : ""}`}>{props.children}</div>;
 }
 
 export function Section(props: { title?: string; required?: boolean; children: React.ReactNode }) {
