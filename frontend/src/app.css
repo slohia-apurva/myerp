@@ -7762,6 +7762,15 @@ table.row-list td.row-open:has(> .lf-card) {
   padding-right: 0;
 }
 /* One field: its name in a 112px column, then its box. A long name wraps onto a second line. */
+/* A value shown, not typed, in a field's box place (read-only facts on a form). */
+.lf-read {
+  display: block;
+  padding: 6px 0;
+  line-height: 1.4;
+  color: var(--ink);
+  font-weight: 400;
+  text-transform: none;
+}
 label.lf,
 div.lf {
   display: grid;
@@ -7778,6 +7787,10 @@ div.lf {
 /* Room for the green "i" after a name that has one. */
 .lf:has(> .field-hint) > .lf-name {
   max-width: 90px;
+  align-self: center;
+}
+.lf.lf-top:has(> .field-hint) > .lf-name {
+  align-self: start;
 }
 .lf > .lf-box {
   grid-column: 2;

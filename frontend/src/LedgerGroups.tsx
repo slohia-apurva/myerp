@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { Chevron, LevelPicker, PageHeader, Section } from "./Brand";
+import { Chevron, Field, Fields, LevelPicker, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { type Company, type Detail, type Group, NATURE } from "./Companies";
 import { announceCreated, announceSaved, closeOrStay, SaveButtons, useCreated, useNewName, withSavedNote } from "./Create";
@@ -345,6 +345,10 @@ function GroupForm(props: {
   const [name, setName] = useState(g?.name ?? props.initialName ?? "");
   const [parent, setParent] = useState<number | null>(props.parent);
   const [disabled, setDisabled] = useState(g ? !g.is_active : false);
+  // What the group takes from the one it sits under: the nearest Schedule III head above.
+  const under = props.groups.find((o) => o.id === parent);
+  let head = "";
+  for (let at = under; at && !head; at = props.groups.find((o) => o.id === at!.parent)) head = at.schedule_iii;
   const [error, setError] = useState<unknown>("");
   const [busy, setBusy] = useState(false);
   const save = async (event: FormEvent) => {
@@ -385,13 +389,11 @@ function GroupForm(props: {
       <form id="group-form" className="side-layout" onSubmit={save}>
         <div className="side-main">
           <Section title="General" required>
-            <div className="item-fields">
-              <label>
-                <span className="req">Group Name</span>
+            <Fields>
+              <Field name="Group Name" required span={2}>
                 <input required autoFocus value={name} onChange={(e) => setName(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Under</span>
+              </Field>
+              <Field name="Under" required place="right" hint="The group this one sits in. It decides the nature, the Schedule III head and bill-wise below.">
                 <Combobox
                   required
                   value={parent === null ? "" : String(parent)}
@@ -401,8 +403,25 @@ function GroupForm(props: {
                     .map((o) => ({ value: String(o.id), label: o.name }))}
                   onChange={(v) => setParent(Number(v))}
                 />
-              </label>
-            </div>
+              </Field>
+              {/* What the group takes from Under, read-only (Sidharth 2026-12-23, preview mockups/ledger-group-layout/1). */}
+              <Field name="Nature" hint="Comes from Under: assets and liabilities go to the Balance Sheet, income and expenses to Profit and Loss.">
+                <span className="lf-read">{under ? NATURE[under.nature] : "—"}</span>
+              </Field>
+              <Field name={under && (under.nature === "income" || under.nature === "expense") ? "Profit And Loss Head" : "Balance Sheet Head"}>
+                <span className="lf-read">{head || "—"}</span>
+              </Field>
+              <Field name="Bill-Wise">
+                <span className="lf-read">{under ? (under.bill_wise_default ? "Yes, for new ledgers" : "No") : "—"}</span>
+              </Field>
+              {g && (
+                <Field name="Ledgers">
+                  <span className="lf-read">
+                    {g.ledger_count} {g.ledger_count === 1 ? "ledger" : "ledgers"}
+                  </span>
+                </Field>
+              )}
+            </Fields>
           </Section>
           <ErrorNote error={error} />
         </div>
