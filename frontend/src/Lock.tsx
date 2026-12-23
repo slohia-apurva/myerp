@@ -11,7 +11,7 @@ export type LockInfo = {
 /** Whether `field` is locked on a record (a record being added has no lock). */
 export const isLocked = (lock: LockInfo | undefined, field: string) => !!lock && lock.locked.includes(field);
 
-/** A key field of a record in use: greyed, tagged "Locked", and not clickable or focusable. */
+/** A key field of a record in use: greyed and not clickable or focusable. */
 export function Locked({ on, children }: { on: boolean; children: ReactNode }) {
   if (!on) return <>{children}</>;
   // `inert` keeps the control from being focused or changed; React 18 passes it through as an attribute.

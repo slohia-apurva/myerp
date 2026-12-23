@@ -306,24 +306,32 @@ def test_customers_and_vendors_are_numbered(accountant, company, second):
     assert both.json()["party"]["vendor_number"] == "VEND-00002"
 
 
-def test_a_number_can_be_changed_but_stays_unique(accountant, company):
-    one = add_ledger(accountant, company, "Sundry Debtors", name="Alpha Stores").json()
-    two = add_ledger(accountant, company, "Sundry Debtors", name="Beta Stores").json()
-    url = f"ledgers/{one['id']}/"
-    ok = call(accountant, "patch", url, {"party": {"customer_number": "c-77"}})
-    assert ok.json()["party"]["customer_number"] == "C-77"
-    clash = call(
-        accountant, "patch", f"ledgers/{two['id']}/",
-        {"party": {"customer_number": "C-77"}},
-    )  # fmt: skip
+def test_a_number_is_unique_and_never_changes(accountant, company):
+    """A number typed on a new party must be free; once given it is fixed
+    (Sidharth 2026-12-23)."""
+    add_ledger(
+        accountant,
+        company,
+        "Sundry Debtors",
+        name="Alpha Stores",
+        party={"customer_number": "c-77"},
+    )
+    one = add_ledger(accountant, company, "Sundry Debtors", name="Gamma Stores").json()
+    assert one["party"]["customer_number"] == "CUST-00001"
+    clash = add_ledger(
+        accountant, company, "Sundry Debtors", name="Beta Stores", party={"customer_number": "C-77"}
+    )
     assert clash.status_code == 400
     assert "already the number of" in str(clash.json())
-    # Blank keeps the number; the next automatic one skips taken numbers.
+    url = f"ledgers/{one['id']}/"
+    changed = call(accountant, "patch", url, {"party": {"customer_number": "C-78"}})
+    assert changed.status_code == 400
+    assert "cannot be changed" in str(changed.json())
+    # Blank, or the same number again, keeps it.
     blank = call(accountant, "patch", url, {"party": {"customer_number": ""}})
-    assert blank.json()["party"]["customer_number"] == "C-77"
-    call(accountant, "patch", url, {"party": {"customer_number": "CUST-00003"}})
-    three = add_ledger(accountant, company, "Sundry Debtors", name="Delta Stores").json()
-    assert three["party"]["customer_number"] == "CUST-00004"
+    assert blank.json()["party"]["customer_number"] == "CUST-00001"
+    same = call(accountant, "patch", url, {"party": {"customer_number": "cust-00001"}})
+    assert same.status_code == 200, same.json()
 
 
 def test_ledgers_are_found_by_customer_number(accountant, company):

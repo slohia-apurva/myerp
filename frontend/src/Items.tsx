@@ -1823,6 +1823,7 @@ function ItemForm(props: {
               </label>
               <label>
                 <span className="req">Item group</span>
+                {it && it.lock && it.lock.in_use.length > 0 && topGroup && <Hint>In use: can move only to another group under {topGroup}.</Hint>}
                 <Combobox
                   required
                   value={group}
@@ -1834,9 +1835,6 @@ function ItemForm(props: {
                   onChange={setGroup}
                   create={newGroup}
                 />
-                {it && it.lock && it.lock.in_use.length > 0 && topGroup && (
-                  <span className="small">In use: can move only to another group under {topGroup}.</span>
-                )}
               </label>
               <label>
                 <span className="req">HSN code</span>

@@ -4,7 +4,7 @@ import { Combobox } from "./Combobox";
 import { announceCreated, announceSaved, closeOrStay, closeThisTab, creatable, useCreated, useNewName, type Creatable } from "./Create";
 import { type FieldPlace, useOpenParam, ErrorNote } from "./ErrorNote";
 import { FormEvent, KeyboardEvent, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { api, SignedIn } from "./api";
+import { api, ApiError, SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
 import { priceBody } from "./PriceLines";
 import { blankParty, GstinField, LeiSearch, PartyFields, PartyNumber, PartySummary, type Party, type PartyTab } from "./Parties";
@@ -478,6 +478,8 @@ const PARTY_FIELDS: Record<string, FieldPlace> = {
   addresses: { label: "Addresses", section: "addresses" },
   contacts: { label: "Contacts", section: "contacts" },
   bank_accounts: { label: "Bank Details", section: "banks" },
+  credit_term: { label: "Credit Terms", section: "details" },
+  salesman: { label: "Salesman", section: "details" },
 };
 
 /** The form of one ledger, alone in its own tab: Save and Cancel close the tab. */
@@ -815,6 +817,16 @@ function LedgerForm(props: {
   const save = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
+    // A customer needs its credit terms and salesman (Sidharth 2026-12-23).
+    if (isParty && chosen?.nature !== "liability") {
+      const missing: Record<string, string[]> = {};
+      if (!party.credit_term) missing.credit_term = ["Pick the customer's credit terms."];
+      if (!party.salesman) missing.salesman = ["Pick the customer's salesman."];
+      if (Object.keys(missing).length) {
+        setError(new ApiError("Fill in the missing fields.", 400, undefined, undefined, { party: missing }, l ? "PATCH" : "POST"));
+        return;
+      }
+    }
     const body = {
       name,
       group: Number(group),
@@ -1132,11 +1144,11 @@ function LedgerForm(props: {
               </Locked>
             )}
           </Field>
-          {isParty && <PartyNumber party={party} supplier={chosen?.nature === "liability"} onChange={setParty} />}
+          {isParty && <PartyNumber party={party} supplier={chosen?.nature === "liability"} />}
           <Field
             name="Under Group"
             required
-            note={within && <span className="small">In use: can move only to {within.name} or a group under it.</span>}
+            hint={within && `In use: can move only to ${within.name} or a group under it.`}
           >
             <GroupSelect groups={moveTo} value={group} onChange={pickGroup} create={props.createGroup} />
           </Field>
@@ -1202,6 +1214,12 @@ function LedgerForm(props: {
           // The name typed in a 'Create "…"' picker gives way to the register's.
           onName={(found) => !locked("name") && (name.trim() === "" || name === props.startName) && setName(found)}
         />
+      )}
+      {/* The orders, bills and payments of this customer or supplier (Sidharth 2026-12-23). */}
+      {isParty && l?.party?.id && (
+        <div style={{ order: 12 }}>
+          <Connections companyId={props.companyId} kind="party" id={l.party.id} />
+        </div>
       )}
       {isBank &&
         fold(

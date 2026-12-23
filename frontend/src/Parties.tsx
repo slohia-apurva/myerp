@@ -809,12 +809,17 @@ export function PartyFields({
                     <input value={p.pan} maxLength={10} onChange={(e) => set({ pan: e.target.value.toUpperCase() })} />
                   </Locked>
                 </Field>
-                {!supplier && (
-                  <Field name="TAN" short hint="Only if the customer deducts TDS.">
-                    <input value={p.tan ?? ""} maxLength={10} onChange={(e) => set({ tan: e.target.value.toUpperCase() })} />
-                  </Field>
-                )}
+                <Field name="TAN" short hint={supplier ? "The supplier's TAN, if it has one." : "Only if the customer deducts TDS."}>
+                  <input value={p.tan ?? ""} maxLength={10} onChange={(e) => set({ tan: e.target.value.toUpperCase() })} />
+                </Field>
               </>
+            )}
+            {supplier && (
+              <label className="check">
+                <input type="checkbox" checked={!!p.forward_charge} onChange={(e) => set({ forward_charge: e.target.checked })} />
+                Charges GST On His Own Bill (Forward Charge)
+                <Hint>Tick only for a goods transport agency that charges GST itself (12% or 18%). Its bills are then normal bills, not reverse charge.</Hint>
+              </label>
             )}
           </Fields>
         </Section>
@@ -852,7 +857,7 @@ export function PartyFields({
                 />
               </Field>
             )}
-            <Field name="Credit Terms" note={term && <span className="small">{term.summary}</span>}>
+            <Field name="Credit Terms" required={!supplier} note={term && <span className="small">{term.summary}</span>}>
               <Combobox
                 value={p.credit_term === null ? "" : String(p.credit_term)}
                 empty="None"
@@ -899,7 +904,7 @@ export function PartyFields({
                 create={newTermsSet}
               />
             </Field>
-            <Field name={supplier ? "Purchaser" : "Salesman"}>
+            <Field name={supplier ? "Purchaser" : "Salesman"} required={!supplier}>
               <Combobox
                 value={p.salesman === null ? "" : String(p.salesman)}
                 empty="None"
@@ -1004,17 +1009,6 @@ export function PartyFields({
                 <input type="checkbox" checked={!!p.freight_forwarder} onChange={(e) => set({ freight_forwarder: e.target.checked })} />
                 Freight Forwarder
                 <Hint>Books the ship or flight; offered as the forwarder on export invoices.</Hint>
-              </label>
-            </Fields>
-          </Section>
-        )}
-        {supplier && (
-          <Section title="Reverse Charge">
-            <Fields one>
-              <label className="check">
-                <input type="checkbox" checked={!!p.forward_charge} onChange={(e) => set({ forward_charge: e.target.checked })} />
-                Charges GST On His Own Bill (Forward Charge)
-                <Hint>Tick only for a goods transport agency that charges GST itself (12% or 18%). Its bills are then normal bills, not reverse charge.</Hint>
               </label>
             </Fields>
           </Section>
@@ -1594,19 +1588,19 @@ function AddressGstin(props: {
 }
 
 /** The customer or vendor number, at the top of a party ledger form. */
-export function PartyNumber(props: { party: Party; supplier: boolean; onChange: (p: Party) => void }) {
+export function PartyNumber(props: { party: Party; supplier: boolean }) {
   const { party: p, supplier } = props;
-  const set = (change: Partial<Party>) => props.onChange({ ...p, ...change });
+  const number = supplier ? p.vendor_number : p.customer_number;
+  // Given by MyERP on Save and never changed after (Sidharth 2026-12-23).
   return (
     <Field name={supplier ? "Vendor Number" : "Customer Number"} short place="right">
-      <input
-        value={supplier ? p.vendor_number : p.customer_number}
-        maxLength={20}
-        placeholder="Given on Save"
-        onChange={(e) =>
-          set(supplier ? { vendor_number: e.target.value.toUpperCase() } : { customer_number: e.target.value.toUpperCase() })
-        }
-      />
+      {number ? (
+        <Locked on>
+          <input value={number} readOnly />
+        </Locked>
+      ) : (
+        <span className="small">Given on Save</span>
+      )}
     </Field>
   );
 }

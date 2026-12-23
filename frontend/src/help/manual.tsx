@@ -1951,7 +1951,7 @@ export const MANUAL: Chapter[] = [
         <p>
           Once an item is in use (entries such as stock or orders are against
           it), a line at the top of its form says what uses it, and its key
-          fields are greyed with a "Locked" tag and cannot be changed: "Goods or
+          fields are greyed and cannot be changed: "Goods or
           service", "HSN code", "Delivery HSN code", "Default unit of measure",
           "Maintain stock", "Track batches" and the units of measure. Its "Item
           group" can still be changed, but only to another group under the same
@@ -3509,7 +3509,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           Once any stock entry or purchase is posted against a company's
-          accounts, that company's row is greyed with the tag "Locked" and the
+          accounts, that company's row is greyed and the
           reason; the other companies' rows stay open. A "Sales Ledger" still
           empty can be picked on a locked row; once picked, it locks too.
         </p>
@@ -3563,8 +3563,7 @@ export const MANUAL: Chapter[] = [
         <p>
           Once an item uses a unit, its "GST unit code" and "Whole numbers only"
           cannot be changed, so old records keep their meaning: the form shows a
-          line "In use: ..." at the top and greys those two fields with a
-          "Locked" tag. The name can still be corrected.
+          line "In use: ..." at the top and greys those two fields. The name can still be corrected.
         </p>
         <p>
           Wherever a unit is picked or shown in the masters, such as on an item,
@@ -4231,8 +4230,8 @@ export const MANUAL: Chapter[] = [
           bottom. The number is given
           automatically when you Save (CUST-00001, VEND-00001 and so on, running
           on across the group); a party that is a customer and a vendor (in one
-          company or in different ones) has both. You may type your own number
-          over it, but no two parties can share one. Search for a ledger by its
+          company or in different ones) has both. The number cannot be typed or
+          changed on the screen, and once given it never changes. Search for a ledger by its
           number in the Ledgers list. Typing the GSTIN makes the party a
           registered one and fills in the state and PAN; the state decides the
           place of supply on invoices. "Fetch" beside it asks the GST portal for
@@ -4285,15 +4284,19 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The "GST And Credit" section has a row of three boxes, one per column
-          (one under another on a phone): "GST" ("GST Type", "State", "PAN" and,
-          for a customer, "TAN"), "Credit" ("Credit Limit", "Credit Terms", and
+          (one under another on a phone): "GST" ("GST Type", "State", "PAN", "TAN"
+          and, for a supplier, the "Charges GST On His Own Bill (Forward Charge)"
+          tick), "Credit" ("Credit Limit", "Credit Terms", and
           for a customer "Minimum Order Value" and "Invoice Discount (%)") and "Prices, Salesman And
           Transport" ("Prices, Purchaser And Transport" for a supplier: "Price
           List", "Terms And Conditions", the salesman or purchaser and the
-          "Preferred Transporter"). A supplier has a second row: "TDS"
+          "Preferred Transporter"). A customer must have its "Credit Terms"
+          and "Salesman" (both marked with a red *): "Save" stops and says which
+          is missing. A supplier has a second row: "TDS"
           ("Deductee Type"), "Quality" ("Extra Checks" and "Until", which only
-          an Owner changes; see "Quality check lists"), "Exports" and "Reverse
-          Charge". Together they hold:
+          an Owner changes; see "Quality check lists"), and "Exports". At the bottom of the form, "Connections" shows
+          this party's orders, bills and payments in the company being worked
+          in, each with "All n" to open the list. Together they hold:
         </p>
         <Fields
           rows={[
@@ -4340,7 +4343,7 @@ export const MANUAL: Chapter[] = [
             ],
             [
               "Charges GST On His Own Bill (Forward Charge)",
-              'For a supplier, under "Reverse Charge". Tick it only for a goods transport agency that has chosen to charge GST itself (12% or 18%): its bills are then normal bills, not reverse charge. See "Reverse charge" in the chapter "Purchase invoices".',
+              'For a supplier, in the "GST" box. Tick it only for a goods transport agency that has chosen to charge GST itself (12% or 18%): its bills are then normal bills, not reverse charge. See "Reverse charge" in the chapter "Purchase invoices".',
             ],
             [
               "Preferred Transporter",
@@ -4500,8 +4503,7 @@ export const MANUAL: Chapter[] = [
         </Note>
         <Note>
           Once a ledger, customer or supplier is in use, a line at the top of
-          its form says what uses it, and its key fields are greyed with a
-          "Locked" tag: "Currency" and the "Bill-Wise" tick on a ledger, and
+          its form says what uses it, and its key fields are greyed: "Currency" and the "Bill-Wise" tick on a ledger, and
           "GST type", "GSTIN", "PAN" and "State" on a customer or supplier.
           Everything else stays open, including the name, credit terms and
           "Disabled".
@@ -4626,7 +4628,7 @@ export const MANUAL: Chapter[] = [
           against a transporter, its "Courier in MyERP's list" and "Service"
           cannot be changed. The name, GSTIN and notes can still be corrected. A
           transporter in use shows a line "In use: ..." at the top of its form
-          and those two fields are greyed with a "Locked" tag. Transporters are
+          and those two fields are greyed. Transporters are
           never deleted: on the form, tick "Disabled" under "Switches" to stop
           offering one, and untick it to bring it back.
         </p>
@@ -6986,7 +6988,7 @@ export const MANUAL: Chapter[] = [
           receipts" is the usual bill for goods received into stock. "Without
           goods receipt" is for services and for goods not kept in stock (see
           "Bills without goods receipt" below). It is fixed once the bill is
-          saved, and from then on shows greyed with a "Locked" tag.
+          saved, and from then on shows greyed.
         </p>
         <ul>
           <li>

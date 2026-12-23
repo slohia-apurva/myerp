@@ -2374,30 +2374,10 @@ form.card .panel-card > h4 {
   color: #5f6b78 !important;
   border-color: #d9dee3 !important;
 }
-.locked-field::after {
-  content: "Locked";
-  position: absolute;
-  right: 9px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 11px;
-  color: #7b8794;
-  border: 1px solid #d9dee3;
-  border-radius: 99px;
-  padding: 0 8px;
-  background: #fff;
-  pointer-events: none;
-}
+/* Grey and not editable, with no "Locked" tag (Sidharth 2026-12-23). */
 .check .locked-field {
   display: inline;
-}
-.check .locked-field::after {
-  content: " (locked)";
-  position: static;
-  transform: none;
-  border: 0;
-  background: none;
-  padding: 0;
+  color: #5f6b78;
 }
 .check .locked-field input { margin-right: 8px; }
 
@@ -2490,13 +2470,6 @@ table.grid {
 }
 .locked-field .combo-arrow {
   opacity: 0.45;
-}
-.locked-field:has(.combo)::after {
-  right: 34px;
-}
-/* Long text stops before the "Locked" tag instead of running under it. */
-.locked-field .combo input {
-  padding-right: 100px;
 }
 
 /* Ledger form: its folding sections stack like the item form's. */
