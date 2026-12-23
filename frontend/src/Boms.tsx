@@ -18,6 +18,7 @@ import { ActionCells, ActionHeads } from "./RowActions";
 import { useUnits } from "./Units";
 import { useKept } from "./Keep";
 import { Hint } from "./Hint";
+import { todayIso } from "./GrnPrint";
 
 /** Bills of materials (Masters › BOMs; Sidharth, 2026-11-22, preview 14): what one batch
  * of an item needs. An item can have several versions; exactly one is its Default (★). */
@@ -570,7 +571,7 @@ function BomForm(props: { title: string; bom: BomDetail | null; copyOf: BomDetai
   const [name, setName] = useState(b ? b.name : (startName ?? ""));
   const [makesQty, setMakesQty] = useState(from ? plain(from.makes_qty) : "1");
   const [makesUnit, setMakesUnit] = useState(from ? String(from.makes_unit) : "");
-  const [validFrom, setValidFrom] = useState(b?.valid_from ?? "");
+  const [validFrom, setValidFrom] = useState(b?.valid_from ?? todayIso());
   const [status, setStatus] = useState(b?.status ?? "active");
   const [notes, setNotes] = useState(from?.notes ?? "");
   const [packingNotes, setPackingNotes] = useState(from?.packing_notes ?? "");
@@ -727,6 +728,7 @@ function BomForm(props: { title: string; bom: BomDetail | null; copyOf: BomDetai
           <label>
             Valid From
             <input type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
+            <Hint>Filled in with the day the BOM is made. Change it only if this version starts on another day.</Hint>
           </label>
           <label>
             <span className="req">Status</span>
