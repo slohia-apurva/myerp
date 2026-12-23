@@ -4284,8 +4284,9 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           The "GST And Credit" section has a row of three boxes, one per column
-          (one under another on a phone): "GST" ("GST Type", "State", "PAN" and,
-          for a customer, "TAN"), "Credit" ("Credit Limit", "Credit Terms", and
+          (one under another on a phone): "GST" ("GST Type", "State", "PAN", "TAN"
+          and, for a supplier, the "Charges GST On His Own Bill (Forward Charge)"
+          tick), "Credit" ("Credit Limit", "Credit Terms", and
           for a customer "Minimum Order Value" and "Invoice Discount (%)") and "Prices, Salesman And
           Transport" ("Prices, Purchaser And Transport" for a supplier: "Price
           List", "Terms And Conditions", the salesman or purchaser and the
@@ -4293,8 +4294,9 @@ export const MANUAL: Chapter[] = [
           and "Salesman" (both marked with a red *): "Save" stops and says which
           is missing. A supplier has a second row: "TDS"
           ("Deductee Type"), "Quality" ("Extra Checks" and "Until", which only
-          an Owner changes; see "Quality check lists"), "Exports" and "Reverse
-          Charge". Together they hold:
+          an Owner changes; see "Quality check lists"), and "Exports". At the bottom of the form, "Connections" shows
+          this party's orders, bills and payments in the company being worked
+          in, each with "All n" to open the list. Together they hold:
         </p>
         <Fields
           rows={[
@@ -4341,7 +4343,7 @@ export const MANUAL: Chapter[] = [
             ],
             [
               "Charges GST On His Own Bill (Forward Charge)",
-              'For a supplier, under "Reverse Charge". Tick it only for a goods transport agency that has chosen to charge GST itself (12% or 18%): its bills are then normal bills, not reverse charge. See "Reverse charge" in the chapter "Purchase invoices".',
+              'For a supplier, in the "GST" box. Tick it only for a goods transport agency that has chosen to charge GST itself (12% or 18%): its bills are then normal bills, not reverse charge. See "Reverse charge" in the chapter "Purchase invoices".',
             ],
             [
               "Preferred Transporter",

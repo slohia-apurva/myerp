@@ -1215,6 +1215,12 @@ function LedgerForm(props: {
           onName={(found) => !locked("name") && (name.trim() === "" || name === props.startName) && setName(found)}
         />
       )}
+      {/* The orders, bills and payments of this customer or supplier (Sidharth 2026-12-23). */}
+      {isParty && l?.party?.id && (
+        <div style={{ order: 12 }}>
+          <Connections companyId={props.companyId} kind="party" id={l.party.id} />
+        </div>
+      )}
       {isBank &&
         fold(
           "bank",

@@ -809,12 +809,17 @@ export function PartyFields({
                     <input value={p.pan} maxLength={10} onChange={(e) => set({ pan: e.target.value.toUpperCase() })} />
                   </Locked>
                 </Field>
-                {!supplier && (
-                  <Field name="TAN" short hint="Only if the customer deducts TDS.">
-                    <input value={p.tan ?? ""} maxLength={10} onChange={(e) => set({ tan: e.target.value.toUpperCase() })} />
-                  </Field>
-                )}
+                <Field name="TAN" short hint={supplier ? "The supplier's TAN, if it has one." : "Only if the customer deducts TDS."}>
+                  <input value={p.tan ?? ""} maxLength={10} onChange={(e) => set({ tan: e.target.value.toUpperCase() })} />
+                </Field>
               </>
+            )}
+            {supplier && (
+              <label className="check">
+                <input type="checkbox" checked={!!p.forward_charge} onChange={(e) => set({ forward_charge: e.target.checked })} />
+                Charges GST On His Own Bill (Forward Charge)
+                <Hint>Tick only for a goods transport agency that charges GST itself (12% or 18%). Its bills are then normal bills, not reverse charge.</Hint>
+              </label>
             )}
           </Fields>
         </Section>
@@ -1004,17 +1009,6 @@ export function PartyFields({
                 <input type="checkbox" checked={!!p.freight_forwarder} onChange={(e) => set({ freight_forwarder: e.target.checked })} />
                 Freight Forwarder
                 <Hint>Books the ship or flight; offered as the forwarder on export invoices.</Hint>
-              </label>
-            </Fields>
-          </Section>
-        )}
-        {supplier && (
-          <Section title="Reverse Charge">
-            <Fields one>
-              <label className="check">
-                <input type="checkbox" checked={!!p.forward_charge} onChange={(e) => set({ forward_charge: e.target.checked })} />
-                Charges GST On His Own Bill (Forward Charge)
-                <Hint>Tick only for a goods transport agency that charges GST itself (12% or 18%). Its bills are then normal bills, not reverse charge.</Hint>
               </label>
             </Fields>
           </Section>
