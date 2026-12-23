@@ -4031,7 +4031,12 @@ export const MANUAL: Chapter[] = [
         </ol>
         <p>
           The new group takes its nature and Schedule III head from the group
-          above it.
+          above it. The form shows them, with its name and "Under", in the
+          "General" box: "Nature", "Balance Sheet Head" (or "Profit And Loss
+          Head" for income and expense groups), "Bill-Wise" (whether new ledgers
+          in it keep bill-by-bill balances) and, on "Edit", how many
+          "Ledgers" it holds. These come from "Under" and cannot be typed in;
+          choose another group in "Under" and they change with it.
         </p>
         <h3>Change, move or disable a group you added</h3>
         <p>
