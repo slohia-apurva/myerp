@@ -2017,7 +2017,10 @@ export const MANUAL: Chapter[] = [
             item's units), "Valid From", "Status", "Notes" and "Packing Notes"
             (how to pack it: pouch, cartons, sealing). The Packing Notes are
             copied onto each Manufacturing Order, where they can be changed, and
-            print on its batch sheet. "Cleaning Notes" are this product's own
+            print on its batch sheet. "Valid From" fills in by itself with the
+            day the BOM is made (a duplicated version gets the day it is
+            duplicated); change it only if the version starts on another day.
+            "Cleaning Notes" are this product's own
             checks before production (for example after a flavoured tea), one
             per line: each order lists them after the company's "Pre-Production
             Cleaning" checks.

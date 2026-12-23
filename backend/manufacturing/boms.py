@@ -29,6 +29,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Max, Q, Sum
+from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
@@ -503,6 +504,10 @@ def save_bom(bom: Bom, data: dict, user=None) -> Bom:
     ):  # fmt: skip
         if field in data:
             setattr(bom, field, data[field])
+    if bom.valid_from is None:
+        # A BOM is valid from the day it is made unless a date is given (Sidharth, 2026-12-23).
+        made = bom.created_at
+        bom.valid_from = timezone.localdate(made) if made else timezone.localdate()
     _job_work(bom, [r["item"] for r in lines] if lines is not None else None)
     name = duplicates.tidy(data.get("name", bom.name)) or f"Version {bom.version}"
     duplicates.check_name(

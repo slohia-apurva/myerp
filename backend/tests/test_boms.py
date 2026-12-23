@@ -198,3 +198,18 @@ def test_the_bom_list_leaves_out_the_in_use_checks(owner, world):  # noqa: F811
     assert rows[0]["lock"] is None and rows[0]["material_count"] == 1
     one = call(owner, "get", f"boms/{pk}/").json()
     assert one["lock"] == {"in_use": [], "locked": []}
+
+
+def test_valid_from_is_the_day_the_bom_is_made(owner, world):  # noqa: F811
+    """Sidharth, 2026-12-23: "Valid From" fills in by itself with the day the BOM is made;
+    a date given on the form is kept, and an emptied one comes back as the day it was made."""
+    from django.utils import timezone
+
+    w = world
+    today = timezone.localdate().isoformat()
+    made = call(owner, "post", "boms/", bom(w, "tea", [line(w["loose"], "2.4", w["kg"])])).json()
+    assert made["valid_from"] == today
+    cleared = call(owner, "patch", f"boms/{made['id']}/", {"valid_from": None}).json()
+    assert cleared["valid_from"] == today
+    later = call(owner, "patch", f"boms/{made['id']}/", {"valid_from": "2027-01-01"}).json()
+    assert later["valid_from"] == "2027-01-01"
