@@ -108,6 +108,8 @@ export type Party = PartyExport & {
   credit_limit: string;
   /** A customer's minimum order before GST, per company; a sales order below it is put On Hold. */
   min_order_value?: string;
+  /** A customer's Invoice Discount %, per company: off the items before GST on orders and invoices. */
+  invoice_discount_pct?: string;
   credit_term: number | null;
   credit_term_name?: string;
   /** A customer's Selling price list; its own item prices (below) win over it. */
@@ -169,6 +171,7 @@ export const blankParty = (stateCode: string): Party => ({
   tax_number: "",
   credit_limit: "",
   min_order_value: "",
+  invoice_discount_pct: "",
   credit_term: null,
   salesman: null,
   preferred_transporter: null,
@@ -835,6 +838,20 @@ export function PartyFields({
                 />
               </Field>
             )}
+            {!supplier && (
+              <Field
+                name="Invoice Discount (%)"
+                short
+                hint={'Taken off the items before GST on every Sales Order and Sales Invoice; not off charges or items ticked "No Invoice Discount". Blank = none.'}
+              >
+                <input
+                  className="num"
+                  inputMode="decimal"
+                  value={Number(p.invoice_discount_pct) ? p.invoice_discount_pct : ""}
+                  onChange={(e) => set({ invoice_discount_pct: e.target.value })}
+                />
+              </Field>
+            )}
             <Field name="Credit Terms" note={term && <span className="small">{term.summary}</span>}>
               <Combobox
                 value={p.credit_term === null ? "" : String(p.credit_term)}
@@ -1390,6 +1407,7 @@ export function PartySummary({ party: p, states, supplier }: { party: Party; sta
   const creditRows: [string, string][] = [
     ["Credit Limit", Number(p.credit_limit) ? `₹ ${money(p.credit_limit)}` : "No limit"],
     ...(supplier ? [] : ([["Minimum Order Value", Number(p.min_order_value) ? `₹ ${money(p.min_order_value ?? 0)}` : "No minimum"]] as [string, string][])),
+    ...(supplier ? [] : ([["Invoice Discount", Number(p.invoice_discount_pct) ? `${Number(p.invoice_discount_pct)}%` : "None"]] as [string, string][])),
     ["Credit Terms", p.credit_term_name ?? ""],
     ["Price List", (supplier ? p.buying_price_list_name : p.price_list_name) ?? ""],
     ["Terms and Conditions", (supplier ? p.purchase_terms_name : p.sales_terms_name) || "Company default"],

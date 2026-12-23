@@ -844,6 +844,16 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
             )
         )
     tot_rows = []
+    # A customer's Invoice Discount (selling/discount.py): the lines show their
+    # value after it; the totals show what it took off.
+    taken = Decimal(o.get("discount_total") or 0)
+    if taken and not fc:
+        pcts = o.get("discount_pcts") or []
+        at = f" @ {pcts[0]}%" if len(pcts) == 1 else ""
+        tot_rows += [
+            ("Items before Discount", money(items_value + taken), False),
+            (f"Less: Invoice Discount{at}", money(taken), False),
+        ]
     if charges:
         tot_rows += [
             ("Items", fc_money(fc_items) if fc else money(items_value), False),

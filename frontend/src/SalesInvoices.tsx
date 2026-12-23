@@ -52,6 +52,9 @@ type Line = {
   rate: string;
   note_number: string;
   rate_source: string;
+  /** The order line's Invoice Discount and its amount; taxable is after it. */
+  discount_pct?: string;
+  discount?: string;
   taxable: string;
   gst_rate: string;
   amount: string;
@@ -228,6 +231,10 @@ type Invoice = {
   gross_weight: string;
   notes: string;
   interstate: boolean;
+  /** The customer's Invoice Discount: items before it, what it took off, the % (one each). */
+  items_gross?: string;
+  discount_total?: string;
+  discount_pcts?: string[];
   taxable_total: string;
   cgst_total: string;
   sgst_total: string;
@@ -1581,7 +1588,10 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                       <td className="num">{l.qty}</td>
                       <td>{l.unit_name}</td>
                       <td className="num">{money(l.rate)}</td>
-                      <td className="num">{money(l.taxable)}</td>
+                      <td className="num">
+                        {money(l.taxable)}
+                        {Number(l.discount) > 0 && <div className="small">less {l.discount_pct}%</div>}
+                      </td>
                       <td className="num">{l.gst_rate}</td>
                       <td className="num">{money(lineTax(l))}</td>
                       <td className="num">{money(l.amount)}</td>
@@ -1834,6 +1844,11 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
           <TotalsPanel
             items={charges.length ? itemsValue : undefined}
             charges={charges.length ? chargesValue : undefined}
+            discount={{
+              gross: Number(inv.items_gross || 0),
+              amount: Number(inv.discount_total || 0),
+              label: `Invoice Discount${inv.discount_pcts?.length === 1 ? ` ${inv.discount_pcts[0]}%` : ""}`,
+            }}
             taxable={Number(inv.taxable_total)}
             cgst={Number(inv.cgst_total)}
             sgst={Number(inv.sgst_total)}

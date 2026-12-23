@@ -97,6 +97,9 @@ class SalesOrder(models.Model):
     notes = models.TextField(blank=True)  # internal, not printed
     status = models.CharField(max_length=14, choices=STATUSES, default=DRAFT)
     interstate = models.BooleanField(default=False)
+    # The customer's Invoice Discount when the order was first saved (Sidharth,
+    # 2026-12-22): kept for the order; lines carry their own share.
+    discount_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"))
     taxable_total = models.DecimalField(**MONEY, default=Decimal("0"))
     cgst_total = models.DecimalField(**MONEY, default=Decimal("0"))
     sgst_total = models.DecimalField(**MONEY, default=Decimal("0"))
@@ -176,6 +179,10 @@ class SalesOrderLine(models.Model):
     # Where the rate came from when it was filled in: "own" (the customer's own
     # price), a price list's name, "mrp", or "" (typed).
     rate_source = models.CharField(max_length=80, blank=True)
+    # The customer's Invoice Discount on this line (0 for an item ticked "No
+    # Invoice Discount") and its amount: taxable is qty × rate less it.
+    discount_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"))
+    discount = models.DecimalField(**MONEY, default=Decimal("0"))
     taxable = models.DecimalField(**MONEY)
     gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"))
     cgst = models.DecimalField(**MONEY, default=Decimal("0"))
@@ -686,6 +693,9 @@ class SalesInvoiceLine(models.Model):
     unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+")
     qty = models.DecimalField(**QTY)
     rate = models.DecimalField(**QTY, validators=[MinValueValidator(0)])
+    # The order line's Invoice Discount: taxable is qty × rate less it.
+    discount_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"))
+    discount = models.DecimalField(**MONEY, default=Decimal("0"))
     taxable = models.DecimalField(**MONEY, default=Decimal("0"))
     gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"))
     cgst = models.DecimalField(**MONEY, default=Decimal("0"))
@@ -870,6 +880,9 @@ class CreditNoteLine(models.Model):
     qty = models.DecimalField(**QTY, default=Decimal("0"))
     rate = models.DecimalField(**QTY, default=Decimal("0"))
     new_rate = models.DecimalField(**QTY, null=True, blank=True)
+    # The invoice line's Invoice Discount comes back with it: taxable is
+    # qty × rate less this.
+    discount = models.DecimalField(**MONEY, default=Decimal("0"))
     taxable = models.DecimalField(**MONEY, default=Decimal("0"))
     gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"))
     cgst = models.DecimalField(**MONEY, default=Decimal("0"))

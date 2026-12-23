@@ -54,7 +54,7 @@ from core.price_lists import TYPED, check_rate, find_price, find_rate, is_locked
 from core.price_lists import source_words as price_source_words
 from core.terms import terms_for
 from posting.models import GLEntry
-from selling import closing, export_licences, order_currency, stock
+from selling import closing, discount, export_licences, order_currency, stock
 from selling.models import (
     DeliveryNote,
     DeliveryNoteLine,
@@ -149,6 +149,8 @@ def _line_out(ln: SalesOrderLine, held: dict[int, Decimal] | None = None) -> dic
         "rate": _plain(ln.rate),
         "rate_source": ln.rate_source,
         "rate_locked": is_locked(ln.rate_source),
+        "discount_pct": _plain(ln.discount_pct),
+        "discount": str(ln.discount),
         "taxable": str(ln.taxable),
         "gst_rate": _plain(ln.gst_rate),
         "cgst": str(ln.cgst),
@@ -257,6 +259,10 @@ def _order_out(o: SalesOrder, lines: bool = True) -> dict:
         # No pick list yet: not every line in stock (Sidharth, 2026-12-08).
         "waiting_for_stock": o.waiting_for_stock and o.status in SalesOrder.OPEN,
         "min_order_value": str(o.customer.min_order_value),
+        # The customer's Invoice Discount on this order and what it came to.
+        "discount_pct": _plain(o.discount_pct),
+        "discount_total": str(sum((ln.discount for ln in o.lines.all()), ZERO)),
+        "discount_pcts": sorted({_plain(ln.discount_pct) for ln in o.lines.all() if ln.discount}),
         "customer": o.customer_id,
         "customer_name": o.customer.name,
         "customer_gstin": party.gstin if party else "",
@@ -694,6 +700,14 @@ def _save_order(o: SalesOrder, data: dict) -> None:
     supply = place_state(party.state_code, bill)
     interstate = with_gst and (party.gst_type == Party.SEZ or supply != bill_from.state_code)
     allowed = set(items_for_party(party, "customer").values_list("pk", flat=True))
+    # The customer's Invoice Discount, taken when the order is first saved for
+    # this customer and kept after (selling/discount.py).
+    if foreign:
+        order_pct = ZERO
+    elif o.pk and o.customer_id == customer.pk:
+        order_pct = o.discount_pct
+    else:
+        order_pct = customer.invoice_discount_pct or ZERO
     rows, line_errors = [], []
     for n, line in enumerate(data["lines"], start=1):
         item = line["item"]
@@ -742,6 +756,9 @@ def _save_order(o: SalesOrder, data: dict) -> None:
             rate, taxable, fc_amount = order_currency.to_rupees(fc_rate, line["qty"], booking)
         else:
             taxable = _money(line["qty"] * rate)
+        line_pct = discount.line_pct(item, order_pct)
+        cut = discount.amount(taxable, line_pct)
+        taxable -= cut
         tax = _money(taxable * gst / 100)
         cgst, sgst, igst = _split(tax, interstate)
         rows.append(
@@ -755,6 +772,8 @@ def _save_order(o: SalesOrder, data: dict) -> None:
                 fc_rate=fc_rate,
                 fc_amount=fc_amount,
                 rate_source=source[:80],
+                discount_pct=line_pct,
+                discount=cut,
                 taxable=taxable,
                 gst_rate=gst,
                 cgst=cgst,
@@ -814,6 +833,7 @@ def _save_order(o: SalesOrder, data: dict) -> None:
     o.bill_and_hold = bool(data.get("bill_and_hold"))
     o.in_place = bool(data.get("in_place"))
     o.currency, o.exchange_rate = currency, booking
+    o.discount_pct = order_pct
     o.export_details = details if foreign else {}
     o.fc_total = sum((r.fc_amount for r in rows), ZERO) if foreign else ZERO
     if o.in_place:
@@ -1433,6 +1453,7 @@ class OrderSetupView(APIView):
                         "salesman": c.salesman_id,
                         "credit_limit": str(c.credit_limit),
                         "min_order_value": str(c.min_order_value),
+                        "invoice_discount_pct": _plain(c.invoice_discount_pct),
                         "outstanding": str(_money(owing.get(c.pk, ZERO))),
                         "terms_set": c.party.sales_terms_id
                         if c.party.sales_terms and c.party.sales_terms.is_active
@@ -1561,6 +1582,7 @@ class OrderItemsView(APIView):
                     "hsn": i.hsn,
                     "description": i.sales_description,
                     "maintain_stock": i.maintain_stock,
+                    "no_invoice_discount": i.no_invoice_discount,
                     "sales_unit": i.sales_unit_id or i.stock_unit_id,
                     "units": [
                         {

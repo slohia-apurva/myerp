@@ -240,6 +240,15 @@ class PartySerializer(serializers.ModelSerializer):
         allow_null=True,
         write_only=True,
     )
+    invoice_discount_pct = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        min_value=0,
+        max_value=100,
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
     companies = serializers.SerializerMethodField()
     gstin = serializers.CharField(max_length=15, allow_blank=True, required=False)
     pan = serializers.CharField(max_length=10, allow_blank=True, required=False)
@@ -333,6 +342,7 @@ class PartySerializer(serializers.ModelSerializer):
             "tax_number",
             "credit_limit",
             "min_order_value",
+            "invoice_discount_pct",
             "credit_term",
             "credit_term_name",
             "price_list",
@@ -401,6 +411,7 @@ _NOT_PARTY_FIELDS = (
     "companies",
     "credit_limit",
     "min_order_value",
+    "invoice_discount_pct",
     "salesman",
     "preferred_transporter",
     "no_auto_reminders",
@@ -459,6 +470,14 @@ def save_party(
     if "min_order_value" in data:
         ledger.min_order_value = data.pop("min_order_value") or Decimal("0.00")
         own.append("min_order_value")
+    if "invoice_discount_pct" in data:
+        pct = data.pop("invoice_discount_pct") or Decimal("0.00")
+        if pct and side != "customer":
+            raise ValidationError(
+                {"party": {"invoice_discount_pct": ["Only customers get an invoice discount."]}}
+            )
+        ledger.invoice_discount_pct = pct
+        own.append("invoice_discount_pct")
     if "salesman" in data:
         from core.sales_people import check_pick
 
