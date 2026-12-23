@@ -79,6 +79,9 @@ class SalesOrder(models.Model):
     # place of supply) and shipping.
     bill_address = models.JSONField(default=dict, blank=True)
     ship_address = models.JSONField(default=dict, blank=True)
+    # An export order's notify party, one of the customer's addresses (its "Notify"
+    # one unless picked); empty prints "Same as consignee" (Sidharth 2026-12-23).
+    notify_address = models.JSONField(default=dict, blank=True)
     # None: "By Customer" (the customer collects).
     transporter = models.ForeignKey(
         CourierAccount, null=True, blank=True, on_delete=models.PROTECT, related_name="+"

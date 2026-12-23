@@ -78,7 +78,25 @@ def test_an_overseas_customers_export_box(owner, company):
         export_payment_days=60,
         port_of_discharge="deham",
         final_destination="Hamburg, Germany",
-        notify_party="Elbe Customs Brokers GmbH\nBei St. Annen 2, 20457 Hamburg",
+        addresses=[
+            {
+                "label": "Head Office",
+                "address": "Speicherstadt 12",
+                "city": "Hamburg",
+                "pincode": "20457",
+                "country": "Germany",
+                "is_billing": True,
+                "is_shipping": True,
+            },
+            {
+                "label": "Elbe Customs Brokers GmbH",
+                "address": "Bei St. Annen 2",
+                "city": "Hamburg",
+                "pincode": "20457",
+                "country": "Germany",
+                "is_notify": True,
+            },
+        ],
         bl_consignee="To Order of Deutsche Bank AG, Hamburg",
         buyer_bank="Deutsche Bank AG, Adolphsplatz 7, Hamburg",
         buyer_bank_swift="deutdehhxxx",
@@ -90,6 +108,8 @@ def test_an_overseas_customers_export_box(owner, company):
     assert (p["export_currency"], p["incoterm"], p["port_of_discharge"]) == ("USD", "CIF", "DEHAM")
     assert p["buyer_bank_swift"] == "DEUTDEHHXXX" and p["bl_originals"] == 3
     assert p["export_documents"] == ["origin", "insurance"]
+    # The notify party is one of its addresses, ticked "Notify" (Sidharth 2026-12-23).
+    assert [a["is_notify"] for a in p["addresses"]] == [False, True]
     # Days count only for D/A, a usance LC or open account.
     assert p["export_payment_days"] is None and p["advance_percent"] == "30.00"
     url = f"ledgers/{made.json()['id']}/"
@@ -103,6 +123,8 @@ def test_an_overseas_customers_export_box(owner, company):
     assert "SWIFT" in refused(buyer_bank_swift="DEUT")
     assert "100% at most" in refused(advance_percent="120")
     assert "export_documents" in refused(export_documents=["visa"])
+    two = [dict(a, is_notify=True) for a in p["addresses"]]
+    assert "one default notify" in refused(addresses=two)
 
 
 def test_customs_agents_and_forwarders_are_ticked_suppliers(owner, company):

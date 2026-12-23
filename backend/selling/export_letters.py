@@ -179,7 +179,8 @@ def instructions_data(inv) -> dict:
     cons_bl = party.bl_consignee.strip() or ", ".join(
         [b["consignee"][0], *[x for x in b["consignee"][1] if x][:2]]
     )
-    notify = " ".join(x.strip() for x in (party.notify_party or "").split("\n") if x.strip())
+    n_name, n_rows = b["notify"]
+    notify = ", ".join([n_name, *n_rows]) if n_rows else n_name
     size = dict(SIZES).get(ship.get("container_size", ""), "")
     container = " · ".join(x for x in [size and f"1 × {size}", ship.get("container_no", "")] if x)
     names = list(dict.fromkeys(ln["name"].split(",")[0] for ln in lines))
@@ -269,7 +270,7 @@ def instructions_data(inv) -> dict:
             "consignee_note": "from the customer's export settings"
             if party.bl_consignee.strip()
             else "the buyer",
-            "notify": notify or "Same as consignee",
+            "notify": notify,
             "freight": "Prepaid" if incoterm in PREPAID else "Collect",
             "originals": f"{party.bl_originals} · {party.bl_originals} non-negotiable",
             "container": container,

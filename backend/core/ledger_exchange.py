@@ -136,6 +136,7 @@ exchange.register(
             "party.addresses.gstin": "GSTIN at this address",
             "party.addresses.is_billing": "Default billing address",
             "party.addresses.is_shipping": "Default shipping address",
+            "party.addresses.is_notify": "Default notify address",
             "party.contacts": "Contacts",
             "party.contacts.is_primary": "Main",
             "party.contacts.kinds": "Types",

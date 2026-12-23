@@ -4370,8 +4370,9 @@ export const MANUAL: Chapter[] = [
           &amp; New" folds it and opens a blank one for the next address. An open
           address has "Name" and "Address" (the box grows to show the whole
           address) on the left with "PIN Code" under them, and "GSTIN Here",
-          "City", "State" and the "Default For" ticks ("Billing", "Shipping")
-          on the right. Nothing is kept until you
+          "City", "State" and the "Default For" ticks ("Billing", "Shipping",
+          and for an overseas customer "Notify", the notify party on export
+          documents) on the right. Nothing is kept until you
           click "Save" at the top of the page.
         </p>
         <p>
@@ -7699,7 +7700,7 @@ export const MANUAL: Chapter[] = [
             ["Advance % and Payment", 'How the buyer pays, e.g. 30% advance and the balance "D/P"; "Days" shows for D/A, a letter of credit or open account. The documents print it as "30% advance, balance D/P at sight".'],
             ["Port Of Discharge", 'Picked from the "Ports" list.'],
             ["Final Destination", "Where the goods end up, if not the port."],
-            ["Notify Party", "Who the shipping line tells on arrival (name and address)."],
+            ["Notify Party", 'Who the shipping line tells on arrival: the customer\'s address ticked "Notify" under "Addresses" (only one; overseas customers only). None ticked prints "Same as consignee". An export order can pick another of its addresses.'],
             ["Consignee On Bill Of Lading", 'Blank for the buyer; for D/P or a letter of credit often "To Order of" the buyer\'s bank.'],
             ["Original Bills Of Lading", "How many originals the buyer wants (usually 3)."],
             ["Buyer's Bank and SWIFT", "Where our bank sends the documents for D/P or D/A."],
@@ -8907,7 +8908,10 @@ export const MANUAL: Chapter[] = [
             customer's addresses (its billing and shipping ones to start with).
             The billing address's state decides the GST: the same state as "Bill
             From" gives CGST + SGST, another state IGST. An overseas customer
-            pays no GST.
+            pays no GST, and its order also has "Notify Party": its address
+            ticked "Notify" to start with, any other of its addresses, or none
+            for "Same as consignee". The Proforma, Export Invoice and shipping
+            instructions print it.
           </li>
           <li>
             Under "Customer Contacts" tick who gets the order confirmation by

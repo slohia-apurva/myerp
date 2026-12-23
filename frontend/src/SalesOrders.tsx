@@ -116,6 +116,8 @@ type SalesOrder = {
   bill_from_name: string;
   bill_address: Partial<Place>;
   ship_address: Partial<Place>;
+  /** An export order's notify party; empty = "Same as consignee". */
+  notify_address?: Partial<Place>;
   order_date: string;
   delivery_date: string | null;
   credit_term: number | null;
@@ -340,7 +342,7 @@ type Customer = {
   terms_set: number | null;
   charges_gst: boolean;
   contacts: Contact[];
-  addresses: (Place & { is_shipping: boolean })[];
+  addresses: (Place & { is_shipping: boolean; is_notify?: boolean })[];
 };
 type Despatch = { value: string; branch: number; area: number | null; label: string; hint: string; is_active: boolean };
 type Named = { id: number; name: string; is_active: boolean };
@@ -737,6 +739,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
   const [billFrom, setBillFrom] = useState(from?.bill_from ? String(from.bill_from) : "");
   const [billAddr, setBillAddr] = useState(from?.bill_address?.label ?? "");
   const [shipAddr, setShipAddr] = useState(from?.ship_address?.label ?? "");
+  const [notifyAddr, setNotifyAddr] = useState(from?.notify_address?.label ?? "");
   const [mailTo, setMailTo] = useState<number[]>(from?.mail_to ?? []);
   const [poNo, setPoNo] = useState(order?.customer_po_no ?? "");
   const [inPlace, setInPlace] = useState(from?.in_place ?? false);
@@ -856,6 +859,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
     if (!c.group_company) setInPlace(false);
     setBillAddr((c.addresses.find((a) => a.is_billing) ?? c.addresses[0])?.label ?? "");
     setShipAddr((c.addresses.find((a) => a.is_shipping) ?? c.addresses[0])?.label ?? "");
+    setNotifyAddr(c.addresses.find((a) => a.is_notify)?.label ?? "");
     setMailTo(mailedFirst(c.contacts));
     const sets = String(c.terms_set ?? setup?.default_terms ?? "");
     if (!termsEdited && sets !== termsSet) {
@@ -998,6 +1002,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
       bill_from: billFrom ? Number(billFrom) : null,
       bill_address: billAddr,
       ship_address: shipAddr,
+      notify_address: exporting ? notifyAddr : "",
       mail_to: mailTo,
       customer_po_no: poNo,
       customer_po_date: poDate || null,
@@ -1244,6 +1249,21 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                 </label>
                 {cust && <AddressBlock place={cust.addresses.find((a) => a.label === shipAddr)} title={cust.name} />}
               </div>
+              {exporting && (
+                <div>
+                  <label>
+                    Notify Party
+                    <Hint>The customer's address ticked "Notify" comes first; pick another of its addresses, or none to print "Same as consignee".</Hint>
+                    <Combobox
+                      value={notifyAddr}
+                      onChange={setNotifyAddr}
+                      empty="Same as consignee"
+                      options={(cust?.addresses ?? []).map((a) => ({ value: a.label, label: a.label }))}
+                    />
+                  </label>
+                  {notifyAddr && <AddressBlock place={cust?.addresses.find((a) => a.label === notifyAddr)} title={notifyAddr} />}
+                </div>
+              )}
             </div>
           </Fold>
           <Fold title="Customer Contacts" open summary={`${mailTo.length} to mail`}>
@@ -1940,6 +1960,12 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                 <div className="fact-label">Ship To</div>
                 <AddressBlock place={order.addresses?.ship_to} title={order.customer_name} />
               </div>
+              {order.notify_address?.label && (
+                <div>
+                  <div className="fact-label">Notify Party</div>
+                  <AddressBlock place={order.notify_address as Place} title={order.notify_address.label} />
+                </div>
+              )}
             </div>
           </Fold>
           <Fold title="Customer Contacts" open>

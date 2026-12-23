@@ -76,7 +76,6 @@ LABELS = {
     "export_payment_days": "Payment days",
     "port_of_discharge": "Port of discharge",
     "final_destination": "Final destination",
-    "notify_party": "Notify party",
     "bl_consignee": "Consignee on bill of lading",
     "bl_originals": "Original bills of lading",
     "buyer_bank": "Buyer's bank",

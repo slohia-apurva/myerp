@@ -70,3 +70,38 @@ def test_shipment_box_and_both_prints(seller, books):
     for kind in ("", "?kind=commercial"):
         pdf = call(seller, "get", f"sales-invoices/{inv['id']}/export-print/{kind}")
         assert pdf.status_code == 200 and pdf["Content-Type"] == "application/pdf"
+
+
+def test_the_notify_party_is_picked_on_the_order(seller, books):
+    """An export order takes the customer's address ticked "Notify", may pick
+    another or none, and the export documents print the order's choice
+    (Sidharth 2026-12-23)."""
+    from core.models import Ledger, PartyAddress
+    from selling.export_invoice import export_data
+    from selling.models import SalesInvoice, SalesOrder
+
+    w = books
+    with use_tenant(w["tenant"]):
+        party = Ledger.objects.get(pk=w["abroad"]).party
+        PartyAddress.objects.create(party=party, label="Elbe Customs Brokers GmbH",
+                                    address="Bei St. Annen 2", city="Hamburg", pincode="20457",
+                                    country="Germany", is_notify=True)  # fmt: skip
+        PartyAddress.objects.create(party=party, label="Nord Agents", address="Kai 4",
+                                    city="Bremen", country="Germany")  # fmt: skip
+    inv = usd_invoice(seller, w)
+    base = {"currency": "USD", "rate": "84.50", "port_of_loading": "INCCU1", "freight": "2.40"}
+    assert call(seller, "post", f"sales-invoices/{inv['id']}/export/", base).status_code == 200
+    with use_tenant(w["tenant"]):
+        one = SalesInvoice.objects.get(pk=inv["id"])
+        order = SalesOrder.objects.get(delivery_notes__invoices=one)
+        assert order.notify_address["label"] == "Elbe Customs Brokers GmbH"
+        assert export_data(one)["boxes"]["notify"] == (
+            "Elbe Customs Brokers GmbH",
+            ["Bei St. Annen 2", "20457 Hamburg, Germany"],
+        )
+    so = call(seller, "post", url(w), _usd_order(w, notify_address="nord agents")).json()
+    assert so["notify_address"]["label"] == "Nord Agents"
+    none = call(seller, "post", url(w), _usd_order(w, notify_address="")).json()
+    assert none["notify_address"] == {}
+    bad = call(seller, "post", url(w), _usd_order(w, notify_address="Nobody"))
+    assert bad.status_code == 400 and "notify_address" in bad.json()
