@@ -4289,7 +4289,9 @@ export const MANUAL: Chapter[] = [
           for a customer "Minimum Order Value" and "Invoice Discount (%)") and "Prices, Salesman And
           Transport" ("Prices, Purchaser And Transport" for a supplier: "Price
           List", "Terms And Conditions", the salesman or purchaser and the
-          "Preferred Transporter"). A supplier has a second row: "TDS"
+          "Preferred Transporter"). A customer must have its "Credit Terms"
+          and "Salesman" (both marked with a red *): "Save" stops and says which
+          is missing. A supplier has a second row: "TDS"
           ("Deductee Type"), "Quality" ("Extra Checks" and "Until", which only
           an Owner changes; see "Quality check lists"), "Exports" and "Reverse
           Charge". Together they hold:

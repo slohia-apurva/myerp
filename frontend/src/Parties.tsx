@@ -852,7 +852,7 @@ export function PartyFields({
                 />
               </Field>
             )}
-            <Field name="Credit Terms" note={term && <span className="small">{term.summary}</span>}>
+            <Field name="Credit Terms" required={!supplier} note={term && <span className="small">{term.summary}</span>}>
               <Combobox
                 value={p.credit_term === null ? "" : String(p.credit_term)}
                 empty="None"
@@ -899,7 +899,7 @@ export function PartyFields({
                 create={newTermsSet}
               />
             </Field>
-            <Field name={supplier ? "Purchaser" : "Salesman"}>
+            <Field name={supplier ? "Purchaser" : "Salesman"} required={!supplier}>
               <Combobox
                 value={p.salesman === null ? "" : String(p.salesman)}
                 empty="None"
