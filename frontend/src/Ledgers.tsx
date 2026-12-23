@@ -1132,7 +1132,7 @@ function LedgerForm(props: {
               </Locked>
             )}
           </Field>
-          {isParty && <PartyNumber party={party} supplier={chosen?.nature === "liability"} onChange={setParty} />}
+          {isParty && <PartyNumber party={party} supplier={chosen?.nature === "liability"} />}
           <Field
             name="Under Group"
             required

@@ -539,9 +539,18 @@ def save_party(
     contacts = data.pop("contacts", None)
     bank_accounts = data.pop("bank_accounts", None)
     products = data.pop("products", None)
-    for field in ("customer_number", "vendor_number"):
+    for field, word in (("customer_number", "customer"), ("vendor_number", "vendor")):
         if not data.get(field):
             data.pop(field, None)  # blank keeps the number it has
+        elif party.pk and getattr(party, field) and data[field] != getattr(party, field):
+            # Once given, a number never changes (Sidharth 2026-12-23).
+            raise ValidationError(
+                {
+                    "party": {
+                        field: [f"The {word} number {getattr(party, field)} cannot be changed."]
+                    }
+                }
+            )
     for field, kind, word in (
         ("price_list", PriceList.SELLING, "Selling"),
         ("buying_price_list", PriceList.BUYING, "Buying"),

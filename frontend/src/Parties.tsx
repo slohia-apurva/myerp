@@ -1594,19 +1594,19 @@ function AddressGstin(props: {
 }
 
 /** The customer or vendor number, at the top of a party ledger form. */
-export function PartyNumber(props: { party: Party; supplier: boolean; onChange: (p: Party) => void }) {
+export function PartyNumber(props: { party: Party; supplier: boolean }) {
   const { party: p, supplier } = props;
-  const set = (change: Partial<Party>) => props.onChange({ ...p, ...change });
+  const number = supplier ? p.vendor_number : p.customer_number;
+  // Given by MyERP on Save and never changed after (Sidharth 2026-12-23).
   return (
     <Field name={supplier ? "Vendor Number" : "Customer Number"} short place="right">
-      <input
-        value={supplier ? p.vendor_number : p.customer_number}
-        maxLength={20}
-        placeholder="Given on Save"
-        onChange={(e) =>
-          set(supplier ? { vendor_number: e.target.value.toUpperCase() } : { customer_number: e.target.value.toUpperCase() })
-        }
-      />
+      {number ? (
+        <Locked on>
+          <input value={number} readOnly />
+        </Locked>
+      ) : (
+        <span className="small">Given on Save</span>
+      )}
     </Field>
   );
 }

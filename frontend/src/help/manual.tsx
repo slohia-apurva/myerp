@@ -4231,8 +4231,8 @@ export const MANUAL: Chapter[] = [
           bottom. The number is given
           automatically when you Save (CUST-00001, VEND-00001 and so on, running
           on across the group); a party that is a customer and a vendor (in one
-          company or in different ones) has both. You may type your own number
-          over it, but no two parties can share one. Search for a ledger by its
+          company or in different ones) has both. The number cannot be typed or
+          changed on the screen, and once given it never changes. Search for a ledger by its
           number in the Ledgers list. Typing the GSTIN makes the party a
           registered one and fills in the state and PAN; the state decides the
           place of supply on invoices. "Fetch" beside it asks the GST portal for
