@@ -7907,3 +7907,26 @@ div.lf > .lf-name {
     grid-column: auto;
   }
 }
+
+/* A customer's or supplier's Connections (Sidharth, 2026-12-23, preview
+   mockups/connections/4): each group on its own row, its kinds in the
+   form's three columns. */
+.conn-grid.columns {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+.conn-grid.columns .conn-kinds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 34px;
+}
+@media (max-width: 1279px) {
+  .conn-grid.columns .conn-kinds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 768px) {
+  .conn-grid.columns .conn-kinds {
+    grid-template-columns: 1fr;
+  }
+}

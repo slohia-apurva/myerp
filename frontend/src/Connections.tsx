@@ -96,6 +96,8 @@ export function Connections(props: {
   stamp?: unknown;
   /** Kinds the person may make from this entry now, as in its "Create ▾". */
   create?: Record<string, () => void>;
+  /** On a full-width form: each group's kinds three across (Sidharth, 2026-12-23). */
+  columns?: boolean;
 }) {
   const { companyId, kind, id, stamp, create } = props;
   const [data, setData] = useState<Data | null>(null);
@@ -139,10 +141,11 @@ export function Connections(props: {
               ))}
             </div>
           )}
-          <div className="conn-grid">
+          <div className={props.columns ? "conn-grid columns" : "conn-grid"}>
             {groups.map((g) => (
               <div key={g.title} className="conn-group">
                 <h3>{g.title}</h3>
+                <div className="conn-kinds">
                 {g.kinds.map((k) =>
                   k.type === "later" ? (
                     <div key={`later-${k.name}`} className="conn-later">
@@ -214,6 +217,7 @@ export function Connections(props: {
                     </div>
                   ),
                 )}
+                </div>
               </div>
             ))}
           </div>
