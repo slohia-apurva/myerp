@@ -121,7 +121,7 @@ def proforma_data(o: SalesOrder) -> dict:
     buyer = {**(ab.get("customer") or {}), "country": party.country}
     consignee = ab.get("ship_to") or {**buyer, "name": o.customer.name}
     consignee.setdefault("country", party.country)
-    notify = [x.strip() for x in (party.notify_party or "").split("\n") if x.strip()]
+    na = o.notify_address or {}
     po = o.customer_po_no + (f" · {_dmy(o.customer_po_date)}" if o.customer_po_date else "")
     incoterm = " ".join(x for x in [d.get("incoterm"), d.get("incoterm_place")] if x)
     terms = payment_terms(d)
@@ -228,7 +228,7 @@ def proforma_data(o: SalesOrder) -> dict:
             ],
             "consignee": _place(consignee.get("name") or o.customer.name, consignee),
             "buyer": _place(o.customer.name, buyer, [party.gstin and f"VAT {party.gstin}"]),
-            "notify": (notify[0], notify[1:]) if notify else ("Same as consignee", []),
+            "notify": _place(na["label"], na) if na.get("label") else ("Same as consignee", []),
             "pre_carriage": "",
             "place_of_receipt": "",
             "origin": "India",

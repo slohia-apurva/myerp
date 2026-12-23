@@ -33,6 +33,8 @@ export type PartyAddress = {
   gstin: string;
   is_billing: boolean;
   is_shipping: boolean;
+  /** An overseas buyer's default notify party on export documents. */
+  is_notify?: boolean;
 };
 export type PartyContact = {
   /** The shared person (Masters › Contacts): name, phone and email belong to it and
@@ -720,6 +722,7 @@ export function PartyFields({
         const off: Partial<PartyAddress> = {};
         if (change.is_billing) off.is_billing = false;
         if (change.is_shipping) off.is_shipping = false;
+        if (change.is_notify) off.is_notify = false;
         return { ...a, ...off };
       }),
     });
@@ -1014,7 +1017,7 @@ export function PartyFields({
           </Section>
         )}
       </FieldBoxes>
-      {overseas && !supplier && <ExportBox party={p} onChange={set} />}
+      {overseas && !supplier && <ExportBox party={p} onChange={set} notify={p.addresses.find((a) => a.is_notify)} />}
       {supplier && <TdsCertificates partyId={p.id} companyId={companyId} pan={p.pan} />}
       </PanelBox>
 
@@ -1047,6 +1050,7 @@ export function PartyFields({
                 <td>
                   {a.is_billing && <span className="tag">Billing</span>}
                   {a.is_shipping && <span className="tag">Shipping</span>}
+                  {a.is_notify && <span className="tag">Notify</span>}
                 </td>
                 <td className="row-edit">
                   <button type="button" className="link" onClick={() => openAddress.show(i)}>
@@ -1143,6 +1147,16 @@ export function PartyFields({
                       />
                       Shipping
                     </label>
+                    {overseas && (
+                      <label className="check">
+                        <input
+                          type="checkbox"
+                          checked={!!a.is_notify}
+                          onChange={(e) => setAddress(i, { is_notify: e.target.checked })}
+                        />
+                        Notify
+                      </label>
+                    )}
                   </span>
                 </div>
               </Fields>
@@ -1429,7 +1443,7 @@ export function PartySummary({ party: p, states, supplier }: { party: Party; sta
       </SidePanel>
       {!supplier && p.gst_type === "overseas" && exportRows(p).length > 0 && (
         <SidePanel title="Export">
-          <SideRows rows={exportRows(p, declarations)} />
+          <SideRows rows={exportRows(p, declarations, p.addresses.find((a) => a.is_notify))} />
         </SidePanel>
       )}
       {p.addresses.length > 0 && (
@@ -1446,10 +1460,11 @@ export function PartySummary({ party: p, states, supplier }: { party: Party; sta
                     .filter(Boolean)
                     .join(" · ")}
                 </div>
-                {(a.is_billing || a.is_shipping) && (
+                {(a.is_billing || a.is_shipping || a.is_notify) && (
                   <div>
                     {a.is_billing && <span className="pill on">Billing</span>}
                     {a.is_shipping && <span className="pill on">Shipping</span>}
+                    {a.is_notify && <span className="pill on">Notify</span>}
                   </div>
                 )}
               </li>

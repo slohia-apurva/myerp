@@ -73,7 +73,6 @@ export type PartyExport = {
   export_payment_days?: number | null;
   port_of_discharge?: string;
   final_destination?: string;
-  notify_party?: string;
   bl_consignee?: string;
   bl_originals?: number;
   buyer_bank?: string;
@@ -123,8 +122,12 @@ export function paymentTerms(p: PartyExport): string {
 
 /** An overseas customer's "Export" box: filled once, it fills each order and prints on the
  * export documents. */
-export function ExportBox(props: { party: PartyExport; onChange: (change: PartyExport) => void }) {
+/** An address as the Export box shows it: the one ticked "Notify" is the default notify party. */
+export type NotifyPlace = { label: string; address: string; city: string; pincode: string; country: string };
+
+export function ExportBox(props: { party: PartyExport; onChange: (change: PartyExport) => void; notify?: NotifyPlace }) {
   const p = props.party;
+  const notify = props.notify;
   const set = props.onChange;
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   useEffect(() => {
@@ -193,7 +196,18 @@ export function ExportBox(props: { party: PartyExport; onChange: (change: PartyE
           <input type="number" min={1} max={9} value={p.bl_originals ?? 3} onChange={(e) => set({ bl_originals: Number(e.target.value) || 3 })} />
         </Field>
         <Field name="Notify Party" top>
-          <textarea rows={3} value={p.notify_party ?? ""} placeholder="Name and address" onChange={(e) => set({ notify_party: e.target.value })} />
+          <span className="lf-read">
+            {notify ? (
+              <>
+                <b>{notify.label}</b>
+                <br />
+                {notifyLine(notify)}
+              </>
+            ) : (
+              "Same as consignee"
+            )}
+            <span className="small">From the address ticked "Notify" (Addresses). An export order can pick another.</span>
+          </span>
         </Field>
         <Field name="Consignee On Bill Of Lading" hint={'Blank: the buyer. For D/P or LC often "To Order of" the buyer\'s bank.'}>
           <input value={p.bl_consignee ?? ""} placeholder="The buyer" maxLength={150} onChange={(e) => set({ bl_consignee: e.target.value })} />
@@ -255,8 +269,12 @@ export function ExportBox(props: { party: PartyExport; onChange: (change: PartyE
   );
 }
 
+function notifyLine(a: NotifyPlace) {
+  return [a.address.replace(/\s*\n\s*/g, ", "), [a.pincode, a.city].filter(Boolean).join(" "), a.country].filter(Boolean).join(", ");
+}
+
 /** The Export box as rows for the side panel. */
-export function exportRows(p: PartyExport, decls: DeclarationName[] = []): [string, string][] {
+export function exportRows(p: PartyExport, decls: DeclarationName[] = [], notify?: NotifyPlace): [string, string][] {
   const term = INCOTERMS.find((t) => t.value === p.incoterm)?.value ?? "";
   const docs = (p.export_documents ?? []).map((d) => EXPORT_DOCUMENTS.find(([c]) => c === d)?.[1] ?? d);
   const rows: [string, string][] = [
@@ -265,7 +283,7 @@ export function exportRows(p: PartyExport, decls: DeclarationName[] = []): [stri
     ["Payment", paymentTerms(p)],
     ["Port Of Discharge", p.port_of_discharge ?? ""],
     ["Final Destination", p.final_destination ?? ""],
-    ["Notify Party", (p.notify_party ?? "").split("\n")[0]],
+    ["Notify Party", notify?.label ?? "Same as consignee"],
     ["Consignee On Bill Of Lading", p.bl_consignee || "The buyer"],
     ["Buyer's Bank", [(p.buyer_bank ?? "").split("\n")[0], p.buyer_bank_swift].filter(Boolean).join(" · ")],
     ["Documents Needed", docs.join(", ")],

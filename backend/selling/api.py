@@ -275,6 +275,7 @@ def _order_out(o: SalesOrder, lines: bool = True) -> dict:
         "bill_from_name": o.bill_from.name if o.bill_from else "",
         "bill_address": o.bill_address,
         "ship_address": o.ship_address,
+        "notify_address": o.notify_address,
         "order_date": o.order_date,
         "delivery_date": o.delivery_date,
         "credit_term": o.credit_term_id,
@@ -557,6 +558,9 @@ class OrderSerializer(serializers.Serializer):
     # and its shipping one.
     bill_address = serializers.CharField(required=False, allow_blank=True, max_length=60)
     ship_address = serializers.CharField(required=False, allow_blank=True, max_length=60)
+    # An export order's notify party: left out, the address ticked "Notify";
+    # "-" for none ("Same as consignee").
+    notify_address = serializers.CharField(required=False, allow_blank=True, max_length=60)
     mail_to = serializers.ListField(child=serializers.IntegerField(), required=False, default=list)
     customer_po_no = serializers.CharField(max_length=60, required=False, allow_blank=True)
     customer_po_date = serializers.DateField(required=False, allow_null=True)
@@ -596,6 +600,23 @@ def _pick_address(places, wanted: str, flag: str):
     if wanted:
         return next((a for a in places if a.label.lower() == wanted), None), True
     return next((a for a in places if getattr(a, flag)), places[0] if places else None), False
+
+
+def _pick_notify(places, wanted: str | None, o: SalesOrder):
+    """The notify party picked on an export order: an address by name, None
+    for "-" (same as consignee). Left out: the one already on the order, or on
+    a new order the address ticked "Notify". False: no such address."""
+    if wanted is None:
+        if o.pk and o.notify_address:
+            label = o.notify_address.get("label", "").lower()
+            return next((a for a in places if a.label.lower() == label), None)
+        if o.pk:
+            return None
+        return next((a for a in places if a.is_notify), None)
+    wanted = wanted.strip().lower()
+    if wanted in ("", "-"):
+        return None
+    return next((a for a in places if a.label.lower() == wanted), False)
 
 
 def _save_order(o: SalesOrder, data: dict) -> None:
@@ -656,6 +677,9 @@ def _save_order(o: SalesOrder, data: dict) -> None:
     ship_place, asked = _pick_address(places, data.get("ship_address"), "is_shipping")
     if asked and ship_place is None:
         errors["ship_address"] = ["Pick one of the customer's addresses."]
+    notify_place = _pick_notify(places, data.get("notify_address"), o)
+    if notify_place is False:
+        errors["notify_address"] = ["Pick one of the customer's addresses."]
     if "terms_set" in data:
         terms_set = data["terms_set"]
         if terms_set is not None and terms_set.kind != TermsSet.SALES:
@@ -824,6 +848,7 @@ def _save_order(o: SalesOrder, data: dict) -> None:
     o.bill_from = bill_from
     o.bill_address = bill
     o.ship_address = _party_address(ship_place) if ship_place else {}
+    o.notify_address = _party_address(notify_place) if notify_place else {}
     o.terms_set = terms_set
     o.mail_to = mail_to
     o.customer_po_date = data.get("customer_po_date")
@@ -1465,6 +1490,7 @@ class OrderSetupView(APIView):
                                 **_party_address(a),
                                 "is_billing": a.is_billing,
                                 "is_shipping": a.is_shipping,
+                                "is_notify": a.is_notify,
                             }
                             for a in c.party.addresses.all()
                         ],

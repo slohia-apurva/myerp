@@ -1661,7 +1661,6 @@ class Party(models.Model):
     # Central port codes (tenancy.Port), kept as text: the list is in the platform database.
     port_of_discharge = models.CharField(max_length=6, blank=True)
     final_destination = models.CharField(max_length=60, blank=True)
-    notify_party = models.TextField(blank=True)  # name and address
     # The bill of lading's consignee: blank = the buyer; else e.g. "To Order of Deutsche Bank AG".
     bl_consignee = models.CharField("consignee on bill of lading", max_length=150, blank=True)
     bl_originals = models.PositiveSmallIntegerField(default=3)
@@ -1762,6 +1761,9 @@ class PartyAddress(models.Model):
     gstin = models.CharField(max_length=15, blank=True, validators=[india.validate_gstin])
     is_billing = models.BooleanField(default=False)
     is_shipping = models.BooleanField(default=False)
+    # An overseas buyer's default notify party on export documents (Sidharth 2026-12-23);
+    # an export sales order may pick another of its addresses.
+    is_notify = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["id"]

@@ -60,7 +60,6 @@ EXPORT_FIELDS = [
     "export_payment_days",
     "port_of_discharge",
     "final_destination",
-    "notify_party",
     "bl_consignee",
     "bl_originals",
     "buyer_bank",
@@ -125,6 +124,7 @@ class PartyAddressSerializer(serializers.ModelSerializer):
             "gstin",
             "is_billing",
             "is_shipping",
+            "is_notify",
         ]
 
 
@@ -772,7 +772,11 @@ def _take_place_from_pin(address: PartyAddress, i: int, unchanged: bool) -> None
 
 
 def _save_addresses(party: Party, addresses: list[dict]) -> None:
-    for flag, name in (("is_billing", "billing"), ("is_shipping", "shipping")):
+    for flag, name in (
+        ("is_billing", "billing"),
+        ("is_shipping", "shipping"),
+        ("is_notify", "notify"),
+    ):
         if sum(1 for a in addresses if a.get(flag)) > 1:
             raise ValidationError(
                 {"party": {"addresses": [f"Tick only one default {name} address."]}}
@@ -971,7 +975,15 @@ def party_extras() -> dict:
     def address_text(party):
         rows = []
         for a in party.addresses.all():
-            flags = [n for n, on in (("billing", a.is_billing), ("shipping", a.is_shipping)) if on]
+            flags = [
+                n
+                for n, on in (
+                    ("billing", a.is_billing),
+                    ("shipping", a.is_shipping),
+                    ("notify", a.is_notify),
+                )
+                if on
+            ]
             place = india.STATES.get(a.state_code, a.country) if a.state_code else a.country
             where = ", ".join(x for x in (a.city, f"{a.pincode} {place}".strip()) if x)
             text = f"{a.label}: {' '.join(a.address.split())}, {where}".strip()

@@ -299,7 +299,8 @@ def export_data(inv: SalesInvoice, commercial: bool = False) -> dict:
         return f"{c} · {name}" if name else c
 
     size = dict(SIZES).get(ship.get("container_size", ""), "")
-    notify = [x.strip() for x in (party.notify_party or "").split("\n") if x.strip()]
+    # The notify party picked on the (first) order.
+    na = (first.notify_address if first else None) or {}
     boxes = {
         "exporter": (
             lh["name"],
@@ -334,7 +335,7 @@ def export_data(inv: SalesInvoice, commercial: bool = False) -> dict:
             ],
         ),
         "buyer": _place(inv.customer.name, customer),
-        "notify": (notify[0], notify[1:]) if notify else ("Same as consignee", []),
+        "notify": _place(na["label"], na) if na.get("label") else ("Same as consignee", []),
         "pre_carriage": ship.get("pre_carriage", ""),
         "place_of_receipt": ship.get("place_of_receipt", ""),
         "origin": "India",
