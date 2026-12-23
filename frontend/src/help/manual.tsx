@@ -1951,7 +1951,7 @@ export const MANUAL: Chapter[] = [
         <p>
           Once an item is in use (entries such as stock or orders are against
           it), a line at the top of its form says what uses it, and its key
-          fields are greyed with a "Locked" tag and cannot be changed: "Goods or
+          fields are greyed and cannot be changed: "Goods or
           service", "HSN code", "Delivery HSN code", "Default unit of measure",
           "Maintain stock", "Track batches" and the units of measure. Its "Item
           group" can still be changed, but only to another group under the same
@@ -3509,7 +3509,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           Once any stock entry or purchase is posted against a company's
-          accounts, that company's row is greyed with the tag "Locked" and the
+          accounts, that company's row is greyed and the
           reason; the other companies' rows stay open. A "Sales Ledger" still
           empty can be picked on a locked row; once picked, it locks too.
         </p>
@@ -3563,8 +3563,7 @@ export const MANUAL: Chapter[] = [
         <p>
           Once an item uses a unit, its "GST unit code" and "Whole numbers only"
           cannot be changed, so old records keep their meaning: the form shows a
-          line "In use: ..." at the top and greys those two fields with a
-          "Locked" tag. The name can still be corrected.
+          line "In use: ..." at the top and greys those two fields. The name can still be corrected.
         </p>
         <p>
           Wherever a unit is picked or shown in the masters, such as on an item,
@@ -4500,8 +4499,7 @@ export const MANUAL: Chapter[] = [
         </Note>
         <Note>
           Once a ledger, customer or supplier is in use, a line at the top of
-          its form says what uses it, and its key fields are greyed with a
-          "Locked" tag: "Currency" and the "Bill-Wise" tick on a ledger, and
+          its form says what uses it, and its key fields are greyed: "Currency" and the "Bill-Wise" tick on a ledger, and
           "GST type", "GSTIN", "PAN" and "State" on a customer or supplier.
           Everything else stays open, including the name, credit terms and
           "Disabled".
@@ -4626,7 +4624,7 @@ export const MANUAL: Chapter[] = [
           against a transporter, its "Courier in MyERP's list" and "Service"
           cannot be changed. The name, GSTIN and notes can still be corrected. A
           transporter in use shows a line "In use: ..." at the top of its form
-          and those two fields are greyed with a "Locked" tag. Transporters are
+          and those two fields are greyed. Transporters are
           never deleted: on the form, tick "Disabled" under "Switches" to stop
           offering one, and untick it to bring it back.
         </p>
@@ -6986,7 +6984,7 @@ export const MANUAL: Chapter[] = [
           receipts" is the usual bill for goods received into stock. "Without
           goods receipt" is for services and for goods not kept in stock (see
           "Bills without goods receipt" below). It is fixed once the bill is
-          saved, and from then on shows greyed with a "Locked" tag.
+          saved, and from then on shows greyed.
         </p>
         <ul>
           <li>

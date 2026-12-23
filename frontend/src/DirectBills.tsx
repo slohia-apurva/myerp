@@ -126,7 +126,7 @@ export function BillTypePicker(props: { companyId: number; direct: boolean; lock
   return (
     <label>
       <span className="req">Bill Type</span>
-      {/* Once saved the type is fixed, but it still reads as a dropdown: arrow faded, tagged "Locked" (as other locked pickers). */}
+      {/* Once saved the type is fixed, but it still reads as a dropdown: arrow faded and greyed (as other locked pickers). */}
       <Locked on={props.locked}>
         <Combobox
           value={props.direct ? "direct" : "regular"}

@@ -1136,7 +1136,7 @@ function LedgerForm(props: {
           <Field
             name="Under Group"
             required
-            note={within && <span className="small">In use: can move only to {within.name} or a group under it.</span>}
+            hint={within && `In use: can move only to ${within.name} or a group under it.`}
           >
             <GroupSelect groups={moveTo} value={group} onChange={pickGroup} create={props.createGroup} />
           </Field>
