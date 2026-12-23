@@ -10,7 +10,7 @@ import { priceBody } from "./PriceLines";
 import { blankParty, GstinField, LeiSearch, PartyFields, PartyNumber, PartySummary, type Party, type PartyTab } from "./Parties";
 import { longDate, money, useStates, type Company, type Group } from "./Companies";
 import { FormPage, hashParam, openTab, SidePanel, SideRows, useFoldTop } from "./Master";
-import { Chevron, LevelPicker, PageHeader } from "./Brand";
+import { Chevron, Field, Fields, LevelPicker, PageHeader } from "./Brand";
 import { exportSearch, useExchange } from "./Exchange";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
 import { useOnReturn } from "./Refresh";
@@ -1110,23 +1110,10 @@ function LedgerForm(props: {
       <FoldAll onExpand={() => sections.expand(Object.keys(ORDER) as PartyTab[])} onCollapse={sections.collapse} />
       {fold(
         "general",
-        <div className="item-fields">
-          <label>
-            <span className="req">Under Group</span>
-            <GroupSelect groups={moveTo} value={group} onChange={pickGroup} create={props.createGroup} />
-            {within && <span className="small">In use: can move only to {within.name} or a group under it.</span>}
-          </label>
-          {isParty && <PartyNumber party={party} supplier={chosen?.nature === "liability"} onChange={setParty} />}
-          {isParty && (
-            <GstinField
-              party={party}
-              onChange={setParty}
-              // The name typed in a 'Create "…"' picker gives way to the GST record's.
-              onName={(found) => (name.trim() === "" || name === props.startName) && setName(found)}
-            />
-          )}
-          <label>
-            <span className="req">Name</span>
+        <Fields inset>
+          {/* Name first, then the group; a party's number and GSTIN on the right (Sidharth, 2026-12-22,
+              mockups/form-layout/5). */}
+          <Field name="Name" required span={2}>
             {isParty && party.gst_type === "overseas" ? (
               <span className="inline lei-anchor">
                 <Locked on={locked("name")}>
@@ -1144,24 +1131,17 @@ function LedgerForm(props: {
                 <input required autoFocus value={name} onChange={(e) => setName(e.target.value)} />
               </Locked>
             )}
-          </label>
-          {props.multiCurrency && (
-            <label>
-              Currency
-              <Locked on={locked("currency")}>
-                <Combobox
-                  required
-                  value={currency || "INR"}
-                  placeholder="Type a currency code or name…"
-                  options={currencies.map((c) => ({ value: c.code, label: `${c.code} · ${c.name}${c.code === "INR" ? " (base)" : ""}` }))}
-                  onChange={(v) => setCurrency(v === "INR" ? "" : v)}
-                />
-              </Locked>
-            </label>
-          )}
-          {isParty && !l && existing.length > 0 && (
-            <label>
-              Existing Customer Or Supplier
+          </Field>
+          {isParty && <PartyNumber party={party} supplier={chosen?.nature === "liability"} onChange={setParty} />}
+          <Field
+            name="Under Group"
+            required
+            note={within && <span className="small">In use: can move only to {within.name} or a group under it.</span>}
+          >
+            <GroupSelect groups={moveTo} value={group} onChange={pickGroup} create={props.createGroup} />
+          </Field>
+          {isParty && !l && existing.length > 0 ? (
+            <Field name="Existing Party" hint="Pick a customer or supplier that another group company already has, to share it.">
               <Combobox
                 value={partyId === null ? "" : String(partyId)}
                 empty="None: a new customer or supplier"
@@ -1173,20 +1153,38 @@ function LedgerForm(props: {
                 }))}
                 onChange={(v) => pickExisting(existing.find((x) => x.id === Number(v)))}
               />
-            </label>
+            </Field>
+          ) : null}
+          {isParty && (
+            <GstinField
+              party={party}
+              onChange={setParty}
+              // The name typed in a 'Create "…"' picker gives way to the GST record's.
+              onName={(found) => (name.trim() === "" || name === props.startName) && setName(found)}
+            />
+          )}
+          {props.multiCurrency && (
+            <Field name="Currency">
+              <Locked on={locked("currency")}>
+                <Combobox
+                  required
+                  value={currency || "INR"}
+                  placeholder="Type a currency code or name…"
+                  options={currencies.map((c) => ({ value: c.code, label: `${c.code} · ${c.name}${c.code === "INR" ? " (base)" : ""}` }))}
+                  onChange={(v) => setCurrency(v === "INR" ? "" : v)}
+                />
+              </Locked>
+            </Field>
           )}
           {chosen?.nature === "expense" && (
-            <label>
-              TDS Section
+            <Field name="TDS Section" hint={'e.g. 194I(b) for "Office Rent"; used on purchase bills without goods receipt'}>
               <TdsSectionPicker value={tdsSection} onChange={setTdsSection} empty="None" />
-              <Hint>e.g. 194I(b) for "Office Rent"; used on purchase bills without goods receipt</Hint>
-            </label>
+            </Field>
           )}
-          <label>
-            Notes
+          <Field name="Notes" span={3}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>,
+          </Field>
+        </Fields>,
       )}
       {isParty && (
         <PartyFields

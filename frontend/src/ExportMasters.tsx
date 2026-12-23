@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { Combobox } from "./Combobox";
 import { RequestAdditionLink } from "./RequestAddition";
+import { Field, Fields } from "./Brand";
 import { Hint } from "./Hint";
 
 /** Export fields in the masters (Sidharth, 2026-12-17, mockups/export-docs/1). */
@@ -136,29 +137,22 @@ export function ExportBox(props: { party: PartyExport; onChange: (change: PartyE
     <div className="panel-card">
       <h4>Export</h4>
       <p className="small">Filled once for this buyer: new orders take these, and the export documents print them.</p>
-      <div className="row">
-        <label>
-          Currency
+      <Fields inset>
+        <Field name="Currency">
           <Combobox
             value={p.export_currency ?? ""}
             empty="None"
             options={currencies.filter((c) => c.code !== "INR").map((c) => ({ value: c.code, label: `${c.code} · ${c.name}` }))}
             onChange={(v) => set({ export_currency: v || null })}
           />
-        </label>
-        <label>
-          Terms Of Delivery
+        </Field>
+        <Field name="Terms Of Delivery">
           <Combobox value={p.incoterm ?? ""} empty="None" options={INCOTERMS} onChange={(v) => set({ incoterm: v })} />
-        </label>
-        <label>
-          Place
+        </Field>
+        <Field name="Place" hint={'Printed after the term: "CIF Hamburg".'}>
           <input value={p.incoterm_place ?? ""} placeholder="Hamburg" maxLength={60} onChange={(e) => set({ incoterm_place: e.target.value })} />
-          <Hint>Printed after the term: "CIF Hamburg".</Hint>
-        </label>
-      </div>
-      <div className="row">
-        <label>
-          Advance %
+        </Field>
+        <Field name="Advance %" short>
           <input
             type="number"
             min={0}
@@ -167,77 +161,64 @@ export function ExportBox(props: { party: PartyExport; onChange: (change: PartyE
             disabled={p.export_payment === "advance"}
             onChange={(e) => set({ advance_percent: e.target.value || null })}
           />
-        </label>
-        <label>
-          {Number(p.advance_percent ?? 0) > 0 && p.export_payment !== "advance" ? "Balance Paid By" : "Payment"}
+        </Field>
+        <Field
+          name={Number(p.advance_percent ?? 0) > 0 && p.export_payment !== "advance" ? "Balance Paid By" : "Payment"}
+          note={!!paymentTerms(p) && <span className="small">Prints as "{paymentTerms(p)}".</span>}
+        >
           <Combobox
             value={p.export_payment ?? ""}
             empty="None"
             options={EXPORT_PAYMENTS}
             onChange={(v) => set({ export_payment: v, ...(v === "advance" ? { advance_percent: "100" } : {}), ...(WITH_DAYS.includes(v) ? {} : { export_payment_days: null }) })}
           />
-          {!!paymentTerms(p) && <span className="small">Prints as "{paymentTerms(p)}".</span>}
-        </label>
-        {WITH_DAYS.includes(p.export_payment ?? "") && (
-          <label>
-            Days
+        </Field>
+        {WITH_DAYS.includes(p.export_payment ?? "") ? (
+          <Field name="Days" short>
             <input
               type="number"
               min={0}
               value={p.export_payment_days ?? ""}
               onChange={(e) => set({ export_payment_days: e.target.value ? Number(e.target.value) : null })}
             />
-          </label>
-        )}
-      </div>
-      <div className="row">
-        <label>
-          Port Of Discharge
+          </Field>
+        ) : null}
+        <Field name="Port Of Discharge" place="left" note={<RequestAdditionLink kind="port" />}>
           <PortPicker value={p.port_of_discharge ?? ""} onChange={(v) => set({ port_of_discharge: v })} />
-          <RequestAdditionLink kind="port" />
-        </label>
-        <label>
-          Final Destination
+        </Field>
+        <Field name="Final Destination">
           <input value={p.final_destination ?? ""} placeholder="Hamburg, Germany" maxLength={60} onChange={(e) => set({ final_destination: e.target.value })} />
-        </label>
-      </div>
-      <div className="row">
-        <label>
-          Notify Party
-          <textarea rows={3} value={p.notify_party ?? ""} placeholder="Name and address" onChange={(e) => set({ notify_party: e.target.value })} />
-        </label>
-        <label>
-          Consignee On Bill Of Lading
-          <input value={p.bl_consignee ?? ""} placeholder="The buyer" maxLength={150} onChange={(e) => set({ bl_consignee: e.target.value })} />
-          <Hint>Blank: the buyer. For D/P or LC often "To Order of" the buyer's bank.</Hint>
-        </label>
-        <label>
-          Original Bills Of Lading
+        </Field>
+        <Field name="Original Bills Of Lading" short>
           <input type="number" min={1} max={9} value={p.bl_originals ?? 3} onChange={(e) => set({ bl_originals: Number(e.target.value) || 3 })} />
-        </label>
-      </div>
-      <div className="row">
-        <label>
-          Buyer's Bank
-          <textarea rows={3} value={p.buyer_bank ?? ""} placeholder="Name and address" onChange={(e) => set({ buyer_bank: e.target.value })} />
-          <Hint>Where our bank sends the documents for D/P or D/A.</Hint>
-        </label>
-        <label>
-          Buyer's Bank SWIFT
+        </Field>
+        <Field name="Notify Party" top>
+          <textarea rows={3} value={p.notify_party ?? ""} placeholder="Name and address" onChange={(e) => set({ notify_party: e.target.value })} />
+        </Field>
+        <Field name="Consignee On Bill Of Lading" hint={'Blank: the buyer. For D/P or LC often "To Order of" the buyer\'s bank.'}>
+          <input value={p.bl_consignee ?? ""} placeholder="The buyer" maxLength={150} onChange={(e) => set({ bl_consignee: e.target.value })} />
+        </Field>
+        <Field name="Buyer's Bank SWIFT" short>
           <input value={p.buyer_bank_swift ?? ""} maxLength={11} onChange={(e) => set({ buyer_bank_swift: e.target.value.toUpperCase() })} />
-        </label>
-      </div>
-      <div className="row">
-        <label>
-          Shipping Marks
+        </Field>
+        <Field name="Buyer's Bank" top hint="Where our bank sends the documents for D/P or D/A.">
+          <textarea rows={3} value={p.buyer_bank ?? ""} placeholder="Name and address" onChange={(e) => set({ buyer_bank: e.target.value })} />
+        </Field>
+        <Field
+          name="Shipping Marks"
+          span={2}
+          top
+          hint={'Printed on cartons and documents. {order} becomes the buyer\'s order number, {cartons} the carton numbers.'}
+        >
           <textarea
             rows={4}
             value={p.shipping_marks ?? ""}
             placeholder={"HTI / HAMBURG / PO {order}\nC/No {cartons} / MADE IN INDIA"}
             onChange={(e) => set({ shipping_marks: e.target.value })}
           />
-          <span className="small">Printed on cartons and documents. {"{order}"} becomes the buyer's order number, {"{cartons}"} the carton numbers.</span>
-        </label>
+        </Field>
+      </Fields>
+      <div className="row">
         <fieldset className="item-checks">
           <legend>Documents The Buyer Needs</legend>
           {EXPORT_DOCUMENTS.map(([code, label]) => (

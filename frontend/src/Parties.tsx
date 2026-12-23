@@ -1,7 +1,7 @@
 import { DEDUCTEE_TYPES } from "./Tds";
 import { TdsCertificates } from "./TdsCertificates";
 import { CountryPicker, PinPicker } from "./Pin";
-import { Section } from "./Brand";
+import { Field, FieldBoxes, Fields, FieldStack, Section } from "./Brand";
 import { openNewTab, SidePanel, SideRows } from "./Master";
 import { PartyDocuments } from "./PartyDocuments";
 import { PartyProducts, type PartyProduct } from "./PartyProducts";
@@ -228,8 +228,8 @@ function AddContact(props: { taken: number[]; onAdd: (row: PartyContact, open: b
     };
   });
   return (
-    <label className="add-contact">
-      Add Contact
+    <Fields inset>
+    <Field name="Add Contact" span={2}>
       <Combobox
         options={options}
         value=""
@@ -263,7 +263,8 @@ function AddContact(props: { taken: number[]; onAdd: (row: PartyContact, open: b
           },
         }}
       />
-    </label>
+    </Field>
+    </Fields>
   );
 }
 
@@ -525,20 +526,45 @@ function BankAccounts(props: {
               ) : (
                 <tr key={i}>
                   <td colSpan={8} className="row-open">
-                    <div className="address-card">
-                      <div className="row">
-                        <label>
-                          Account Holder Name
+                    <div className="address-card lf-card">
+                      <Fields>
+                        <Field
+                          name="Account Holder"
+                          note={
+                            <span className="small">
+                              {r.verified_at ? "The name at the bank, from \"Verify Account\"" : "Typed until \"Verify Account\"; then the name at the bank, locked"}
+                            </span>
+                          }
+                        >
                           <input
                             value={r.holder_name}
                             placeholder={props.partyName}
                             disabled={!!r.verified_at}
                             onChange={(e) => setRow(i, { holder_name: e.target.value })}
                           />
-                          <span className="small">{r.verified_at ? "The name at the bank, from \"Verify Account\"" : "Typed until \"Verify Account\"; then the name at the bank, locked"}</span>
-                        </label>
-                        <label>
-                          IFSC
+                        </Field>
+                        <Field name="Account Number" required>
+                          <input required value={r.account_number} onChange={(e) => setRow(i, { ...unverify(r), account_number: e.target.value.replace(/\s/g, "") })} />
+                        </Field>
+                        <Field name="Confirm Account Number" required>
+                          <input
+                            name="confirm-account"
+                            required
+                            value={confirm[i] ?? ""}
+                            onPaste={(e) => e.preventDefault()}
+                            onChange={(e) => {
+                              e.target.setCustomValidity("");
+                              setConfirm((c) => ({ ...c, [i]: e.target.value.replace(/\s/g, "") }));
+                            }}
+                          />
+                        </Field>
+                        <Field
+                          name="IFSC"
+                          required
+                          short
+                          hint="Bank and branch fill from the IFSC."
+                          note={ifscNote[i] && <span className={ifscNote[i] !== "Looking up…" ? "small error" : "small"}>{ifscNote[i]}</span>}
+                        >
                           <input
                             required
                             value={r.ifsc}
@@ -551,40 +577,14 @@ function BankAccounts(props: {
                               else setIfscNote((n) => ({ ...n, [i]: "" }));
                             }}
                           />
-                          <span className={ifscNote[i] && ifscNote[i] !== "Looking up…" ? "small error" : "small"}>
-                            {ifscNote[i] || "Bank and branch fill from the IFSC."}
-                          </span>
-                        </label>
-                      </div>
-                      <div className="row">
-                        <label>
-                          Account Number
-                          <input required value={r.account_number} onChange={(e) => setRow(i, { ...unverify(r), account_number: e.target.value.replace(/\s/g, "") })} />
-                        </label>
-                        <label>
-                          Confirm Account Number
-                          <input
-                            name="confirm-account"
-                            required
-                            value={confirm[i] ?? ""}
-                            onPaste={(e) => e.preventDefault()}
-                            onChange={(e) => {
-                              e.target.setCustomValidity("");
-                              setConfirm((c) => ({ ...c, [i]: e.target.value.replace(/\s/g, "") }));
-                            }}
-                          />
-                        </label>
-                      </div>
-                      <div className="row">
-                        <label>
-                          Bank
+                        </Field>
+                        <Field name="Bank">
                           <input value={r.bank_name} disabled placeholder="From the IFSC" />
-                        </label>
-                        <label>
-                          Branch
+                        </Field>
+                        <Field name="Branch">
                           <input value={r.branch} disabled placeholder="From the IFSC" />
-                        </label>
-                      </div>
+                        </Field>
+                      </Fields>
                       <div className="address-flags">
                         <label className="check">
                           <input type="checkbox" checked={r.is_main} onChange={(e) => setRow(i, { is_main: e.target.checked })} />
@@ -662,7 +662,7 @@ export function PartyFields({
   value: Party;
   /** Only an Owner changes Supplier › Quality. */
   owner?: boolean;
-  /** The registered name found by "Fetch details" or "Search LEI register", to offer as the ledger's name. */
+  /** The registered name found by "Fetch" or "Search LEI register", to offer as the ledger's name. */
   onName?: (name: string) => void;
   /** A supplier has a purchaser where a customer has a salesman. */
   supplier: boolean;
@@ -724,6 +724,21 @@ export function PartyFields({
       }),
     });
   const openAddress = useOpenRows(p.id);
+  // A blank address, open for typing: "+ Add address", and "Done & New" on the one just typed.
+  const addAddress = () => {
+    openAddress.show(p.addresses.length);
+    set({
+      addresses: [
+        ...p.addresses,
+        {
+          ...blankAddress(p.state_code),
+          country: overseas ? p.country : "India",
+          is_billing: p.addresses.length === 0,
+          is_shipping: p.addresses.length === 0,
+        },
+      ],
+    });
+  };
   const openContact = useOpenRows(p.id);
   const setContact = (i: number, change: Partial<PartyContact>) =>
     set({
@@ -736,12 +751,9 @@ export function PartyFields({
       <PanelBox ctx={ctx} code="details">
       <InUseNote lock={p.lock}>The locked fields cannot be changed. Everything else stays open.</InUseNote>
       <p className="note">
-        Shared by all companies in the group: GST details, addresses, contacts and credit terms changed here change for
-        every company. The {supplier ? "purchaser" : "salesman"}, credit limit, balance and bills belong to this
-        company.
+        GST details, addresses, contacts and credit terms are shared by all group companies. The{" "}
+        {supplier ? "purchaser" : "salesman"}, credit limit, balance and bills are this company's own.
       </p>
-      <div className="panel-card">
-      <h4>GST</h4>
       {companies.length > 1 && (
         <div className="company-ticks">
           <span className="small">Companies that deal with this party</span>
@@ -758,271 +770,256 @@ export function PartyFields({
           ))}
         </div>
       )}
-      <div className="row">
-        <label>
-          GST type
-          <Locked on={isLocked(p.lock, "gst_type")}>
-          <Combobox
-            value={p.gst_type}
-            options={GST_TYPES.map(([value, label]) => ({ value, label }))}
-            onChange={(t) => {
-              set({
-                gst_type: t,
-                ...(REGISTERED.includes(t) ? {} : { gstin: "" }),
-                ...(t === "overseas" ? { state_code: "", country: p.country === "India" ? "" : p.country } : {}),
-                ...(t !== "overseas" && p.gst_type === "overseas" ? { country: "India" } : {}),
-              });
-            }}
-          />
-          </Locked>
-        </label>
-      </div>
-      <div className="row">
-        {overseas ? (
-          <>
-            <label>
-              Country
-              <CountryPicker required value={p.country} onChange={(country) => set({ country })} />
-            </label>
-            <ForeignTaxField party={p} onChange={onChange} onName={onName} />
-          </>
-        ) : (
-          <label>
-            State (decides the place of supply)
-            <Locked on={isLocked(p.lock, "state_code")}>
-              <StateSelect states={states} value={p.state_code} onChange={(code) => set({ state_code: code })} />
-            </Locked>
-          </label>
-        )}
-        {!overseas && (
-          <label>
-            PAN
-            <Locked on={isLocked(p.lock, "pan")}>
-              <input value={p.pan} maxLength={10} onChange={(e) => set({ pan: e.target.value.toUpperCase() })} />
-            </Locked>
-          </label>
-        )}
-        {!overseas && !supplier && (
-          <label>
-            TAN
-            <input value={p.tan ?? ""} maxLength={10} placeholder="If the customer deducts TDS" onChange={(e) => set({ tan: e.target.value.toUpperCase() })} />
-          </label>
-        )}
-      </div>
-      </div>
-      <div className="credit-boxes">
-        <div className="panel-card">
-          <h4>Credit</h4>
-          <label>
-            Credit Limit (₹)
-            <input
-              className="num"
-              inputMode="decimal"
-              value={Number(p.credit_limit) ? p.credit_limit : ""}
-              onChange={(e) => set({ credit_limit: e.target.value })}
-            />
-            <Hint>Blank = no limit</Hint>
-          </label>
-          {!supplier && (
-            <label>
-              Minimum Order Value (₹, before GST)
-              <input
-                className="num"
-                inputMode="decimal"
-                value={Number(p.min_order_value) ? p.min_order_value : ""}
-                onChange={(e) => set({ min_order_value: e.target.value })}
-              />
-              <Hint>Blank = no minimum. A Sales Order below it is put On Hold.</Hint>
-            </label>
-          )}
-          {!supplier && (
-            <label>
-              Invoice Discount (%)
-              <input
-                className="num"
-                inputMode="decimal"
-                value={Number(p.invoice_discount_pct) ? p.invoice_discount_pct : ""}
-                onChange={(e) => set({ invoice_discount_pct: e.target.value })}
-              />
-              <span className="small">Blank = none. Taken off the items before GST on every Sales Order and Sales Invoice; not off charges or items ticked "No Invoice Discount".</span>
-            </label>
-          )}
-          <label>
-            Credit Terms
-            <Combobox
-              value={p.credit_term === null ? "" : String(p.credit_term)}
-              empty="None"
-              options={terms
-                .filter((t) => t.is_active || t.id === p.credit_term)
-                .map((t) => ({ value: String(t.id), label: t.name }))}
-              onChange={(v) => set({ credit_term: v ? Number(v) : null })}
-              create={newTerm}
-            />
-            {term && <span className="small">{term.summary}</span>}
-          </label>
-        </div>
-        <div className="panel-card">
-          <h4>Prices And Terms</h4>
-          <label>
-            Price List
-            <Combobox
-              value={(supplier ? p.buying_price_list : p.price_list) ? String(supplier ? p.buying_price_list : p.price_list) : ""}
-              empty="None"
-              options={priceLists
-                .filter(
-                  (l) =>
-                    l.kind === (supplier ? "buying" : "selling") &&
-                    (l.is_active || l.id === (supplier ? p.buying_price_list : p.price_list)),
-                )
-                .map((l) => ({ value: String(l.id), label: l.name }))}
-              onChange={(v) => set(supplier ? { buying_price_list: v ? Number(v) : null } : { price_list: v ? Number(v) : null })}
-              create={newList}
-            />
-            <span className="small">
-              {supplier ? "The rates this supplier sells to you at" : "The rates this customer is sold at"}. Its own Item
-              Prices win.
-            </span>
-          </label>
-          <label>
-            Terms And Conditions
-            <Combobox
-              value={ownTerms ? String(ownTerms) : ""}
-              empty="Company default"
-              options={termsSets
-                .filter((t) => t.kind === (supplier ? "purchase" : "sales") && (t.is_active || t.id === ownTerms))
-                .map((t) => ({ value: String(t.id), label: t.name }))}
-              onChange={(v) => set(supplier ? { purchase_terms: v ? Number(v) : null } : { sales_terms: v ? Number(v) : null })}
-              create={newTermsSet}
-            />
-            <span className="small">
-              Printed on {supplier ? "purchase orders" : "sales documents"} to this {supplier ? "supplier" : "customer"}; empty
-              uses the company's default.
-            </span>
-          </label>
-        </div>
-        <div className="panel-card">
-          <h4>{supplier ? "Purchaser And Transport" : "Salesman And Transport"}</h4>
-          <label>
-            {supplier ? "Purchaser" : "Salesman"}
-            <Combobox
-              value={p.salesman === null ? "" : String(p.salesman)}
-              empty="None"
-              options={people
-                .filter((x) => x.is_active || x.id === p.salesman)
-                .map((x) => ({ value: String(x.id), label: x.is_active ? x.name : `${x.name} (disabled)` }))}
-              onChange={(v) => set({ salesman: v ? Number(v) : null })}
-              onType={findPeople}
-              create={newPerson}
-            />
-          </label>
-          {hasTransport && (
-            <label>
-              Preferred Transporter
-              <Combobox
-                value={p.preferred_transporter == null ? "" : String(p.preferred_transporter)}
-                empty={supplier ? "By Supplier" : "None"}
-                options={transporters
-                  .filter((t) => t.is_active || t.id === p.preferred_transporter)
-                  .map((t) => ({ value: String(t.id), label: t.is_active ? t.name : `${t.name} (disabled)` }))}
-                onChange={(v) => set({ preferred_transporter: v ? Number(v) : null })}
-                onType={findTransporters}
-                create={newTransporter}
-              />
-            </label>
-          )}
-          {supplier ? (
-            <label className="check">
-              <input type="checkbox" checked={!!p.no_auto_reminders} onChange={(e) => set({ no_auto_reminders: e.target.checked })} />
-              No Automatic Reminders
-              <Hint>This company's automatic reminders (Masters › Reminder schedule) leave this supplier out.</Hint>
-            </label>
-          ) : (
-            <label className="check">
-              <input type="checkbox" checked={!!p.no_auto_reminders} onChange={(e) => set({ no_auto_reminders: e.target.checked })} />
-              No Automatic Collection Mails
-              <Hint>The Collection Agent (Masters › Collection schedule) sends this customer no payment reminders from this company.</Hint>
-            </label>
-          )}
-        </div>
-        {supplier && (
-          <div className="panel-card">
-            <h4>TDS</h4>
-            <label>
-              Deductee Type
-              <Combobox
-                value={p.deductee_type ?? ""}
-                empty={`From the PAN${panType(p.pan) ? `: ${panType(p.pan)}` : ""}`}
-                options={DEDUCTEE_TYPES}
-                onChange={(v) => set({ deductee_type: v })}
-              />
-              <Hint>Sets the TDS rate; no PAN means the higher rate.</Hint>
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={!!p.transporter_declaration}
-                onChange={(e) => set({ transporter_declaration: e.target.checked })}
-              />
-              Transporter Declaration
-              <Hint>
-                Tick for a transporter who owns 10 or fewer goods carriages and has given the declaration with its PAN. Its bills
-                under 194C then have no TDS; the TDS return shows code "T". Keep the declaration in "Documents".
-              </Hint>
-            </label>
-          </div>
-        )}
-        {supplier && (
-          <div className="panel-card">
-            <h4>Quality</h4>
-            <label>
-              Extra Checks
-              {owner ? (
+      {/* One row of titled boxes on the form's three columns (Sidharth, 2026-12-22, mockups/form-layout/5). */}
+      <FieldBoxes>
+        <Section title="GST">
+          <Fields one>
+            <Field name="GST Type">
+              <Locked on={isLocked(p.lock, "gst_type")}>
                 <Combobox
-                  value={p.qc_extra_checks ? String(p.qc_extra_checks) : ""}
-                  empty="None"
-                  options={checkListOptions(checkLists, p.qc_extra_checks ? String(p.qc_extra_checks) : "")}
-                  onChange={(v) => set({ qc_extra_checks: v ? Number(v) : null, ...(v ? {} : { qc_extra_until: null }) })}
+                  value={p.gst_type}
+                  options={GST_TYPES.map(([value, label]) => ({ value, label }))}
+                  onChange={(t) => {
+                    set({
+                      gst_type: t,
+                      ...(REGISTERED.includes(t) ? {} : { gstin: "" }),
+                      ...(t === "overseas" ? { state_code: "", country: p.country === "India" ? "" : p.country } : {}),
+                      ...(t !== "overseas" && p.gst_type === "overseas" ? { country: "India" } : {}),
+                    });
+                  }}
                 />
-              ) : (
-                <input readOnly value={p.qc_extra_checks_name || "None"} />
-              )}
-              <Hint>Added to every item ticked "Quality Check on Receipt" from this supplier, e.g. a new supplier on trial. Only an Owner changes it.</Hint>
-            </label>
-            {!!p.qc_extra_checks && (
-              <label>
-                Until
-                <input type="date" readOnly={!owner} value={p.qc_extra_until ?? ""} onChange={(e) => set({ qc_extra_until: e.target.value || null })} />
-                <Hint>Optional: the extra checks stop after this date.</Hint>
+              </Locked>
+            </Field>
+            {overseas ? (
+              <>
+                <Field name="Country">
+                  <CountryPicker required value={p.country} onChange={(country) => set({ country })} />
+                </Field>
+                <ForeignTaxField party={p} onChange={onChange} onName={onName} />
+              </>
+            ) : (
+              <>
+                <Field name="State" hint="Decides the place of supply.">
+                  <Locked on={isLocked(p.lock, "state_code")}>
+                    <StateSelect states={states} value={p.state_code} onChange={(code) => set({ state_code: code })} />
+                  </Locked>
+                </Field>
+                <Field name="PAN" short>
+                  <Locked on={isLocked(p.lock, "pan")}>
+                    <input value={p.pan} maxLength={10} onChange={(e) => set({ pan: e.target.value.toUpperCase() })} />
+                  </Locked>
+                </Field>
+                {!supplier && (
+                  <Field name="TAN" short hint="Only if the customer deducts TDS.">
+                    <input value={p.tan ?? ""} maxLength={10} onChange={(e) => set({ tan: e.target.value.toUpperCase() })} />
+                  </Field>
+                )}
+              </>
+            )}
+          </Fields>
+        </Section>
+        <Section title="Credit">
+          <Fields one>
+            <Field name="Credit Limit (₹)" hint="Blank = no limit">
+              <input
+                className="num"
+                inputMode="decimal"
+                value={Number(p.credit_limit) ? p.credit_limit : ""}
+                onChange={(e) => set({ credit_limit: e.target.value })}
+              />
+            </Field>
+            {!supplier && (
+              <Field name="Minimum Order Value (₹)" hint="Before GST. Blank = no minimum. A Sales Order below it is put On Hold.">
+                <input
+                  className="num"
+                  inputMode="decimal"
+                  value={Number(p.min_order_value) ? p.min_order_value : ""}
+                  onChange={(e) => set({ min_order_value: e.target.value })}
+                />
+              </Field>
+            )}
+            {!supplier && (
+              <Field
+                name="Invoice Discount (%)"
+                short
+                hint={'Taken off the items before GST on every Sales Order and Sales Invoice; not off charges or items ticked "No Invoice Discount". Blank = none.'}
+              >
+                <input
+                  className="num"
+                  inputMode="decimal"
+                  value={Number(p.invoice_discount_pct) ? p.invoice_discount_pct : ""}
+                  onChange={(e) => set({ invoice_discount_pct: e.target.value })}
+                />
+              </Field>
+            )}
+            <Field name="Credit Terms" note={term && <span className="small">{term.summary}</span>}>
+              <Combobox
+                value={p.credit_term === null ? "" : String(p.credit_term)}
+                empty="None"
+                options={terms
+                  .filter((t) => t.is_active || t.id === p.credit_term)
+                  .map((t) => ({ value: String(t.id), label: t.name }))}
+                onChange={(v) => set({ credit_term: v ? Number(v) : null })}
+                create={newTerm}
+              />
+            </Field>
+          </Fields>
+        </Section>
+        <Section title={supplier ? "Prices, Purchaser And Transport" : "Prices, Salesman And Transport"}>
+          <Fields one>
+            <Field
+              name="Price List"
+              hint={`${supplier ? "The rates this supplier sells to you at" : "The rates this customer is sold at"}. Its own Item Prices win.`}
+            >
+              <Combobox
+                value={(supplier ? p.buying_price_list : p.price_list) ? String(supplier ? p.buying_price_list : p.price_list) : ""}
+                empty="None"
+                options={priceLists
+                  .filter(
+                    (l) =>
+                      l.kind === (supplier ? "buying" : "selling") &&
+                      (l.is_active || l.id === (supplier ? p.buying_price_list : p.price_list)),
+                  )
+                  .map((l) => ({ value: String(l.id), label: l.name }))}
+                onChange={(v) => set(supplier ? { buying_price_list: v ? Number(v) : null } : { price_list: v ? Number(v) : null })}
+                create={newList}
+              />
+            </Field>
+            <Field
+              name="Terms And Conditions"
+              hint={`Printed on ${supplier ? "purchase orders" : "sales documents"} to this ${supplier ? "supplier" : "customer"}; empty uses the company's default.`}
+            >
+              <Combobox
+                value={ownTerms ? String(ownTerms) : ""}
+                empty="Company default"
+                options={termsSets
+                  .filter((t) => t.kind === (supplier ? "purchase" : "sales") && (t.is_active || t.id === ownTerms))
+                  .map((t) => ({ value: String(t.id), label: t.name }))}
+                onChange={(v) => set(supplier ? { purchase_terms: v ? Number(v) : null } : { sales_terms: v ? Number(v) : null })}
+                create={newTermsSet}
+              />
+            </Field>
+            <Field name={supplier ? "Purchaser" : "Salesman"}>
+              <Combobox
+                value={p.salesman === null ? "" : String(p.salesman)}
+                empty="None"
+                options={people
+                  .filter((x) => x.is_active || x.id === p.salesman)
+                  .map((x) => ({ value: String(x.id), label: x.is_active ? x.name : `${x.name} (disabled)` }))}
+                onChange={(v) => set({ salesman: v ? Number(v) : null })}
+                onType={findPeople}
+                create={newPerson}
+              />
+            </Field>
+            {hasTransport && (
+              <Field name="Preferred Transporter">
+                <Combobox
+                  value={p.preferred_transporter == null ? "" : String(p.preferred_transporter)}
+                  empty={supplier ? "By Supplier" : "None"}
+                  options={transporters
+                    .filter((t) => t.is_active || t.id === p.preferred_transporter)
+                    .map((t) => ({ value: String(t.id), label: t.is_active ? t.name : `${t.name} (disabled)` }))}
+                  onChange={(v) => set({ preferred_transporter: v ? Number(v) : null })}
+                  onType={findTransporters}
+                  create={newTransporter}
+                />
+              </Field>
+            )}
+            {supplier ? (
+              <label className="check">
+                <input type="checkbox" checked={!!p.no_auto_reminders} onChange={(e) => set({ no_auto_reminders: e.target.checked })} />
+                No Automatic Reminders
+                <Hint>This company's automatic reminders (Masters › Reminder schedule) leave this supplier out.</Hint>
+              </label>
+            ) : (
+              <label className="check">
+                <input type="checkbox" checked={!!p.no_auto_reminders} onChange={(e) => set({ no_auto_reminders: e.target.checked })} />
+                No Automatic Collection Mails
+                <Hint>The Collection Agent (Masters › Collection schedule) sends this customer no payment reminders from this company.</Hint>
               </label>
             )}
-          </div>
+          </Fields>
+        </Section>
+        {supplier && (
+          <Section title="TDS">
+            <Fields one>
+              <Field name="Deductee Type" hint="Sets the TDS rate; no PAN means the higher rate.">
+                <Combobox
+                  value={p.deductee_type ?? ""}
+                  empty={`From the PAN${panType(p.pan) ? `: ${panType(p.pan)}` : ""}`}
+                  options={DEDUCTEE_TYPES}
+                  onChange={(v) => set({ deductee_type: v })}
+                />
+              </Field>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!!p.transporter_declaration}
+                  onChange={(e) => set({ transporter_declaration: e.target.checked })}
+                />
+                Transporter Declaration
+                <Hint>
+                  Tick for a transporter who owns 10 or fewer goods carriages and has given the declaration with its PAN. Its bills
+                  under 194C then have no TDS; the TDS return shows code "T". Keep the declaration in "Documents".
+                </Hint>
+              </label>
+            </Fields>
+          </Section>
         )}
         {supplier && (
-          <div className="panel-card">
-            <h4>Exports</h4>
-            <label className="check">
-              <input type="checkbox" checked={!!p.customs_agent} onChange={(e) => set({ customs_agent: e.target.checked })} />
-              Customs Agent (CHA)
-              <Hint>Files our shipping bills; offered as the customs agent on export invoices.</Hint>
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={!!p.freight_forwarder} onChange={(e) => set({ freight_forwarder: e.target.checked })} />
-              Freight Forwarder
-              <Hint>Books the ship or flight; offered as the forwarder on export invoices.</Hint>
-            </label>
-          </div>
+          <Section title="Quality">
+            <Fields one>
+              <Field
+                name="Extra Checks"
+                hint={'Added to every item ticked "Quality Check on Receipt" from this supplier, e.g. a new supplier on trial. Only an Owner changes it.'}
+              >
+                {owner ? (
+                  <Combobox
+                    value={p.qc_extra_checks ? String(p.qc_extra_checks) : ""}
+                    empty="None"
+                    options={checkListOptions(checkLists, p.qc_extra_checks ? String(p.qc_extra_checks) : "")}
+                    onChange={(v) => set({ qc_extra_checks: v ? Number(v) : null, ...(v ? {} : { qc_extra_until: null }) })}
+                  />
+                ) : (
+                  <input readOnly value={p.qc_extra_checks_name || "None"} />
+                )}
+              </Field>
+              {!!p.qc_extra_checks && (
+                <Field name="Until" short hint="Optional: the extra checks stop after this date.">
+                  <input type="date" readOnly={!owner} value={p.qc_extra_until ?? ""} onChange={(e) => set({ qc_extra_until: e.target.value || null })} />
+                </Field>
+              )}
+            </Fields>
+          </Section>
         )}
         {supplier && (
-          <div className="panel-card">
-            <h4>Reverse Charge</h4>
-            <label className="check">
-              <input type="checkbox" checked={!!p.forward_charge} onChange={(e) => set({ forward_charge: e.target.checked })} />
-              Charges GST On His Own Bill (Forward Charge)
-              <Hint>Tick only for a goods transport agency that charges GST itself (12% or 18%). Its bills are then normal bills, not reverse charge.</Hint>
-            </label>
-          </div>
+          <Section title="Exports">
+            <Fields one>
+              <label className="check">
+                <input type="checkbox" checked={!!p.customs_agent} onChange={(e) => set({ customs_agent: e.target.checked })} />
+                Customs Agent (CHA)
+                <Hint>Files our shipping bills; offered as the customs agent on export invoices.</Hint>
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={!!p.freight_forwarder} onChange={(e) => set({ freight_forwarder: e.target.checked })} />
+                Freight Forwarder
+                <Hint>Books the ship or flight; offered as the forwarder on export invoices.</Hint>
+              </label>
+            </Fields>
+          </Section>
         )}
-      </div>
+        {supplier && (
+          <Section title="Reverse Charge">
+            <Fields one>
+              <label className="check">
+                <input type="checkbox" checked={!!p.forward_charge} onChange={(e) => set({ forward_charge: e.target.checked })} />
+                Charges GST On His Own Bill (Forward Charge)
+                <Hint>Tick only for a goods transport agency that charges GST itself (12% or 18%). Its bills are then normal bills, not reverse charge.</Hint>
+              </label>
+            </Fields>
+          </Section>
+        )}
+      </FieldBoxes>
       {overseas && !supplier && <ExportBox party={p} onChange={set} />}
       {supplier && <TdsCertificates partyId={p.id} companyId={companyId} pan={p.pan} />}
       </PanelBox>
@@ -1066,98 +1063,96 @@ export function PartyFields({
             ) : (
             <tr key={i}>
             <td colSpan={registered ? 6 : 5} className="row-open">
-            <div className="address-card">
-              <div className="row">
-                <label>
-                  Name
+            <div className="address-card lf-card">
+              {/* Name, Address and PIN on the left two columns; GSTIN, City, State and the default ticks on the
+                  right (Sidharth, 2026-12-22, mockups/form-layout/5). */}
+              <Fields>
+                <Field name="Name" required span={2}>
                   <input
                     required
                     value={a.label}
                     placeholder="e.g. Head office, Bhiwandi godown"
                     onChange={(e) => setAddress(i, { label: e.target.value })}
                   />
-                </label>
+                </Field>
                 {overseas ? (
-                  <label>
-                    Country
+                  <Field name="Country" place="right">
                     <CountryPicker value={a.country} onChange={(country) => setAddress(i, { country })} />
-                  </label>
-                ) : (
-                  <label>
-                    <span className="req">PIN code</span>
-                    <PinPicker
-                      value={a.pincode}
-                      onPick={(r) => setAddress(i, { pincode: r.pin, city: r.city, state_code: r.state_code || a.state_code })}
-                    />
-                  </label>
-                )}
-              </div>
-              <label>
-                Address
-                <textarea
-                  required
-                  rows={2}
-                  value={a.address}
-                  onChange={(e) => setAddress(i, { address: e.target.value })}
-                />
-              </label>
-              <div className="row">
-                {overseas ? (
-                  <>
-                    <label>
-                      Postal code
-                      <input value={a.pincode} onChange={(e) => setAddress(i, { pincode: e.target.value })} />
-                    </label>
-                    <label>
-                      City
-                      <input value={a.city} onChange={(e) => setAddress(i, { city: e.target.value })} />
-                    </label>
-                  </>
-                ) : (
-                  <>
-                    <label>
-                      City
-                      <input readOnly tabIndex={-1} value={a.city} placeholder="Shown when a PIN is picked" />
-                    </label>
-                    <label>
-                      State
-                      <input
-                        readOnly
-                        tabIndex={-1}
-                        value={states.find((st) => st.code === a.state_code)?.name ?? ""}
-                        placeholder="Shown when a PIN is picked"
-                      />
-                    </label>
-                  </>
-                )}
-                {registered && (
-                  <label>
-                    GSTIN at this address (if different)
+                  </Field>
+                ) : registered ? (
+                  <Field name="GSTIN Here" place="right" hint="Only if this address has a GSTIN of its own.">
                     <AddressGstin
                       value={a.gstin}
                       onChange={(gstin) => setAddress(i, { gstin })}
                       onFound={(change) => setAddress(i, change)}
                     />
-                  </label>
+                  </Field>
+                ) : null}
+                <Field name="Address" required span={2} top place="left">
+                  <textarea
+                    required
+                    rows={Math.max(3, a.address.split("\n").length)}
+                    value={a.address}
+                    onChange={(e) => setAddress(i, { address: e.target.value })}
+                  />
+                </Field>
+                <FieldStack place="right">
+                  {overseas ? (
+                    <>
+                      <Field name="City">
+                        <input value={a.city} onChange={(e) => setAddress(i, { city: e.target.value })} />
+                      </Field>
+                      <Field name="Postal Code" short>
+                        <input value={a.pincode} onChange={(e) => setAddress(i, { pincode: e.target.value })} />
+                      </Field>
+                    </>
+                  ) : (
+                    <>
+                      <Field name="City">
+                        <input readOnly tabIndex={-1} value={a.city} placeholder="From the PIN code" />
+                      </Field>
+                      <Field name="State">
+                        <input
+                          readOnly
+                          tabIndex={-1}
+                          value={states.find((st) => st.code === a.state_code)?.name ?? ""}
+                          placeholder="From the PIN code"
+                        />
+                      </Field>
+                    </>
+                  )}
+                </FieldStack>
+                {!overseas && (
+                  <Field name="PIN Code" required top place="left">
+                    <PinPicker
+                      value={a.pincode}
+                      onPick={(r) => setAddress(i, { pincode: r.pin, city: r.city, state_code: r.state_code || a.state_code })}
+                    />
+                  </Field>
                 )}
-              </div>
-              <div className="address-flags">
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={a.is_billing}
-                    onChange={(e) => setAddress(i, { is_billing: e.target.checked })}
-                  />
-                  Default billing address
-                </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={a.is_shipping}
-                    onChange={(e) => setAddress(i, { is_shipping: e.target.checked })}
-                  />
-                  Default shipping address
-                </label>
+                <div className="lf lf-ticks lf-right">
+                  <span className="lf-name">Default For</span>
+                  <span className="lf-box">
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={a.is_billing}
+                        onChange={(e) => setAddress(i, { is_billing: e.target.checked })}
+                      />
+                      Billing
+                    </label>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={a.is_shipping}
+                        onChange={(e) => setAddress(i, { is_shipping: e.target.checked })}
+                      />
+                      Shipping
+                    </label>
+                  </span>
+                </div>
+              </Fields>
+              <div className="address-flags lf-actions">
                 <button
                   type="button"
                   className="link danger"
@@ -1171,6 +1166,20 @@ export function PartyFields({
                 <button type="button" onClick={(e) => foldIfFilled(e.currentTarget, () => openAddress.hide(i))}>
                   Done
                 </button>
+                {i === p.addresses.length - 1 && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={(e) =>
+                      foldIfFilled(e.currentTarget, () => {
+                        openAddress.hide(i);
+                        addAddress();
+                      })
+                    }
+                  >
+                    Done &amp; New
+                  </button>
+                )}
               </div>
             </div>
             </td>
@@ -1183,20 +1192,7 @@ export function PartyFields({
       <button
         type="button"
         className="link"
-        onClick={() => {
-          openAddress.show(p.addresses.length);
-          set({
-            addresses: [
-              ...p.addresses,
-              {
-                ...blankAddress(p.state_code),
-                country: overseas ? p.country : "India",
-                is_billing: p.addresses.length === 0,
-                is_shipping: p.addresses.length === 0,
-              },
-            ],
-          });
-        }}
+        onClick={addAddress}
       >
         + Add address
       </button>
@@ -1288,7 +1284,7 @@ export function PartyFields({
             ) : (
             <tr key={i}>
             <td colSpan={7} className="row-open">
-            <div className="address-card">
+            <div className="address-card lf-card">
               {(c.shared_with ?? []).length > 0 && (
                 <p className="note">
                   <strong>{c.name}</strong> is one person shared by {c.shared_with!.length + 1} parties (also{" "}
@@ -1296,54 +1292,52 @@ export function PartyFields({
                   and Contact Type are for this party only.
                 </p>
               )}
-              <div className="row">
-                <label>
-                  Name
+              <Fields>
+                <Field name="Name" required>
                   <input required value={c.name} onChange={(e) => setContact(i, { name: e.target.value })} />
-                </label>
-                <label>
-                  Designation Here
+                </Field>
+                <Field name="Designation Here">
                   <input
                     value={c.designation}
                     placeholder="e.g. Purchase manager, Accounts"
                     onChange={(e) => setContact(i, { designation: e.target.value })}
                   />
-                </label>
-              </div>
-              <div className="row">
-                <label>
-                  Phone
+                </Field>
+                <Field name="Phone">
                   <input value={c.phone} onChange={(e) => setContact(i, { phone: e.target.value })} />
-                </label>
-                <label>
-                  Email
+                </Field>
+                <Field name="Email">
                   <input type="email" value={c.email} onChange={(e) => setContact(i, { email: e.target.value })} />
-                </label>
-              </div>
-              <div className="address-flags">
-                <span className="small">Contact Type Here</span>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={c.is_primary}
-                    onChange={(e) => setContact(i, { is_primary: e.target.checked })}
-                  />
-                  Main
-                </label>
-                {CONTACT_KINDS.map(([code, label]) => (
-                  <label className="check" key={code}>
-                    <input
-                      type="checkbox"
-                      checked={c.kinds.includes(code)}
-                      onChange={(e) =>
-                        setContact(i, {
-                          kinds: e.target.checked ? [...c.kinds, code] : c.kinds.filter((k) => k !== code),
-                        })
-                      }
-                    />
-                    {label}
-                  </label>
-                ))}
+                </Field>
+                <div className="lf lf-ticks lf-span2">
+                  <span className="lf-name">Contact Type Here</span>
+                  <span className="lf-box">
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={c.is_primary}
+                        onChange={(e) => setContact(i, { is_primary: e.target.checked })}
+                      />
+                      Main
+                    </label>
+                    {CONTACT_KINDS.map(([code, label]) => (
+                      <label className="check" key={code}>
+                        <input
+                          type="checkbox"
+                          checked={c.kinds.includes(code)}
+                          onChange={(e) =>
+                            setContact(i, {
+                              kinds: e.target.checked ? [...c.kinds, code] : c.kinds.filter((k) => k !== code),
+                            })
+                          }
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </span>
+                </div>
+              </Fields>
+              <div className="address-flags lf-actions">
                 {c.contact ? (
                   <button type="button" className="link" onClick={() => openNewTab(`#/contacts?form=${c.contact}`)}>
                     Open Contact
@@ -1557,7 +1551,7 @@ function hasPlace(addresses: PartyAddress[], place: GstinPlace): boolean {
   return addresses.some((a) => a.pincode.trim() === place.pincode && plain(a.address) === plain(place.address));
 }
 
-/** The GSTIN of one extra address, with "Fetch details" to fill that address
+/** The GSTIN of one extra address, with "Fetch" to fill that address
  * (name, state, address, PIN). Everything stays editable afterwards. */
 function AddressGstin(props: {
   value: string;
@@ -1591,7 +1585,7 @@ function AddressGstin(props: {
       <span className="inline">
         <input value={props.value} maxLength={15} onChange={(e) => props.onChange(e.target.value.toUpperCase())} />
         <button type="button" className="secondary" disabled={props.value.length !== 15 || busy} onClick={fetchDetails}>
-          Fetch details
+          Fetch
         </button>
       </span>
       {note && <span className="small">{note}</span>}
@@ -1604,17 +1598,16 @@ export function PartyNumber(props: { party: Party; supplier: boolean; onChange: 
   const { party: p, supplier } = props;
   const set = (change: Partial<Party>) => props.onChange({ ...p, ...change });
   return (
-    <label>
-      {supplier ? "Vendor number" : "Customer number"}
+    <Field name={supplier ? "Vendor Number" : "Customer Number"} short place="right">
       <input
         value={supplier ? p.vendor_number : p.customer_number}
         maxLength={20}
-        placeholder="Assigned when you save"
+        placeholder="Given on Save"
         onChange={(e) =>
           set(supplier ? { vendor_number: e.target.value.toUpperCase() } : { customer_number: e.target.value.toUpperCase() })
         }
       />
-    </label>
+    </Field>
   );
 }
 
@@ -1684,21 +1677,19 @@ export function GstinField(props: {
     }
   };
   return (
-    <div>
-      <label>
-        GSTIN
+    <>
+      <Field name="GSTIN" place="right" note={note && <span className="small">{note}</span>}>
         <span className="inline">
           <Locked on={isLocked(p.lock, "gstin")}>
             <input required={registered} value={p.gstin} maxLength={15} onChange={(e) => onGstin(e.target.value)} />
           </Locked>
           <button type="button" className="secondary" disabled={!valid || busy} onClick={fetchDetails}>
-            Fetch details
+            Fetch
           </button>
         </span>
-      </label>
-      {note && <span className="small">{note}</span>}
+      </Field>
       {offer.length > 0 && (
-        <div className="help-note" style={{ marginTop: 8 }}>
+        <div className="help-note lf-span3">
           <strong>
             {offer.length === 1
               ? "1 place of business on the GST portal is not in Addresses:"
@@ -1723,11 +1714,11 @@ export function GstinField(props: {
           </button>
         </div>
       )}
-    </div>
+    </>
   );
 }
 
-/** What "Fetch details" or "Search LEI register" found in a free overseas register (core/foreign_lookup.py). */
+/** What "Fetch" or "Search LEI register" found in a free overseas register (core/foreign_lookup.py). */
 export type ForeignDetails = {
   number: string;
   valid: boolean;
@@ -1789,7 +1780,7 @@ function fillFrom(p: Party, r: ForeignDetails, label: string): { change: Partial
 const titleCase = (name: string) =>
   name === name.toUpperCase() ? name.toLowerCase().replace(/(^|[\s(.-])(\p{L})/gu, (m) => m.toUpperCase()) : name;
 
-/** An overseas party's Tax Number, with "Fetch details" from the free register of its country
+/** An overseas party's Tax Number, with "Fetch" from the free register of its country
  * (EU VIES, HMRC, Brønnøysund, ABN Lookup, or GLEIF for an LEI). Everything stays editable. */
 export function ForeignTaxField(props: { party: Party; onChange: (p: Party) => void; onName?: (name: string) => void }) {
   const { party: p } = props;
@@ -1820,10 +1811,18 @@ export function ForeignTaxField(props: { party: Party; onChange: (p: Party) => v
     }
   };
   return (
-    <div>
-      <label>
-        Tax Number
-        <span className="small">{taxNumberHint(p.country)}</span>
+    <Field
+      name="Tax Number"
+      hint={taxNumberHint(p.country)}
+      note={
+        note && (
+          <span className="small">
+            {note.ok ? <strong className="found-ok">Found and valid: </strong> : null}
+            {note.text}
+          </span>
+        )
+      }
+    >
         <span className="inline">
           {/* Not locked when in use: parties already in use get their tax number added later. */}
           <input
@@ -1835,17 +1834,10 @@ export function ForeignTaxField(props: { party: Party; onChange: (p: Party) => v
             }}
           />
           <button type="button" className="secondary" disabled={!number.trim() || !p.country || busy} onClick={fetchDetails}>
-            Fetch details
+            Fetch
           </button>
         </span>
-      </label>
-      {note && (
-        <span className="small">
-          {note.ok ? <strong className="found-ok">Found and valid: </strong> : null}
-          {note.text}
-        </span>
-      )}
-    </div>
+    </Field>
   );
 }
 
