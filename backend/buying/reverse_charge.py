@@ -120,5 +120,7 @@ def remind_late_self_invoices(now) -> int:
 
 
 def input_credit(items: list[Item | None]) -> bool:
-    """Whether the input credit can be claimed: not when any item says it cannot."""
-    return all(i is None or i.rcm_input_credit for i in items)
+    """Whether the input credit can be claimed: not when the bill's items are all
+    not eligible for GST input (each such line adds its GST to its cost anyway)."""
+    known = [i for i in items if i is not None]
+    return not known or not all(i.gst_not_eligible for i in known)

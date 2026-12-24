@@ -146,6 +146,7 @@ LABELS = {
     "reverse_charge": "Reverse charge",
     "reverse_charge_reason": "Reverse charge reason",
     "rcm_input_credit": "Reverse charge input credit",
+    "gst_not_eligible": "Not eligible for GST input",
     "forward_charge": "Charges GST on own bill (forward charge)",
 }
 

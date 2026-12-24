@@ -1311,8 +1311,12 @@ class Item(models.Model):
     reverse_charge = models.CharField(
         max_length=15, choices=REVERSE_CHARGES, blank=True, default=RCM_NO
     )
-    # Off: the GST paid under reverse charge is a cost (added to the expense).
-    rcm_input_credit = models.BooleanField("reverse charge input credit", default=True)
+    # GST on buying this item cannot be claimed back (blocked credit, CGST
+    # section 17(5): staff food, gifts, club fees…; Sidharth 2026-12-24, preview
+    # mockups/gst-not-eligible/1-2). Its GST on purchase bills is added to its
+    # cost (expense ledger, stock value or asset) instead of Input GST, under
+    # reverse charge too (it replaced the old "reverse charge input credit").
+    gst_not_eligible = models.BooleanField("not eligible for GST input", default=False)
     notes = models.CharField(max_length=200, blank=True)
     is_active = models.BooleanField(default=True)
 

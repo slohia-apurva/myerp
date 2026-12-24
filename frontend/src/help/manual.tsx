@@ -1778,9 +1778,10 @@ export const MANUAL: Chapter[] = [
             cost of the goods); "Reverse Charge" says whether we pay its GST to
             the government instead of the supplier ("Yes, always", "Yes, unless
             the supplier charges GST on his bill" for goods transport, "Yes,
-            when the supplier is not a company" for security services), and
-            "Input Credit" (reverse charge input credit) whether that GST can be claimed back
-            (see "Reverse charge" in the chapter "Purchase invoices"). Below are
+            when the supplier is not a company" for security services; see
+            "Reverse charge" in the chapter "Purchase invoices"). Whether its
+            GST can be claimed back is the "Not Eligible for GST Input" tick in
+            "GST Rates". Below are
             "Supplier Names" (a supplier's own name and code for the item: type
             the supplier in "Add Supplier", pick it, and fill in "Their Item
             Name", "Their Item Code" or both) and "Supplier Prices" (what each
@@ -1855,6 +1856,28 @@ export const MANUAL: Chapter[] = [
             padlock) and can be neither changed nor removed. A new rate may be
             backdated, as long as no entry of the item falls on or after its
             "From" date.
+          </li>
+          <li>
+            At the top of "GST Rates", tick "Not Eligible for GST Input" for an
+            item whose GST cannot be claimed back (blocked credit under CGST
+            section 17(5)): staff food and canteen, gifts, club fees, health
+            insurance for staff, motor car repairs, works for a building. Keep
+            its GST rates: the supplier still charges GST and the bill still
+            shows it. But the GST is not booked to "Input CGST", "Input SGST"
+            or "Input IGST": it is added to the item's cost. On a bill without
+            goods receipt it goes onto the line's expense ledger with the rest
+            of the line ("GST not eligible" shows in the Ledger Posting). On a
+            bill for goods received it joins the goods' cost like a bill rate
+            difference: into stock for what is still in store, into
+            consumption for what is already used or sold. Goods billed before
+            they come carry it into their value when received; a bill of entry
+            adds the import IGST to the goods' cost; a debit note takes it off
+            the cost again. Under reverse charge the GST is still paid to the
+            government, but none comes back as input credit. GSTR-2B
+            Reconciliation leaves it out of "ITC to Claim in 3B". Each bill
+            line follows its own item, so one bill can have both kinds. Such an
+            item's form shows "GST Input Not Eligible" under its name. Changing the tick changes only bills submitted
+            afterwards.
           </li>
           <li>
             "Stock And Planning" has three boxes. In "Batches", tick "Track
@@ -7303,7 +7326,9 @@ export const MANUAL: Chapter[] = [
             Totals line "GST We Pay To The Government" show the tax, while the
             "Supplier's Bill Total" is the bill without GST. "Input Credit" says
             whether that GST is taken back ("Can be claimed") or added to each
-            line's ledger ("Cannot be claimed (add to cost)"). Submit credits
+            line's ledger ("Cannot be claimed (add to cost)"); it starts from the
+            items' "Not Eligible for GST Input" tick, and a line whose item has
+            that tick adds its GST to its ledger either way. Submit credits
             the supplier without GST, debits the input GST and credits "Output
             CGST", "Output SGST" or "Output IGST (Reverse Charge)", kept apart
             from GST on sales because it is paid in cash. TDS works on the

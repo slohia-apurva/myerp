@@ -90,7 +90,8 @@ export type Item = {
   lead_time_days: number | null;
   tds_section?: string;
   reverse_charge?: string;
-  rcm_input_credit?: boolean;
+  /** GST on buying it cannot be claimed back: added to its cost (Sidharth, 2026-12-24). */
+  gst_not_eligible?: boolean;
   min_order_qty: string | null;
   preferred_supplier: number | null;
   preferred_supplier_name: string | null;
@@ -976,7 +977,7 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                             [
                               "Reverse Charge",
                               i.reverse_charge
-                                ? `${REVERSE_CHARGES.find(([v]) => v === i.reverse_charge)?.[1] ?? i.reverse_charge} · input credit ${i.rcm_input_credit === false ? "cannot" : "can"} be claimed`
+                                ? `${REVERSE_CHARGES.find(([v]) => v === i.reverse_charge)?.[1] ?? i.reverse_charge}`
                                 : "No",
                             ],
                           ] as [string, string][])
@@ -1048,7 +1049,11 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                 <Facts rows={[["Customer", i.customer_name ?? "Customer not set"]]} />
               </Fold>
             )}
-            <Fold title="GST Rates" summary={rate ? `${plain(rate.rate)}% from ${showDate(rate.valid_from)} (in force)` : "No rate set"}>
+            <Fold
+              title="GST Rates"
+              summary={[rate ? `${plain(rate.rate)}% from ${showDate(rate.valid_from)} (in force)` : "No rate set", i.gst_not_eligible ? "Input not eligible" : ""].filter(Boolean).join(" · ")}
+            >
+              <Facts rows={[["Not Eligible for GST Input", i.gst_not_eligible ? "Yes: its GST on bills is added to its cost" : "No"]]} />
               {i.gst_rates.length > 0 && (
                 <table className="grid">
                   <thead>
@@ -1432,7 +1437,7 @@ function ItemForm(props: {
   const [retention, setRetention] = useState(from?.retention_sample_qty == null ? "" : plain(from.retention_sample_qty));
   const [tdsSection, setTdsSection] = useState(from?.tds_section ?? "");
   const [reverseCharge, setReverseCharge] = useState(from?.reverse_charge ?? "");
-  const [rcmCredit, setRcmCredit] = useState(from?.rcm_input_credit === false ? "no" : "yes");
+  const [gstNotEligible, setGstNotEligible] = useState(!!from?.gst_not_eligible);
   const [leadTime, setLeadTime] = useState(from?.lead_time_days == null ? "" : String(from.lead_time_days));
   const [minOrder, setMinOrder] = useState(from?.min_order_qty == null ? "" : plain(from.min_order_qty));
   const [supplier, setSupplier] = useState(from?.preferred_supplier == null ? "" : String(from.preferred_supplier));
@@ -1651,7 +1656,7 @@ function ItemForm(props: {
       lead_time_days: num(leadTime),
       tds_section: tdsSection,
       reverse_charge: type === "service" ? reverseCharge : "",
-      rcm_input_credit: rcmCredit !== "no",
+      gst_not_eligible: gstNotEligible,
       min_order_qty: num(minOrder),
       preferred_supplier: supplier ? Number(supplier) : null,
       plans: plans
@@ -1777,7 +1782,7 @@ function ItemForm(props: {
     ],
     manufacturing: ["Manufacturing", [mrp ? `MRP ₹ ${mrp}` : "", bestBefore ? `Best before ${bestBefore} ${bestBeforeUnit}` : ""].filter(Boolean).join(" · ")],
     "customer-provided": ["Customer Provided", customers.find((x) => String(x.id) === owner)?.name ?? from?.customer_name ?? ""],
-    gst: ["GST Rates", count(rates.length, "rate", "rates")],
+    gst: ["GST Rates", [count(rates.length, "rate", "rates"), gstNotEligible ? "Input not eligible" : ""].filter(Boolean).join(" · ")],
     stock: [
       "Stock And Planning",
       [batches ? "Batches tracked" : "", qc ? "Quality check on receipt" : "", minOrder ? `Min order ${minOrder}` : "", count(plans.length, "branch", "branches")].filter(Boolean).join(" · "),
@@ -1836,6 +1841,7 @@ function ItemForm(props: {
           <span className="tag">{typeLabel(type)}</span>
           <span className="tag">{stocked ? "Stock kept" : "No stock kept"}</span>
           {disabled && <span className="tag">Disabled</span>}
+          {gstNotEligible && <span className="tag">GST Input Not Eligible</span>}
         </p>
       </div>
 
@@ -2046,18 +2052,6 @@ function ItemForm(props: {
                   >
                     <Combobox value={reverseCharge} onChange={setReverseCharge} empty="No" options={REVERSE_CHARGES.filter(([v]) => v).map(([value, label]) => ({ value, label }))} />
                   </Field>
-                  {reverseCharge && (
-                    <Field name="Input Credit" hint="Reverse charge input credit. When it cannot be claimed, the GST paid is added to the expense.">
-                      <Combobox
-                        value={rcmCredit}
-                        onChange={setRcmCredit}
-                        options={[
-                          { value: "yes", label: "Can be claimed" },
-                          { value: "no", label: "Cannot be claimed (add to cost)" },
-                        ]}
-                      />
-                    </Field>
-                  )}
                 </>
               )}
               <Field name="Description" span={3} top hint="The wording suppliers see for this item on purchase orders. Plain text: on print it shows smaller, under the item name.">
@@ -2333,6 +2327,18 @@ function ItemForm(props: {
         <ItemFold k="gst" tab={sections} folds={folds}>
         {true && (
           <Section>
+            <Fields>
+              <FieldTicks
+                name="GST Input"
+                span={3}
+                hint={'Tick for items whose GST cannot be claimed back (blocked credit, CGST section 17(5)): staff food and canteen, gifts, club fees, health insurance for staff, motor car repairs, works for a building. The bill still carries the supplier\'s GST; it is added to the cost of the item instead of Input GST, and left out of "ITC to Claim in 3B". Changing it changes only bills submitted afterwards.'}
+              >
+                <label className="check">
+                  <input type="checkbox" checked={gstNotEligible} onChange={(e) => setGstNotEligible(e.target.checked)} />
+                  Not Eligible for GST Input
+                </label>
+              </FieldTicks>
+            </Fields>
             <p className="small">
               When the law changes, click "Add rate" and give the new rate and the date it starts. Keep the old rows: bills
               take the rate in force on the bill date.
