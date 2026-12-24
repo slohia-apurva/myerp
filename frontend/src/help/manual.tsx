@@ -4508,8 +4508,8 @@ export const MANUAL: Chapter[] = [
           supplier: its GST certificate, PAN card, FSSAI licence, MSME / Udyam
           registration, agreements and a cancelled cheque. The section works
           once the party has been saved. Click "Add document", pick the
-          "Document Type", give the "Number", and if the paper lapses, the
-          "Renewal Date". Under "Attachments", click "Choose files" or drag
+          "Type", give the "Number", and if the paper lapses, the renewal date
+          in "Renews On". Under "Attachments", click "Choose files" or drag
           files in (PDF, images, Word or Excel, up to 10 MB each, as many as you
           need); they are saved with the document. Click a file name in the list
           to open it. To take a wrong file off, open the document, click
@@ -4547,7 +4547,8 @@ export const MANUAL: Chapter[] = [
         <h3>Opening balances</h3>
         <p>
           The opening balance is the balance on the date the company's books
-          begin. Enter the amount and choose Dr or Cr. For a ledger in a foreign
+          begin, shown as "As At". Enter the "Amount" and choose "Dr/Cr" on the
+          same line. For a ledger in a foreign
           currency, enter the amount in that currency and the rate; the rupee
           amount is worked out for you.
         </p>
@@ -7789,10 +7790,12 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           On a bank ledger, "AD Code" is the authorised dealer code the bank
-          gives for exports (7 or 14 digits). "Correspondent Bank",
-          "Correspondent SWIFT" and "Account With Correspondent" name the bank
-          abroad that receives foreign currency for this account, for buyers
-          who pay by wire.
+          gives for exports (7 or 14 digits). In the box
+          "Correspondent Bank Abroad", "Bank", "SWIFT Code" and "Our Account
+          There" name the bank abroad that receives foreign currency for this
+          account, for buyers who pay by wire. "Bank Details" shows three boxes
+          side by side: "Account" (Bank, Branch, IFSC, Account Number), "For
+          Exports" (SWIFT Code, AD Code) and "Correspondent Bank Abroad".
         </p>
         <p>
           In the company's "Printing" box, tick "Claim RoDTEP On Exports" if the

@@ -7955,13 +7955,6 @@ div.lf > .lf-name {
   }
 }
 
-/* A value shown in a field's place, not typed (the Export box's Notify Party). */
-.lf-read {
-  display: block;
-  padding: 6px 0;
-  line-height: 1.4;
-  color: var(--ink);
-}
 .lf-read .small {
   display: block;
   margin-top: 2px;

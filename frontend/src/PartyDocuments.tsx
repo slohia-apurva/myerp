@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, upload } from "./api";
-import { RequiredNote, Section } from "./Brand";
+import { Field, Fields, RequiredNote, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { renewalNote } from "./Companies";
 import { ErrorNote } from "./ErrorNote";
@@ -231,36 +231,32 @@ function DocumentForm(props: {
       </h4>
       <FormBody readOnly={props.readOnly}>
         <Section>
-          <div className="doc-grid">
-            <label>
-              <span className="req">Document Type</span>
+          <Fields>
+            <Field name="Type" required>
               <Combobox value={kind} onChange={setKind} options={KINDS.map(([value, label]) => ({ value, label }))} />
-            </label>
-            <label>
-              {kind === "other" ? <span className="req">Name</span> : <>Name <span className="small">(optional)</span></>}
+            </Field>
+            <Field name="Name" required={kind === "other"}>
               <input value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <label>
-              {kind === "bank" || kind === "other" ? "Number" : <span className="req">Number</span>}
+            </Field>
+            <Field name="Number" required={kind !== "bank" && kind !== "other"}>
               <input value={number} onChange={(e) => setNumber(e.target.value)} />
-            </label>
-            <label>
-              Issued By
+            </Field>
+            <Field name="Issued By">
               <input value={issuedBy} onChange={(e) => setIssuedBy(e.target.value)} />
-            </label>
-            <label>
-              Valid From
+            </Field>
+            <Field name="Valid From" short>
               <input type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
-            </label>
-            <label>
-              Renewal Date <span className="small">(blank if it does not lapse)</span>
+            </Field>
+            <Field name="Renews On" short hint="The renewal date; leave blank if the paper does not lapse.">
               <input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
-            </label>
-            <label>
-              Premises <span className="small">(for papers issued per address)</span>
+            </Field>
+            <Field name="Premises" span={2} hint="For papers issued per address; blank for the whole party.">
               <input value={premises} placeholder="Blank for the whole party" onChange={(e) => setPremises(e.target.value)} />
-            </label>
-          </div>
+            </Field>
+            <Field name="Notes" span={3} top>
+              <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </Field>
+          </Fields>
         </Section>
         <Section title="Attachments">
           {kept.map((f) => (
@@ -307,12 +303,6 @@ function DocumentForm(props: {
               />
             </label>
           )}
-        </Section>
-        <Section>
-          <label>
-            Notes
-            <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
         </Section>
       </FormBody>
       <ErrorNote error={error} />
