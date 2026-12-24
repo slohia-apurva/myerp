@@ -4,7 +4,7 @@ import { useOpenParam } from "./ErrorNote";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { useExchange } from "./Exchange";
 import { Cells, useColumns, type Column } from "./Columns";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
@@ -310,9 +310,8 @@ function ListForm(props: {
     >
       <InUseNote lock={l?.lock} />
       <Section title="General" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Name</span>
+        <Fields>
+          <Field name="Name" required>
             <input
               required
               autoFocus
@@ -320,15 +319,13 @@ function ListForm(props: {
               placeholder="e.g. Retail 2026"
               onChange={(e) => setName(e.target.value)}
             />
-          </label>
-          <label>
-            <span className="req">Type</span>
+          </Field>
+          <Field name="Type" required>
             <Locked on={locked("kind")}>
               <Combobox value={kind} onChange={setKind} options={KINDS.map(([value, label]) => ({ value, label }))} />
             </Locked>
-          </label>
-          <label>
-            Currency
+          </Field>
+          <Field name="Currency">
             <Locked on={locked("currency")}>
               <Combobox
                 value={currency}
@@ -339,12 +336,11 @@ function ListForm(props: {
                   .map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }))}
               />
             </Locked>
-          </label>
-          <label>
-            Notes
+          </Field>
+          <Field name="Notes" span={3}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
       <Section title="Prices">
         <PriceTable rows={rows} onChange={setRows} by="item" readOnly={props.readOnly} />
