@@ -1948,7 +1948,7 @@ function ItemForm(props: {
               <input value={notes} onChange={(e) => setNotes(e.target.value)} />
             </Field>
             {requestType !== "customer_provided" && (
-                <Field name="Packed For" span={2} hint={'Stock Owner (Stock Report Customer): the customer this item is packed for (white label). Their "Customer Item Stock Report" lists it. Nothing in buying, costing or sales changes.'}>
+                <Field name="Reporting Customer" span={2} hint={'The customer whose stock report lists this item: the customer this item is packed for (white label). Their "Customer Item Stock Report" lists it. Nothing in buying, costing or sales changes.'}>
                   <Combobox
                     value={reportTo}
                     onChange={setReportTo}
