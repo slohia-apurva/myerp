@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName } from "./Create";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, FieldTicks, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useOpenParam } from "./ErrorNote";
 import { useExchange } from "./Exchange";
@@ -12,7 +12,6 @@ import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { ColumnSearch } from "./ColumnSearch";
 import { useOnReturn } from "./Refresh";
 import { useKept } from "./Keep";
-import { Hint } from "./Hint";
 
 /** Mail Templates (Sidharth, 2026-11-27): the wording of the mails "Email Supplier"
  * sends, one list for every company in the group. */
@@ -306,45 +305,41 @@ function TemplateForm(props: {
       share={t ? { type: "mail_template", id: t.id, master: true } : undefined}
     >
       <Section title="General" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Name</span>
+        <Fields>
+          <Field name="Name" required>
             <input required autoFocus value={name} placeholder="e.g. Second Reminder (firm)" onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            <span className="req">Used For</span>
+          </Field>
+          <Field name="Used For" required hint="Decides which lines the mail's grid shows and when the template is offered.">
             <Combobox
               ariaLabel="Used For"
               value={usedFor}
               onChange={setUsedFor}
               options={props.uses.map((u) => ({ value: u.value, label: u.label }))}
             />
-            <Hint>Decides which lines the mail's grid shows and when the template is offered.</Hint>
-          </label>
-          <label className="wide">
-            <span className="req">Subject</span>
-            <input required value={subject} placeholder="e.g. Reminder: Pending Supply against PO No : {PO No}" onChange={(e) => setSubject(e.target.value)} />
-          </label>
-          <div>
-            <span className="fact-label">Attach</span>
+          </Field>
+          <FieldTicks name="Attach" hint="Ticked by default in the mail; can be unticked there.">
             <label className="check">
               <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
               {use?.attaches ?? "The document"}
             </label>
-            <span className="small">Ticked by default in the mail; can be unticked there.</span>
-          </div>
-        </div>
+          </FieldTicks>
+          <Field name="Subject" required span={3}>
+            <input required value={subject} placeholder="e.g. Reminder: Pending Supply against PO No : {PO No}" onChange={(e) => setSubject(e.target.value)} />
+          </Field>
+        </Fields>
       </Section>
       <Section title="Mail Text">
-        <label className="field">
-          <span className="req">Opening</span>
-          <textarea required rows={3} value={opening} onChange={(e) => setOpening(e.target.value)} />
-        </label>
+        <Fields>
+          <Field name="Opening" required span={3} top>
+            <textarea required rows={3} value={opening} onChange={(e) => setOpening(e.target.value)} />
+          </Field>
+        </Fields>
         <p className="mail-grid-slot small">The lines grid goes here.</p>
-        <label className="field">
-          Closing
-          <textarea rows={3} value={closing} onChange={(e) => setClosing(e.target.value)} />
-        </label>
+        <Fields>
+          <Field name="Closing" span={3} top>
+            <textarea rows={3} value={closing} onChange={(e) => setClosing(e.target.value)} />
+          </Field>
+        </Fields>
         <p className="small">"Dear {"{Contact Name}"}," and the signature (your name, company, phone) are added by the mail itself.</p>
       </Section>
     </FormPage>

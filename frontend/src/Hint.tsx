@@ -12,9 +12,10 @@ export function Hint({ children }: { children: ReactNode }) {
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const [open, setOpen] = useState(false);
 
-  // The "i" sits just after the field's name, the label's first piece of text.
+  // The "i" sits just after the field's name, the label's first piece of text (or the name of a row of
+  // ticks, `FieldTicks`, which is a div so that each tick keeps its own label).
   useLayoutEffect(() => {
-    const label = ref.current?.closest("label");
+    const label = ref.current?.closest<HTMLElement>("label, div.lf");
     if (!label) return;
     const place = () => {
       const head = headingOf(label);
@@ -60,7 +61,7 @@ export function Hint({ children }: { children: ReactNode }) {
 }
 
 /** The label's name: its first text or element before the field itself. */
-function headingOf(label: HTMLLabelElement): Node | null {
+function headingOf(label: HTMLElement): Node | null {
   for (const node of Array.from(label.childNodes)) {
     if (node.nodeType === Node.TEXT_NODE) {
       if (node.textContent?.trim()) return node;

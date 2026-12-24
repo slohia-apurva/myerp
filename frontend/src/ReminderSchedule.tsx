@@ -1,11 +1,10 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, FieldTicks, PageHeader, Section } from "./Brand";
 import { closeThisTab } from "./Create";
 import { Combobox } from "./Combobox";
 import { FormPage } from "./Master";
-import { Hint } from "./Hint";
 
 /** Masters › Reminder Schedule (Sidharth, 2026-11-27, preview po-reminder/5): automatic
  * reminders to suppliers for purchase orders with goods still to come. One schedule for
@@ -186,14 +185,17 @@ export function ReminderSchedulePage({ session }: { session: SignedIn }) {
         </p>
       </Section>
       <Section title="Sending">
-        <div className="item-fields">
-          <label>
-            Send At
+        <Fields>
+          <Field name="Send At" hint="Checked once a day; a step missed (holiday, mailbox down) goes the next day.">
             <Combobox ariaLabel="Send At" value={String(s.send_hour)} options={HOURS} onChange={(v) => set({ send_hour: Number(v) })} />
-            <Hint>Checked once a day; a step missed (holiday, mailbox down) goes the next day.</Hint>
-          </label>
-          <div>
-            <span className="fact-label">Copy To</span>
+          </Field>
+          <FieldTicks name="Skip Days">
+            <label className="check">
+              <input type="checkbox" checked={s.skip_sundays} onChange={(e) => set({ skip_sundays: e.target.checked })} />
+              Sundays (send on Monday)
+            </label>
+          </FieldTicks>
+          <FieldTicks name="Copy To" span={3}>
             <label className="check">
               <input type="checkbox" checked={s.copy_purchaser} onChange={(e) => set({ copy_purchaser: e.target.checked })} />
               The order's purchaser
@@ -202,19 +204,11 @@ export function ReminderSchedulePage({ session }: { session: SignedIn }) {
               <input type="checkbox" checked={s.copy_submitter} onChange={(e) => set({ copy_submitter: e.target.checked })} />
               The person who submitted the order
             </label>
-          </div>
-          <div>
-            <span className="fact-label">Skip Days</span>
-            <label className="check">
-              <input type="checkbox" checked={s.skip_sundays} onChange={(e) => set({ skip_sundays: e.target.checked })} />
-              Sundays (send on Monday)
-            </label>
-          </div>
-          <div>
-            <span className="fact-label">Stops When</span>
-            <p>Every line is received or closed, or the order is cancelled. Only pending lines are listed in each mail.</p>
-          </div>
-        </div>
+          </FieldTicks>
+          <Field name="Stops When" span={3}>
+            <span className="lf-read">Every line is received or closed, or the order is cancelled. Only pending lines are listed in each mail.</span>
+          </Field>
+        </Fields>
       </Section>
     </FormPage>
   );
