@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { announceCreated, announceSaved, closeOrStay, getWorkingCompany, useCreated, useNewName } from "./Create";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { ErrorNote, useOpenParam } from "./ErrorNote";
 import { exportSearch, useExchange } from "./Exchange";
@@ -14,7 +14,6 @@ import { useColumns } from "./Columns";
 import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useKept } from "./Keep";
 import { CONTACT_KINDS } from "./Parties";
-import { Hint } from "./Hint";
 
 /** One party a contact is linked to, with the party's ledgers (to open it). */
 export type ContactParty = {
@@ -502,30 +501,23 @@ function ContactForm(props: { title: string; contact: Contact | null; startName?
       }
     >
       <Section title="Contact Details" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Name</span>
+        <Fields>
+          <Field name="Name" required span={2}>
             <input required autoFocus value={name} disabled={props.readOnly} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            Phone
+          </Field>
+          <Field name="Phone" place="right" hint="No other contact may have this phone.">
             <input value={phone} inputMode="tel" maxLength={20} disabled={props.readOnly} onChange={(e) => setPhone(e.target.value)} />
-            <Hint>No other contact may have this phone</Hint>
-          </label>
-          <label>
-            Email
+          </Field>
+          <Field name="Email" span={2}>
             <input type="email" value={email} disabled={props.readOnly} onChange={(e) => setEmail(e.target.value)} />
-          </label>
-          <label>
-            Other Phone
+          </Field>
+          <Field name="Other Phone" place="right" hint="An office line; may be shared.">
             <input value={otherPhone} inputMode="tel" maxLength={20} disabled={props.readOnly} onChange={(e) => setOtherPhone(e.target.value)} />
-            <Hint>An office line; may be shared</Hint>
-          </label>
-          <label>
-            Notes
+          </Field>
+          <Field name="Notes" span={3}>
             <input value={notes} maxLength={300} disabled={props.readOnly} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
       {c && (
         <Section title={`Contact For These Parties (${parties.length})`}>
