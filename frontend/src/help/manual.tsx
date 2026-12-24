@@ -10395,9 +10395,17 @@ export const MANUAL: Chapter[] = [
             Print, PDF, Excel and "Schedule Email…" follow the choice.
           </li>
           <li>
+            "Origin" and "Certification" keep only the items of one origin
+            (Assam, Darjeeling, Not Applicable…) or with one certification
+            ticked (NPOP Organic, Fairtrade…), as set on each item (see the
+            chapter "Origins and Certifications"). "All Origins" and "All
+            Certifications" show every item. Print, PDF, Excel and "Schedule
+            Email…" follow them too.
+          </li>
+          <li>
             Each item has one line with its totals over all its batches,
             warehouses and bins: "Item No", "Item Name", "Item Group", "Brand",
-            "Unit", "Quantity", "Rate ₹" (the average cost) and "Value ₹". When
+            "Origin", "Unit", "Quantity", "Rate ₹" (the average cost) and "Value ₹". When
             the item is in one batch and one bin, its "Batch", "Warehouse" and
             "Bin" show on that line; otherwise they say in grey how many there
             are, such as "3 batches".

@@ -304,7 +304,7 @@ def ledger_holds(company, item, branch=None, batch=None, location=None) -> list[
 
 
 class StockSummaryView(APIView):
-    """GET companies/<id>/stock-summary/?as_on=&branch=&item=
+    """GET companies/<id>/stock-summary/?as_on=&branch=&item=&origin=&certification=
 
     Every item with stock on the day, its batches, and the bins or areas each
     batch is in: quantity in the item's stock unit and rupee value."""
@@ -317,13 +317,15 @@ class StockSummaryView(APIView):
         as_on = _day(request, "as_on", date.today())
         branch = _id(request, "branch")
         item = _id(request, "item")
+        # Only the items of one origin, or carrying one certification (Sidharth, 2026-12-24).
+        kinds = {"origin": _id(request, "origin"), "certification": _id(request, "certification")}
         # "All Companies" (Sidharth, 2026-12-21): every company this person may
         # work in, each line saying whose it is.
         every = request.query_params.get("companies") == "all"
         companies = list(visible_companies(request.user).order_by("name")) if every else [company]
         lines = []
         for c in companies:
-            lines += _summary_lines(c, as_on, None if every else branch, item, named=every)
+            lines += _summary_lines(c, as_on, None if every else branch, item, named=every, **kinds)
         lines.sort(
             key=lambda r: (
                 r["item_name"].lower(),
@@ -345,9 +347,13 @@ class StockSummaryView(APIView):
         )
 
 
-def _summary_lines(company, as_on: date, branch, item, named: bool) -> list[dict]:
+def _summary_lines(
+    company, as_on: date, branch, item, named: bool, origin=None, certification=None
+) -> list[dict]:
     """The Stock Summary's lines of one company: one per item, batch and bin;
-    with `named` each also carries its company (the All Companies view)."""
+    with `named` each also carries its company (the All Companies view).
+    `origin` and `certification` keep only the items of that origin or with
+    that certification ticked."""
     moves = StockMove.objects.filter(company=company, date__lte=as_on)
     revals = StockRevaluation.objects.filter(company=company, date__lte=as_on)
     if branch is not None:
@@ -356,6 +362,12 @@ def _summary_lines(company, as_on: date, branch, item, named: bool) -> list[dict
     if item is not None:
         moves = moves.filter(item_id=item)
         revals = revals.filter(item_id=item)
+    if origin is not None:
+        moves = moves.filter(item__origin_id=origin)
+        revals = revals.filter(item__origin_id=origin)
+    if certification is not None:
+        moves = moves.filter(item__certifications=certification)
+        revals = revals.filter(item__certifications=certification)
 
     # (item, batch, location) -> [qty, value]
     cells: dict[tuple, list[Decimal]] = defaultdict(lambda: [ZERO, ZERO])
@@ -372,7 +384,7 @@ def _summary_lines(company, as_on: date, branch, item, named: bool) -> list[dict
         cells[key][1] += row["v"] or ZERO
     cells = {k: v for k, v in cells.items() if v[0] != 0 or v[1] != 0}
 
-    items = Item.objects.select_related("stock_unit", "item_group", "brand").in_bulk(
+    items = Item.objects.select_related("stock_unit", "item_group", "brand", "origin").in_bulk(
         {k[0] for k in cells}
     )
     batches = Batch.objects.in_bulk({k[1] for k in cells if k[1]})
@@ -401,6 +413,7 @@ def _summary_lines(company, as_on: date, branch, item, named: bool) -> list[dict
                 # mockups/stock-summary/1-group-brand-and-filtered-preview.png).
                 "item_group": item_obj.item_group.name if item_obj.item_group else "",
                 "brand": item_obj.brand.name if item_obj.brand else "",
+                "origin": item_obj.origin.name if item_obj.origin else "",
                 "batch": batches[bt].number if bt else "",
                 "batch_id": bt or None,
                 "warehouse": place.branch.name,
