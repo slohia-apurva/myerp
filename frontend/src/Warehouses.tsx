@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { Chevron, PageHeader, Section } from "./Brand";
+import { Chevron, Field, Fields, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { announceSaved, closeOrStay, useCreated } from "./Create";
 import { useOpenParam } from "./ErrorNote";
@@ -11,7 +11,6 @@ import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { useOnReturn } from "./Refresh";
 import { useKept } from "./Keep";
 import { FoldAll } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Masters > Warehouses: a company's warehouses (branches ticked "Warehouse") with their
  * racks, bins and areas. The details of the clicked row are on the right; Add and Edit open
@@ -537,9 +536,8 @@ function LocationForm(props: {
     >
       <InUseNote lock={location?.lock} />
       <Section title={heading} required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Name</span>
+        <Fields>
+          <Field name="Name" required>
             <input
               required
               autoFocus
@@ -547,10 +545,12 @@ function LocationForm(props: {
               onChange={(e) => setName(e.target.value)}
               placeholder={kind === "area" ? "e.g. Despatch bay" : kind === "rack" ? "e.g. R1" : "e.g. A1"}
             />
-          </label>
+          </Field>
           {kind === "rack" && (
-            <label>
-              In Area
+            <Field
+              name="In Area"
+              hint="Leave empty for a rack straight in the warehouse. You can give it an area at any time; its bins and their stock go with it."
+            >
               <Combobox
                 value={area}
                 onChange={setArea}
@@ -559,15 +559,10 @@ function LocationForm(props: {
                   .filter((a) => a.is_active || a.id === location?.parent)
                   .map((a) => ({ value: String(a.id), label: a.name }))}
               />
-              <Hint>
-                Leave empty for a rack straight in the warehouse. You can give it an area at any time; its bins and their stock go
-                with it.
-              </Hint>
-            </label>
+            </Field>
           )}
           {kind === "area" && (
-            <label>
-              <span className="req">Used For</span>
+            <Field name="Used For" required>
               <Combobox
                 required
                 value={purpose}
@@ -575,13 +570,12 @@ function LocationForm(props: {
                 empty="Pick what it is for"
                 options={PURPOSES.map(([value, label]) => ({ value, label }))}
               />
-            </label>
+            </Field>
           )}
-          <label>
-            Notes
+          <Field name="Notes">
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
     </FormPage>
   );
