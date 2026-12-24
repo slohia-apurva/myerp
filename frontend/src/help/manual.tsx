@@ -3604,16 +3604,16 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Click "Add unit". The form opens in the same tab. Give the "Name"
-            (for example Drum) and a "Short name" (for example drm).
+            (for example Drum) and a "Short Name" (for example drm).
           </li>
           <li>
-            Pick the "GST unit code" (click the box and type a few letters to
+            Pick the "GST Code", the GST unit code (click the box and type a few letters to
             narrow the list). This is the official code GST returns use for the
             unit (for example CTN for carton, KGS for kilogram). If none fits,
             pick OTH (Others), as the starting "Pallet" does.
           </li>
           <li>
-            Tick "Whole numbers only" for units that cannot be split, such as
+            On the "Options" line, tick "Whole numbers only" for units that cannot be split, such as
             cartons: a quantity like 2.5 cartons will then be refused on
             documents.
           </li>
@@ -3627,7 +3627,7 @@ export const MANUAL: Chapter[] = [
           open the form.
         </p>
         <p>
-          Once an item uses a unit, its "GST unit code" and "Whole numbers only"
+          Once an item uses a unit, its "GST Code" and "Whole numbers only"
           cannot be changed, so old records keep their meaning: the form shows a
           line "In use: ..." at the top and greys those two fields. The name can still be corrected.
         </p>
