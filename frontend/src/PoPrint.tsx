@@ -104,7 +104,15 @@ function useParts(order: Order) {
   // Rates: 2 decimals (4 when they need it) in rupees, 4 in a foreign currency.
   const rateFmt = (v: string | number) =>
     Number(v).toLocaleString(inr ? "en-IN" : "en-US", { minimumFractionDigits: inr ? 2 : 4, maximumFractionDigits: 4 });
-  const lines = order.lines ?? [];
+  // Fixed assets bought on the order print after its items, with their description and HSN;
+  // the FA number is ours and does not print (preview fixed-assets/3).
+  const lines = [
+    ...(order.lines ?? []).map((l) => ({ ...l, key: `l${l.id}` })),
+    ...(order.asset_lines ?? []).map((a) => {
+      const [first, ...rest] = (a.description || a.asset_name).split("\n");
+      return { ...a, key: `a${a.id}`, item_name: first, item_number: "", supplier_code: "", description: rest.join("\n").trim(), discount_pct: "0" };
+    }),
+  ];
   const charges = order.charges ?? [];
   const imp = order.import_details ?? {};
   const isImport = !inr || Object.keys(imp).length > 0;
@@ -156,14 +164,15 @@ function useParts(order: Order) {
   const rows: Row[] = [];
   lines.forEach((l, i) =>
     rows.push({
-      key: `l${l.id}`,
+      key: l.key,
       amount: Number(l.taxable),
       node: (
         <tr className={i % 2 ? "alt" : ""}>
           <td>{i + 1}</td>
           <td>
             <b>
-              {l.item_name} · {l.item_number}
+              {l.item_name}
+              {l.item_number ? ` · ${l.item_number}` : ""}
             </b>
             {l.supplier_code && <div className="po-desc">Your code {l.supplier_code}</div>}
             {l.description && <div className="po-desc">{l.description}</div>}

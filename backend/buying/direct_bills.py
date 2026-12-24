@@ -34,7 +34,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from audit import recorder
-from buying import epcg_licences, expense_against, landed_cost, reverse_charge, tds
+from buying import epcg_licences, expense_against, landed_cost, order_assets, reverse_charge, tds
 from buying.api import CREATE, SUBMIT, VIEW, _check, _company, _plain
 from buying.invoices import (
     _due_rows,
@@ -147,7 +147,14 @@ def line_out(ln: PurchaseInvoiceExpenseLine) -> dict:
         "booked_to": ln.booked_to_id,
         "booked_to_name": ln.booked_to.name if ln.booked_to_id else "",
         "order_line": ln.order_line_id,
-        "order_number": ln.order_line.order.number if ln.order_line_id else "",
+        "order_asset_line": ln.order_asset_line_id,
+        "order_number": (
+            ln.order_line.order.number
+            if ln.order_line_id
+            else ln.order_asset_line.order.number
+            if ln.order_asset_line_id
+            else ""
+        ),
         "epcg_line": ln.epcg_line_id,
         "epcg_label": epcg_licences.label(ln.epcg_line),
         "epcg_duty_saved": ln.epcg_duty_saved,
@@ -170,6 +177,7 @@ def lines_of(inv: PurchaseInvoice) -> list[dict]:
             "booked_to",
             "epcg_line__licence",
             "order_line__order",
+            "order_asset_line__order",
         )
     ]
 
@@ -196,6 +204,8 @@ class LineSerializer(serializers.Serializer):
     )
     # The purchase order line of goods never received that this line bills.
     order_line = serializers.IntegerField(required=False, allow_null=True)
+    # Or the purchase order's fixed asset line it bills (2026-12-24).
+    order_asset_line = serializers.IntegerField(required=False, allow_null=True)
 
 
 class BillSerializer(serializers.Serializer):
@@ -311,12 +321,8 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
             if epcg is None:
                 errors.append(f"Line {n}: pick an EPCG licence S.No from the list.")
                 continue
-            if not line.get("epcg_duty_saved"):
-                errors.append(
-                    f"Line {n}: type the duty saved under the EPCG licence, as on the "
-                    "invalidation letter."
-                )
-                continue
+            # The duty saved may follow later on a draft made from a purchase
+            # order (2026-12-24); Submit asks for it.
             # Checked against the licence once the bill date is known (below).
             epcg_checks.append((n, epcg, line["qty"]))
         order_line = None
@@ -326,6 +332,17 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
                 errors.append(
                     f"Line {n}: the purchase order line is not one of this supplier's open "
                     "orders for this item."
+                )
+                continue
+        order_asset_line = None
+        if line.get("order_asset_line"):
+            order_asset_line = order_assets.order_line(
+                company, supplier, asset, line["order_asset_line"]
+            )
+            if order_asset_line is None:
+                errors.append(
+                    f"Line {n}: the purchase order line is not one of this supplier's open "
+                    "orders for this fixed asset."
                 )
                 continue
         taxable = money(line["qty"] * line["rate"])
@@ -353,6 +370,7 @@ def _save(inv: PurchaseInvoice, data: dict) -> None:
                 epcg_line=epcg,
                 epcg_duty_saved=line.get("epcg_duty_saved") if epcg else None,
                 order_line=order_line,
+                order_asset_line=order_asset_line,
             )
         )
     for n, epcg, qty in epcg_checks:
@@ -486,6 +504,9 @@ def billed_from_orders(inv: PurchaseInvoice, sign: int) -> None:
             ol.billed_ahead += sign * ln.qty
             ol.save(update_fields=["billed_ahead"])
         orders[ol.order_id] = ol.order
+    # Fixed assets bought on the order (buying/order_assets.py, 2026-12-24).
+    for o in order_assets.billed(inv, sign):
+        orders[o.pk] = o
     for o in orders.values():
         order_status(o)
 
@@ -664,6 +685,15 @@ def submit(inv: PurchaseInvoice, user) -> None:
     epcg_licences.lock({ln.epcg_line_id for ln in epcg})
     taking: dict = {}
     for ln in epcg:
+        if not ln.epcg_duty_saved:
+            raise ValidationError(
+                {
+                    "lines": [
+                        f"Line {ln.position}: type the duty saved under the EPCG licence, as "
+                        "on the invalidation letter."
+                    ]
+                }
+            )
         taking[ln.epcg_line_id] = taking.get(ln.epcg_line_id, ZERO) + ln.qty
         if why := epcg_licences.check_line(
             inv.company, ln.epcg_line, inv.bill_date, taking[ln.epcg_line_id], but_bill=inv.pk

@@ -162,7 +162,10 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     inr = o["currency"] == "INR"
     is_import = not inr or bool(imp)
     sym = o.get("currency_symbol") or ""
-    lines = o.get("lines") or []
+    # Fixed assets bought on a purchase order print after its items (2026-12-24).
+    from buying.order_assets import print_rows
+
+    lines = (o.get("lines") or []) + print_rows(o)
     charges = o.get("charges") or []
     gst = not is_import and (
         any(Decimal(x["gst_rate"] or 0) for x in lines)

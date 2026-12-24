@@ -426,7 +426,8 @@ def _save(r: GoodsReceipt, data: dict) -> None:
                 {
                     "orders": [
                         f"No items for receipt on {o.number}: its lines are Bill Only (a "
-                        f"service, or goods not kept in stock). Make the bill from the order."
+                        f"service, or goods not kept in stock) or fixed assets. Make the bill "
+                        f"from the order."
                     ]
                 }
             )
@@ -737,12 +738,15 @@ def order_status(o: PurchaseOrder) -> None:
     """Received when every line has all it ordered; Closed when every line is
     received or closed and some were closed short. Bill Only lines (services,
     goods kept out of stock) count once billed (2026-12-10, 2026-12-11)."""
-    lines = list(o.lines.all())
-    if lines and all(ol.received_qty >= ol.qty for ol in lines):
+    # Fixed asset lines (2026-12-24) count once billed: (done, qty, closed) each.
+    lines = [(ol.received_qty, ol.qty, ol.closed_at) for ol in o.lines.all()] + [
+        (al.billed_qty, al.qty, al.closed_at) for al in o.asset_lines.all()
+    ]
+    if lines and all(done >= qty for done, qty, _ in lines):
         o.status = PurchaseOrder.RECEIVED
-    elif lines and all(ol.received_qty >= ol.qty or ol.closed_at for ol in lines):
+    elif lines and all(done >= qty or closed for done, qty, closed in lines):
         o.status = PurchaseOrder.CLOSED
-    elif any(ol.received_qty > 0 for ol in lines):
+    elif any(done > 0 for done, _, _ in lines):
         o.status = PurchaseOrder.PART_RECEIVED
     else:
         o.status = PurchaseOrder.ORDERED

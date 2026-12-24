@@ -12,12 +12,19 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from django.db.models import Q
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from buying import order_assets
 from buying.api import CREATE, _check
-from buying.models import PurchaseInvoice, PurchaseOrder, PurchaseOrderLine
+from buying.models import (
+    PurchaseInvoice,
+    PurchaseOrder,
+    PurchaseOrderAssetLine,
+    PurchaseOrderLine,
+)
 from core.api import Signed
 from core.models import Item
 from tenancy.context import tenant_atomic
@@ -63,12 +70,23 @@ def pending(o: PurchaseOrder) -> list[PurchaseOrderLine]:
     ]
 
 
+def pending_assets(o: PurchaseOrder) -> list[PurchaseOrderAssetLine]:
+    """The order's fixed asset lines still to be billed (2026-12-24)."""
+    if o.status not in (PurchaseOrder.ORDERED, PurchaseOrder.PART_RECEIVED):
+        return []
+    return [
+        al
+        for al in o.asset_lines.select_related("asset", "unit", "epcg_line").order_by("position")
+        if order_assets.to_bill(al) > 0
+    ]
+
+
 def draft_bill(o: PurchaseOrder) -> PurchaseInvoice | None:
     return (
         PurchaseInvoice.objects.filter(
+            Q(expense_lines__order_line__order=o) | Q(expense_lines__order_asset_line__order=o),
             status=PurchaseInvoice.DRAFT,
             kind=PurchaseInvoice.DIRECT,
-            expense_lines__order_line__order=o,
         )
         .distinct()
         .first()
@@ -92,6 +110,25 @@ def make_bill(o: PurchaseOrder, user) -> PurchaseInvoice:
             "order_line": ol.pk,
         }
         for ol in pending(o)
+    ]
+    # Fixed assets bought on the order (2026-12-24): booked to the asset's
+    # group ledger. An Indian machine's EPCG S.No goes on the bill; an
+    # imported one's goes on its bill of entry, made from the bill.
+    lines += [
+        {
+            "item": None,
+            "ledger": None,
+            "asset": al.asset_id,
+            "description": al.description.splitlines()[0][:200] if al.description else "",
+            "hsn": al.hsn,
+            "unit": al.unit_id,
+            "qty": order_assets.to_bill(al),
+            "rate": al.rate,
+            "gst_rate": al.gst_rate,
+            "epcg_line": al.epcg_line_id if o.currency == "INR" else None,
+            "order_asset_line": al.pk,
+        }
+        for al in pending_assets(o)
     ]
     inv = PurchaseInvoice(company=o.company, created_by=user)
     _save(
@@ -122,7 +159,7 @@ def _received_unbilled(o: PurchaseOrder) -> bool:
 def order_out(o: PurchaseOrder) -> dict:
     draft = draft_bill(o)
     return {
-        "bill_not_received": bool(pending(o)) and draft is None,
+        "bill_not_received": bool(pending(o) or pending_assets(o)) and draft is None,
         "not_received_draft": draft.pk if draft else None,
         # Goods received and not yet billed: "Purchase Invoice" from their receipts.
         "received_unbilled": _received_unbilled(o),
@@ -148,7 +185,7 @@ class BillNotReceivedView(APIView):
         o = _order(request, pk, lock=True)
         inv = draft_bill(o)
         if inv is None:
-            if not pending(o):
+            if not pending(o) and not pending_assets(o):
                 raise ValidationError(
                     {"detail": "Nothing on this order is left to bill without a goods receipt."}
                 )

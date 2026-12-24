@@ -254,6 +254,57 @@ class PurchaseOrderLine(models.Model):
         return f"{self.item} × {self.qty}"
 
 
+class PurchaseOrderAssetLine(models.Model):
+    """A fixed asset bought on a purchase order (Sidharth, 2026-12-24, preview
+    mockups/fixed-assets/3-asset-on-purchase-order-preview): the machine, or
+    the supplier's own costs for it (packing, freight, erection). Never on a
+    goods receipt: "Create ▾ › Purchase Invoice" bills it from the order, and
+    the bill posts to the asset's group ledger. HSN or SAC and GST are typed,
+    an asset having no item master to bring them. Kept apart from the item
+    lines so that everything built on items stays as it is."""
+
+    order = models.ForeignKey(PurchaseOrder, on_delete=models.CASCADE, related_name="asset_lines")
+    # Numbered after the order's item lines.
+    position = models.PositiveSmallIntegerField()
+    asset = models.ForeignKey(
+        "fixed_assets.FixedAsset", on_delete=models.PROTECT, related_name="order_lines"
+    )
+    description = models.TextField(blank=True)
+    hsn = models.CharField(max_length=8)  # HSN or SAC
+    unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+")
+    qty = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.000001"))])
+    rate = models.DecimalField(**QTY, validators=[MinValueValidator(0)])
+    taxable = models.DecimalField(**MONEY)
+    gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"))
+    cgst = models.DecimalField(**MONEY, default=Decimal("0"))
+    sgst = models.DecimalField(**MONEY, default=Decimal("0"))
+    igst = models.DecimalField(**MONEY, default=Decimal("0"))
+    amount = models.DecimalField(**MONEY)
+    # What submitted bills made from the order have billed of it.
+    billed_qty = models.DecimalField(**QTY, default=Decimal("0"))
+    # The EPCG licence S.No the machine is bought against: carried to the
+    # bill (an Indian machine) or the bill of entry (an imported one).
+    epcg_line = models.ForeignKey(
+        "EpcgLicenceImport",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="order_asset_lines",
+    )
+    # "Close Line": the rest will not be billed.
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    close_reason = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.asset_id} × {self.qty}"
+
+
 class PurchaseOrderCharge(models.Model):
     """An extra the supplier bills on the order (Sidharth, 2026-11-14): a service
     item marked "Use as Purchase Charge". Its amount is fixed, a share of the
@@ -698,6 +749,14 @@ class PurchaseInvoiceExpenseLine(models.Model):
     # the printer), billed straight from the order (Sidharth, 2026-12-10).
     order_line = models.ForeignKey(
         "PurchaseOrderLine",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="bill_lines",
+    )
+    # Or the purchase order's fixed asset line it bills (Sidharth, 2026-12-24).
+    order_asset_line = models.ForeignKey(
+        "PurchaseOrderAssetLine",
         null=True,
         blank=True,
         on_delete=models.PROTECT,

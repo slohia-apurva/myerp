@@ -14,4 +14,16 @@ def _bills(asset) -> str:
     )
 
 
+def _orders(asset) -> str:
+    from buying.models import PurchaseOrder
+
+    return locks._count(
+        PurchaseOrder.objects.filter(asset_lines__asset=asset)
+        .exclude(status=PurchaseOrder.CANCELLED)
+        .distinct(),
+        "purchase order",
+    )
+
+
 locks.register("fixed_asset", _bills)
+locks.register("fixed_asset", _orders)
