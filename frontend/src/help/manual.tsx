@@ -925,8 +925,8 @@ export const MANUAL: Chapter[] = [
             "Credit terms".
           </li>
           <li>
-            Click "Add credit terms" and give them a name, such as "30% advance,
-            70% in 15 days".
+            Click "Add credit terms" and give them a "Name", such as "30% advance,
+            70% in 15 days". "Notes" sits beside it, on the same row.
           </li>
           <li>
             Fill in one row per part: the share of the bill, when it falls "Due"
@@ -982,8 +982,10 @@ export const MANUAL: Chapter[] = [
             "Type".
           </li>
           <li>
-            Under "Terms", write one term per line. A line ending in ":", such
-            as "Invoices:", prints as a heading over the terms below it.
+            Under "Terms", write one term per line (the green "i" beside the
+            name says so too). A line ending in ":", such as "Invoices:",
+            prints as a heading over the terms below it. The box grows as you
+            type.
           </li>
           <li>
             Under "Default For", tick the companies whose new orders should
@@ -1447,7 +1449,8 @@ export const MANUAL: Chapter[] = [
           <li>
             Click "Add price list". Give it a "Name", such as "Retail 2026", a
             "Type" ("Selling" or "Buying") and, if it is not rupees, the
-            "Currency".
+            "Currency". These sit on one row, with "Notes" across the box below
+            them.
           </li>
           <li>
             Under "Prices" click "Add price". Pick the "Item" and one of its
