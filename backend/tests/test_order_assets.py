@@ -42,9 +42,16 @@ def _bill_body(bill, lines, bill_no="KE/889", submit=True):
         "bill_date": "2026-12-26",
         "bill_total": str(sum((D(x["amount"]) for x in lines), D(0)).quantize(D("1"))),
         "lines": [
-            {"asset": x["asset"], "description": x["description"], "hsn": x["hsn"],
-             "unit": x["unit"], "qty": x["qty"], "rate": x["rate"], "gst_rate": x["gst_rate"],
-             "order_asset_line": x["order_asset_line"]}
+            {
+                "asset": x["asset"],
+                "description": x["description"],
+                "hsn": x["hsn"],
+                "unit": x["unit"],
+                "qty": x["qty"],
+                "rate": x["rate"],
+                "gst_rate": x["gst_rate"],
+                "order_asset_line": x["order_asset_line"],
+            }
             for x in lines
         ],  # fmt: skip
         "submit": submit,
