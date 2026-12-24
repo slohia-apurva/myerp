@@ -287,8 +287,9 @@ export const MANUAL: Chapter[] = [
             <strong>Top menu</strong> (white bar): the modules you may use, such
             as Dashboard and Masters. You only see the ones your role allows.
             Click "Masters" to open its groups: "Accounts" (ledger groups,
-            ledgers, insurance policies, fixed assets), "Items & Stock" (items,
-            item groups, brands, units, batches, BOMs, warehouses), "Pricing &
+            ledgers, insurance policies, fixed assets), "Items & Stock" (item
+            groups, items, brands, origins, certifications, units, batches,
+            quality check lists, BOMs, warehouses), "Pricing &
             Terms" (price lists, credit terms, terms and conditions), "People &
             Transport" (people, transporters), "Mail" (mail templates, reminder
             schedule, collection schedule) "GST & Places" (HSN codes, countries, PIN codes) and
@@ -3268,7 +3269,8 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Click "Add brand". The form opens in the same tab. Give the "Name"
-            (for example Apurvam) and, if you like, "Notes".
+            (for example Apurvam) and, if you like, "Notes" (on the same line,
+            each name on the left of its box).
           </li>
           <li>
             Click "Save"; the tab closes and the brand is selected in the list.
@@ -3315,7 +3317,7 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Click "Add origin" (or "Add certification"). Give the "Name" (for
-            example Darjeeling) and, if you like, "Notes", then click "Save".
+            example Darjeeling) and, if you like, "Notes" beside it, then click "Save".
           </li>
         </ol>
         <p>
@@ -3504,14 +3506,16 @@ export const MANUAL: Chapter[] = [
           <li>
             Click "Add group" for a main group, or click "+ Sub-group" beside a
             group to add one under it. The form opens in the same tab. Give the
-            "Name" (for example Whole spices) and, if you like, "Notes".
+            "Name" (for example Whole spices) and, if you like, "Notes". Each
+            field's name is on the left of its box; a green "i" after a name
+            shows its help.
           </li>
           <li>
             To place a group elsewhere, change the "Under" box. A group cannot
             go under itself or a group below it.
           </li>
           <li>
-            An Owner may pick a "Receiving Check List" in the "Quality" box: its
+            An Owner may pick the receiving "Check List" in the "Quality" box: its
             items ticked "Quality Check on Receipt" that have no list of their
             own are checked with it. A sub-group with none uses the group above
             it.
