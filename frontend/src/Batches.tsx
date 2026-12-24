@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName } from "./Create";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useOpenParam, ErrorNote } from "./ErrorNote";
 import { useExchange } from "./Exchange";
@@ -342,9 +342,8 @@ function BatchForm(props: {
       share={b ? { type: "batch", id: b.id, master: true } : undefined}
     >
       <Section title="General" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Item</span>
+        <Fields>
+          <Field name="Item" required span={2}>
             <Combobox
               options={items.map((i) => ({ value: String(i.id), label: `${i.item_number} ${i.name}` }))}
               value={item}
@@ -354,33 +353,26 @@ function BatchForm(props: {
               placeholder="Only items that track batches"
               ariaLabel="Item"
             />
-          </label>
-          <label>
-            <span className="req">Batch No</span>
+          </Field>
+          <Field name="Batch No" required>
             <input required autoFocus value={number} placeholder="e.g. 26K09D" onChange={(e) => setNumber(e.target.value)} />
-          </label>
-          <label>
-            Supplier's Batch No
+          </Field>
+          <Field name="Supplier Batch">
             <input value={supplierNo} onChange={(e) => setSupplierNo(e.target.value)} />
-          </label>
-          <label>
-            Status
+          </Field>
+          <Field name="Status">
             <Combobox options={BATCH_STATUSES} value={status} onChange={setStatus} ariaLabel="Status" />
-          </label>
-          <label>
-            Mfg Date
+          </Field>
+          <Field name="Mfg Date" place="left">
             <input type="date" value={mfg} onChange={(e) => setMfg(e.target.value)} />
-          </label>
-          <label>
-            Expiry
+          </Field>
+          <Field name="Expiry" note={!expiry && period ? <span className="small">Left blank, it is the mfg date plus {period}.</span> : undefined}>
             <input type="date" value={expiry} min={mfg || undefined} onChange={(e) => setExpiry(e.target.value)} />
-            {!expiry && period && <span className="small">Left blank, it is the mfg date plus {period}.</span>}
-          </label>
-          <label>
-            Notes
+          </Field>
+          <Field name="Notes" span={3}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
     </FormPage>
   );
