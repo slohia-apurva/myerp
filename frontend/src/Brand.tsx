@@ -211,6 +211,17 @@ export function Field(props: {
   );
 }
 
+/** Tick boxes in a row of `Fields`, under one name: each tick keeps its own label, so it is a `div`, not a `label`. */
+export function FieldTicks(props: { name: ReactNode; hint?: ReactNode; span?: 2 | 3; children: ReactNode }) {
+  return (
+    <div className={props.span ? `lf lf-span${props.span}` : "lf"}>
+      <span className="lf-name">{props.name}</span>
+      {props.hint && <Hint>{props.hint}</Hint>}
+      <span className="lf-box lf-ticks">{props.children}</span>
+    </div>
+  );
+}
+
 /** Fields stacked in one column of `Fields`, e.g. City and State beside a tall Address box. */
 export function FieldStack(props: { place?: "left" | "right"; children: ReactNode }) {
   return <div className={`lf-stack${props.place ? ` lf-${props.place}` : ""}`}>{props.children}</div>;

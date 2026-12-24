@@ -1619,8 +1619,8 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           White-label packs we buy and own but pack for one customer carry that
-          customer in "Stock Report Customer" (the "Stock Owner" box on the
-          "Sales" tab of the item's form), so the customer's "Customer Item
+          customer in "Stock Report Customer" ("Reporting Customer" under
+          "General" on the item's form), so the customer's "Customer Item
           Stock Report" lists them. Nothing in buying, costing or sales reads
           it, and a "Customer Provided" item needs none: its own "Customer"
           already counts. To set many items at once, tick them in the box at the
@@ -1698,26 +1698,30 @@ export const MANUAL: Chapter[] = [
           <li>
             The large "Item name" at the top is a box you can click and change
             at any time; the "Item number" beside it is given when you save.
-            Fields marked with a red * must be filled in. Under "General",
-            choose "Goods or service", pick the "Item group" (it must be filled
+            Fields marked with a red * must be filled in. Each field's name is
+            on the left of its box; a green "i" after a name shows its help.
+            Under "General", choose the "Type" (goods or service), pick the "Item Group" (it must be filled
             in; see the chapter "Item groups"), pick the "HSN code" from the
             list (it must be filled in, and a code that is not in the list is
             refused; its "HSN description" shows beside it; for a service use
-            its SAC code), the "Default unit of measure" (the unit stock is
+            its SAC code), the "Stock Unit" (the unit stock is
             counted in, such as Packet) and the "Brand" (it must be filled in;
             see the chapter "Brands"). For a service that keeps stock (job work,
             where the customer's goods are processed and sent back), two more
-            boxes appear: "Delivery HSN code" and its description. Pick the HSN
+            boxes appear: "Delivery HSN" and "Its Description". Pick the HSN
             code of the goods there; it goes on the delivery challan and e-way
             bill, while the "HSN code" above (the service code) goes on the
-            invoice and e-invoice. "Delivery Description" is the goods&apos; name
+            invoice and e-invoice. "Delivery Name" is the goods&apos; name
             on the delivery challan and e-way bill: on a new item it fills in
             with the item name as you type it; edit it to the goods&apos; own
             words (as "Assam Black Tea, 100 g packs"). Left blank, the item
             name is used. "Origin" says where the goods come from (Darjeeling,
             Assam…). Items that are not teas keep "Not Applicable", which is
             filled in when the box is left empty (see the chapter "Origins and
-            Certifications"). "Notes" are in the box at the bottom.
+            Certifications"). "Notes" sits beside it. "Reporting Customer" is the
+            customer whose stock report lists the item (a white-label pack we
+            buy and own but pack for one customer); left as "None: our own
+            item" for our own items, and not shown on "Customer Provided" items.
           </li>
           <li>
             Under "Certifications", tick each certification the item carries
@@ -1727,8 +1731,7 @@ export const MANUAL: Chapter[] = [
             can be won or lost.
           </li>
           <li>
-            In the "What This Item Is For" box of "General", pick the "Main
-            Fulfilment": "Manufacture" if the item is made in-house, "Purchase"
+            In the "Main Fulfilment" box under "General", pick how a shortage is filled: "Manufacture" if the item is made in-house, "Purchase"
             if it is bought, "Customer Provided" if the customer supplies it, or
             "None". Beside it, under "Used For", untick "Allow Sales" or "Allow
             Purchase" where the item is not sold or bought, and untick "Maintain
@@ -1748,26 +1751,26 @@ export const MANUAL: Chapter[] = [
             Account".
           </li>
           <li>
-            Under "Purchase", pick the "Preferred Supplier" (the supplier the
+            Under "Purchase", pick the "Supplier" (the preferred supplier the
             stock check buys a shortage from, at its Supplier Prices; only
-            suppliers are offered), fill in the "Lead Time In Days" (the
-            supplier's delivery time), pick the "Default Purchase Unit" and the
+            suppliers are offered), fill in the "Lead Time" (the
+            supplier's delivery time, in days), pick the "Buy Unit" (the unit purchase orders start in) and the
             "TDS Section" (the section a purchase of the item deducts TDS under,
             for example "194C" for an Annual Maintenance (AMC); goods usually
             leave it empty, as they go by 194Q when the company deducts it, and
             a service left empty deducts no TDS unless a section is chosen on
-            the bill). Write the "Purchase Description" suppliers see on
+            the bill). Write the "Description" suppliers see on
             purchase orders in the wide box (a purchase order line starts with
-            it and can change it). Tick "No Commission to Purchaser" for an item
+            it and can change it). On the "Options" line, tick "No Commission to Purchaser" for an item
             on which the purchaser gets no commission. For a service, "Use as
             Purchase Charge" offers it under "Charges" on a purchase order
-            (freight, packing, insurance and the like) and "Add to Stock Cost"
+            (freight, packing, insurance and the like) and "Stock Cost" (add to stock cost:
             ("No", "By Quantity" or "By Value") is how it is spread into the
-            cost of the goods; "Reverse Charge" says whether we pay its GST to
+            cost of the goods); "Reverse Charge" says whether we pay its GST to
             the government instead of the supplier ("Yes, always", "Yes, unless
             the supplier charges GST on his bill" for goods transport, "Yes,
             when the supplier is not a company" for security services), and
-            "Reverse Charge Input Credit" whether that GST can be claimed back
+            "Input Credit" (reverse charge input credit) whether that GST can be claimed back
             (see "Reverse charge" in the chapter "Purchase invoices"). Below are
             "Supplier Names" (a supplier's own name and code for the item: type
             the supplier in "Add Supplier", pick it, and fill in "Their Item
@@ -1775,23 +1778,23 @@ export const MANUAL: Chapter[] = [
             supplier charges).
           </li>
           <li>
-            Under "Sales", pick the "Default Sales Unit" (for example Carton)
-            and write the "Sales Description" customers see on quotations,
+            Under "Sales", pick the "Sales Unit" (for example Carton)
+            and write the "Description" customers see on quotations,
             orders and bills in the wide box (both descriptions are plain text;
             on a printed document they show a little smaller, under the item
-            name in bold). Tick "Offer to All" to offer the item to every
+            name in bold). "Export Text" is the export description for customs
+            (see "Export documents"). On the "Options" line, tick "Offer to All" to offer the item to every
             customer and supplier even when theirs has a Products list, and "No
             Commission to Salesman" for an item on which the salesman gets no
             commission. Tick "No Invoice Discount" for an item that never gets
             a customer's "Invoice Discount": on a mixed bill its lines keep their
             full value. For a service, "Use as Sales Charge" offers it under
-            "Charges" on a sales order. "Stock Report Customer" is the customer
-            a white-label item is packed for. A traded item we buy for one
+            "Charges" on a sales order. A traded item we buy for one
             customer, bill to them and keep at our factory as their goods (Bill
             and Hold) gets the "Main Fulfilment" "Purchase for Customer (Bill
             and Hold)". It is bought and planned like any purchased item, and
-            "Sales" then shows the "Sale And CA Stock" box: in "Customer's Own
-            Item (CA Item)", which must be filled, pick the customer's own item
+            "Sales" then shows the "Sale And CA Stock" box: in "CA Item" (the
+            customer's own item), which must be filled, pick the customer's own item
             (one whose "Main Fulfilment" is "Customer Provided", with the same
             stock unit, and "Track batches" ticked if this item tracks batches);
             the "Customer" beside it comes from that item and cannot be typed.
@@ -1810,9 +1813,9 @@ export const MANUAL: Chapter[] = [
             Under "Manufacturing", the "Pack Details" printed on the Work Order:
             the "Batch No", "Best Before" (a number with "Days" or "Months": a
             manufacturing order adds it to the manufacturing date to work out
-            the best-before date), the "MRP (₹)" (typing "Rs." or "₹" is fine, only the number is kept)
+            the best-before date; the unit is in "In"), the "MRP ₹" (typing "Rs." or "₹" is fine, only the number is kept)
             and the "USP" (Unit Selling Price, typed as it should print, such as
-            "Rs. 1.65/g" or "Rs. 2.00/TB") and the "Retention Sample Qty" (in the default unit:
+            "Rs. 1.65/g" or "Rs. 2.00/TB") and the "Retention" (retention sample qty, in the default unit:
             a Manufacturing Order made for a shortage adds it when the item has
             no Max Stock or Min Order Qty). The "BOMs" box below lists the
             item's BOM versions, with "Open" and "New BOM" (see "BOMs"). MRP for
@@ -1851,7 +1854,7 @@ export const MANUAL: Chapter[] = [
             in Quarantine until checked). With it ticked, "Check List" picks the
             item's own quality check list; leave it empty to use its item
             group's (see "Quality check lists"). Only an Owner can change these
-            two. In "Planning", fill in the "Minimum Order Qty" (suggested
+            two. In "Planning", fill in the "Min Order" (minimum order qty: suggested
             purchases and manufacturing orders are rounded up to it; in the
             item's default unit). "By Branch" works like "Units Of Measure":
             each branch is one line with "Edit" and "Remove" on its right. Click
@@ -1877,10 +1880,10 @@ export const MANUAL: Chapter[] = [
             sold or moved in is one line, with "Edit" (and "Remove") on its
             right. The stock unit is added for you. Click "Add unit" for each
             other unit, or "Edit" to change one: a box opens under the lines.
-            For a Carton, say it contains 4 of "Inner box", and for an Inner box
-            that it contains 6 of "Packet"; the "= Packet" column then shows 24
-            by itself. Fill in the length, breadth and height in centimetres,
-            the net and gross weight in kilograms, and the barcode. Volume is
+            For a Carton, give "Contains" 4 "Of" "Inner box", and for an Inner box
+            "Contains" 6 "Of" "Packet"; the "= Packet" column then shows 24
+            by itself. Fill in "Length cm", "Breadth cm" and "Height cm",
+            "Net Kg" and "Gross Kg", and the "Barcode". Volume is
             worked out from the size. Under "Used for", tick where each unit is
             the usual one. Click "Done" to put the unit back as a line, or
             "Cancel" to leave it as it was. Nothing is saved on the item until
@@ -5085,7 +5088,7 @@ export const MANUAL: Chapter[] = [
           <li>
             Once, on our purchased item, set "Main Fulfilment" to "Purchase for
             Customer (Bill and Hold)" and, under "Sales", in the "Sale And CA
-            Stock" box pick the "Customer's Own Item (CA Item)": the customer's
+            Stock" box pick the "CA Item": the customer's
             own item (see "Items").
           </li>
           <li>
@@ -7810,7 +7813,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <h3>Items, bank and company</h3>
         <p>
-          On an item's "Sales" part, "Export Description" is the wording for
+          On an item's "Sales" part, "Export Text" (export description) is the wording for
           customs, e.g. "Indian Black Tea (Assam CTC) in 2 g paper tubes"; left
           blank, the documents print the sales name. Carton weights and sizes
           come from the item's units, as before.
