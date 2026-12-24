@@ -3307,8 +3307,9 @@ export const MANUAL: Chapter[] = [
         </ol>
         <h3>Change a contact</h3>
         <p>
-          On the person's page, change "Name", "Phone", "Email", "Other Phone"
-          or "Notes" and click "Save". The box "Contact For These Parties" lists
+          On the person's page ("Name" and "Phone" on the first line, "Email"
+          and "Other Phone" on the next, "Notes" below), change what you need
+          and click "Save". The box "Contact For These Parties" lists
           every party with its designation and contact type there; click a
           party's name to open it. A phone belongs to one person only: a number
           another contact already has is refused, with an "Open" link to that
@@ -4747,9 +4748,9 @@ export const MANUAL: Chapter[] = [
         <h3>The form</h3>
         <ul>
           <li>
-            "Policy Number", "Insurer" (the insurance company, picked from the
+            "Policy No.", "Insurer" (the insurance company, picked from the
             company's suppliers; type a new name and click 'Create "…"' to add
-            it), "Type of Insurance", "Valid From" and "Valid To" are required.
+            it), "Type", "Valid From" and "Valid To" are required.
             The same policy number cannot be entered twice in a company.
           </li>
           <li>
@@ -4760,13 +4761,13 @@ export const MANUAL: Chapter[] = [
             purchases, and one for sales).
           </li>
           <li>
-            Under "Sum Insured and Top-ups", give the "Starting Sum Insured" and
-            its "Premium". Each time the insurer tops up the cover, click "+ Add
+            Under "Sum Insured and Top-ups", give the "Sum Insured" when the
+            policy was issued and its "Premium"; "Total Cover" shows beside them. Each time the insurer tops up the cover, click "+ Add
             Top-up" and fill in the "Date", "Endorsement No.", "Cover Added" and
             "Premium". "Total Cover" is the starting sum plus every top-up.
           </li>
           <li>
-            "Alert When Balance Falls Below": when a submitted order takes the
+            "Alert Below ₹": when a submitted order takes the
             balance below this amount, Owners and Accountants get a notice under
             the bell asking for a top-up. "When Cover Runs Out" is either "Warn,
             keep insuring" (orders go on, with a warning on the order) or "Stop
@@ -4774,7 +4775,7 @@ export const MANUAL: Chapter[] = [
             submitted until the top-up is added).
           </li>
           <li>
-            "Send Declaration To" and "Copy To" are the insurer's or broker's
+            "Send To" and "Copy To" under "Daily Declaration" are the insurer's or broker's
             email addresses for the daily list of insured orders, which is being
             built next.
           </li>
@@ -4788,7 +4789,7 @@ export const MANUAL: Chapter[] = [
           The balance is the "Total Cover" less the insured value of every
           submitted purchase order naming the policy (cancelled orders give
           their cover back). Once an order names a policy, its "Insurer" and
-          "Type of Insurance" are locked; the number, dates, cover and top-ups
+          "Type" are locked; the number, dates, cover and top-ups
           stay open.
         </p>
         <p>
