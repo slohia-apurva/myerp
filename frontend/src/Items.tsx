@@ -3,7 +3,7 @@ import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useState } f
 import { ErrorNote, type FieldPlace, SaveErrorPopup, useOpenParam } from "./ErrorNote";
 import { ApiError, api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { Field, FieldBoxes, Fields, PageHeader, RequiredNote, Section } from "./Brand";
+import { Field, FieldBoxes, Fields, FieldTicks, PageHeader, RequiredNote, Section } from "./Brand";
 import { exportSearch, useExchange } from "./Exchange";
 import { Combobox } from "./Combobox";
 import { HsnDescription, HsnPicker } from "./Hsn";
@@ -1947,6 +1947,19 @@ function ItemForm(props: {
             <Field name="Notes">
               <input value={notes} onChange={(e) => setNotes(e.target.value)} />
             </Field>
+            {requestType !== "customer_provided" && (
+                <Field name="Packed For" span={2} hint={'Stock Owner (Stock Report Customer): the customer this item is packed for (white label). Their "Customer Item Stock Report" lists it. Nothing in buying, costing or sales changes.'}>
+                  <Combobox
+                    value={reportTo}
+                    onChange={setReportTo}
+                    empty="None: our own item"
+                    placeholder="Type to search customers…"
+                    create={newCustomer}
+                    onType={typeReportCustomer}
+                    options={reportCustomers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
+                  />
+                </Field>
+            )}
           </Fields>
         </Section>
         <FieldBoxes>
@@ -2050,9 +2063,7 @@ function ItemForm(props: {
               <Field name="Description" span={3} top hint="The wording suppliers see for this item on purchase orders. Plain text: on print it shows smaller, under the item name.">
                 <textarea rows={5} maxLength={5000} value={buyText} onChange={(e) => setBuyText(e.target.value)} />
               </Field>
-            </Fields>
-            <div className="item-fields">
-              <div className="item-switches wide">
+              <FieldTicks name="Options" span={3}>
                 <label className="check">
                   <input type="checkbox" checked={noPurchaserCommission} onChange={(e) => setNoPurchaserCommission(e.target.checked)} />
                   No Commission to Purchaser
@@ -2063,14 +2074,13 @@ function ItemForm(props: {
                     Use as Purchase Charge
                   </label>
                 )}
-                {type === "service" && purchaseCharge && (
-                  <label>
-                    Add to Stock Cost
-                    <Combobox value={addToStock} onChange={setAddToStock} options={STOCK_COST.map(([value, label]) => ({ value, label }))} />
-                  </label>
-                )}
-              </div>
-            </div>
+              </FieldTicks>
+              {type === "service" && purchaseCharge && (
+                <Field name="Stock Cost" hint="Add to Stock Cost: whether this charge is spread into the cost of the goods received, by quantity or by value.">
+                  <Combobox value={addToStock} onChange={setAddToStock} options={STOCK_COST.map(([value, label]) => ({ value, label }))} />
+                </Field>
+              )}
+            </Fields>
           </Section>
           <Section title="Supplier Names">
             <p className="small">The name and code a supplier uses for this item. They show on that party's Products tab and print on its documents. A party's code can belong to only one item.</p>
@@ -2155,9 +2165,7 @@ function ItemForm(props: {
               <Field name="Export Text" span={3} top hint={'Export Description: the wording for customs on export invoices and packing lists, e.g. "Indian Black Tea (Assam CTC) in 2 g paper tubes". Blank: the sales name.'}>
                 <textarea rows={2} maxLength={5000} value={exportText} onChange={(e) => setExportText(e.target.value)} />
               </Field>
-            </Fields>
-            <div className="item-fields">
-              <div className="item-switches wide">
+              <FieldTicks name="Options" span={3}>
                 <label className="check">
                   <input type="checkbox" checked={offerAll} onChange={(e) => setOfferAll(e.target.checked)} />
                   Offer to All
@@ -2176,26 +2184,9 @@ function ItemForm(props: {
                     Use as Sales Charge
                   </label>
                 )}
-              </div>
-            </div>
-          </Section>
-        {requestType !== "customer_provided" && (
-          <Section title="Stock Owner">
-            <Fields>
-              <Field name="Report To" span={2} hint={'Stock Report Customer: the customer this item is packed for (white label). Their "Customer Item Stock Report" lists it. Nothing in buying, costing or sales changes.'}>
-                <Combobox
-                  value={reportTo}
-                  onChange={setReportTo}
-                  empty="None: our own item"
-                  placeholder="Type to search customers…"
-                  create={newCustomer}
-                  onType={typeReportCustomer}
-                  options={reportCustomers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
-                />
-              </Field>
+              </FieldTicks>
             </Fields>
           </Section>
-        )}
           {requestType === "purchase_customer" && (
             <Section title="Sale And CA Stock">
               <Fields>

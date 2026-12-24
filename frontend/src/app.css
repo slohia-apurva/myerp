@@ -7965,3 +7965,7 @@ div.lf > .lf-name {
 #item-form .item-fields:has(> .item-switches) {
   margin-bottom: 12px;
 }
+.lf > .lf-box.lf-ticks {
+  gap: 6px 28px;
+  min-height: 36px;
+}
