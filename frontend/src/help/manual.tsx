@@ -769,7 +769,7 @@ export const MANUAL: Chapter[] = [
             ],
             [
               "Production",
-              'Shown when editing a saved company that uses Production. "Pre-Production Cleaning" holds the checks before any production starts, one per line. Each new Manufacturing Order starts with them, followed by the BOM version\'s own "Cleaning Notes", and the "Production Order (Operator Copy)" prints them with "Done", "By" and "Time" boxes and a QC release.',
+              'Shown when editing a saved company that uses Production. "Pre-Production Cleaning" holds the checks before any production starts, one per line. Each new Manufacturing Order starts with them, followed by the BOM version\'s own "Cleaning" notes, and the "Production Order (Operator Copy)" prints them with "Done", "By" and "Time" boxes and a QC release.',
             ],
             [
               "Attachments",
@@ -2029,13 +2029,13 @@ export const MANUAL: Chapter[] = [
             Under "What It Makes" pick the "Item", give a "Version Name" (for
             example "New pouch, Nov 2026"; left empty it is "Version 2"), how
             much one batch makes ("Makes Qty" and "Makes Unit", one of the
-            item's units), "Valid From", "Status", "Notes" and "Packing Notes"
-            (how to pack it: pouch, cartons, sealing). The Packing Notes are
+            item's units), "Valid From", "Status", "Notes" and "Packing" (the
+            packing notes: how to pack it, pouch, cartons, sealing). The packing notes are
             copied onto each Manufacturing Order, where they can be changed, and
             print on its batch sheet. "Valid From" fills in by itself with the
             day the BOM is made (a duplicated version gets the day it is
             duplicated); change it only if the version starts on another day.
-            "Cleaning Notes" are this product's own
+            "Cleaning" (the cleaning notes) holds this product's own
             checks before production (for example after a flavoured tea), one
             per line: each order lists them after the company's "Pre-Production
             Cleaning" checks.
@@ -5791,8 +5791,8 @@ export const MANUAL: Chapter[] = [
           <li>
             "Pack Details" are copied from the item ("MRP (₹)", "USP",
             "Batch No", "Best Before") and from the BOM version
-            ("Packing Notes"). "Pre-Production Cleaning" starts as the company's
-            checks plus the BOM version's "Cleaning Notes", one per line. Change
+            ("Packing"). "Pre-Production Cleaning" starts as the company's
+            checks plus the BOM version's "Cleaning" notes, one per line. Change
             them here for this order; the item and the BOM stay as they are.
             "Pkd Date" starts as the Start Date. "Expiry Date" is worked out as
             the Pkd Date plus the Best Before, the day before the period ends

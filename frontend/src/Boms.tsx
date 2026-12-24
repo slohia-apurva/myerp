@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { Chevron, LevelPicker, PageHeader, Section } from "./Brand";
+import { Chevron, Field, Fields, LevelPicker, PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
@@ -17,7 +17,6 @@ import { dmy, rupees } from "./Reports";
 import { ActionCells, ActionHeads } from "./RowActions";
 import { useUnits } from "./Units";
 import { useKept } from "./Keep";
-import { Hint } from "./Hint";
 import { todayIso } from "./GrnPrint";
 
 /** Bills of materials (Masters › BOMs; Sidharth, 2026-11-22, preview 14): what one batch
@@ -678,9 +677,8 @@ function BomForm(props: { title: string; bom: BomDetail | null; copyOf: BomDetai
     >
       <InUseNote lock={b?.lock} />
       <Section title="What It Makes" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Item</span>
+        <Fields>
+          <Field name="Item" required span={2}>
             {b || props.copyOf ? (
               <input value={`${from!.item_name} (${from!.item_number})`} disabled />
             ) : (
@@ -697,58 +695,41 @@ function BomForm(props: { title: string; bom: BomDetail | null; copyOf: BomDetai
                 create={newItem}
               />
             )}
-          </label>
-          <label>
-            Version Name
+          </Field>
+          <Field name="Version Name">
             <input value={name} placeholder={b ? `Version ${b.version}` : "e.g. New pouch, Nov 2026"} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            <span className="req">Makes Qty</span>
+          </Field>
+          <Field name="Makes Qty" required short>
             <Locked on={locked("makes_qty")}>
               <input className="num" inputMode="decimal" required value={makesQty} onChange={(e) => setMakesQty(e.target.value)} />
             </Locked>
-          </label>
-          <label>
-            <span className="req">Makes Unit</span>
+          </Field>
+          <Field name="Makes Unit" required>
             <Locked on={locked("makes_unit")}>
               <Combobox value={makesUnit} required onChange={setMakesUnit} options={unitsOf(item)} />
             </Locked>
-          </label>
-          {jobFor && (
-            <div>
-              <dl className="kv">
-                <div>
-                  <dt>Job Work For</dt>
-                  <dd>{jobFor}</dd>
-                </div>
-              </dl>
-              <span className="small">From its customer-provided materials</span>
-            </div>
-          )}
-          <label>
-            Valid From
-            <input type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
-            <Hint>Filled in with the day the BOM is made. Change it only if this version starts on another day.</Hint>
-          </label>
-          <label>
-            <span className="req">Status</span>
+          </Field>
+          <Field name="Status" required>
             <Combobox value={status} onChange={setStatus} options={STATUSES} />
-          </label>
-          <label>
-            Notes
+          </Field>
+          <Field name="Valid From" hint="Filled in with the day the BOM is made. Change it only if this version starts on another day.">
+            <input type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
+          </Field>
+          {jobFor && (
+            <Field name="Job Work For" hint="From its customer-provided materials.">
+              <span className="lf-read">{jobFor}</span>
+            </Field>
+          )}
+          <Field name="Notes" span={3}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-          <label className="wide">
-            Packing Notes
+          </Field>
+          <Field name="Packing" span={3} top hint="Packing Notes: copied onto each Manufacturing Order, where they can be changed; they print on its batch sheet.">
             <textarea rows={2} value={packingNotes} onChange={(e) => setPackingNotes(e.target.value)} placeholder="e.g. Pouch 12 µ, 24 pouches a carton, carton taped twice" />
-            <Hint>Copied onto each Manufacturing Order, where they can be changed; they print on its batch sheet.</Hint>
-          </label>
-          <label className="wide">
-            Cleaning Notes
+          </Field>
+          <Field name="Cleaning" span={3} top hint="Cleaning Notes: this product's own checks before production, one per line. They follow the company's Pre-Production Cleaning list on each Manufacturing Order.">
             <textarea rows={2} value={cleaningNotes} onChange={(e) => setCleaningNotes(e.target.value)} placeholder="e.g. After flavoured tea: food-grade alcohol wipe of hopper and jaws" />
-            <Hint>This product's own checks before production, one per line. They follow the company's Pre-Production Cleaning list on each Manufacturing Order.</Hint>
-          </label>
-        </div>
+          </Field>
+        </Fields>
         {jobFor && chosen && !(chosen.item_type === "service" && chosen.delivery_hsn) && (
           <p className="small">
             Job work is billed under a SAC code and despatched under an HSN code: make {chosen.name} a Service that keeps stock, with its SAC code and its
