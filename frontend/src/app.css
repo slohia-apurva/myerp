@@ -1864,6 +1864,17 @@ form.card .address-card {
   content: " *";
   font-weight: 700;
 }
+/* The item's Certifications ticks (Sidharth, 2026-12-24): three across, one on a phone */
+.cert-ticks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 20px;
+}
+@media (max-width: 768px) {
+  .cert-ticks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 fieldset.item-checks {
   border: 1px solid var(--line, #dbe3de);
   border-radius: 8px;

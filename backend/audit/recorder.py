@@ -249,6 +249,7 @@ def _register() -> None:
         Branch,
         Brand,
         Certificate,
+        Certification,
         Company,
         Contact,
         CreditTerm,
@@ -260,6 +261,7 @@ def _register() -> None:
         LedgerGroup,
         MailTemplate,
         NumberFormat,
+        Origin,
         PartyContact,
         PriceList,
         QualityCheckList,
@@ -574,6 +576,8 @@ def _register() -> None:
             ItemGroup: Tracked("item_group", "Item group", lambda r: None),
             Batch: Tracked("batch", "Batch", lambda r: None),
             Brand: Tracked("brand", "Brand", lambda r: None),
+            Origin: Tracked("origin", "Origin", lambda r: None),
+            Certification: Tracked("certification", "Certification", lambda r: None),
             ExportDeclaration: Tracked("export_declaration", "Export declaration", lambda r: None),
             MailTemplate: Tracked("mail_template", "Mail template", lambda r: None),
             ReminderSchedule: Tracked(
@@ -673,6 +677,10 @@ def _register() -> None:
                         lambda i: "; ".join(map(str, i.gst_rates.all())) or None,
                     ),
                     "plans": ("Stock planning", lambda i: _plans(i)),
+                    "certifications": (
+                        "Certifications",
+                        lambda i: names(i.certifications.all()),
+                    ),
                 },
             ),
             User: Tracked(

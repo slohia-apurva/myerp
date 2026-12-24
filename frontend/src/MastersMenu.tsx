@@ -179,6 +179,8 @@ export function MastersMenu(props: {
         ["Items", "#/items", see],
         ["Item groups", "#/item-groups", see],
         ["Brands", "#/brands", see],
+        ["Origins", "#/origins", see],
+        ["Certifications", "#/certifications", see],
         ["Units", "#/units", see],
         ["Batches", "#/batches", see],
         ["Quality check lists", "#/quality-check-lists", see],

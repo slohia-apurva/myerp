@@ -38,6 +38,7 @@ from core.models import (
     Branch,
     Brand,
     Certificate,
+    Certification,
     Company,
     Contact,
     CreditTerm,
@@ -48,6 +49,7 @@ from core.models import (
     LedgerGroup,
     LedgerOpeningBill,
     NumberSeries,
+    Origin,
     Party,
     PartyAddress,
     PartyContact,
@@ -145,6 +147,8 @@ def _plan(level: str, company):
             ("Items", Item.objects.all()),
             ("Item groups", ItemGroup.objects.all()),
             ("Brands", Brand.objects.all()),
+            ("Origins", Origin.objects.all()),
+            ("Certifications", Certification.objects.all()),
             ("People (salesmen, purchasers, stores)", SalesPerson.objects.all()),
             ("Price lists", PriceList.objects.all()),
             ("Terms and conditions", TermsSet.objects.all()),
@@ -201,6 +205,8 @@ def run(level: str, company, user) -> dict:
         if level == "all":
             Item.objects.all().delete()
             Brand.objects.all().delete()
+            Origin.objects.all().delete()
+            Certification.objects.all().delete()
             SalesPerson.objects.all().delete()
             # Deepest groups first: a group cannot go while one sits under it.
             while (tips := ItemGroup.objects.filter(children__isnull=True)).exists():

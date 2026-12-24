@@ -42,11 +42,13 @@ from core.models import (
     USED_FOR,
     Branch,
     Brand,
+    Certification,
     Item,
     ItemGroup,
     ItemGstRate,
     ItemPlan,
     ItemUnit,
+    Origin,
     Party,
     PartyItemName,
     QualityCheckList,
@@ -191,6 +193,14 @@ class ItemSerializer(serializers.ModelSerializer):
         queryset=Brand.objects.all(), allow_null=True, required=False
     )
     brand_name = serializers.CharField(source="brand.name", read_only=True, default=None)
+    origin = serializers.PrimaryKeyRelatedField(
+        queryset=Origin.objects.all(), allow_null=True, required=False
+    )
+    origin_name = serializers.CharField(source="origin.name", read_only=True, default=None)
+    certifications = serializers.PrimaryKeyRelatedField(
+        queryset=Certification.objects.all(), many=True, required=False
+    )
+    certification_names = serializers.SerializerMethodField()
     mrp = serializers.DecimalField(
         max_digits=18, decimal_places=2, min_value=0, allow_null=True, required=False
     )
@@ -257,6 +267,10 @@ class ItemSerializer(serializers.ModelSerializer):
             "item_group_name",
             "brand",
             "brand_name",
+            "origin",
+            "origin_name",
+            "certifications",
+            "certification_names",
             "sales_description",
             "export_description",
             "sales_unit",
@@ -312,6 +326,10 @@ class ItemSerializer(serializers.ModelSerializer):
         read_only_fields = ["item_number"]
 
     lock = serializers.SerializerMethodField()
+
+    def get_certification_names(self, item) -> list[str]:
+        # Read from the prefetched rows, sorted here: one query for a whole page.
+        return sorted((c.name for c in item.certifications.all()), key=str.lower)
 
     def get_lock(self, item) -> dict | None:
         # The list leaves it out: each item's "in use" tests are a dozen queries,
@@ -527,6 +545,7 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
     rates = data.pop("gst_rates", None)
     party_names = data.pop("party_names", None)
     plans = data.pop("plans", None)
+    certifications = data.pop("certifications", None)
     refuse_key_changes("item", item, _without_finer_hsn(item, data))
     if "item_group" in data:
         refuse_move_outside_top(
@@ -555,6 +574,14 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
     brand = data.get("brand")
     if brand is not None and not brand.is_active and brand.pk != item.brand_id:
         raise ValidationError({"brand": [f"{brand.name} is disabled."]})
+    origin = data.get("origin")
+    if origin is not None and not origin.is_active and origin.pk != item.origin_id:
+        raise ValidationError({"origin": [f"{origin.name} is disabled."]})
+    if certifications is not None:
+        had = set(item.certifications.values_list("pk", flat=True)) if item.pk else set()
+        for c in certifications:
+            if not c.is_active and c.pk not in had:
+                raise ValidationError({"certifications": [f"{c.name} is disabled."]})
     group = data.get("item_group")
     if group is not None and not group.is_active and group.pk != item.item_group_id:
         raise ValidationError({"item_group": [f"{group.name} is disabled."]})
@@ -576,6 +603,7 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
         "purchase_unit",
         "item_group",
         "brand",
+        "origin",
         "mrp",
         "usp",
         "best_before_value",
@@ -774,6 +802,9 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
             item.gst_rates.all().delete()
             for r in rates:
                 ItemGstRate.objects.create(item=item, valid_from=r["valid_from"], rate=r["rate"])
+    if certifications is not None:
+        # Ticks stay open once the item is in use: a certification is won or lost.
+        item.certifications.set(certifications)
     if party_names is not None:
         _save_party_names(item, party_names)
     if plans is not None:
@@ -1020,6 +1051,28 @@ class ItemImportSerializer(ItemSerializer):
         read_only_fields = []
 
 
+def _certifications_cell(pks) -> str:
+    """An item's certifications in one cell, by name, A to Z."""
+    # Looked up once per export, as links to other masters are (exchange._names).
+    if Certification not in exchange._names:
+        exchange._names[Certification] = dict(Certification.objects.values_list("pk", "name"))
+    names = exchange._names[Certification]
+    return ", ".join(sorted((names.get(pk, str(pk)) for pk in pks or []), key=str.lower))
+
+
+def _certifications_from(text: str) -> list[int]:
+    out = []
+    for part in text.split(","):
+        name = " ".join(part.split())
+        if not name:
+            continue
+        found = Certification.objects.filter(name__iexact=name).first()
+        if found is None:
+            raise ValueError(f"there is no certification called {name!r}")
+        out.append(found.pk)
+    return out
+
+
 def _follow_item_numbers(ctx) -> None:
     follow_numbers("item", Item.objects.values_list("item_number", flat=True))
 
@@ -1035,8 +1088,10 @@ def _queryset():
         "stock_report_customer",
         "item_group",
         "brand",
+        "origin",
         "qc_check_list",
     ).prefetch_related(
+        "certifications",
         "units__unit",
         "units__contains_unit",
         "gst_rates",
@@ -1070,7 +1125,16 @@ exchange.register(
                 lambda v: v or "",
                 lambda t: t.strip(),
                 choices=lambda: [s.code for s in current_sections()],
-            )
+            ),
+            "certifications": exchange.Codec(
+                _certifications_cell,
+                _certifications_from,
+                hint="Several may be written, separated by commas",
+                choices=lambda: Certification.objects.filter(is_active=True).values_list(
+                    "name", flat=True
+                ),
+                kind="list",
+            ),
         },
         labels={
             "stock_unit": "Default unit (stock unit)",
@@ -1211,6 +1275,7 @@ def _search(rows, params):
     # Columns a person may add with "Choose Columns…"
     for param, fields in {
         "brand": ["brand__name"],
+        "origin": ["origin__name"],
         "delivery_hsn": ["delivery_hsn"],
         "supplier": ["preferred_supplier__name"],
         "customer": ["customer__name"],
@@ -1223,6 +1288,10 @@ def _search(rows, params):
             for field in fields:
                 match |= Q(**{f"{field}__icontains": word})
             rows = rows.filter(match)
+    # Certifications: the words typed, together, in the name of one of the item's ticks.
+    phrase = " ".join(params.get("certifications", "").split())
+    if phrase:
+        rows = rows.filter(certifications__name__icontains=phrase).distinct()
     # TDS Section: the old number ("194q") or the new one ("393(1) sl. 8"); "none"
     # finds the items with no section (Sidharth 2026-11-26: fill them by Excel).
     tds = params.get("tds", "").strip()
@@ -1266,6 +1335,7 @@ SORTS = {
     "unit": "stock_unit__name",
     "gst": "gst_rate",
     "brand": "brand__name",
+    "origin": "origin__name",
     "type": "item_type",
     "delivery_hsn": "delivery_hsn",
     "mrp": "mrp",

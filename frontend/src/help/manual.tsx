@@ -1594,8 +1594,9 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           To choose the columns, click "Actions" and "Choose Columns…". Tick the
-          fields you want to see (for example "Brand", "MRP (₹)", "Preferred
-          Supplier" or "Track Batches") and untick the rest; drag a line by its
+          fields you want to see (for example "Brand", "Origin",
+          "Certifications", "MRP (₹)", "Preferred Supplier" or "Track
+          Batches") and untick the rest; drag a line by its
           ⋮⋮ handle, or use ▲ and ▼, to change the order, then click "Save".
           "Item No" and "Item Name" always show. Your choice is kept under your
           own sign-in, so it follows you to any computer, and other people keep
@@ -1713,7 +1714,16 @@ export const MANUAL: Chapter[] = [
             on the delivery challan and e-way bill: on a new item it fills in
             with the item name as you type it; edit it to the goods&apos; own
             words (as "Assam Black Tea, 100 g packs"). Left blank, the item
-            name is used. "Notes" are in the box at the bottom.
+            name is used. "Origin" says where the goods come from (Darjeeling,
+            Assam…); it may be left empty (see the chapter "Origins and
+            Certifications"). "Notes" are in the box at the bottom.
+          </li>
+          <li>
+            Under "Certifications", tick each certification the item carries
+            ("NPOP Organic", "EU Organic", "NOP Organic", "Fairtrade",
+            "Rainforest Alliance" and any added in Masters › Certifications).
+            The ticks stay open after the item is in use, since a certification
+            can be won or lost.
           </li>
           <li>
             In the "What This Item Is For" box of "General", pick the "Main
@@ -3269,6 +3279,51 @@ export const MANUAL: Chapter[] = [
           "Switches" to stop offering a brand, and untick it to bring it back;
           items already using it keep it. To change many brands at once, use
           "Actions" at the top of the screen (see "Import, export and print").
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "origins-certifications",
+    title: "Origins and Certifications",
+    summary:
+      "Where an item's goods come from (Darjeeling, Assam) and the certifications it carries (NPOP Organic, Fairtrade), to sort items and reports.",
+    body: (
+      <>
+        <p>
+          Two short lists, each shared by every company in the group. An item
+          picks one origin in the "Origin" box of its General section, and
+          ticks the certifications it carries in its "Certifications" section.
+          The Items list can then show and search both (see "Items").
+        </p>
+        <p>
+          The certifications list starts with "NPOP Organic", "EU Organic",
+          "NOP Organic", "Fairtrade" and "Rainforest Alliance". The origins
+          list starts empty.
+        </p>
+        <h3>Add an origin or a certification</h3>
+        <ol>
+          <li>
+            Click "Masters" in the top menu, then "Items & Stock", then
+            "Origins" or "Certifications".
+          </li>
+          <li>
+            Click "Add origin" (or "Add certification"). Give the "Name" (for
+            example Darjeeling) and, if you like, "Notes", then click "Save".
+          </li>
+        </ol>
+        <p>
+          You can also add an origin straight from the item form: type the new
+          name in the "Origin" box and pick 'Create "…"'. A certification added
+          to the list shows at once as a new tick box on every item form.
+        </p>
+        <p>
+          Names must be different, whatever the capital letters. The "Items"
+          column shows how many items carry each one. Neither is ever deleted:
+          tick "Disabled" on the form to stop offering it. Items that already
+          have it keep it; it is no longer offered for new picks. To change
+          many at once, use "Actions" at the top of the screen (see "Import,
+          export and print").
         </p>
       </>
     ),
