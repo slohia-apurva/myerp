@@ -261,7 +261,7 @@ def plan(note: DebitNote, preview: bool = False) -> list[GLLine]:
                 held[k] += getattr(ln, k)
         else:
             why = "rate lower" if ln.new_rate is not None else "sent back"
-            on_cost = not cost_gst and gst_input.not_eligible(ln.expense_line.item)
+            on_cost = not cost_gst and gst_input.line_not_eligible(ln.expense_line)
             if on_cost:
                 for k in blocked:
                     blocked[k] += getattr(ln, k)

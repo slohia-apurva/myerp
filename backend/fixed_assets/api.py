@@ -79,7 +79,7 @@ class AssetSerializer(serializers.ModelSerializer):
         fields = [
             "id", "number", "name", "group", "branch", "place", "make_model",
             "serial_no", "supplier", "custodian", "bought_on", "opening_cost", "put_to_use_on",
-            "status", "notes", "is_active", "lock",
+            "status", "gst_not_eligible", "notes", "is_active", "lock",
         ]  # fmt: skip
         read_only_fields = ["number"]
 
@@ -156,11 +156,13 @@ MONEY_FIELD = DecimalField(max_digits=18, decimal_places=2)
 
 def _booked(prefix: str = ""):
     """What a submitted bill line debited the asset: its taxable value, plus its
-    GST when the bill is under reverse charge without input credit."""
+    GST when the bill is under reverse charge without input credit or the asset
+    is not eligible for GST input."""
     p = prefix
     return F(f"{p}taxable") + Case(
         When(
-            Q(**{f"{p}invoice__reverse_charge": True, f"{p}invoice__rcm_input_credit": False}),
+            Q(**{f"{p}invoice__reverse_charge": True, f"{p}invoice__rcm_input_credit": False})
+            | Q(**{f"{p}asset__gst_not_eligible": True}),
             then=F(f"{p}cgst") + F(f"{p}sgst") + F(f"{p}igst"),
         ),
         default=Value(ZERO),
@@ -209,7 +211,8 @@ def cost_lines(asset: FixedAsset) -> list[dict]:
             "date": bl.entry.boe_date,
             "supplier": "Customs",
             "bill_no": f"BE {bl.entry.boe_no}",
-            "what": "Customs duty (BCD, SWS, other)",
+            "what": "Customs duty (BCD, SWS, other)"
+            + (" and IGST (not eligible for GST input)" if asset.gst_not_eligible else ""),
             "added": f"{bl.asset_cost:.2f}",
         }
         for bl in duty
@@ -319,12 +322,15 @@ exchange.register(
             "bought_on": "Bought On",
             "opening_cost": "Opening Cost",
             "put_to_use_on": "Put To Use On",
+            "gst_not_eligible": "Not Eligible For GST Input",
         },
         hints={
             "group": "A ledger of this company under Fixed Assets",
             "branch": "A branch of this company",
             "supplier": "A supplier of this company",
             "status": "Being Installed, In Use, Sold or Scrapped",
+            "gst_not_eligible": "Yes when the GST on buying it cannot be claimed back (a motor "
+            "car, works for a building): it is added to the asset's cost",
         },
     )
 )

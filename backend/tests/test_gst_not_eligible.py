@@ -127,3 +127,29 @@ def test_the_tick_saves_on_the_item_form(owner, rcm, alpha):
     assert item["gst_not_eligible"] is True  # the old "cannot be claimed" setting
     item = call(owner, "get", f"items/{rcm['amc']}/").json()
     assert item["gst_not_eligible"] is False
+
+
+def test_an_asset_not_eligible_takes_its_gst_into_its_cost(owner, buyer, world, alpha):
+    from core.models import Ledger
+    from tests.test_fixed_assets import add, add_ledger, asset_line, bill
+
+    vehicles = add_ledger(owner, world["company"], "Vehicles", "Fixed Assets")
+    made = add(owner, world, vehicles, name="Staff Car", serial_no="CAR-1", gst_not_eligible=True)
+    assert made.status_code == 201, made.json()
+    car = made.json()
+    assert car["gst_not_eligible"] is True
+    url = f"companies/{world['company']}/direct-bills/"
+    body = bill(world, [asset_line(car["id"], "800000", hsn="87032291", what="Car", gst="18")],
+                total="944000", submit=True)  # fmt: skip
+    done = call(buyer, "post", url, body)
+    assert done.status_code == 201, done.json()
+    rows = _rows(done.json()["entries"])
+    assert rows["Vehicles"]["debit"] == D("944000")
+    assert not any(name.startswith("Input ") for name in rows)
+    got = call(owner, "get", f"fixed-assets/{car['id']}/").json()
+    assert got["cost"] == "944000.00"
+    with use_tenant(alpha):
+        assert gl_balance(Ledger.objects.get(pk=vehicles)) == D("944000")
+    # Fixed once a bill is booked to it, so the cost and the books agree.
+    changed = call(owner, "patch", f"fixed-assets/{car['id']}/", {"gst_not_eligible": False})
+    assert changed.status_code == 400
