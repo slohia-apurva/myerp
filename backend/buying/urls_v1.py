@@ -27,6 +27,7 @@ from buying import (
     mail_text,
     not_received,
     note_register,
+    order_assets,
     payables,
     payables_pdf,
     payments,
@@ -318,6 +319,11 @@ urlpatterns = [
         "purchase-orders/<int:pk>/lines/<int:line>/close/",
         api.OrderLineCloseView.as_view(),
         name="purchase-order-line-close",
+    ),
+    path(
+        "purchase-orders/<int:pk>/asset-lines/<int:line>/close/",
+        order_assets.AssetLineCloseView.as_view(),
+        name="purchase-order-asset-line-close",
     ),
     path(
         "purchase-orders/<int:pk>/submit/",

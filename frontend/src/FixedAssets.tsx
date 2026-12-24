@@ -53,7 +53,11 @@ export type FixedAsset = {
   bills_cost: string;
   /** Only when one asset is fetched: the bills that built up its cost. */
   cost_lines?: CostLine[];
+  /** Open purchase orders still to bill it (fixed-assets preview 3): shown, never cost. */
+  on_order?: OnOrder[];
 };
+
+type OnOrder = { order: number; number: string; date: string; supplier: string; what: string; currency: string; ordered: string };
 
 /** A bill, or a bill of entry (customs duty on an imported asset). */
 type CostLine = { kind?: string; invoice: number; number: string; date: string; supplier: string; bill_no: string; what: string; added: string };
@@ -583,10 +587,36 @@ function CostBuiltUp({ asset, companyId }: { asset: FixedAsset; companyId: numbe
               <td className="num">{money(l.added)}</td>
             </tr>
           ))}
+          {(asset.on_order ?? []).map((o) => {
+            const href = `#/companies/${companyId}/purchase-orders?view=${o.order}`;
+            return (
+              <tr key={`o${o.order}`}>
+                <td>
+                  <a
+                    href={href}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      openTab(href);
+                    }}
+                  >
+                    {o.number}
+                  </a>{" "}
+                  <span className="tag">On Order</span>
+                </td>
+                <td>{day(o.date)}</td>
+                <td>{o.supplier}</td>
+                <td>{o.what}</td>
+                <td className="num small">
+                  {o.currency !== "INR" ? `${o.currency} ` : ""}
+                  {money(o.ordered)} ordered
+                </td>
+              </tr>
+            );
+          })}
           {lines.length === 0 && !asset.opening_cost && (
             <tr>
               <td colSpan={5} className="small">
-                No bills yet. A purchase bill line that picks this asset (the machine, its freight, erection and other costs) adds to its cost here, and so does the customs duty on its bill of entry when it is imported.
+                No bills yet. A purchase order or bill line that picks this asset (the machine, its freight, erection and other costs) adds to its cost here, and so does the customs duty on its bill of entry when it is imported.
               </td>
             </tr>
           )}

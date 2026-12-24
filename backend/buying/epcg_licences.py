@@ -184,6 +184,38 @@ def machines(lic: EpcgLicence) -> list[dict]:
     return out
 
 
+def on_order(lic: EpcgLicence) -> list[dict]:
+    """Machines ordered under the licence and not yet billed (2026-12-24,
+    preview mockups/fixed-assets/3): a note only, the obligation still follows
+    the actual duty saved."""
+    from buying.models import PurchaseOrder, PurchaseOrderAssetLine
+    from buying.order_assets import to_bill
+
+    rows = (
+        PurchaseOrderAssetLine.objects.filter(
+            epcg_line__licence=lic,
+            closed_at__isnull=True,
+            order__status__in=[PurchaseOrder.ORDERED, PurchaseOrder.PART_RECEIVED],
+        )
+        .select_related("order", "asset", "unit", "epcg_line")
+        .order_by("order__order_date", "order_id", "position")
+    )
+    return [
+        {
+            "order": al.order_id,
+            "number": al.order.number,
+            "date": al.order.order_date,
+            "serial": al.epcg_line.serial,
+            "qty": to_bill(al),
+            "unit_name": al.unit.short_name or al.unit.name,
+            "asset": al.asset_id,
+            "asset_label": f"{al.asset.number} {al.asset.name}",
+        }
+        for al in rows
+        if to_bill(al) > 0
+    ]
+
+
 def _machine(imp, key, pk, kind, kind_label, times, saved, day, number, ref, link, asset, qty,
              unit, inst) -> dict:  # fmt: skip
     due = months_on(day, INSTALL_MONTHS) if day else None
@@ -421,6 +453,7 @@ def figures(lic: EpcgLicence, today: datetime.date | None = None) -> dict:
         "stage": stage,
         "stage_label": labels[stage],
         "machines": bought,
+        "on_order": on_order(lic),
     }
 
 

@@ -59,6 +59,8 @@ export type DirectLine = {
   epcg_obligation?: string | null;
   /** A purchase order line of goods never received that this line bills (2026-12-10). */
   order_line?: number | null;
+  /** Or the purchase order's fixed asset line it bills (fixed-assets preview 3). */
+  order_asset_line?: number | null;
   order_number?: string;
 };
 export type DirectBill = {
@@ -100,7 +102,7 @@ type Lists = {
   units: { id: number; name: string }[];
   assets?: { id: number; name: string; booked_to_name: string }[];
 };
-type Row = { key: number; toCome?: boolean; itemName?: string; pick: string; description: string; hsn: string; unit: string; qty: string; rate: string; gst_rate: string; epcg?: string; epcgLabel?: string; epcgSaved?: string; orderLine?: number | null; orderNumber?: string };
+type Row = { key: number; toCome?: boolean; itemName?: string; pick: string; description: string; hsn: string; unit: string; qty: string; rate: string; gst_rate: string; epcg?: string; epcgLabel?: string; epcgSaved?: string; orderLine?: number | null; orderAssetLine?: number | null; orderNumber?: string };
 type EpcgPick = { id: number; label: string; hint: string };
 
 const base = (companyId: number) => `#/companies/${companyId}/purchase-invoices`;
@@ -194,6 +196,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
           epcgLabel: l.epcg_label ?? "",
           epcgSaved: l.epcg_duty_saved ?? "",
           orderLine: l.order_line ?? null,
+          orderAssetLine: l.order_asset_line ?? null,
           orderNumber: l.order_number ?? "",
           // Goods kept in stock billed before they come (2026-12-11): tied to the order line.
           toCome: l.what === "Goods to come",
@@ -255,8 +258,8 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
     const [kind, id] = v.split(":");
     if (kind === "item") {
       const it = lists?.items.find((x) => String(x.id) === id);
-      change(key, { pick: v, hsn: it?.hsn ?? "", unit: it ? String(it.unit) : "", gst_rate: it?.gst_rate ?? "", orderLine: null, orderNumber: "" });
-    } else change(key, { pick: v, orderLine: null, orderNumber: "" });
+      change(key, { pick: v, hsn: it?.hsn ?? "", unit: it ? String(it.unit) : "", gst_rate: it?.gst_rate ?? "", orderLine: null, orderAssetLine: null, orderNumber: "" });
+    } else change(key, { pick: v, orderLine: null, orderAssetLine: null, orderNumber: "" });
   };
   const bookedTo = (r: Row) => {
     const [kind, id] = r.pick.split(":");
@@ -337,6 +340,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
             epcg_line: kind === "asset" && !fc && r.epcg ? Number(r.epcg) : null,
             epcg_duty_saved: kind === "asset" && !fc && r.epcg ? r.epcgSaved || null : null,
             order_line: kind === "item" && r.orderLine ? r.orderLine : null,
+            order_asset_line: kind === "asset" && r.orderAssetLine ? r.orderAssetLine : null,
           };
         }),
       against: againstBody(against),
@@ -587,6 +591,11 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                           {r.orderLine && (
                             <span className="small">
                               <span className="tag">{r.toCome ? "Goods To Come" : "Bill Only"}</span> from Purchase Order {r.orderNumber}
+                            </span>
+                          )}
+                          {r.orderAssetLine && (
+                            <span className="small">
+                              <span className="tag">Fixed Asset</span> from Purchase Order {r.orderNumber}
                             </span>
                           )}
                         </td>

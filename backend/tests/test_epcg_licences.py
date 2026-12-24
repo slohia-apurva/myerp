@@ -203,8 +203,10 @@ def test_an_indian_machine_under_the_licence_and_its_certificate(owner, buyer, w
     a = add(owner, world, plant, name="Carton Erector CE-40", serial_no="CE-1").json()
     url = f"companies/{world['company']}/direct-bills/"
     line = asset_line(a["id"], "4000000", hsn="84224000", what="Carton erector")
-    # The duty saved must be typed.
-    res = call(buyer, "post", url, bill(world, [{**line, "epcg_line": sno}]))
+    # The duty saved must be typed before Submit (a draft made from a purchase
+    # order may wait for it).
+    res = call(buyer, "post", url, bill(world, [{**line, "epcg_line": sno}], bill_no="KE/888",
+                                        total="4720000", submit=True))  # fmt: skip
     assert res.status_code == 400 and "duty saved" in str(res.json())
     line |= {"epcg_line": sno, "epcg_duty_saved": "1040000"}
     made = call(buyer, "post", url, bill(world, [line], bill_no="KE/889", total="4720000",

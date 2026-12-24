@@ -215,14 +215,24 @@ def _po(o):
     receipts = list(
         GoodsReceipt.objects.filter(Q(orders=o) | Q(lines__order_line__order=o)).distinct()
     )
-    invoices = PurchaseInvoice.objects.filter(receipts__in=receipts)
+    # Bills made straight from the order: Bill Only lines and fixed assets.
+    invoices = PurchaseInvoice.objects.filter(
+        Q(receipts__in=receipts)
+        | Q(expense_lines__order_line__order=o)
+        | Q(expense_lines__order_asset_line__order=o)
+    ).distinct()
     return PURCHASE_CHAIN, [
         ("Came From", [("sales_order", [o.sales_order] if o.sales_order_id else [])]),
         (
             "Received and Billed",
             [
                 ("goods_receipt", receipts),
-                ("bill_of_entry", BillOfEntry.objects.filter(receipts__in=receipts).distinct()),
+                (
+                    "bill_of_entry",
+                    BillOfEntry.objects.filter(
+                        Q(receipts__in=receipts) | Q(bills__in=invoices)
+                    ).distinct(),
+                ),
                 ("purchase_invoice", invoices),
             ],
         ),
@@ -294,8 +304,18 @@ def _pi(inv):
 
     base = inv.original if inv.original_id else inv
     receipts = GoodsReceipt.objects.filter(invoices=base)
+    from buying.models import PurchaseOrder
+
     came = [
-        ("purchase_order", _orders_of(receipts)),
+        (
+            "purchase_order",
+            PurchaseOrder.objects.filter(
+                Q(receipts__in=receipts)
+                | Q(lines__receipt_lines__receipt__in=receipts)
+                | Q(lines__bill_lines__invoice=base)
+                | Q(asset_lines__bill_lines__invoice=base)
+            ).distinct(),
+        ),
         ("goods_receipt", receipts),
         ("bill_of_entry", BillOfEntry.objects.filter(receipts__in=receipts).distinct()),
     ]
