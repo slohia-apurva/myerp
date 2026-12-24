@@ -3882,7 +3882,8 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Click "Add rack". The form opens in the same tab. Give the rack a
-            name, for example R1, then click "Save"; the tab closes and the rack
+            "Name", for example R1 ("In Area" and "Notes" sit beside it on the
+            same line), then click "Save"; the tab closes and the rack
             is selected in the list.
           </li>
           <li>
@@ -3891,7 +3892,7 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Click "Add area", give it a name such as Despatch bay and pick what
-            it is used for in "Used for" (Receiving, Storage, Production,
+            it is used for in "Used For" (Receiving, Storage, Production,
             Quality check, Quarantine, Packing, Despatch or Other), then click
             "Save".
           </li>
