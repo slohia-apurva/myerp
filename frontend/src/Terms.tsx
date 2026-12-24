@@ -4,7 +4,7 @@ import { useOpenParam } from "./ErrorNote";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { useExchange } from "./Exchange";
 import { Cells, useColumns, type Column } from "./Columns";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
@@ -13,7 +13,6 @@ import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { ColumnSearch } from "./ColumnSearch";
 import { useOnReturn } from "./Refresh";
 import { useKept } from "./Keep";
-import { Hint } from "./Hint";
 
 /** Terms and conditions: named sets of the terms printed on orders, for purchase or sales. */
 export type TermsSet = {
@@ -315,13 +314,11 @@ function TermsForm(props: {
     >
       <InUseNote lock={t?.lock} />
       <Section title="General" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Name</span>
+        <Fields>
+          <Field name="Name" required>
             <input required autoFocus value={name} placeholder="e.g. Purchase - tea" onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            <span className="req">Type</span>
+          </Field>
+          <Field name="Type" required>
             <Locked on={locked("kind")}>
               <Combobox
                 value={kind}
@@ -332,16 +329,15 @@ function TermsForm(props: {
                 options={TERMS_KINDS.map(([value, label]) => ({ value, label }))}
               />
             </Locked>
-          </label>
-          <label>
-            Notes
+          </Field>
+          <Field name="Notes">
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
       <Section title="Terms">
-        <label className="wide">
-          <span className="req">Terms</span>
+        <Fields>
+          <Field name="Terms" required span={3} top hint={'One term per line. A line ending in ":" prints as a heading over the terms below it.'}>
           <textarea
             required
             rows={14}
@@ -349,8 +345,8 @@ function TermsForm(props: {
             placeholder={"Delivery:\nGoods to reach our store within the delivery date.\nInvoices:\nOriginal bills to come with the material."}
             onChange={(e) => setText(e.target.value)}
           />
-          <Hint>One term per line. A line ending in ":" prints as a heading over the terms below it.</Hint>
-        </label>
+          </Field>
+        </Fields>
       </Section>
       <Section title="Default For">
         <p className="small">
