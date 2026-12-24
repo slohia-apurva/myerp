@@ -4,7 +4,7 @@ import { useOpenParam, ErrorNote } from "./ErrorNote";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { useExchange } from "./Exchange";
 import { Cells, useColumns, type Column } from "./Columns";
 import { ActionCells, ActionHeads } from "./RowActions";
@@ -366,35 +366,30 @@ function ListForm(props: {
       share={l ? { type: "quality_check_list", id: l.id, master: true } : undefined}
     >
       <Section title="Details" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Name</span>
+        <Fields>
+          <Field name="Name" required span={2}>
             <input required autoFocus value={name} placeholder="e.g. Raw Tea Receiving" onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            Packages To Open
-            <Combobox value={rule} onChange={setRule} options={SAMPLE_RULES.map(([value, label]) => ({ value, label }))} />
-          </label>
-          {(rule === "fixed" || rule === "percent") && (
-            <label>
-              <span className="req">{rule === "fixed" ? "Number Of Packages" : "Share (%)"}</span>
-              <input required className="num" inputMode="decimal" value={ruleValue} onChange={(e) => setRuleValue(e.target.value)} />
-            </label>
-          )}
-          <label>
-            Checked By (Role)
+          </Field>
+          <Field name="Checked By" hint="The role that does these checks.">
             <Combobox
               value={role}
               onChange={setRole}
               empty="Anyone with Quality rights"
               options={roles.filter((r) => r.is_active || String(r.id) === role).map((r) => ({ value: String(r.id), label: r.name }))}
             />
-          </label>
-          <label>
-            Notes
+          </Field>
+          <Field name="Packages" hint="How many packages of a receipt to open for the checks.">
+            <Combobox value={rule} onChange={setRule} options={SAMPLE_RULES.map(([value, label]) => ({ value, label }))} />
+          </Field>
+          {(rule === "fixed" || rule === "percent") && (
+            <Field name={rule === "fixed" ? "How Many" : "Share %"} required short>
+              <input required className="num" inputMode="decimal" value={ruleValue} onChange={(e) => setRuleValue(e.target.value)} />
+            </Field>
+          )}
+          <Field name="Notes" span={3}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
       <Section title="Checks">
         <table className="grid">
