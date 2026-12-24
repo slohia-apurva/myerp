@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 
 from accounts.models import Role
-from core.models import Batch, Branch, Brand, Item, WarehouseLocation
+from core.models import Batch, Branch, Brand, Certification, Item, Origin, WarehouseLocation
 from tenancy.context import use_tenant
 from tests.test_goods_receipts import (  # noqa: F401  (fixtures)
     box_line,
@@ -155,6 +155,26 @@ def test_summary_lines_carry_item_group_and_brand(store, grn, received, alpha): 
     got = {(r["item_name"], r["item_group"], r["brand"]) for r in lines}
     assert ("CTC Tea", group, "Apurvam") in got
     assert all("item_group" in r and "brand" in r for r in lines)
+
+
+def test_summary_picks_items_by_origin_and_certification(store, grn, received, alpha):  # noqa: F811
+    # "Origin" and "Certification" pickers (Sidharth, 2026-12-24).
+    with use_tenant(alpha):
+        tea = Item.objects.get(name="CTC Tea")
+        assam = Origin.objects.create(name="Assam")
+        tea.origin = assam
+        tea.save(update_fields=["origin"])
+        fair = Certification.objects.get(name="Fairtrade")
+        tea.certifications.add(fair)
+        eu = Certification.objects.get(name="EU Organic").pk
+    lines = summary(store, grn).json()["lines"]
+    assert {(r["item_name"], r["origin"]) for r in lines} >= {("CTC Tea", "Assam")}
+    by_origin = summary(store, grn, origin=assam.pk).json()
+    assert {r["item_name"] for r in by_origin["lines"]} == {"CTC Tea"}
+    assert by_origin["total_value"] == "156000.00"
+    by_cert = summary(store, grn, certification=fair.pk).json()["lines"]
+    assert {r["item_name"] for r in by_cert} == {"CTC Tea"}
+    assert summary(store, grn, certification=eu).json()["lines"] == []
 
 
 def test_summary_quantity_opens_the_ledger_of_its_batch_and_bin(store, grn, received):  # noqa: F811

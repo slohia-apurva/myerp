@@ -10,6 +10,7 @@ import { ErrorNote } from "./ErrorNote";
 import { usePrintMenu, type MenuItem, type PrintSheet } from "./Exchange";
 import { Fold, openTab } from "./Master";
 import { useKept } from "./Keep";
+import { useNamedList } from "./NameList";
 import { useScheduleEmail } from "./ReportSchedules";
 import { FoldAll } from "./FoldAll";
 
@@ -22,7 +23,7 @@ type ItemRow = { id: number; name: string; item_number: string; maintain_stock?:
 
 /** Who keeps stock aside today: a manufacturing order or a sales pick list (preview 13). */
 type Holder = { label: string; page: string; id: number; qty: string; bags: number };
-type SummaryLine = { item: number; item_number: string; item_name: string; item_group: string; brand: string; batch: string; batch_id: number | null; warehouse: string; bin: string; branch_id: number; location_id: number; unit: string; qty: string; held: string; free: string; held_for: Holder[]; rate: string; value: string; company_id: number; company_abbr?: string };
+type SummaryLine = { item: number; item_number: string; item_name: string; item_group: string; brand: string; origin?: string; batch: string; batch_id: number | null; warehouse: string; bin: string; branch_id: number; location_id: number; unit: string; qty: string; held: string; free: string; held_for: Holder[]; rate: string; value: string; company_id: number; company_abbr?: string };
 type Summary = { company_name: string; all_companies?: boolean; as_on: string; holds: boolean; lines: SummaryLine[]; total_value: string };
 
 type Entry = { type: string; type_label: string; id: number; number: string; page: string };
@@ -190,16 +191,24 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
   useEffect(() => {
     api<{ id: number; name: string }[]>("v1/companies/").then(setCompanies, () => setCompanies([]));
   }, []);
+  // Only the items of one origin, or with one certification ticked (Sidharth, 2026-12-24).
+  const [origin, setOrigin] = useKept("Reports.StockSummary.origin", "");
+  const [certification, setCertification] = useKept("Reports.StockSummary.certification", "");
+  const { rows: origins } = useNamedList("origins");
+  const { rows: certifications } = useNamedList("certifications");
+  const nameOf = (list: { id: number; name: string }[], id: string) => list.find((x) => String(x.id) === id)?.name ?? "";
   useEffect(() => {
     const params = new URLSearchParams({ as_on: asOn });
     if (item) params.set("item", item);
     if (allCompanies) params.set("companies", "all");
+    if (origin) params.set("origin", origin);
+    if (certification) params.set("certification", certification);
     setError("");
     api<Summary>(`v1/companies/${companyId}/stock-summary/?${params}`).then(
       (d) => setData({ ...d, lines: d.lines.map((r) => (r.company_abbr ? { ...r, warehouse: `${r.company_abbr} · ${r.warehouse}` } : r)) }),
       setError,
     );
-  }, [companyId, asOn, item, allCompanies]);
+  }, [companyId, asOn, item, allCompanies, origin, certification]);
   const companyChoices = useMemo(() => [{ value: "all", label: "All Companies" }, ...companies.map((c) => ({ value: String(c.id), label: c.name }))], [companies]);
   const pickCompany = (v: string) => {
     if (v === "all") return setAllCompanies(true);
@@ -319,6 +328,17 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
       text: (g) => g.first.brand,
       out: (g) => g.first.brand,
       outLine: (g) => g.first.brand,
+      foot: () => "",
+    },
+    {
+      key: "origin",
+      label: "Origin",
+      standard: true,
+      cell: (g) => g.first.origin ?? "",
+      line: () => null,
+      text: (g) => g.first.origin ?? "",
+      out: (g) => g.first.origin ?? "",
+      outLine: (g) => g.first.origin ?? "",
       foot: () => "",
     },
     lineColumn("batch", "Batch", (g) => many(new Set(g.lines.map((r) => r.batch)).size, "batch", "batches"), (r) => <BatchLink id={r.batch_id} number={r.batch} />),
@@ -504,7 +524,15 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
     }
     return [sheet(cols, rows, { bold })];
   };
-  const scope = [data?.company_name, `As on ${dmy(asOn)}`, withLines ? "Batches and Bins" : ""].filter(Boolean).join(" · ");
+  const scope = [
+    data?.company_name,
+    `As on ${dmy(asOn)}`,
+    origin && `Origin ${nameOf(origins, origin)}`,
+    certification && nameOf(certifications, certification),
+    withLines ? "Batches and Bins" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const searched = shown
     .map((c) => (typedOf(c.key) ? `${c.label} "${typedOf(c.key)}"` : ""))
     .filter(Boolean)
@@ -529,15 +557,29 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
   // "Schedule Email…": every item (column searches are not kept), with a moving "as on" date
   // (Sidharth, 2026-12-06), with or without the batch lines as the tick says.
   const scheduleParams = useMemo(
-    (): Record<string, string> => ({ ...(item ? { item } : {}), ...(allCompanies ? { companies: "all" } : {}), lines: withLines ? "batches" : "items" }),
-    [item, withLines, allCompanies],
+    (): Record<string, string> => ({
+      ...(item ? { item } : {}),
+      ...(allCompanies ? { companies: "all" } : {}),
+      ...(origin ? { origin } : {}),
+      ...(certification ? { certification } : {}),
+      lines: withLines ? "batches" : "items",
+    }),
+    [item, withLines, allCompanies, origin, certification],
   );
   const schedule = useScheduleEmail({
     report: "stock-summary",
     title: "Stock Summary",
     company: companyId,
     params: scheduleParams,
-    settings: [allCompanies ? "All Companies" : "", item ? "One item only" : "All items", withLines ? "with batches and bins" : "one line per item"].filter(Boolean).join(", "),
+    settings: [
+      allCompanies ? "All Companies" : "",
+      item ? "One item only" : "All items",
+      origin && `Origin ${nameOf(origins, origin)}`,
+      certification && nameOf(certifications, certification),
+      withLines ? "with batches and bins" : "one line per item",
+    ]
+      .filter(Boolean)
+      .join(", "),
   });
   const menuItems: MenuItem[] = [
     { label: "Print All", onClick: printAll.items[0].onClick, detail: count(groups.length) },
@@ -575,6 +617,26 @@ export function StockSummaryPage({ companyId }: { companyId: number }) {
               <Combobox options={companyChoices} value={allCompanies ? "all" : String(companyId)} onChange={pickCompany} ariaLabel="Company" />
             </label>
           )}
+          <label>
+            Origin
+            <Combobox
+              ariaLabel="Origin"
+              empty="All Origins"
+              value={origin}
+              options={origins.filter((o) => o.is_active || String(o.id) === origin).map((o) => ({ value: String(o.id), label: o.name }))}
+              onChange={setOrigin}
+            />
+          </label>
+          <label>
+            Certification
+            <Combobox
+              ariaLabel="Certification"
+              empty="All Certifications"
+              value={certification}
+              options={certifications.filter((c) => c.is_active || String(c.id) === certification).map((c) => ({ value: String(c.id), label: c.name }))}
+              onChange={setCertification}
+            />
+          </label>
           <label>
             As On
             <input type="date" value={asOn} max="9999-12-31" onChange={(e) => setAsOn(e.target.value || today())} />
