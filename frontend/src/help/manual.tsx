@@ -2849,8 +2849,9 @@ export const MANUAL: Chapter[] = [
           <li>
             Click "Add batch". The form opens in the same tab. Pick the "Item"
             (only items that track batches are listed) and give the "Batch No".
-            If you like, add the "Supplier's Batch No", "Mfg Date", "Expiry" and
-            "Notes".
+            If you like, add the "Supplier Batch" (the supplier's own batch
+            number), "Mfg Date", "Expiry" and "Notes". Each field's name is on
+            the left of its box.
           </li>
           <li>
             Leave "Expiry" blank to have it worked out: the mfg date plus the
