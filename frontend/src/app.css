@@ -7959,3 +7959,9 @@ div.lf > .lf-name {
   display: block;
   margin-top: 2px;
 }
+
+/* Item form: room between a box's fields or ticks and the titled box under them. */
+#item-form .lf-grid,
+#item-form .item-fields:has(> .item-switches) {
+  margin-bottom: 12px;
+}

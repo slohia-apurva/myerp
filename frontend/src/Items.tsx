@@ -32,7 +32,6 @@ import { ShareWith } from "./ShareWith";
 import { STOCK_COST } from "./StockCost";
 import { setupFixHref, type SetupFix } from "./SetupFix";
 import { FoldAll, FoldAllBoxes, useSectionsOpen } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Items: one catalogue for every company in the group, each item with its chain of units. */
 export type ItemUnit = {
@@ -2004,41 +2003,55 @@ function ItemForm(props: {
         {it && it.maintain_stock && props.companyId && <ItemInventory companyId={props.companyId} itemId={it.id} open={false} />}
         <ItemFold k="purchase" tab={sections} folds={folds} off={offWhy.purchase}>
           <Section>
-            <div className="item-fields">
-              <div className="item-cols wide by-row">
-                <label>
-                  Preferred Supplier
-                  <Combobox
-                    value={supplier}
-                    onChange={setSupplier}
-                    empty="None"
-                    placeholder="Type to search suppliers…"
-                    create={newSupplier}
-                    onType={typeSupplier}
-                    options={suppliers.map((x) => ({ value: String(x.id), label: x.vendor_number ? `${x.name} (${x.vendor_number})` : x.name }))}
-                  />
-                  <Hint>The stock check buys a shortage from this supplier, at its Supplier Prices.</Hint>
-                </label>
-                <label>
-                  Lead Time In Days
-                  <input className="num" inputMode="numeric" value={leadTime} onChange={(e) => setLeadTime(e.target.value)} />
-                  <Hint>The supplier's delivery time.</Hint>
-                </label>
-                <label>
-                  Default Purchase Unit
-                  <Combobox value={buyUnit} onChange={setBuyUnit} empty="Same as the stock unit" options={unitChoices} />
-                </label>
-                <label>
-                  TDS Section
-                  <TdsSectionPicker value={tdsSection} onChange={setTdsSection} empty={type === "service" ? "None" : "None: 194Q when the company deducts it"} />
-                  <Hint>e.g. 194C for an Annual Maintenance (AMC). Goods usually leave it empty.</Hint>
-                </label>
-              </div>
-              <label className="wide">
-                Purchase Description
+            <Fields>
+              <Field name="Supplier" span={2} hint="Preferred Supplier. The stock check buys a shortage from this supplier, at its Supplier Prices.">
+                <Combobox
+                  value={supplier}
+                  onChange={setSupplier}
+                  empty="None"
+                  placeholder="Type to search suppliers…"
+                  create={newSupplier}
+                  onType={typeSupplier}
+                  options={suppliers.map((x) => ({ value: String(x.id), label: x.vendor_number ? `${x.name} (${x.vendor_number})` : x.name }))}
+                />
+              </Field>
+              <Field name="Lead Time" short hint="The supplier's delivery time, in days.">
+                <input className="num" inputMode="numeric" value={leadTime} onChange={(e) => setLeadTime(e.target.value)} />
+              </Field>
+              <Field name="Buy Unit" hint="The unit purchase orders start in.">
+                <Combobox value={buyUnit} onChange={setBuyUnit} empty="Same as the stock unit" options={unitChoices} />
+              </Field>
+              <Field name="TDS Section" span={2} hint="e.g. 194C for an Annual Maintenance (AMC). Goods usually leave it empty.">
+                <TdsSectionPicker value={tdsSection} onChange={setTdsSection} empty={type === "service" ? "None" : "None: 194Q when the company deducts it"} />
+              </Field>
+              {type === "service" && (
+                <>
+                  <Field
+                    name="Reverse Charge"
+                    span={2}
+                    hint="Whether we pay this service's GST to the government instead of the supplier: goods transport (unless the transporter charges GST himself), legal fees, security services from a non-company, services bought from abroad."
+                  >
+                    <Combobox value={reverseCharge} onChange={setReverseCharge} empty="No" options={REVERSE_CHARGES.filter(([v]) => v).map(([value, label]) => ({ value, label }))} />
+                  </Field>
+                  {reverseCharge && (
+                    <Field name="Input Credit" hint="Reverse charge input credit. When it cannot be claimed, the GST paid is added to the expense.">
+                      <Combobox
+                        value={rcmCredit}
+                        onChange={setRcmCredit}
+                        options={[
+                          { value: "yes", label: "Can be claimed" },
+                          { value: "no", label: "Cannot be claimed (add to cost)" },
+                        ]}
+                      />
+                    </Field>
+                  )}
+                </>
+              )}
+              <Field name="Description" span={3} top hint="The wording suppliers see for this item on purchase orders. Plain text: on print it shows smaller, under the item name.">
                 <textarea rows={5} maxLength={5000} value={buyText} onChange={(e) => setBuyText(e.target.value)} />
-                <Hint>The wording suppliers see for this item on purchase orders. Plain text: on print it shows smaller, under the item name.</Hint>
-              </label>
+              </Field>
+            </Fields>
+            <div className="item-fields">
               <div className="item-switches wide">
                 <label className="check">
                   <input type="checkbox" checked={noPurchaserCommission} onChange={(e) => setNoPurchaserCommission(e.target.checked)} />
@@ -2057,32 +2070,6 @@ function ItemForm(props: {
                   </label>
                 )}
               </div>
-              {type === "service" && (
-                <div className="item-cols wide by-row">
-                    <label>
-                      Reverse Charge
-                      <Combobox value={reverseCharge} onChange={setReverseCharge} empty="No" options={REVERSE_CHARGES.filter(([v]) => v).map(([value, label]) => ({ value, label }))} />
-                      <Hint>
-                        Whether we pay this service's GST to the government instead of the supplier: goods transport (unless the transporter charges GST himself),
-                        legal fees, security services from a non-company, services bought from abroad.
-                      </Hint>
-                    </label>
-                    {reverseCharge && (
-                      <label>
-                        Reverse Charge Input Credit
-                        <Combobox
-                          value={rcmCredit}
-                          onChange={setRcmCredit}
-                          options={[
-                            { value: "yes", label: "Can be claimed" },
-                            { value: "no", label: "Cannot be claimed (add to cost)" },
-                          ]}
-                        />
-                        <Hint>When it cannot be claimed, the GST paid is added to the expense.</Hint>
-                      </label>
-                    )}
-                </div>
-              )}
             </div>
           </Section>
           <Section title="Supplier Names">
@@ -2117,8 +2104,8 @@ function ItemForm(props: {
                 </tbody>
               </table>
             )}
-            <label>
-              Add Supplier
+            <Fields>
+            <Field name="Add Supplier" span={2}>
               <Combobox
                 value=""
                 placeholder="Type to search suppliers…"
@@ -2133,7 +2120,8 @@ function ItemForm(props: {
                   if (id) setNames([...names, { party: id, name: "", code: "" }]);
                 }}
               />
-            </label>
+            </Field>
+            </Fields>
           </Section>
           <Section title="Supplier Prices">
               {props.copyOf ? (
@@ -2157,23 +2145,18 @@ function ItemForm(props: {
         </ItemFold>
         <ItemFold k="sales" tab={sections} folds={folds} off={offWhy.sales}>
           <Section>
-            <div className="item-fields">
-              <div className="item-cols wide">
-                <label>
-                  Default Sales Unit
-                  <Combobox value={salesUnit} onChange={setSalesUnit} empty="Same as the stock unit" options={unitChoices} />
-                </label>
-              </div>
-              <label className="wide">
-                Sales Description
+            <Fields>
+              <Field name="Sales Unit" hint="The unit sales orders start in.">
+                <Combobox value={salesUnit} onChange={setSalesUnit} empty="Same as the stock unit" options={unitChoices} />
+              </Field>
+              <Field name="Description" span={3} top hint="The wording customers see for this item on quotations, orders and sales bills. Plain text: on print it shows smaller, under the item name.">
                 <textarea rows={5} maxLength={5000} value={salesText} onChange={(e) => setSalesText(e.target.value)} />
-                <Hint>The wording customers see for this item on quotations, orders and sales bills. Plain text: on print it shows smaller, under the item name.</Hint>
-              </label>
-              <label className="wide">
-                Export Description
+              </Field>
+              <Field name="Export Text" span={3} top hint={'Export Description: the wording for customs on export invoices and packing lists, e.g. "Indian Black Tea (Assam CTC) in 2 g paper tubes". Blank: the sales name.'}>
                 <textarea rows={2} maxLength={5000} value={exportText} onChange={(e) => setExportText(e.target.value)} />
-                <Hint>The wording for customs on export invoices and packing lists, e.g. "Indian Black Tea (Assam CTC) in 2 g paper tubes". Blank: the sales name.</Hint>
-              </label>
+              </Field>
+            </Fields>
+            <div className="item-fields">
               <div className="item-switches wide">
                 <label className="check">
                   <input type="checkbox" checked={offerAll} onChange={(e) => setOfferAll(e.target.checked)} />
@@ -2198,56 +2181,47 @@ function ItemForm(props: {
           </Section>
         {requestType !== "customer_provided" && (
           <Section title="Stock Owner">
-            <div className="item-fields">
-              <div className="item-cols wide">
-                <label>
-                  Stock Report Customer
-                  <Combobox
-                    value={reportTo}
-                    onChange={setReportTo}
-                    empty="None: our own item"
-                    placeholder="Type to search customers…"
-                    create={newCustomer}
-                    onType={typeReportCustomer}
-                    options={reportCustomers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
-                  />
-                  <Hint>The customer this item is packed for (white label). Their "Customer Item Stock Report" lists it. Nothing in buying, costing or sales changes.</Hint>
-                </label>
-              </div>
-            </div>
+            <Fields>
+              <Field name="Report To" span={2} hint={'Stock Report Customer: the customer this item is packed for (white label). Their "Customer Item Stock Report" lists it. Nothing in buying, costing or sales changes.'}>
+                <Combobox
+                  value={reportTo}
+                  onChange={setReportTo}
+                  empty="None: our own item"
+                  placeholder="Type to search customers…"
+                  create={newCustomer}
+                  onType={typeReportCustomer}
+                  options={reportCustomers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
+                />
+              </Field>
+            </Fields>
           </Section>
         )}
           {requestType === "purchase_customer" && (
             <Section title="Sale And CA Stock">
-              <div className="item-fields">
-                <div className="item-cols wide">
-                  <label>
-                    <span className="req">Customer's Own Item (CA Item)</span>
-                    <Combobox
-                      ariaLabel="Customer's Own Item (CA Item)"
-                      value={heldAs}
-                      onChange={setHeldAs}
-                      placeholder="Type to search the customers' own items…"
-                      onType={typeTheirItem}
-                      options={theirItems.map((x) => ({
-                        value: String(x.id),
-                        label: `${x.name} · ${x.item_number}`,
-                        hint: x.customer_name ?? undefined,
-                      }))}
-                    />
-                    <Hint>
-                      We buy this item for the customer, bill it and keep their share at our factory as their own stock (CA Stock). Pick their own item (Main Fulfilment "Customer Provided", same stock unit). Anything bought over the order stays our own stock for later sale. Bag labels and prints show both codes.
-                    </Hint>
-                  </label>
-                </div>
-                <div className="item-cols wide">
-                  <label>
-                    Customer
-                    <input readOnly disabled value={heldAs ? (theirItems.find((x) => String(x.id) === heldAs)?.customer_name ?? from?.customer_item_customer ?? "") : ""} />
-                    <Hint>Comes from the CA Item.</Hint>
-                  </label>
-                </div>
-              </div>
+              <Fields>
+                <Field
+                  name="CA Item"
+                  required
+                  span={2}
+                  hint={'The customer\'s own item. We buy this item for the customer, bill it and keep their share at our factory as their own stock (CA Stock). Pick their own item (Main Fulfilment "Customer Provided", same stock unit). Anything bought over the order stays our own stock for later sale. Bag labels and prints show both codes.'}
+                >
+                  <Combobox
+                    ariaLabel="Customer's Own Item (CA Item)"
+                    value={heldAs}
+                    onChange={setHeldAs}
+                    placeholder="Type to search the customers' own items…"
+                    onType={typeTheirItem}
+                    options={theirItems.map((x) => ({
+                      value: String(x.id),
+                      label: `${x.name} · ${x.item_number}`,
+                      hint: x.customer_name ?? undefined,
+                    }))}
+                  />
+                </Field>
+                <Field name="Customer" hint="Comes from the CA Item.">
+                  <input readOnly disabled value={heldAs ? (theirItems.find((x) => String(x.id) === heldAs)?.customer_name ?? from?.customer_item_customer ?? "") : ""} />
+                </Field>
+              </Fields>
             </Section>
           )}
           <Section title="Customer Names">
@@ -2282,8 +2256,8 @@ function ItemForm(props: {
                 </tbody>
               </table>
             )}
-            <label>
-              Add Customer
+            <Fields>
+            <Field name="Add Customer" span={2}>
               <Combobox
                 value=""
                 placeholder="Type to search customers…"
@@ -2298,7 +2272,8 @@ function ItemForm(props: {
                   if (id) setNames([...names, { party: id, name: "", code: "" }]);
                 }}
               />
-            </label>
+            </Field>
+            </Fields>
           </Section>
           <Section title="Customer Prices">
               {!it || custPrices === null ? (
@@ -2318,18 +2293,14 @@ function ItemForm(props: {
         <ItemFold k="manufacturing" tab={sections} folds={folds} off={offWhy.manufacturing}>
           <Section title="Pack Details">
             <p className="small">Printed on the Work Order.</p>
-            <div className="item-cols wide">
-              <label>
-                Batch No
+            <Fields>
+              <Field name="Batch No">
                 <input maxLength={60} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} />
-              </label>
-              <label>
-                Best Before
+              </Field>
+              <Field name="Best Before" short hint="Counted from the manufacturing date.">
                 <input className="num" inputMode="numeric" value={bestBefore} onChange={(e) => setBestBefore(e.target.value)} />
-                <Hint>Counted from the manufacturing date.</Hint>
-              </label>
-              <label>
-                Best Before In
+              </Field>
+              <Field name="In" short>
                 <Combobox
                   value={bestBeforeUnit}
                   onChange={setBestBeforeUnit}
@@ -2338,43 +2309,34 @@ function ItemForm(props: {
                     { value: "months", label: "Months" },
                   ]}
                 />
-              </label>
-              <label>
-                MRP (₹)
+              </Field>
+              <Field name="MRP ₹" short>
                 <input className="num" inputMode="decimal" value={mrp} onChange={(e) => setMrp(e.target.value)} />
-              </label>
-              <label>
-                USP
+              </Field>
+              <Field name="USP" short hint="Unit Selling Price, printed as typed.">
                 <input maxLength={60} placeholder="Rs. 1.65/g" value={usp} onChange={(e) => setUsp(e.target.value)} />
-                <Hint>Unit Selling Price, printed as typed.</Hint>
-              </label>
-              <label>
-                Retention Sample Qty
+              </Field>
+              <Field name="Retention" short hint="Retention sample qty, in the default unit. A Manufacturing Order made for a shortage adds it when the item has no Max Stock or Min Order Qty.">
                 <input className="num" inputMode="decimal" value={retention} onChange={(e) => setRetention(e.target.value)} />
-                <Hint>In the default unit. A Manufacturing Order made for a shortage adds it when the item has no Max Stock or Min Order Qty.</Hint>
-              </label>
-            </div>
+              </Field>
+            </Fields>
           </Section>
           {it ? <ItemBoms item={it.id} canEdit /> : <p className="small">Save the item first; then make its Bill Of Materials.</p>}
         </ItemFold>
         <ItemFold k="customer-provided" tab={sections} folds={folds} off={offWhy.cp}>
           <Section>
-            <div className="item-fields">
-              <div className="item-cols wide">
-                  <label>
-                    <span className="req">Customer</span>
-                    <Combobox
-                      value={owner}
-                      onChange={setOwner}
-                      placeholder="Type to search customers…"
-                      create={newCustomer}
-                    onType={typeCustomer}
-                      options={customers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
-                    />
-                    <Hint>Whose goods these are: counted, never valued. Every BOM, Manufacturing Order and Stock Receipt or Delivery takes the customer from here.</Hint>
-                  </label>
-              </div>
-            </div>
+            <Fields>
+              <Field name="Customer" required span={2} hint="Whose goods these are: counted, never valued. Every BOM, Manufacturing Order and Stock Receipt or Delivery takes the customer from here.">
+                <Combobox
+                  value={owner}
+                  onChange={setOwner}
+                  placeholder="Type to search customers…"
+                  create={newCustomer}
+                  onType={typeCustomer}
+                  options={customers.map((x) => ({ value: String(x.id), label: x.customer_number ? `${x.name} (${x.customer_number})` : x.name }))}
+                />
+              </Field>
+            </Fields>
           </Section>
         </ItemFold>
         <ItemFold k="gst" tab={sections} folds={folds}>
@@ -2482,8 +2444,7 @@ function ItemForm(props: {
                 Quality Check on Receipt
               </label>
               {qc && (
-                <label>
-                  Check List
+                <Field name="Check List" span={2} hint="Leave empty to use the Item Group's list; pick one to use the item's own (Masters › Quality Check Lists).">
                   {props.owner ? (
                     <Combobox
                       value={qcList}
@@ -2494,8 +2455,7 @@ function ItemForm(props: {
                   ) : (
                     <input readOnly value={from?.qc_check_list_name || (groupCheckList ? `From Item Group: ${groupCheckList}` : "None set yet")} />
                   )}
-                  <Hint>Leave empty to use the Item Group's list; pick one to use the item's own (Masters › Quality Check Lists).</Hint>
-                </label>
+                </Field>
               )}
               <p className="small">
                 "Track Batches" asks for the batch number and expiry on every receipt and issue. "Quality Check on Receipt" keeps new batches in
@@ -2504,13 +2464,11 @@ function ItemForm(props: {
             </div>
           </Section>
           <Section title="Planning">
-            <div className="item-cols wide">
-              <label>
-                Minimum Order Qty
+            <Fields>
+              <Field name="Min Order" short hint="Minimum Order Qty. Suggested purchases and manufacturing orders are rounded up to this. In the item's default unit.">
                 <input className="num" inputMode="decimal" value={minOrder} onChange={(e) => setMinOrder(e.target.value)} />
-                <Hint>Suggested purchases and manufacturing orders are rounded up to this. In the item's default unit.</Hint>
-              </label>
-            </div>
+              </Field>
+            </Fields>
           </Section>
           <Section title="By Branch">
             {!stocked ? (
@@ -2568,9 +2526,8 @@ function ItemForm(props: {
                   return (
                     <div className="address-card unit-edit">
                       <h4>{planBackup ? "Edit Branch" : "Add Branch"}</h4>
-                      <div className="row">
-                        <label>
-                          <span className="req">Branch</span>
+                      <Fields>
+                        <Field name="Branch" required>
                           <Combobox
                             required
                             value={p.branch}
@@ -2580,9 +2537,8 @@ function ItemForm(props: {
                               .filter((b) => (b.is_active || String(b.id) === p.branch) && !plans.some((q, j) => j !== k && q.branch === String(b.id)))
                               .map((b) => ({ value: String(b.id), label: branchLabel(b) }))}
                           />
-                        </label>
-                        <label>
-                          <span className="req">Fulfilment</span>
+                        </Field>
+                        <Field name="Fulfilment" required>
                           <Combobox
                             required
                             value={p.fulfilment}
@@ -2590,10 +2546,9 @@ function ItemForm(props: {
                             onChange={(v) => setPlan(k, { fulfilment: v })}
                             options={FULFILMENTS.map(([value, label]) => ({ value, label }))}
                           />
-                        </label>
+                        </Field>
                         {p.fulfilment === "transfer" && (
-                          <label>
-                            <span className="req">Transfer From</span>
+                          <Field name="Transfer From" required>
                             <Combobox
                               required
                               value={p.transfer_from}
@@ -2603,25 +2558,20 @@ function ItemForm(props: {
                                 .filter((b) => b.company === company && String(b.id) !== p.branch && (b.is_active || String(b.id) === p.transfer_from))
                                 .map((b) => ({ value: String(b.id), label: b.name }))}
                             />
-                          </label>
+                          </Field>
                         )}
-                      </div>
-                      <div className="row">
-                        <label>
-                          <span className="req">Safety Stock</span>
+                        <Field name="Safety Stock" required short>
                           <input required className="num" inputMode="decimal" aria-label="Safety stock" value={p.safety_qty} onChange={(e) => setPlan(k, { safety_qty: e.target.value })} />
-                        </label>
-                        <label>
-                          Max Stock
+                        </Field>
+                        <Field name="Max Stock" short>
                           <input className="num" inputMode="decimal" aria-label="Max stock" value={p.order_up_to} onChange={(e) => setPlan(k, { order_up_to: e.target.value })} />
-                        </label>
+                        </Field>
                         {p.fulfilment === "transfer" && (
-                          <label>
-                            Transfer Days
+                          <Field name="Transfer Days">
                             <input className="num" inputMode="numeric" aria-label="Transfer days" value={p.transfer_days} onChange={(e) => setPlan(k, { transfer_days: e.target.value })} />
-                          </label>
+                          </Field>
                         )}
-                      </div>
+                      </Fields>
                       <ErrorNote error={planError} />
                       <div className="buttons">
                         <button type="button" onClick={finishPlanEdit}>
@@ -2727,9 +2677,8 @@ function ItemForm(props: {
               <div className="address-card unit-edit">
                 <h4>{editBackup ? `Edit Unit${r.unit ? `: ${unitName(r.unit)}` : ""}` : "Add Unit"}</h4>
                   <Locked on={!!editBackup && unitKept(editBackup.unit)}>
-                  <div className="row">
-                    <label>
-                      <span className="req">Unit</span>
+                  <Fields>
+                    <Field name="Unit" required>
                       <Combobox
                         required
                         value={r.unit}
@@ -2741,16 +2690,14 @@ function ItemForm(props: {
                           setRow(i, { unit: v, whole_numbers: picked ? picked.whole_numbers : true });
                         }}
                       />
-                    </label>
+                    </Field>
                     {!isStock && (
-                      <label>
-                        <span className="req">Contains how many</span>
+                      <Field name="Contains" required short>
                         <input required inputMode="decimal" value={r.contains_qty} onChange={(e) => setRow(i, { contains_qty: e.target.value })} />
-                      </label>
+                      </Field>
                     )}
                     {!isStock && (
-                      <label>
-                        <span className="req">Of</span>
+                      <Field name="Of" required>
                         <Combobox
                           required
                           value={r.contains_unit}
@@ -2760,9 +2707,9 @@ function ItemForm(props: {
                             .filter((id, k, all) => id && id !== r.unit && all.indexOf(id) === k)
                             .map((id) => ({ value: id, label: unitName(id) }))}
                         />
-                      </label>
+                      </Field>
                     )}
-                  </div>
+                  </Fields>
                   </Locked>
                   <p className="small">
                     {isStock
@@ -2771,34 +2718,28 @@ function ItemForm(props: {
                         ? `One ${unitName(r.unit)} = ${Number(fac.get(r.unit)!.toFixed(6))} ${stockName || "stock units"}`
                         : "Fill in how many of which unit it contains."}
                   </p>
-                  <div className="row">
+                  <Fields>
                     {(
                       [
-                        ["length_cm", "Length (cm)"],
-                        ["breadth_cm", "Breadth (cm)"],
-                        ["height_cm", "Height (cm)"],
+                        ["length_cm", "Length cm"],
+                        ["breadth_cm", "Breadth cm"],
+                        ["height_cm", "Height cm"],
                       ] as const
                     ).map(([k, label]) => (
-                      <label key={k}>
-                        {label}
+                      <Field key={k} name={label} short>
                         <input inputMode="decimal" value={r[k]} onChange={(e) => setRow(i, { [k]: e.target.value })} />
-                      </label>
+                      </Field>
                     ))}
-                  </div>
-                  <div className="row">
-                    <label>
-                      Net weight (kg)
+                    <Field name="Net Kg" short>
                       <input inputMode="decimal" value={r.net_kg} onChange={(e) => setRow(i, { net_kg: e.target.value })} />
-                    </label>
-                    <label>
-                      Gross weight (kg)
+                    </Field>
+                    <Field name="Gross Kg" short>
                       <input inputMode="decimal" value={r.gross_kg} onChange={(e) => setRow(i, { gross_kg: e.target.value })} />
-                    </label>
-                    <label>
-                      Barcode
+                    </Field>
+                    <Field name="Barcode">
                       <input value={r.barcode} maxLength={30} onChange={(e) => setRow(i, { barcode: e.target.value })} />
-                    </label>
-                  </div>
+                    </Field>
+                  </Fields>
                   <div className="checks">
                     <label className="check">
                       <input type="checkbox" checked={r.whole_numbers} onChange={(e) => setRow(i, { whole_numbers: e.target.checked })} />
