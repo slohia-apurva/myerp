@@ -398,6 +398,16 @@ urlpatterns = [
         name="certification",
     ),
     path(
+        "certification-bodies/",
+        item_labels.certification_bodies.list_view.as_view(),
+        name="certification-bodies",
+    ),
+    path(
+        "certification-bodies/<int:pk>/",
+        item_labels.certification_bodies.detail_view.as_view(),
+        name="certification-body",
+    ),
+    path(
         "quality-check-lists/",
         quality_api.CheckListListView.as_view(),
         name="quality-check-lists",

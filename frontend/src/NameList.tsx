@@ -15,7 +15,7 @@ import { useKept } from "./Keep";
 /** A plain list of names shared by every company in the group, that items pick from: Origins and
  * Certifications (Sidharth, 2026-12-24). Works as Brands do: list with details on the right,
  * Add/Edit/Duplicate in the same tab, never deleted, only disabled. */
-export type NamedRecord = { id: number; name: string; notes: string; is_active: boolean; item_count: number };
+export type NamedRecord = { id: number; name: string; notes: string; is_active: boolean; item_count: number; needs_tc?: boolean };
 
 type ListKind = {
   /** Record type for Activity, Share With, "Create …" and duplicate links: "origin". */
@@ -27,6 +27,10 @@ type ListKind = {
   noun: string;
   sub: string;
   placeholder: string;
+  /** What the count column counts ("Items" when not given). */
+  counted?: string;
+  /** Certifications: the "Needs Transaction Certificate" tick. */
+  needsTc?: boolean;
 };
 
 export const ORIGINS: ListKind = {
@@ -45,7 +49,21 @@ export const CERTIFICATIONS: ListKind = {
   noun: "certification",
   sub: "Certifications an item can carry (NPOP Organic, Fairtrade…). Each shows as a tick box in the item's Certifications section. One list for every company in the group.",
   placeholder: "e.g. NPOP Organic",
+  needsTc: true,
 };
+
+export const CERTIFICATION_BODIES: ListKind = {
+  kind: "certification_body",
+  path: "certification-bodies",
+  title: "Certification Bodies",
+  noun: "certification body",
+  sub: "The bodies that issue Transaction Certificates (OneCert, Control Union…), picked on each certificate. One supplier may use several. One list for every company in the group.",
+  placeholder: "e.g. OneCert International Pvt Ltd",
+  counted: "Certificates",
+};
+
+const LISTS = { origins: ORIGINS, certifications: CERTIFICATIONS, "certification-bodies": CERTIFICATION_BODIES };
+export type NameListName = keyof typeof LISTS;
 
 export function useNamedList(path: string) {
   const [rows, setRows] = useState<NamedRecord[]>([]);
@@ -59,9 +77,9 @@ export function useNamedList(path: string) {
   return { rows, reload, refresh };
 }
 
-/** Masters › Origins (`page` "origins") or Masters › Certifications ("certifications"). */
-export function NameListPage({ session, page }: { session: SignedIn; page: "origins" | "certifications" }) {
-  const list = page === "origins" ? ORIGINS : CERTIFICATIONS;
+/** Masters › Origins (`page` "origins"), Certifications ("certifications") or Certification Bodies. */
+export function NameListPage({ session, page }: { session: SignedIn; page: NameListName }) {
+  const list = LISTS[page];
   const canEdit = session.permissions.includes("masters.edit");
   const { rows, reload } = useNamedList(list.path);
   const form = hashParam("form");
@@ -84,7 +102,7 @@ function NameListView(props: { list: ListKind; session: SignedIn; canEdit: boole
   const columnList: Column<NamedRecord>[] = [
     {
       key: "name",
-      label: list.title.replace(/s$/, ""),
+      label: list.title.replace(/ies$/, "y").replace(/s$/, ""),
       fixed: true,
       cell: (r) => (
         <>
@@ -94,7 +112,8 @@ function NameListView(props: { list: ListKind; session: SignedIn; canEdit: boole
       ),
     },
     { key: "notes", label: "Notes", standard: true, cell: (r) => <span className="small">{r.notes}</span> },
-    { key: "items", label: "Items", standard: true, num: true, cell: (r) => (r.item_count > 0 ? r.item_count : <span className="small">—</span>) },
+    ...(list.needsTc ? [{ key: "needs_tc", label: "Needs TC", standard: true, cell: (r: NamedRecord) => (r.needs_tc ? "Yes" : "") }] : []),
+    { key: "items", label: list.counted ?? "Items", standard: true, num: true, cell: (r) => (r.item_count > 0 ? r.item_count : <span className="small">—</span>) },
   ];
   const columns = useColumns(list.path, columnList, { sort: false });
   const io = useExchange({ master: list.path, noun: list.title.toLowerCase(), session: props.session, onImported: reload, extra: [columns.item] });
@@ -160,12 +179,13 @@ function NameListView(props: { list: ListKind; session: SignedIn; canEdit: boole
           </table>
         </div>
         <div className="side-col">
-          <SidePanel title={`${list.title.replace(/s$/, "")} Details`}>
+          <SidePanel title={`${list.title.replace(/ies$/, "y").replace(/s$/, "")} Details`}>
             {selected ? (
               <SideRows
                 rows={[
                   ["Name", selected.name],
-                  ["Items", String(selected.item_count)],
+                  [list.counted ?? "Items", String(selected.item_count)],
+                  ...(list.needsTc ? [["Needs Transaction Certificate", selected.needs_tc ? "Yes" : "No"] as [string, string]] : []),
                   ["Disabled", selected.is_active ? "No" : "Yes"],
                   ["Notes", selected.notes],
                 ]}
@@ -256,20 +276,22 @@ function NameForm(props: {
   const r = props.record;
   const [name, setName] = useState(props.startName ?? (props.copyOf ? `${props.copyOf.name} (copy)` : (r?.name ?? "")));
   const [notes, setNotes] = useState(props.copyOf?.notes ?? r?.notes ?? "");
+  const [needsTc, setNeedsTc] = useState(props.copyOf?.needs_tc ?? r?.needs_tc ?? false);
   const [disabled, setDisabled] = useState(r ? !r.is_active : false);
   const [error, setError] = useState<unknown>("");
   const [busy, setBusy] = useState(false);
 
+  const extra = list.needsTc ? { needs_tc: needsTc } : {};
   const save = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
     setBusy(true);
     try {
       if (r) {
-        await api(`v1/${list.path}/${r.id}/`, { name, notes, is_active: !disabled }, "PATCH");
+        await api(`v1/${list.path}/${r.id}/`, { name, notes, is_active: !disabled, ...extra }, "PATCH");
         props.onDone({ id: r.id, name });
       } else {
-        const made = await api<{ id: number; name: string }>(`v1/${list.path}/`, { name, notes });
+        const made = await api<{ id: number; name: string }>(`v1/${list.path}/`, { name, notes, ...extra });
         announceCreated(list.kind, made);
         props.onDone(made);
       }
@@ -301,6 +323,14 @@ function NameForm(props: {
           <Field name="Notes" span={2}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
+          {list.needsTc && (
+            <Field
+              name="Needs Transaction Certificate"
+              hint="Goods bought under it come with a Transaction Certificate (organic NPOP, EU, NOP). Their bills wait in Entry › Purchase › Transaction Certificates until it is entered."
+            >
+              <input type="checkbox" checked={needsTc} disabled={props.readOnly} onChange={(e) => setNeedsTc(e.target.checked)} />
+            </Field>
+          )}
         </Fields>
       </Section>
     </FormPage>

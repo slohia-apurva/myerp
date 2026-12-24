@@ -31,6 +31,7 @@ SEE = {
     "debit_note": ("purchase.view",),
     "bill_of_entry": ("purchase.view",),
     "supplier_complaint": ("purchase.view",),
+    "transaction_certificate": ("purchase.view",),
     "quality_inspection": ("quality.view", "purchase.view", "stock.view"),
     "tds_adjustment": ("accounts.view",),
     "payment": ("accounts.view",),
@@ -74,6 +75,7 @@ SHORT = {
     "debit_note": "Debit Note",
     "bill_of_entry": "Bill of Entry",
     "supplier_complaint": "Complaint",
+    "transaction_certificate": "TC",
     "quality_inspection": "QC",
     "tds_adjustment": "TDS Adjustment",
     "payment": "Payment",
@@ -119,6 +121,7 @@ def _date(obj):
         "pay_date",
         "boe_date",
         "complaint_date",
+        "tc_date",
         "inspection_date",
         "request_date",
         "transfer_date",
@@ -136,6 +139,8 @@ def _note(kind: str, obj) -> str:
         from buying.expense_against import _what
 
         return " · ".join(b for b in (obj.supplier.name, _what(obj)) if b)
+    if kind == "transaction_certificate":
+        return " · ".join(b for b in (obj.standard.name, obj.body.name if obj.body_id else "") if b)
     if kind == "supplier_complaint":
         return " · ".join(b for b in (obj.complaint_type, rupees(obj.value_affected)) if b)
     if kind == "quality_inspection":
@@ -277,6 +282,22 @@ def _complaints_of(invoices):
     return SupplierComplaint.objects.filter(invoice__in=invoices)
 
 
+def _tcc(tc):
+    """A Transaction Certificate: the bills it covers and where they came from."""
+    invoices = list(tc.invoices.all())
+    receipts = [r for inv in invoices for r in inv.receipts.all()]
+    return PURCHASE_CHAIN, [
+        (
+            "Covers",
+            [
+                ("purchase_order", _orders_of(receipts)),
+                ("goods_receipt", receipts),
+                ("purchase_invoice", invoices),
+            ],
+        ),
+    ]
+
+
 def _sc(c):
     inv = c.invoice
     receipts = list(inv.receipts.all())
@@ -339,6 +360,7 @@ def _pi(inv):
             ],
         ),
         ("Complaints", [("supplier_complaint", _complaints_of([inv]))]),
+        ("Certificates", [("transaction_certificate", inv.transaction_certificates.all())]),
     ] + _customs_of(inv) + _expense_links(inv)
 
 
@@ -686,6 +708,7 @@ def _models():
         SupplierComplaint,
         TdsAdjustment,
         TdsPayment,
+        TransactionCertificate,
     )
     from manufacturing.models import (
         ManufacturingOrder,
@@ -708,6 +731,7 @@ def _models():
     return {
         "material_request": (MaterialRequest, _mr),
         "supplier_complaint": (SupplierComplaint, _sc),
+        "transaction_certificate": (TransactionCertificate, _tcc),
         "quality_inspection": (QualityInspection, _qi),
         "bill_of_entry": (BillOfEntry, _boe),
         "purchase_order": (PurchaseOrder, _po),

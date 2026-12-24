@@ -3366,6 +3366,15 @@ export const MANUAL: Chapter[] = [
           many at once, use "Actions" at the top of the screen (see "Import,
           export and print").
         </p>
+        <p>
+          A certification has the tick "Needs Transaction Certificate" when
+          goods bought under it come with a Transaction Certificate from the
+          seller's certification body (organic NPOP, EU and NOP start ticked).
+          Bills of items carrying it then wait for their certificate (see
+          "Transaction Certificates"). The bodies that issue certificates are
+          kept in "Certification Bodies", next to "Certifications", and work
+          the same way.
+        </p>
       </>
     ),
   },
@@ -8236,6 +8245,83 @@ export const MANUAL: Chapter[] = [
             them by supplier, complaint type, item, item group or month. Sent
             complaints also lower the supplier's "Quality" in Supplier
             Performance, unless closed as "Explanation Accepted".
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: "transaction-certificates",
+    title: "Transaction Certificates",
+    summary:
+      "The certificate the seller's certification body issues for organic (certified) goods we bought, recorded against the bills and batches it covers.",
+    body: (
+      <>
+        <p>
+          For organic goods the seller's certification body issues a
+          Transaction Certificate (TC) after the sale, with its own number and
+          date. One certificate can cover several bills and several batches. It
+          is entered under "Entry", then "Purchase", then "Transaction
+          Certificates". Nothing is posted to the books, so a certificate can
+          be added or corrected at any time.
+        </p>
+        <p>
+          Which goods need one is decided by the item: an item ticked with a
+          certification that has "Needs Transaction Certificate" ticked in
+          "Masters", "Items & Stock", "Certifications" ("NPOP Organic", "EU
+          Organic" and "NOP Organic" start ticked).
+        </p>
+        <h3>Enter a certificate</h3>
+        <ol>
+          <li>
+            Click "New", or pick "Bills Waiting for TC" in "Show" and
+            double-click the bill: the supplier, standard and bill are then
+            filled in for you.
+          </li>
+          <li>
+            Under "Certificate", give the "TC Number" and "TC Date" as printed,
+            the "Standard" (for example NPOP Organic), the "Supplier" and the
+            "Certification Body" that issued it. One supplier may use several
+            bodies, so pick the one on this certificate; a new body can be added
+            from the box with 'Create "…"', or in "Masters", "Items & Stock",
+            "Certification Bodies".
+          </li>
+          <li>
+            Under "Bills Covered", add each of the supplier's bills the
+            certificate names ("Add a bill…"). Only submitted bills with an item
+            ticked with the standard are offered.
+          </li>
+          <li>
+            "Batches Covered" fills itself with the batches those bills' goods
+            went into on their goods receipts, each at its billed qty. Untick a
+            batch the certificate leaves out, or type a smaller "Qty On TC" (a
+            certificate may give the net weight; the "Check" column then says
+            how much less). More than billed is refused.
+          </li>
+          <li>
+            Click "Save", then add the certificate's PDF in the "Attachments"
+            box. The list shows "Not attached" until a copy is added.
+          </li>
+        </ol>
+        <p>
+          The same TC number of the same supplier cannot be entered twice. The
+          view has "Edit" and "Delete"; deleting puts its bills back among the
+          bills waiting.
+        </p>
+        <h3>Where it shows</h3>
+        <ul>
+          <li>
+            On the batch's page in "Masters", "Batches": a "Transaction
+            Certificates" box with the number, date, standard, body and qty.
+          </li>
+          <li>
+            In the "Connections" box of each purchase invoice it covers, under
+            "Certificates".
+          </li>
+          <li>
+            "Bills Waiting for TC" lists the submitted bills with items that
+            need a certificate and no certificate yet, with "Days Waiting" (in
+            red from 21 days).
           </li>
         </ul>
       </>

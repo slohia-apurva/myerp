@@ -68,6 +68,18 @@ def _complaints(company):
     return rows.filter(company=company) if company else rows
 
 
+def _certificates(company):
+    from buying.models import TransactionCertificate
+
+    rows = TransactionCertificate.objects.all()
+    return rows.filter(company=company) if company else rows
+
+
+register_entries(
+    "Transaction certificates",
+    lambda c: _certificates(c).count(),
+    lambda c: _certificates(c).delete(),
+)
 register_entries(
     "Supplier complaints",
     lambda c: _complaints(c).count(),
