@@ -3,7 +3,7 @@ import { api, type SignedIn } from "./api";
 import { Attachments } from "./Attachments";
 import { ShareWith } from "./ShareWith";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
@@ -420,13 +420,11 @@ function PolicyForm(props: {
     >
       <InUseNote lock={p?.lock} />
       <Section title="General" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Policy Number</span>
+        <Fields>
+          <Field name="Policy No." required>
             <input required autoFocus value={number} maxLength={60} onChange={(e) => setNumber(e.target.value)} />
-          </label>
-          <label>
-            <span className="req">Insurer</span>
+          </Field>
+          <Field name="Insurer" required hint="The insurance company, from the company's suppliers.">
             <Locked on={locked("insurer")}>
               <Combobox
                 required
@@ -437,70 +435,58 @@ function PolicyForm(props: {
                 options={(setup?.insurers ?? []).filter((s) => s.is_active || String(s.id) === insurer).map((s) => ({ value: String(s.id), label: s.name }))}
               />
             </Locked>
-            <Hint>The insurance company, from the company's suppliers</Hint>
-          </label>
-          <label>
-            <span className="req">Type of Insurance</span>
+          </Field>
+          <Field name="Type" required hint={transit ? "Transit policies are picked on purchase orders (and later sales) for goods on the move." : undefined}>
             <Locked on={locked("kind")}>
               <Combobox value={kind} onChange={setKind} options={opts(KINDS)} />
             </Locked>
-            {transit && <span className="small">Picked on purchase orders (and later sales) for goods on the move</span>}
-          </label>
+          </Field>
           {transit && (
-            <label>
-              Covers
+            <Field name="Covers">
               <Combobox value={covers} onChange={setCovers} options={opts(COVERS)} />
-            </label>
+            </Field>
           )}
-          <label>
-            <span className="req">Valid From</span>
+          <Field name="Valid From" required short>
             <input type="date" required value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
-          </label>
-          <label>
-            <span className="req">Valid To</span>
+          </Field>
+          <Field name="Valid To" required short>
             <input type="date" required value={validTo} min={validFrom} onChange={(e) => setValidTo(e.target.value)} />
-          </label>
+          </Field>
           {transit && (
             <>
-              <label>
-                Limit per Transit ₹
-                <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} />
-                <Hint>An order above this is flagged on the order</Hint>
-              </label>
-              <label>
-                Insured Value
+              <Field name="Limit per Transit ₹" short hint="An order above this is flagged on the order.">
+                <input className="num" inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} />
+              </Field>
+              <Field name="Insured Value">
                 <Combobox value={basis} onChange={setBasis} options={opts(BASES)} />
-              </label>
-              <label>
-                Default For
+              </Field>
+              <Field name="Default For" hint="New orders start with this policy.">
                 <Combobox
                   value={defaultFor}
                   onChange={setDefaultFor}
                   empty="None"
                   options={opts(covers === "both" ? COVERS : COVERS.filter(([v]) => v === covers))}
                 />
-                <Hint>New orders start with this policy</Hint>
-              </label>
+              </Field>
             </>
           )}
-          <label>
-            Notes
+          <Field name="Notes" span={3}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
       <Section title="Sum Insured and Top-ups">
-        <div className="item-fields">
-          <label>
-            <span className="req">Starting Sum Insured ₹</span>
-            <input required inputMode="decimal" value={sum} onChange={(e) => setSum(e.target.value)} />
-            <Hint>The cover when the policy was issued</Hint>
-          </label>
-          <label>
-            Premium ₹
-            <input inputMode="decimal" value={premium} onChange={(e) => setPremium(e.target.value)} />
-          </label>
-        </div>
+        <Fields>
+          <Field name="Sum Insured" required short>
+            <input className="num" required inputMode="decimal" value={sum} onChange={(e) => setSum(e.target.value)} />
+          </Field>
+          <Field name="Premium ₹" short>
+            <input className="num" inputMode="decimal" value={premium} onChange={(e) => setPremium(e.target.value)} />
+          </Field>
+          <Field name="Total Cover" hint="The sum insured when the policy was issued, plus every top-up below.">
+            <span className="lf-read">{rupees(total)}</span>
+          </Field>
+        </Fields>
         {topUps.length > 0 && (
           <table className="grid">
             <thead>
@@ -544,36 +530,29 @@ function PolicyForm(props: {
             onClick={() => setTopUps((rows) => [...rows, { date: new Date().toISOString().slice(0, 10), endorsement_no: "", amount: "", premium: "" }])}
           >
             + Add Top-up
-          </button>{" "}
-          <b className="fact-label">Total Cover</b> {rupees(total)}
+          </button>
         </p>
         {transit && (
-          <div className="item-fields">
-            <label>
-              Alert When Balance Falls Below ₹
-              <input inputMode="decimal" value={alertBelow} onChange={(e) => setAlertBelow(e.target.value)} />
-              <Hint>Owners and Accountants get a bell notice once the balance drops below it</Hint>
-            </label>
-            <label>
-              When Cover Runs Out
+          <Fields>
+            <Field name="Alert Below ₹" short hint="Owners and Accountants get a bell notice once the balance drops below it.">
+              <input className="num" inputMode="decimal" value={alertBelow} onChange={(e) => setAlertBelow(e.target.value)} />
+            </Field>
+            <Field name="When Cover Runs Out" hint={'"Stop" refuses Submit on an order the balance cannot cover.'}>
               <Combobox value={whenOut} onChange={setWhenOut} options={opts(WHEN_OUT)} />
-              <Hint>"Stop" refuses Submit on an order the balance cannot cover</Hint>
-            </label>
-          </div>
+            </Field>
+          </Fields>
         )}
       </Section>
       {transit && (
         <Section title="Daily Declaration">
-          <div className="item-fields">
-            <label>
-              Send Declaration To
+          <Fields>
+            <Field name="Send To" span={2} hint="The insurer's or broker's emails, comma-separated.">
               <input value={declareTo} placeholder="Insurer or broker emails, comma-separated" onChange={(e) => setDeclareTo(e.target.value)} />
-            </label>
-            <label>
-              Copy To
+            </Field>
+            <Field name="Copy To">
               <input value={copyTo} onChange={(e) => setCopyTo(e.target.value)} />
-            </label>
-          </div>
+            </Field>
+          </Fields>
           <p className="small">The daily list of insured orders for the insurer comes next, in the format the insurer asks for.</p>
         </Section>
       )}
