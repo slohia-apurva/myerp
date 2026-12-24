@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { Chevron, LevelPicker, PageHeader, Section } from "./Brand";
+import { Chevron, Field, Fields, LevelPicker, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import type { Company } from "./Companies";
 import { announceCreated, announceSaved, canAddMasters, closeOrStay, creatable, useCreated, useNewName } from "./Create";
@@ -12,7 +12,6 @@ import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { checkListOptions, useCheckLists } from "./QualityCheckLists";
-import { Hint } from "./Hint";
 
 /** Item groups: one tree for every company in the group, like ledger groups. */
 export type ItemGroup = {
@@ -507,13 +506,11 @@ function GroupForm(props: {
         The group can move only within its own main group. Everything else stays open.
       </InUseNote>
       <Section title="General" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Name</span>
+        <Fields>
+          <Field name="Name" required span={2}>
             <input required autoFocus value={name} placeholder="e.g. Whole spices" onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            Under
+          </Field>
+          <Field name="Under" hint="The group above this one. Leave it as a main group for a group at the top of the tree.">
             <Combobox
               value={parent}
               empty="Main group (nothing above it)"
@@ -528,27 +525,22 @@ function GroupForm(props: {
                 .map((o) => ({ value: String(o.id), label: paths.get(o.id) ?? o.name }))}
               onChange={setParent}
             />
-          </label>
-          <label>
-            Notes
+          </Field>
+          <Field name="Notes" span={3}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
       <Section title="Quality">
-        <div className="item-fields">
-          <label>
-            Receiving Check List
+        <Fields>
+          <Field name="Check List" span={2} hint={'Receiving Check List: used for this group\'s items ticked "Quality Check on Receipt" that have no list of their own. Only an Owner changes it.'}>
             {props.owner && !props.readOnly ? (
               <Combobox value={qcList} onChange={setQcList} empty={parent === "" ? "None" : "From the group above"} options={checkListOptions(checkLists, qcList)} />
             ) : (
               <input readOnly value={qcFrom?.qc_check_list_name ?? (parent === "" ? "None" : "From the group above")} />
             )}
-            <Hint>
-              Used for its items ticked "Quality Check on Receipt" that have no list of their own. Only an Owner changes it.
-            </Hint>
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
       <div id="group-ledgers" />
       <Section title="Accounts">
