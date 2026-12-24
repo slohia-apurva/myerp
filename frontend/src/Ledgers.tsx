@@ -10,7 +10,7 @@ import { priceBody } from "./PriceLines";
 import { blankParty, GstinField, LeiSearch, PartyFields, PartyNumber, PartySummary, type Party, type PartyTab } from "./Parties";
 import { longDate, money, useStates, type Company, type Group } from "./Companies";
 import { FormPage, hashParam, openTab, SidePanel, SideRows, useFoldTop } from "./Master";
-import { Chevron, Field, Fields, LevelPicker, PageHeader } from "./Brand";
+import { Chevron, Field, FieldBoxes, Fields, LevelPicker, PageHeader, Section } from "./Brand";
 import { exportSearch, useExchange } from "./Exchange";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
 import { useOnReturn } from "./Refresh";
@@ -19,7 +19,6 @@ import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { FoldAll, useSectionsOpen } from "./FoldAll";
-import { Hint } from "./Hint";
 
 export type Ledger = {
   id: number;
@@ -993,25 +992,24 @@ function LedgerForm(props: {
             </p>
           </>
         ) : (
-          <div className="item-fields">
+          <Fields inset>
+            <Field name="As At" hint="The day the books begin: the balance brought forward from before.">
+              <span className="lf-read">{longDate(props.booksStart)}</span>
+            </Field>
             {foreign ? (
               <>
-                <label>
-                  Amount ({currency})
+                <Field name={`Amount (${currency})`} short>
                   <input className="num" inputMode="decimal" placeholder="0.00" value={fcAmount} onChange={(e) => setFcAmount(e.target.value)} />
-                </label>
-                <label>
-                  Rate (₹ per {currency})
+                </Field>
+                <Field name={`Rate (₹ per ${currency})`} short>
                   <input className="num" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
-                </label>
-                <label>
-                  Amount (₹)
+                </Field>
+                <Field name="Amount (₹)" short>
                   <input className="num" readOnly value={money(inr(fcAmount, rate))} />
-                </label>
+                </Field>
               </>
             ) : (
-              <label>
-                Amount
+              <Field name="Amount" short>
                 <input
                   className="num"
                   inputMode="decimal"
@@ -1019,13 +1017,12 @@ function LedgerForm(props: {
                   value={openingAmount}
                   onChange={(e) => setOpeningAmount(e.target.value)}
                 />
-              </label>
+              </Field>
             )}
-            <label>
-              Dr/Cr
+            <Field name="Dr/Cr" short>
               <Combobox value={openingSide} onChange={(v) => setOpeningSide(v as Side)} options={SIDES} />
-            </label>
-          </div>
+            </Field>
+          </Fields>
         )}
     </>
   );
@@ -1086,7 +1083,7 @@ function LedgerForm(props: {
   );
   const openingBody = (
     <>
-      <p className="small">As at {longDate(props.booksStart)}, the day the books begin.</p>
+      {billWise && <p className="small">As at {longDate(props.booksStart)}, the day the books begin.</p>}
       {openingFields}
     </>
   );
@@ -1224,46 +1221,48 @@ function LedgerForm(props: {
       {isBank &&
         fold(
           "bank",
-          <div className="item-fields">
-            <label>
-              Bank
-              <input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="e.g. HDFC Bank" />
-            </label>
-            <label>
-              Account Number
-              <input value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} />
-            </label>
-            <label>
-              IFSC
-              <input value={ifsc} maxLength={11} onChange={(e) => setIfsc(e.target.value.toUpperCase())} />
-            </label>
-            <label>
-              Branch
-              <input value={bankBranch} onChange={(e) => setBankBranch(e.target.value)} />
-            </label>
-            <label>
-              SWIFT Code
-              <input value={swiftCode} maxLength={11} onChange={(e) => setSwiftCode(e.target.value.toUpperCase())} />
-            </label>
-            <label>
-              AD Code
-              <input value={adCode} maxLength={14} inputMode="numeric" onChange={(e) => setAdCode(e.target.value.replace(/\D/g, ""))} />
-              <Hint>For exports: the authorised dealer code the bank gives (7 or 14 digits).</Hint>
-            </label>
-            <label>
-              Correspondent Bank
-              <input value={corrBank} maxLength={100} placeholder="Citibank N.A. New York" onChange={(e) => setCorrBank(e.target.value)} />
-              <Hint>The bank abroad that receives foreign currency for this account; printed for buyers who pay by wire.</Hint>
-            </label>
-            <label>
-              Correspondent SWIFT
-              <input value={corrSwift} maxLength={11} onChange={(e) => setCorrSwift(e.target.value.toUpperCase())} />
-            </label>
-            <label>
-              Account With Correspondent
-              <input value={corrAccount} maxLength={34} onChange={(e) => setCorrAccount(e.target.value)} />
-            </label>
-          </div>,
+          // Three small boxes side by side, like GST And Credit on a customer (Sidharth 2026-12-24).
+          <FieldBoxes>
+            <Section title="Account">
+              <Fields one>
+                <Field name="Bank">
+                  <input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="e.g. HDFC Bank" />
+                </Field>
+                <Field name="Branch">
+                  <input value={bankBranch} onChange={(e) => setBankBranch(e.target.value)} />
+                </Field>
+                <Field name="IFSC" short>
+                  <input value={ifsc} maxLength={11} onChange={(e) => setIfsc(e.target.value.toUpperCase())} />
+                </Field>
+                <Field name="Account Number">
+                  <input value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} />
+                </Field>
+              </Fields>
+            </Section>
+            <Section title="For Exports">
+              <Fields one>
+                <Field name="SWIFT Code" short>
+                  <input value={swiftCode} maxLength={11} onChange={(e) => setSwiftCode(e.target.value.toUpperCase())} />
+                </Field>
+                <Field name="AD Code" short hint="The authorised dealer code the bank gives for exports (7 or 14 digits).">
+                  <input value={adCode} maxLength={14} inputMode="numeric" onChange={(e) => setAdCode(e.target.value.replace(/\D/g, ""))} />
+                </Field>
+              </Fields>
+            </Section>
+            <Section title="Correspondent Bank Abroad">
+              <Fields one>
+                <Field name="Bank" hint="The bank abroad that receives foreign currency for this account; printed for buyers who pay by wire.">
+                  <input value={corrBank} maxLength={100} placeholder="Citibank N.A. New York" onChange={(e) => setCorrBank(e.target.value)} />
+                </Field>
+                <Field name="SWIFT Code" short>
+                  <input value={corrSwift} maxLength={11} onChange={(e) => setCorrSwift(e.target.value.toUpperCase())} />
+                </Field>
+                <Field name="Our Account There">
+                  <input value={corrAccount} maxLength={34} onChange={(e) => setCorrAccount(e.target.value)} />
+                </Field>
+              </Fields>
+            </Section>
+          </FieldBoxes>,
         )}
       {!isParty && fold("extra", openingBody)}
     </FormPage>
