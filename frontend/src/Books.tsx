@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { FoldAll } from "./FoldAll";
 import { api } from "./api";
 import { Chevron, LevelPicker, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
@@ -140,6 +141,7 @@ export function TrialBalancePage({ companyId }: { companyId: number }) {
           </label>
         </div>
         <LevelPicker levels={deepest + 1} value={level} onPick={showLevels} />
+        <FoldAll onExpand={() => showLevels(Infinity)} onCollapse={() => showLevels(1)} />
       </Section>
       <ErrorNote error={error} />
       {data && data.rows.length === 0 && <p className="small">No balances or entries in this period.</p>}

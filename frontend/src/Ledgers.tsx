@@ -332,6 +332,7 @@ function LedgerList(props: { companyId: number; groupId?: number; session: Signe
       {io.panel}
       <div className="side-layout">
         <div className="side-main">
+          <FoldAll onExpand={() => showLevels(Infinity)} onCollapse={() => showLevels(1)} />
           <div className="list-tools">
             <LevelPicker levels={deepest + 1} value={level} onPick={showLevels} />
             {filterName && (

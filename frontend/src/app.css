@@ -943,6 +943,15 @@ table.by-group .group-name {
 table.by-group .group-name .small {
   font-weight: 400;
 }
+/* "Show levels" in the right end of a tree's search or heading row, not a row of its own
+   (Sidharth, 2026-12-24: less space above the Item Groups list). */
+th.levels-cell {
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
 .list-tools {
   justify-content: flex-end;
   margin-bottom: -4px;

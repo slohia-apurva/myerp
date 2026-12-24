@@ -426,7 +426,12 @@ export const MANUAL: Chapter[] = [
           each row that has rows under it. Click the arrow to fold or unfold.
           "Show levels" with 1, 2, 3 … All folds the whole list to that depth in
           one click. There is no limit to how deep a tree can go; the buttons
-          match the deepest level in use.
+          match the deepest level in use. On "Item groups" and "Ledger groups"
+          they sit at the right end of the row of search boxes or headings, and
+          the number of groups is in the green band under the title. These tree
+          lists, "Ledgers" and the "Trial Balance" also have ⇊ "Expand All" (the
+          same as "All") and ⇈ "Collapse All" (the same as "1") at the top
+          right of the green band.
         </p>
         <p>
           Every other screen whose rows or boxes fold open with ▸ has two
