@@ -3,7 +3,7 @@ import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useState } f
 import { ErrorNote, type FieldPlace, SaveErrorPopup, useOpenParam } from "./ErrorNote";
 import { ApiError, api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, RequiredNote, Section } from "./Brand";
+import { Field, FieldBoxes, Fields, PageHeader, RequiredNote, Section } from "./Brand";
 import { exportSearch, useExchange } from "./Exchange";
 import { Combobox } from "./Combobox";
 import { HsnDescription, HsnPicker } from "./Hsn";
@@ -1843,74 +1843,85 @@ function ItemForm(props: {
         <InUseNote lock={it?.lock} />
         <FoldAll onExpand={() => sections.expand([...ITEM_SECTIONS])} onCollapse={sections.collapse} />
         <ItemFold k="general" tab={sections} folds={folds} note={<RequiredNote />}>
-        {true && (
         <Section>
-          <div className="item-general single">
-            <div>
-              <label>
-                <span className="req">Goods or service</span>
-                <Locked on={locked("item_type")}>
-                  <Combobox value={type} onChange={setType} options={TYPES.map(([value, label]) => ({ value, label }))} />
-                </Locked>
-              </label>
-              <label>
-                <span className="req">Item group</span>
-                {it && it.lock && it.lock.in_use.length > 0 && topGroup && <Hint>In use: can move only to another group under {topGroup}.</Hint>}
-                <Combobox
+          {/* Names left, boxes right, three across (Sidharth 2026-12-24, preview mockups/items-layout/1). */}
+          <Fields>
+            <Field name="Type" required hint="Goods or service.">
+              <Locked on={locked("item_type")}>
+                <Combobox value={type} onChange={setType} options={TYPES.map(([value, label]) => ({ value, label }))} />
+              </Locked>
+            </Field>
+            <Field
+              name="Item Group"
+              required
+              hint={it && it.lock && it.lock.in_use.length > 0 && topGroup ? `In use: can move only to another group under ${topGroup}.` : undefined}
+            >
+              <Combobox
+                required
+                value={group}
+                placeholder="Type to search groups…"
+                options={itemGroups
+                  .filter((g) => (g.is_active && !parents.has(g.id)) || String(g.id) === group)
+                  .filter((g) => !(it?.lock?.in_use.length) || !topGroup || groupTop(itemGroups, g.id) === topGroup)
+                  .map((g) => ({ value: String(g.id), label: groupNames.get(g.id) ?? g.name }))}
+                onChange={setGroup}
+                create={newGroup}
+              />
+            </Field>
+            <Field name="Brand" required>
+              <Combobox
+                required
+                value={brand}
+                placeholder="Type to search brands…"
+                options={brands
+                  .filter((b) => b.is_active || String(b.id) === brand)
+                  .map((b) => ({ value: String(b.id), label: b.name }))}
+                onChange={setBrand}
+                create={newBrand}
+              />
+            </Field>
+            <Field
+              name="HSN Code"
+              required
+              hint={jobWork ? "The service code, used on the invoice." : undefined}
+              note={<RequestAdditionLink kind="hsn" label="Request Addition" />}
+            >
+              <Locked on={locked("hsn")}>
+                <HsnPicker value={hsn} onChange={setHsn} />
+              </Locked>
+            </Field>
+            <Field name="HSN Description" span={2}>
+              <HsnDescription code={hsn} />
+            </Field>
+            {jobWork && (
+              <>
+                <Field
+                  name="Delivery HSN"
                   required
-                  value={group}
-                  placeholder="Type to search groups…"
-                  options={itemGroups
-                    .filter((g) => (g.is_active && !parents.has(g.id)) || String(g.id) === group)
-                    .filter((g) => !(it?.lock?.in_use.length) || !topGroup || groupTop(itemGroups, g.id) === topGroup)
-                    .map((g) => ({ value: String(g.id), label: groupNames.get(g.id) ?? g.name }))}
-                  onChange={setGroup}
-                  create={newGroup}
-                />
-              </label>
-              <label>
-                <span className="req">HSN code</span>
-                {jobWork && <span className="small"> (the service code, used on the invoice)</span>}
-                <Locked on={locked("hsn")}>
-                  <HsnPicker value={hsn} onChange={setHsn} />
-                </Locked>
-                <RequestAdditionLink kind="hsn" />
-              </label>
-              <label>
-                HSN description
-                <HsnDescription code={hsn} />
-              </label>
-              {jobWork && (
-                <>
-                  <label>
-                    <span className="req">Delivery HSN code</span>
-                    <span className="small"> (the goods code, used on the delivery challan and e-way bill)</span>
-                    <Locked on={locked("delivery_hsn")}>
-                      <HsnPicker value={deliveryHsn} onChange={setDeliveryHsn} />
-                    </Locked>
-                    <RequestAdditionLink kind="hsn" />
-                  </label>
-                  <label>
-                    Delivery HSN description
-                    <HsnDescription code={deliveryHsn} />
-                  </label>
-                  <label>
-                    Delivery Description
-                    <span className="small"> (the goods&apos; name on the delivery challan and e-way bill; blank: the item name)</span>
-                    <input
-                      value={deliveryShown}
-                      maxLength={200}
-                      onChange={(e) => {
-                        setDeliveryOwn(true);
-                        setDeliveryText(e.target.value);
-                      }}
-                    />
-                  </label>
-                </>
-              )}
-              <label>
-                <span className="req">Default unit of measure</span>
-                <Locked on={locked("stock_unit")}>
+                  hint="The goods code, used on the delivery challan and e-way bill."
+                  note={<RequestAdditionLink kind="hsn" label="Request Addition" />}
+                >
+                  <Locked on={locked("delivery_hsn")}>
+                    <HsnPicker value={deliveryHsn} onChange={setDeliveryHsn} />
+                  </Locked>
+                </Field>
+                <Field name="Its Description" span={2}>
+                  <HsnDescription code={deliveryHsn} />
+                </Field>
+                <Field name="Delivery Name" span={3} hint="The goods' name on the delivery challan and e-way bill; blank: the item name.">
+                  <input
+                    value={deliveryShown}
+                    maxLength={200}
+                    onChange={(e) => {
+                      setDeliveryOwn(true);
+                      setDeliveryText(e.target.value);
+                    }}
+                  />
+                </Field>
+              </>
+            )}
+            <Field name="Stock Unit" required hint="The default unit of measure: stock is kept and valued in it.">
+              <Locked on={locked("stock_unit")}>
                 <Combobox
                   required
                   value={stock}
@@ -1921,51 +1932,38 @@ function ItemForm(props: {
                   onChange={setStock}
                   create={newUnit}
                 />
-                </Locked>
-              </label>
-                <label>
-                  <span className="req">Brand</span>
-                  <Combobox
-                    required
-                    value={brand}
-                    placeholder="Type to search brands…"
-                    options={brands
-                      .filter((b) => b.is_active || String(b.id) === brand)
-                      .map((b) => ({ value: String(b.id), label: b.name }))}
-                    onChange={setBrand}
-                    create={newBrand}
-                  />
-                </label>
-                <label>
-                  Origin
-                  <Combobox
-                    value={origin}
-                    placeholder="Not Applicable (type to search origins…)"
-                    options={origins
-                      .filter((o) => o.is_active || String(o.id) === origin)
-                      .map((o) => ({ value: String(o.id), label: o.name }))}
-                    onChange={setOrigin}
-                    create={newOrigin}
-                  />
-                </label>
-            </div>
-          </div>
+              </Locked>
+            </Field>
+            <Field name="Origin">
+              <Combobox
+                value={origin}
+                placeholder="Not Applicable"
+                options={origins
+                  .filter((o) => o.is_active || String(o.id) === origin)
+                  .map((o) => ({ value: String(o.id), label: o.name }))}
+                onChange={setOrigin}
+                create={newOrigin}
+              />
+            </Field>
+            <Field name="Notes">
+              <input value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </Field>
+          </Fields>
         </Section>
-        )}
-        <Section title="What This Item Is For">
-          <div className="item-cols by-row">
-            <fieldset className="item-checks">
-              <legend>Main Fulfilment</legend>
+        <FieldBoxes>
+          <Section title="Main Fulfilment">
+            <div className="item-checks">
               {[...REQUEST_TYPES, ["", "None"] as [string, string]].map(([value, label]) => (
                 <label key={value || "none"} className="check">
                   <input type="radio" name="main-fulfilment" checked={requestType === value} onChange={() => setRequestType(value)} />
                   {label}
                 </label>
               ))}
-              <p className="small">How a shortage is filled where the item is bought or made. It opens the sections below that the item needs; a new branch line under "Stock And Planning" starts with it.</p>
-            </fieldset>
-            <fieldset className="item-checks">
-              <legend>Used For</legend>
+            </div>
+            <p className="small">How a shortage is filled where the item is bought or made. It opens the sections below that the item needs.</p>
+          </Section>
+          <Section title="Used For">
+            <div className="item-checks">
               <label className="check">
                 <input type="checkbox" checked={allowSales} onChange={(e) => setAllowSales(e.target.checked)} />
                 Allow Sales
@@ -1980,18 +1978,10 @@ function ItemForm(props: {
                   Maintain Stock
                 </Locked>
               </label>
-              <p className="small">"Maintain Stock" says whether stock of this item is kept, goods or service.</p>
-            </fieldset>
-          </div>
-        </Section>
-        {true && (
-        <Section>
-          <label>
-            Notes
-            <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </Section>
-        )}
+            </div>
+            <p className="small">"Maintain Stock" says whether stock of this item is kept, goods or service.</p>
+          </Section>
+        </FieldBoxes>
         </ItemFold>
         <ItemFold k="certifications" tab={sections} folds={folds}>
           <Section>
