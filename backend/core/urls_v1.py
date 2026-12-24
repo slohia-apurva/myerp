@@ -29,6 +29,7 @@ from core import (
     hsn,
     item_accounts,
     item_groups,
+    item_labels,
     items,
     ledger_exchange,  # noqa: F401  (registers Ledgers for import and export)
     mail,
@@ -384,6 +385,18 @@ urlpatterns = [
         name="sales-person",
     ),
     path("brands/<int:pk>/", brands.BrandDetailView.as_view(), name="brand"),
+    path("origins/", item_labels.origins.list_view.as_view(), name="origins"),
+    path("origins/<int:pk>/", item_labels.origins.detail_view.as_view(), name="origin"),
+    path(
+        "certifications/",
+        item_labels.certifications.list_view.as_view(),
+        name="certifications",
+    ),
+    path(
+        "certifications/<int:pk>/",
+        item_labels.certifications.detail_view.as_view(),
+        name="certification",
+    ),
     path(
         "quality-check-lists/",
         quality_api.CheckListListView.as_view(),

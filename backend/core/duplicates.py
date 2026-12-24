@@ -42,6 +42,8 @@ TIDY_FIELDS: dict[str, tuple[str, ...]] = {
     "core.Item": ("name",),
     "core.ItemGroup": ("name",),
     "core.Brand": ("name",),
+    "core.Origin": ("name",),
+    "core.Certification": ("name",),
     "core.QualityCheckList": ("name",),
     "core.SalesPerson": ("name",),
     "core.Certificate": ("name",),

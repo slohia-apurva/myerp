@@ -9,6 +9,7 @@ import { Combobox } from "./Combobox";
 import { HsnDescription, HsnPicker } from "./Hsn";
 import { RequestAdditionLink } from "./RequestAddition";
 import { useBrands } from "./Brands";
+import { useNamedList } from "./NameList";
 import { announceCreated, announceSaved, closeOrStay, closeThisTab, creatable, partyCreatable, SaveButtons, withSavedNote, useCreated, useNewName } from "./Create";
 import { groupPaths, useItemGroups } from "./ItemGroups";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
@@ -67,6 +68,11 @@ export type Item = {
   item_group_name: string | null;
   brand: number | null;
   brand_name: string | null;
+  /** Where the goods come from (Masters › Origins), and the certifications ticked (Sidharth, 2026-12-24). */
+  origin?: number | null;
+  origin_name?: string | null;
+  certifications?: number[];
+  certification_names?: string[];
   sales_description: string;
   /** The customs wording on export documents; blank prints the sales name (Sidharth, 2026-12-17). */
   export_description?: string;
@@ -400,6 +406,8 @@ function ItemList({ session, company, partyCompanyId }: { session: SignedIn; com
         ]
       : []),
     { key: "brand", label: "Brand", search: "brand", cell: (i) => i.brand_name ?? "" },
+    { key: "origin", label: "Origin", search: "origin", cell: (i) => i.origin_name ?? "" },
+    { key: "certifications", label: "Certifications", search: "certifications", sort: false as const, cell: (i) => (i.certification_names ?? []).join(", ") },
     { key: "type", label: "Goods or Service", cell: (i) => typeLabel(i.item_type) },
     { key: "delivery_hsn", label: "Delivery HSN", search: "delivery_hsn", cell: (i) => i.delivery_hsn ?? "" },
     { key: "mrp", label: "MRP (₹)", num: true, cell: (i) => (i.mrp ? Number(i.mrp).toFixed(2) : "") },
@@ -644,6 +652,8 @@ function ItemList({ session, company, partyCompanyId }: { session: SignedIn; com
                     ["Goods or service", typeLabel(current.item_type)],
                     ["Item group", current.item_group_name ?? ""],
                     ["Brand", current.brand_name ?? ""],
+                    ...(current.origin_name ? ([["Origin", current.origin_name]] as [string, string][]) : []),
+                    ...(current.certification_names?.length ? ([["Certifications", current.certification_names.join(", ")]] as [string, string][]) : []),
                     ["HSN code", current.hsn],
                     ...(current.delivery_hsn ? ([["Delivery HSN", current.delivery_hsn]] as [string, string][]) : []),
                     ["Default unit", labelFor(units, current.stock_unit, current.stock_unit_name)],
@@ -926,11 +936,15 @@ function ItemViewPage({ id, session, company }: { id: number; session: SignedIn;
                   ...(i.delivery_hsn ? ([["Delivery Description", i.delivery_description || i.name]] as [string, string][]) : []),
                   ["Default unit of measure", unit(i.stock_unit, i.stock_unit_name)],
                   ["Brand", i.brand_name ?? ""],
+                  ["Origin", i.origin_name ?? ""],
                   ["Main Fulfilment", requestLabel(i.default_request_type) || "Not set"],
                   ["Used For", [i.allow_sales && "Sales", i.allow_purchase && "Purchase", i.maintain_stock && "Stock kept"].filter(Boolean).join(", ") || "Nothing ticked"],
                   ["Notes", i.notes],
                 ]}
               />
+            </Fold>
+            <Fold title="Certifications" summary={(i.certification_names ?? []).join(" · ") || "None ticked"}>
+              <p>{(i.certification_names ?? []).join(", ") || <span className="small">No certification ticked.</span>}</p>
             </Fold>
             {session.permissions.includes("stock.view") &&
               (!i.maintain_stock ? (
@@ -1236,6 +1250,8 @@ const ITEM_FIELDS: Record<string, FieldPlace> = {
   name: { label: "Item Name" },
   item_group: { label: "Item group", section: "general" },
   brand: { label: "Brand", section: "general" },
+  origin: { label: "Origin", section: "general" },
+  certifications: { label: "Certifications", section: "certifications" },
   hsn: { label: "HSN code", section: "general" },
   delivery_hsn: { label: "Delivery HSN code", section: "general" },
   stock_unit: { label: "Default unit of measure", section: "general" },
@@ -1251,7 +1267,7 @@ const ITEM_FIELDS: Record<string, FieldPlace> = {
   units: { label: "Units Of Measure", section: "units" },
 };
 
-const ITEM_SECTIONS = ["general", "purchase", "sales", "manufacturing", "customer-provided", "gst", "stock", "units", "accounts", "connections"] as const;
+const ITEM_SECTIONS = ["general", "certifications", "purchase", "sales", "manufacturing", "customer-provided", "gst", "stock", "units", "accounts", "connections"] as const;
 type ItemSection = "none" | (typeof ITEM_SECTIONS)[number];
 
 /** One folding section of the item form. A section the item does not need (`off`) is a grey bar
@@ -1396,6 +1412,13 @@ function ItemForm(props: {
   const { brands, refresh: refreshBrands } = useBrands();
   const newBrand = creatable("brand", "brands", refreshBrands);
   const [brand, setBrand] = useState(from?.brand == null ? "" : String(from.brand));
+  const { rows: origins, refresh: refreshOrigins } = useNamedList("origins");
+  const newOrigin = creatable("origin", "origins", refreshOrigins);
+  const [origin, setOrigin] = useState(from?.origin == null ? "" : String(from.origin));
+  const { rows: allCerts } = useNamedList("certifications");
+  const [certs, setCerts] = useState<number[]>(from?.certifications ?? []);
+  // A disabled certification still shows where it is ticked; it is not offered for new ticks.
+  const certsShown = allCerts.filter((c) => c.is_active || certs.includes(c.id));
   const [hsn, setHsn] = useState(from?.hsn ?? "");
   const [deliveryHsn, setDeliveryHsn] = useState(from?.delivery_hsn ?? "");
   // "Delivery Description" follows the item name on a new item until the person edits it (Sidharth, 2026-12-19).
@@ -1618,6 +1641,8 @@ function ItemForm(props: {
       delivery_description: jobWork ? deliveryShown.trim() : "",
       item_group: group === "" ? null : Number(group),
       brand: brand === "" ? null : Number(brand),
+      origin: origin === "" ? null : Number(origin),
+      certifications: certs,
       mrp: rupees(mrp),
       usp: usp.trim(),
       best_before_value: num(bestBefore),
@@ -1734,6 +1759,13 @@ function ItemForm(props: {
   const customerNames = namesOf("Customer").length;
   const folds: Record<string, [string, string]> = {
     general: ["General", [typeLabel(type), hsn && `HSN ${hsn}`, requestType && `Main Fulfilment ${requestLabel(requestType)}`].filter(Boolean).join(" · ")],
+    certifications: [
+      "Certifications",
+      allCerts
+        .filter((c) => certs.includes(c.id))
+        .map((c) => c.name)
+        .join(" · ") || "None ticked",
+    ],
     purchase: [
       "Purchase",
       [supplierName, leadTime ? `Lead time ${leadTime} days` : "", supplierNames ? count(supplierNames, "supplier name", "supplier names") : "", suppPrices?.length ? count(suppPrices.length, "price", "prices") : ""]
@@ -1904,6 +1936,18 @@ function ItemForm(props: {
                     create={newBrand}
                   />
                 </label>
+                <label>
+                  Origin
+                  <Combobox
+                    value={origin}
+                    placeholder="Not Applicable (type to search origins…)"
+                    options={origins
+                      .filter((o) => o.is_active || String(o.id) === origin)
+                      .map((o) => ({ value: String(o.id), label: o.name }))}
+                    onChange={setOrigin}
+                    create={newOrigin}
+                  />
+                </label>
             </div>
           </div>
         </Section>
@@ -1948,6 +1992,23 @@ function ItemForm(props: {
           </label>
         </Section>
         )}
+        </ItemFold>
+        <ItemFold k="certifications" tab={sections} folds={folds}>
+          <Section>
+            <div className="cert-ticks">
+              {certsShown.map((c) => (
+                <label key={c.id} className="check">
+                  <input
+                    type="checkbox"
+                    checked={certs.includes(c.id)}
+                    onChange={(e) => setCerts(e.target.checked ? [...certs, c.id] : certs.filter((x) => x !== c.id))}
+                  />
+                  {c.name}
+                </label>
+              ))}
+              {certsShown.length === 0 && <p className="small">No certifications yet: add them in Masters › Certifications.</p>}
+            </div>
+          </Section>
         </ItemFold>
         {/* The item's stock, also on the form (Sidharth, 2026-12-21: opens items in Edit). */}
         {it && it.maintain_stock && props.companyId && <ItemInventory companyId={props.companyId} itemId={it.id} open={false} />}
