@@ -4,7 +4,7 @@ import { api, type SignedIn } from "./api";
 import { Attachments } from "./Attachments";
 import { ShareWith } from "./ShareWith";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
 import { useOpenParam, ErrorNote } from "./ErrorNote";
@@ -18,7 +18,6 @@ import { useColumns } from "./Columns";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
 import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useKept } from "./Keep";
-import { Hint } from "./Hint";
 
 /** Masters › Accounts › Fixed Assets (Sidharth, 2026-12-07, preview
  * mockups/fixed-assets/1-fixed-asset-register-preview): the basic register, one line per
@@ -450,40 +449,34 @@ function AssetForm(props: {
     >
       <InUseNote lock={lock} />
       <Section title="General" required>
-        <div className="item-fields">
-          <label>
-            Asset No
-            <input value={a?.number ?? ""} placeholder="Given on Save" readOnly />
-          </label>
-          <label>
-            <span className="req">Asset Name</span>
+        <Fields>
+          <Field name="Asset Name" required span={2}>
             <input required autoFocus value={name} placeholder="e.g. Tea Bag Machine PT 221B #1" onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            <span className="req">Asset Group</span>
+          </Field>
+          <Field name="Asset No" place="right" short>
+            <input value={a?.number ?? ""} placeholder="Given on Save" readOnly />
+          </Field>
+          <Field name="Group" required hint="A ledger under Fixed Assets, such as Plant & Machinery.">
             <Locked on={isLocked(lock, "group")}>
               <Combobox value={group} onChange={setGroup} options={opts(setup.groups, group)} placeholder="Type to search…" create={props.readOnly ? undefined : ledgerCreate(setup.asset_group)} />
             </Locked>
-            <Hint>A ledger under Fixed Assets, such as Plant &amp; Machinery</Hint>
-          </label>
-          <label>
-            <span className="req">Branch</span>
+          </Field>
+          <Field name="Branch" required>
             <Combobox value={branch} onChange={setBranch} options={opts(setup.branches, branch)} placeholder="Type to search…" />
-          </label>
-          <label>
-            Place
+          </Field>
+          <Field name="Place">
             <input value={place} placeholder="e.g. Line 3" onChange={(e) => setPlace(e.target.value)} />
-          </label>
-          <label>
-            Make · Model
+          </Field>
+          <Field name="Make · Model">
             <input value={makeModel} onChange={(e) => setMakeModel(e.target.value)} />
-          </label>
-          <label>
-            Serial No
+          </Field>
+          <Field name="Serial No">
             <input value={serial} onChange={(e) => setSerial(e.target.value)} />
-          </label>
-          <label>
-            Supplier
+          </Field>
+          <Field name="Custodian">
+            <input value={custodian} placeholder="who looks after it" onChange={(e) => setCustodian(e.target.value)} />
+          </Field>
+          <Field name="Supplier" span={2}>
             <Combobox
               value={supplier}
               onChange={setSupplier}
@@ -493,37 +486,27 @@ function AssetForm(props: {
               placeholder="Type to search suppliers…"
               create={props.readOnly ? undefined : ledgerCreate(setup.supplier_group)}
             />
-          </label>
-          <label>
-            Custodian
-            <input value={custodian} placeholder="who looks after it" onChange={(e) => setCustodian(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
       <Section title="Dates And Status">
-        <div className="item-fields">
-          <label>
-            Bought On
+        <Fields>
+          <Field name="Bought On" short>
             <input type="date" value={boughtOn} onChange={(e) => setBoughtOn(e.target.value)} />
-          </label>
-          <label>
-            Opening Cost ₹
-            <input inputMode="decimal" value={openingCost} onChange={(e) => setOpeningCost(e.target.value)} />
-            <Hint>Only for an asset bought before the books began in MyERP</Hint>
-          </label>
-          <label>
-            Put To Use On
+          </Field>
+          <Field name="Put To Use On" short>
             <input type="date" value={putToUse} onChange={(e) => setPutToUse(e.target.value)} />
-          </label>
-          <label>
-            <span className="req">Status</span>
+          </Field>
+          <Field name="Status" required>
             <Combobox value={status} onChange={setStatus} options={STATUSES} />
-          </label>
-          <label>
-            Notes
+          </Field>
+          <Field name="Opening Cost ₹" short hint="Only for an asset bought before the books began in MyERP.">
+            <input className="num" inputMode="decimal" value={openingCost} onChange={(e) => setOpeningCost(e.target.value)} />
+          </Field>
+          <Field name="Notes" span={2}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
       {a && <CostBuiltUp asset={a} companyId={companyId} />}
       {a ? (

@@ -7794,6 +7794,9 @@ div.lf {
   grid-column: 1;
   justify-self: start;
   line-height: 1.25;
+  /* Field names read bold green on every screen, in a popup or a page as on a form. */
+  color: var(--green);
+  font-weight: 700;
 }
 /* Room for the green "i" after a name that has one. */
 .lf:has(> .field-hint) > .lf-name {
