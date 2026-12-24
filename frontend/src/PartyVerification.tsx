@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, upload } from "./api";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
 import { Combobox } from "./Combobox";
@@ -521,10 +521,10 @@ function SettingsBox(props: { settings: Settings; owner: boolean; onSaved: () =>
   const [error, setError] = useState<unknown>("");
   const [saved, setSaved] = useState(false);
   useEffect(() => setS(props.settings), [props.settings]);
-  const num = (key: keyof Settings, label: string) => (
-    <label>
-      {label}
+  const num = (key: keyof Settings, label: string, hint?: string) => (
+    <Field name={label} short hint={hint}>
       <input
+        className="num"
         type="number"
         min={1}
         value={s[key] === null ? "" : String(s[key])}
@@ -537,7 +537,7 @@ function SettingsBox(props: { settings: Settings; owner: boolean; onSaved: () =>
           });
         }}
       />
-    </label>
+    </Field>
   );
   const save = async () => {
     setError("");
@@ -551,26 +551,28 @@ function SettingsBox(props: { settings: Settings; owner: boolean; onSaved: () =>
   };
   return (
     <Section title="Verification Settings">
-      <div className="row report-filters">
-        {num("remind_first", "First Reminder After (Days)")}
-        {num("remind_second", "Second Reminder After (Days)")}
-        {num("to_call_days", 'Move To "To Call" After (Days)')}
-        {num("hold_days", "Put On Hold After (Days)")}
-        {num("reverify_months", "Verify Again Every (Months)")}
-        {num("per_hour", "Mails An Hour, At Most")}
-      </div>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={s.auto_hold}
-          disabled={!props.owner}
-          onChange={(e) => {
-            setSaved(false);
-            setS({ ...s, auto_hold: e.target.checked });
-          }}
-        />
-        Put On Hold By Itself (untick to put parties on hold only by hand)
-      </label>
+      <Fields>
+        {num("remind_first", "1st Reminder", "Days after the first mail.")}
+        {num("remind_second", "2nd Reminder", "Days after the first mail.")}
+        {num("to_call_days", "To Call After", 'Days after the first mail before the party moves to "No Reply, To Call".')}
+        {num("hold_days", "On Hold After", "Days after the first mail before the party is put on hold.")}
+        {num("reverify_months", "Verify Again", "Months after which a verified party is asked again; leave empty for never.")}
+        {num("per_hour", "Mails An Hour", "The most verification mails sent in one hour.")}
+        <Field name="Hold By Itself" hint="Untick to put parties on hold only by hand.">
+          <span className="check">
+            <input
+              type="checkbox"
+              checked={s.auto_hold}
+              disabled={!props.owner}
+              onChange={(e) => {
+                setSaved(false);
+                setS({ ...s, auto_hold: e.target.checked });
+              }}
+            />
+            Yes
+          </span>
+        </Field>
+      </Fields>
       <ErrorNote error={error} />
       {props.owner ? (
         <div className="buttons">
@@ -672,9 +674,8 @@ function NotesPopup(props: {
         )}
         {props.canEdit && d && (
           <>
-            <div className="row">
-              <label>
-                Kind
+            <Fields one>
+              <Field name="Kind" short>
                 <Combobox
                   ariaLabel="Kind"
                   options={[
@@ -684,28 +685,24 @@ function NotesPopup(props: {
                   value={kind}
                   onChange={(v) => setKind(v || "call")}
                 />
-              </label>
+              </Field>
               {kind === "call" && (
                 <>
-                  <label>
-                    <span className="req">Spoke To</span>
+                  <Field name="Spoke To" required>
                     <input value={spokeTo} onChange={(e) => setSpokeTo(e.target.value)} placeholder="e.g. Mr Rakesh Gupta, owner" autoFocus />
-                  </label>
-                  <label>
-                    Phone
+                  </Field>
+                  <Field name="Phone" short>
                     <input value={phone} onChange={(e) => setPhone(e.target.value)} />
-                  </label>
+                  </Field>
                 </>
               )}
-            </div>
-            <label>
-              What Was Confirmed Or Changed
-              <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Change the details themselves on the party's ledger." />
-            </label>
-            <label>
-              Change Status To
-              <Combobox ariaLabel="Change Status To" options={marks} value={mark} empty="Keep as it is" onChange={setMark} />
-            </label>
+              <Field name="What Was Said" top hint="What was confirmed or changed. Change the details themselves on the party's ledger.">
+                <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+              </Field>
+              <Field name="New Status">
+                <Combobox ariaLabel="Change Status To" options={marks} value={mark} empty="Keep as it is" onChange={setMark} />
+              </Field>
+            </Fields>
             {held && !props.owner && <p className="small">This party is on hold: only an Owner can mark it verified or take it off hold.</p>}
           </>
         )}

@@ -1383,16 +1383,16 @@ export const MANUAL: Chapter[] = [
           after 14 days (between 9 am and 7 pm). After 15 days without a reply
           the party moves to "No Reply, To Call", and after 21 days it is put
           "On Hold". An Owner changes these days under "Verification Settings",
-          and can untick "Put On Hold By Itself" to hold parties only by hand. A
-          verified party is asked again after 12 months ("Verify Again Every";
+          and can untick "Hold By Itself" to hold parties only by hand. A
+          verified party is asked again after 12 months ("Verify Again", in months;
           leave it empty for never).
         </p>
         <p>
           Click "Open" on a line to see everything that happened with the party,
           to send its mail on its own ("Send Verification Email", or "Send
           Reminder Now" once sent), and to note a call: pick "Call", fill in
-          "Spoke To", "Phone" and "What Was Confirmed Or Changed", and if the
-          party confirmed its details pick "Verified" under "Change Status To".
+          "Spoke To", "Phone" and "What Was Said", and if the party confirmed
+          its details pick "Verified" under "New Status".
           Change the details themselves on the party's ledger. Only an Owner can
           put a party on hold, or mark a party on hold as verified.
         </p>
@@ -1415,7 +1415,7 @@ export const MANUAL: Chapter[] = [
         <p>
           To lift the hold, an Owner clicks "Mark Verified…" on the red line (or
           "Open" on the party in "Party verification"), notes the call and picks
-          "Verified" under "Change Status To". The drafts can then be submitted.
+          "Verified" under "New Status". The drafts can then be submitted.
         </p>
       </>
     ),
@@ -4734,12 +4734,12 @@ export const MANUAL: Chapter[] = [
         <h3>The form</h3>
         <ul>
           <li>
-            "Asset No" is given on Save (FA-00001, one series for the group).
-            "Asset Name", "Asset Group" and "Branch" are required. The same
+            "Asset No" (at the right of "Asset Name") is given on Save (FA-00001, one series for the group).
+            "Asset Name", "Group" and "Branch" are required. The same
             name, or the same "Serial No", cannot be entered twice in a company.
           </li>
           <li>
-            "Asset Group" is a ledger under Fixed Assets, such as "Plant &amp;
+            "Group" (the asset group) is a ledger under Fixed Assets, such as "Plant &amp;
             Machinery" or "Vehicles" (type a new name and click 'Create "…"' to
             add one). The asset's bills will post straight to this ledger, also
             while it is being installed. Once a bill names the asset, its "Asset
