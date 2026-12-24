@@ -7648,7 +7648,8 @@ h4.with-note {
 /* Field help behind a green "i" after the field's name (Hint.tsx, Sidharth 2026-12-22). A computer
    shows it in a dark bubble on hover or focus; a phone or tablet opens it in a light green strip under
    the field on a tap. */
-label:has(> .field-hint) {
+label:has(> .field-hint),
+div.lf:has(> .field-hint) {
   position: relative;
 }
 /* The name shrinks to its words (and "*") so the "i" can sit right after it. */

@@ -3435,8 +3435,8 @@ export const MANUAL: Chapter[] = [
             and if you like the "Mobile", "Email" and "Notes".
           </li>
           <li>
-            Under "Works As", tick "Salesman", "Purchaser", "Stores", or more
-            than one. A Salesman is offered on customers, a Purchaser on
+            On the "Works As" row, tick "Salesman", "Purchaser", "Stores", or
+            more than one (the green "i" beside it says what each does). A Salesman is offered on customers, a Purchaser on
             suppliers, Stores on goods receipts.
           </li>
           <li>
@@ -4679,8 +4679,8 @@ export const MANUAL: Chapter[] = [
               "Required. It is the Transporter ID on an e-way bill. The state is read from its first two digits. A courier with a B2C and a B2B account uses the same GSTIN on both.",
             ],
             [
-              "Courier in MyERP's list",
-              'Pick the courier from the list, or choose "Not in the list" for a transporter that is not there; you can then write a "Note for the MyERP team", and the team sees the transporter and can add it to the list for everyone.',
+              "Courier",
+              'The courier in MyERP\'s list. Pick it, or choose "Not in the list" for a transporter that is not there; you can then write a "Note to MyERP", and the MyERP team sees the transporter and can add it to the list for everyone.',
             ],
             [
               "Service",
@@ -4688,11 +4688,11 @@ export const MANUAL: Chapter[] = [
             ],
             [
               "Contact",
-              "The contact person, phone and email. The transporter's pickup details come from the sales invoice, so there is no address here.",
+              `The contact "Person", "Phone" and "Email", on one row. The transporter's pickup details come from the sales invoice, so there is no address here.`,
             ],
             [
-              "Account or customer code",
-              "The code the transporter gave you, to find the account on their bills.",
+              "Account Code",
+              "Your account or customer code with the transporter, the code it gave you, to find the account on their bills.",
             ],
             ["Notes", "Anything worth knowing."],
           ]}
@@ -4709,7 +4709,7 @@ export const MANUAL: Chapter[] = [
           saved, never the values. With the login saved, a courier that MyERP
           can talk to sends its tracking to the sales invoices once a day by
           itself (see "Sales invoices"). Once a shipment has been entered
-          against a transporter, its "Courier in MyERP's list" and "Service"
+          against a transporter, its "Courier" and "Service"
           cannot be changed. The name, GSTIN and notes can still be corrected. A
           transporter in use shows a line "In use: ..." at the top of its form
           and those two fields are greyed. Transporters are
