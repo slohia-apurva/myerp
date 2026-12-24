@@ -34,7 +34,15 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from audit import recorder
-from buying import epcg_licences, expense_against, landed_cost, order_assets, reverse_charge, tds
+from buying import (
+    epcg_licences,
+    expense_against,
+    gst_input,
+    landed_cost,
+    order_assets,
+    reverse_charge,
+    tds,
+)
 from buying.api import CREATE, SUBMIT, VIEW, _check, _company, _plain
 from buying.invoices import (
     _due_rows,
@@ -131,6 +139,7 @@ def line_out(ln: PurchaseInvoiceExpenseLine) -> dict:
             else "Ledger (expense)"
         ),
         "description": ln.description,
+        "gst_not_eligible": bool(ln.item_id and ln.item.gst_not_eligible),
         "hsn": ln.hsn,
         "unit": ln.unit_id,
         "unit_name": (ln.unit.short_name or ln.unit.name) if ln.unit_id else "",
@@ -558,8 +567,12 @@ def plan(inv: PurchaseInvoice, preview: bool = False, effect=None) -> list[GLLin
     # Reverse charge GST that cannot be claimed back is a cost of each line.
     cost_gst = inv.reverse_charge and not inv.rcm_input_credit
     # GST on goods billed before they came is held until they are received
-    # (CGST sec 16(2)(b); Sidharth, 2026-12-11, preview service-po/3).
+    # (CGST sec 16(2)(b); Sidharth, 2026-12-11, preview service-po/3); for an
+    # item not eligible for GST input it then goes into the goods' cost.
     held = ZERO
+    # GST of lines whose item is not eligible for GST input: onto the line
+    # (Sidharth, 2026-12-24, preview gst-not-eligible/2).
+    blocked = {"cgst": ZERO, "sgst": ZERO, "igst": ZERO}
     for ln in inv.expense_lines.select_related("item", "ledger", "asset__group"):
         if ln.item_id and ln.item.maintain_stock:
             held += ln.cgst + ln.sgst + ln.igst
@@ -570,7 +583,18 @@ def plan(inv: PurchaseInvoice, preview: bool = False, effect=None) -> list[GLLin
         )
         name = ln.label if (ln.item_id or ln.asset_id) else ""
         why = " · ".join(x for x in (name, ln.description) if x)
-        debit = ln.taxable + (ln.cgst + ln.sgst + ln.igst if cost_gst else ZERO)
+        line_gst = ln.cgst + ln.sgst + ln.igst
+        not_eligible = (
+            gst_input.not_eligible(ln.item)
+            and not cost_gst
+            and not (ln.item_id and ln.item.maintain_stock)
+        )
+        if not_eligible:
+            for f in blocked:
+                blocked[f] += getattr(ln, f)
+            if line_gst:
+                why = " · ".join(x for x in (why, f"GST not eligible {line_gst}") if x)
+        debit = ln.taxable + (line_gst if cost_gst or not_eligible else ZERO)
         if landed_cost.loads(ln.item):
             # Its value before GST went into the goods' cost (`effect`, below).
             debit -= ln.taxable
@@ -591,7 +615,7 @@ def plan(inv: PurchaseInvoice, preview: bool = False, effect=None) -> list[GLLin
             (accounts.INPUT_SGST, inv.sgst_total, "sgst"),
             (accounts.INPUT_IGST, inv.igst_total, "igst"),
         ):
-            value -= sum((getattr(ln, field) for ln in ahead), ZERO)
+            value -= sum((getattr(ln, field) for ln in ahead), ZERO) + blocked[field]
             if value:
                 gl.append(GLLine(system_ledger(company, code, preview), debit=value, remarks=why))
         if held:
@@ -815,6 +839,7 @@ class BillSetupView(APIView):
                     "id": i.pk,
                     "name": i.name,
                     "service": i.item_type == Item.SERVICE,
+                    "gst_not_eligible": i.gst_not_eligible,
                     "hsn": i.hsn,
                     "unit": unit.pk,
                     "unit_name": unit.short_name or unit.name,

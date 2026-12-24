@@ -20,7 +20,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from audit.models import AuditEntry
-from buying import challan_check
+from buying import challan_check, gst_input
 from buying.api import _addresses_out, _company, _letterhead, branch_title, orders_insurance
 from buying.inspections import (
     AnswerSerializer,
@@ -825,7 +825,8 @@ def _submit(r: GoodsReceipt, user) -> None:
         factor = _factor(ln.item, ln.unit_id)
         parts = ahead[ln.pk]
         billed_qty = sum((p.qty for p in parts), ZERO)
-        goods = sum((p.value for p in parts), ZERO) + (
+        # An item not eligible for GST input takes its bills' GST into its value.
+        goods = sum((p.value + _blocked(p) for p in parts), ZERO) + (
             ol.taxable / ol.qty * (ln.accepted_qty - billed_qty) * rate_to_inr
         )
         # The order's charges ride only on the part not billed ahead: that part
@@ -855,6 +856,7 @@ def _submit(r: GoodsReceipt, user) -> None:
             owners.append(ln)
     grni = accounts.system_ledger(r.company, accounts.GRNI)
     ahead_value = sum((p.value for ps in ahead.values() for p in ps), ZERO)
+    ahead_blocked = sum((_blocked(p) for ps in ahead.values() for p in ps), ZERO)
 
     def gl(values):
         per_ledger: dict[int, Decimal] = defaultdict(lambda: ZERO)
@@ -874,7 +876,8 @@ def _submit(r: GoodsReceipt, user) -> None:
             for ln in lines
             if ln.accepted_qty > 0
         )
-        to_bills = ahead_value if some_unbilled else total
+        to_bills = ahead_value if some_unbilled else total - ahead_blocked
+        total -= ahead_blocked  # credited from the held GST below
         brgnr = accounts.system_ledger(r.company, accounts.BILLS_NOT_RECEIVED_GOODS)
         bills = sorted({p.bill_line.invoice.number for ps in ahead.values() for p in ps})
         out.append(GLLine(brgnr, credit=to_bills, remarks=f"Billed before on {', '.join(bills)}"))
@@ -887,14 +890,18 @@ def _submit(r: GoodsReceipt, user) -> None:
             (accounts.INPUT_IGST, "igst"),
         ):
             value = sum((getattr(p, field) for ps in ahead.values() for p in ps), ZERO)
-            if value:
+            not_eligible = sum(
+                (getattr(p, field) for ps in ahead.values() for p in ps if _blocked(p)), ZERO
+            )
+            if value - not_eligible:
                 out.append(
                     GLLine(
                         accounts.system_ledger(r.company, code),
-                        debit=value,
+                        debit=value - not_eligible,
                         remarks="GST of the bill, goods now received",
                     )
                 )
+            if value:
                 out.append(GLLine(held, credit=value, remarks="Goods now received"))
         return out
 
@@ -934,6 +941,12 @@ def _submit(r: GoodsReceipt, user) -> None:
     from selling.picking import recheck
 
     recheck(r.company, r.branch, user)
+
+
+def _blocked(p: AdvanceReceipt) -> Decimal:
+    """The GST of a part billed ahead whose item is not eligible for GST input
+    (Sidharth, 2026-12-24): it goes into the goods' value."""
+    return gst_input.blocked_gst([p.bill_line]) and (p.cgst + p.sgst + p.igst)
 
 
 def _ahead_parts(ln: GoodsReceiptLine, lock: bool = True) -> list[AdvanceReceipt]:

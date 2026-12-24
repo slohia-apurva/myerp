@@ -40,7 +40,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from buying import bill_check, tds
+from buying import bill_check, gst_input, tds
 from buying.api import CANCEL, CREATE, SUBMIT, VIEW, _check, _company, _plain, orders_insurance
 from buying.models import (
     GoodsReceipt,
@@ -183,6 +183,7 @@ def _line_out(ln: PurchaseInvoiceLine, inv: PurchaseInvoice) -> dict:
         "item_name": ln.item.name,
         "item_number": ln.item.item_number,
         "held_as": held_as(ln.item),
+        "gst_not_eligible": ln.item.gst_not_eligible,
         "hsn": ln.item.hsn,
         "unit": ln.unit_id,
         "unit_name": ln.unit.short_name or ln.unit.name,
@@ -749,7 +750,11 @@ def _plan(inv: PurchaseInvoice, preview: bool = False) -> _Plan:
     charges = list(inv.charges.select_related("item"))
     values = {ln.pk: _receipt_value(ln.receipt_line, ln.qty) for ln in lines}
     total_value = sum(values.values(), ZERO)
-    stock_charges = sum((c.amount for c in charges if c.in_stock_cost), ZERO)
+    # GST of items not eligible for GST input goes into their cost, with the
+    # goods' rate difference (Sidharth, 2026-12-24, preview gst-not-eligible/2).
+    stock_charges = sum(
+        (c.amount + gst_input.blocked_gst([c]) for c in charges if c.in_stock_cost), ZERO
+    )
 
     gl: list[GLLine] = []
     per_line = {}
@@ -765,7 +770,7 @@ def _plan(inv: PurchaseInvoice, preview: bool = False) -> _Plan:
         else:
             share = money(stock_charges * values[ln.pk] / total_value) if total_value else ZERO
         left_charges -= share
-        diff = ln.taxable + share - values[ln.pk]
+        diff = ln.taxable + gst_input.blocked_gst([ln]) + share - values[ln.pk]
         in_stock = rate_split(ln, ln.qty, diff, effect)[0] if diff else ZERO
         per_line[ln.pk] = (values[ln.pk], in_stock, diff - in_stock)
 
@@ -782,13 +787,15 @@ def _plan(inv: PurchaseInvoice, preview: bool = False) -> _Plan:
     gl += effect.lines()
     for c in charges:
         if not c.in_stock_cost:
-            gl.append(GLLine(accounts.cogs_ledger(company, c.item), debit=c.amount,
+            gl.append(GLLine(accounts.cogs_ledger(company, c.item),
+                             debit=c.amount + gst_input.blocked_gst([c]),
                              remarks=c.item.name))  # fmt: skip
-    for code, value in (
-        (accounts.INPUT_CGST, inv.cgst_total),
-        (accounts.INPUT_SGST, inv.sgst_total),
-        (accounts.INPUT_IGST, inv.igst_total),
+    for code, value, field in (
+        (accounts.INPUT_CGST, inv.cgst_total, "cgst"),
+        (accounts.INPUT_SGST, inv.sgst_total, "sgst"),
+        (accounts.INPUT_IGST, inv.igst_total, "igst"),
     ):
+        value -= gst_input.blocked_gst(lines, field) + gst_input.blocked_gst(charges, field)
         if value:
             gl.append(GLLine(ledger(code), debit=value))
     if inv.round_off:
@@ -1051,6 +1058,7 @@ def _draft_from(company, receipt_lines: list[GoodsReceiptLine]) -> dict:
             "item": rl.item_id,
             "item_name": rl.item.name,
             "item_number": rl.item.item_number,
+            "gst_not_eligible": rl.item.gst_not_eligible,
             "hsn": rl.item.hsn,
             "unit": rl.unit_id,
             "unit_name": rl.unit.short_name or rl.unit.name,

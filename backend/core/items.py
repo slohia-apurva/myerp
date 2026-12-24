@@ -313,7 +313,7 @@ class ItemSerializer(serializers.ModelSerializer):
             "no_invoice_discount",
             "tds_section",
             "reverse_charge",
-            "rcm_input_credit",
+            "gst_not_eligible",
             "notes",
             "is_active",
             "units",
@@ -632,7 +632,7 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
         "no_invoice_discount",
         "tds_section",
         "reverse_charge",
-        "rcm_input_credit",
+        "gst_not_eligible",
         "notes",
         "is_active",
     ):
@@ -1173,7 +1173,7 @@ exchange.register(
             "no_invoice_discount": "No invoice discount",
             "tds_section": "TDS section",
             "reverse_charge": "Reverse charge",
-            "rcm_input_credit": "Reverse charge input credit",
+            "gst_not_eligible": "Not eligible for GST input",
             "units": "Units of measure",
             "units.contains_qty": "Contains how many",
             "units.contains_unit": "Of",
@@ -1216,7 +1216,8 @@ exchange.register(
             "number (194Q) or its new one (393(1) Sl. 8(ii)) where only one old section has "
             "it; empty for none (goods: 194Q when the company deducts it)",
             "reverse_charge": "Services only: whether we pay the GST instead of the supplier",
-            "rcm_input_credit": "Under reverse charge: whether the GST paid can be claimed back",
+            "gst_not_eligible": "Yes when the GST on buying it cannot be claimed back (blocked "
+            "credit): it is added to the item's cost",
             "units.contains_qty": "Leave empty on the stock unit's row",
             "units.contains_unit": "Leave empty on the stock unit's row",
         },

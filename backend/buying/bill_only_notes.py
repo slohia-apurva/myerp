@@ -23,7 +23,7 @@ from decimal import Decimal
 from django.db.models import Sum
 from rest_framework.exceptions import ValidationError
 
-from buying import tds
+from buying import gst_input, tds
 from buying.api import _plain
 from buying.invoices import _gst, _side, system_ledger
 from buying.models import DebitNote, DebitNoteLine, PurchaseInvoice, PurchaseInvoiceExpenseLine
@@ -232,7 +232,11 @@ def plan(note: DebitNote, preview: bool = False) -> list[GLLine]:
     from buying.direct_bills import _line_ledger
 
     inv = note.invoice
-    lines = list(note.lines.select_related("item", "expense_line__ledger", "expense_line__asset"))
+    lines = list(
+        note.lines.select_related(
+            "item", "expense_line__ledger", "expense_line__asset", "expense_line__item"
+        )
+    )
     back, note.tds_total = tds.note_lines(note, preview)
     gl = [
         GLLine(
@@ -244,16 +248,25 @@ def plan(note: DebitNote, preview: bool = False) -> list[GLLine]:
     ]
     by_ledger: dict[int, list] = {}
     held = {"cgst": ZERO, "sgst": ZERO, "igst": ZERO}
+    # GST of an item not eligible for GST input went onto its line's ledger
+    # (direct_bills.plan): it comes off there (Sidharth, 2026-12-24).
+    blocked = {"cgst": ZERO, "sgst": ZERO, "igst": ZERO}
+    cost_gst = inv.reverse_charge and not inv.rcm_input_credit
     for ln in lines:
         led = _line_ledger(note.company, ln.expense_line)
+        on_cost = False
         if to_come(ln.expense_line):
             why = "not received"
             for k in held:
                 held[k] += getattr(ln, k)
         else:
             why = "rate lower" if ln.new_rate is not None else "sent back"
+            on_cost = not cost_gst and gst_input.not_eligible(ln.expense_line.item)
+            if on_cost:
+                for k in blocked:
+                    blocked[k] += getattr(ln, k)
         row = by_ledger.setdefault(led.pk, [led, ZERO, []])
-        row[1] += ln.taxable
+        row[1] += ln.taxable + (gst_input.line_gst(ln) if on_cost else ZERO)
         row[2].append(f"{ln.item.name} {why}")
     for led, value, whys in by_ledger.values():
         gl.append(GLLine(led, credit=value, remarks="; ".join(dict.fromkeys(whys))[:300]))
@@ -263,11 +276,11 @@ def plan(note: DebitNote, preview: bool = False) -> list[GLLine]:
         (accounts.INPUT_SGST, note.sgst_total, "sgst"),
         (accounts.INPUT_IGST, note.igst_total, "igst"),
     ):
-        if total - held[field]:
+        if total - held[field] - blocked[field]:
             gl.append(
                 _side(
                     system_ledger(note.company, code, preview),
-                    -(total - held[field]),
+                    -(total - held[field] - blocked[field]),
                     "Input GST reversed",
                 )
             )

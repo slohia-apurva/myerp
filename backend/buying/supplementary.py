@@ -149,7 +149,7 @@ def plan(inv: PurchaseInvoice, preview: bool = False):
         inv.rate_lines.select_related("item", "original_line__receipt_line", "original_line__item")
     )
     split, revalue, per_line = rates.plan(inv, lines, rates.UP, preview)
-    gl = [*split, *rates.gst_lines(inv, rates.UP, preview)]
+    gl = [*split, *rates.gst_lines(inv, rates.UP, preview, lines)]
     if inv.round_off:
         gl.append(_side(system_ledger(inv.company, accounts.ROUND_OFF, preview), inv.round_off, ""))
     gl += tds.bill_lines(inv, preview)

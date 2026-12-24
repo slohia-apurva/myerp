@@ -17,6 +17,7 @@ from decimal import Decimal
 from django.db.models import Sum
 from rest_framework.exceptions import ValidationError
 
+from buying import gst_input
 from buying.api import _plain
 from buying.invoices import _gst, _lots, _side, rate_split, system_ledger
 from buying.models import DebitNote, DebitNoteLine, PurchaseInvoice, PurchaseInvoiceLine
@@ -150,19 +151,24 @@ def plan(doc, lines, way: int, preview: bool = False):
     per_line = {}
     for ln in lines:
         il = ln.invoice_line if hasattr(ln, "invoice_line") else ln.original_line
-        per_line[ln.pk] = rate_split(il, ln.qty, way * ln.taxable, effect)
+        # An item not eligible for GST input: its GST changes its cost too.
+        value = ln.taxable + gst_input.blocked_gst([ln])
+        per_line[ln.pk] = rate_split(il, ln.qty, way * value, effect)
     doc.cost_follow = effect
     return effect.lines(), effect.revalue, per_line
 
 
-def gst_lines(doc, way: int, preview: bool) -> list[GLLine]:
+def gst_lines(doc, way: int, preview: bool, lines=()) -> list[GLLine]:
+    """Input GST for the document, less the GST of `lines` whose item is not
+    eligible for GST input (that went into the cost)."""
     out = []
     why = "Input GST reversed" if way == DOWN else "Input GST on the extra charge"
-    for code, value in (
-        (accounts.INPUT_CGST, doc.cgst_total),
-        (accounts.INPUT_SGST, doc.sgst_total),
-        (accounts.INPUT_IGST, doc.igst_total),
+    for code, value, field in (
+        (accounts.INPUT_CGST, doc.cgst_total, "cgst"),
+        (accounts.INPUT_SGST, doc.sgst_total, "sgst"),
+        (accounts.INPUT_IGST, doc.igst_total, "igst"),
     ):
+        value -= gst_input.blocked_gst(lines, field)
         if value:
             out.append(_side(system_ledger(doc.company, code, preview), way * value, why))
     return out

@@ -357,6 +357,22 @@ def line_gst(line: Gstr2bLine) -> Decimal:
     return _sign(line) * (line.igst + line.cgst + line.sgst + line.cess)
 
 
+def not_claimable(line: Gstr2bLine) -> Decimal:
+    """The GST on our matched bill or note of items not eligible for GST input
+    (Sidharth, 2026-12-24): never part of "ITC to Claim in 3B"."""
+    from buying import gst_input
+
+    doc = line.invoice if line.invoice_id else (line.debit_note if line.debit_note_id else None)
+    if doc is None:
+        return ZERO
+    rows = []
+    for name in ("lines", "expense_lines", "rate_lines", "charges"):
+        rel = getattr(doc, name, None)
+        if rel is not None:
+            rows += list(rel.select_related("item"))
+    return _sign(line) * gst_input.blocked_gst(rows)
+
+
 def _ref(line: Gstr2bLine) -> str | None:
     if line.invoice_id:
         return f"B{line.invoice_id}"
@@ -410,7 +426,7 @@ def link(company, gstin: str) -> None:
                 and _agree(line, d)
             ):
                 line.action = GstAction.ACCEPTED
-                line.claim = line_gst(line)
+                line.claim = line_gst(line) - not_claimable(line)
                 line.settled_in = line.ret.period
                 line.auto = True
                 line.acted_at = now
@@ -1029,12 +1045,13 @@ def act(company, user, data: dict) -> int:
                     )
                 most = line_gst(line)
                 how = str(data.get("claim", "supplier"))
+                blocked = not_claimable(line)
                 if not line.itc_available:
                     amount = ZERO
                 elif how == "supplier":
-                    amount = most
+                    amount = most - blocked
                 elif how == "ours":
-                    amount = doc.gst if doc else most
+                    amount = (doc.gst if doc else most) - blocked
                 else:
                     try:
                         amount = Decimal(how).quantize(PAISE) * (1 if most >= 0 else -1)
