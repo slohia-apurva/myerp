@@ -20,7 +20,7 @@ from rest_framework.views import APIView
 
 from audit import recorder
 from audit.models import AuditEntry
-from buying import imports
+from buying import imports, order_assets
 from buying.models import GoodsReceipt, PurchaseOrder, PurchaseOrderCharge, PurchaseOrderLine
 from core import attachments, fiscal, holds, india, numbering, paging, print_mark, words
 from core.api import Signed
@@ -44,6 +44,7 @@ from core.models import (
     PriceList,
     SalesPerson,
     TermsSet,
+    Unit,
 )
 from core.parties import items_for_party, picked_ledgers
 from core.price_lists import TYPED, check_rate, find_price, is_locked, refuse_expired
@@ -446,7 +447,7 @@ def _order_out(o: PurchaseOrder, lines: bool = True) -> dict:
         "revise_reason": o.revise_reason,
         "created_by_email": o.created_by.email if o.created_by else "",
         "created_by_phone": o.created_by.phone if o.created_by else "",
-        "line_count": len(o.lines.all()),
+        "line_count": len(o.lines.all()) + len(o.asset_lines.all()),
         "supplier_status": o.supplier_status,
         "supplier_status_label": o.supplier_status_label(),
     }
@@ -464,6 +465,7 @@ def _order_out(o: PurchaseOrder, lines: bool = True) -> dict:
         )
         for row in data["lines"]:
             row["supplier_code"] = codes.get(row["item"], "")
+        data["asset_lines"] = [order_assets.line_out(al) for al in o.asset_lines.all()]
         data["charges"] = [_charge_out(c) for c in o.charges.all()]
         # Goods never received: billed from the order (Sidharth, 2026-12-10).
         from buying import not_received
@@ -511,6 +513,10 @@ def _orders(company):
             "lines__licence_line__licence",
             "lines__licence_line__unit",
             "charges__item",
+            "asset_lines__asset__group",
+            "asset_lines__unit",
+            "asset_lines__closed_by",
+            "asset_lines__epcg_line__licence",
         )
     )
 
@@ -599,6 +605,8 @@ class OrderSerializer(serializers.Serializer):
     terms = serializers.CharField(required=False, allow_blank=True)
     notes = serializers.CharField(required=False, allow_blank=True)
     lines = LineSerializer(many=True)
+    # Fixed assets bought on the order (buying/order_assets.py); left out: unchanged.
+    asset_lines = order_assets.AssetLineSerializer(many=True, required=False)
     charges = ChargeSerializer(many=True, required=False)
     # true: submit straight after saving (the "Submit" button on a new order).
     submit = serializers.BooleanField(required=False, default=False)
@@ -850,6 +858,17 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
                 f"{ln.item.name} was on a cancelled goods receipt and cannot be taken off; "
                 "set its quantity instead."
             )
+    # Fixed assets bought on the order, numbered after the items (Sidharth, 2026-12-24).
+    asset_rows, assets_gone, asset_errors = order_assets.check_rows(
+        o,
+        data.get("asset_lines"),
+        len(data["lines"]) + 1,
+        with_gst=with_gst,
+        interstate=interstate,
+        foreign=currency_now != "INR",
+        order_date=data["order_date"],
+    )
+    line_errors += asset_errors
     if line_errors:
         raise ValidationError({"lines": line_errors})
     charges = _charges(data.get("charges") or [], rows, o, with_gst, interstate, data)
@@ -874,10 +893,12 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
     for field in ("supplier_ref", "terms", "notes"):
         setattr(o, field, data.get(field, "").strip())
     o.interstate = interstate
-    o.taxable_total = sum((r.taxable for r in rows), Decimal("0")) + sum(
-        (c.amount for c in charges), Decimal("0")
+    o.taxable_total = (
+        sum((r.taxable for r in rows), Decimal("0"))
+        + sum((r.taxable for r in asset_rows), Decimal("0"))
+        + sum((c.amount for c in charges), Decimal("0"))
     )
-    both = [*rows, *charges]
+    both = [*rows, *asset_rows, *charges]
     o.cgst_total = sum((r.cgst for r in both), Decimal("0"))
     o.sgst_total = sum((r.sgst for r in both), Decimal("0"))
     o.igst_total = sum((r.igst for r in both), Decimal("0"))
@@ -899,6 +920,7 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
             r.save(force_insert=True)
         else:
             r.save(force_update=True)
+    order_assets.store(o, asset_rows, assets_gone)
     o.charges.all().delete()
     for c in charges:
         c.order = o
@@ -982,7 +1004,7 @@ def _submit(o: PurchaseOrder, user) -> None:
         raise PermissionDenied("Your role may save drafts but not submit them.")
     attachments.require_file(o, "purchase_order")
     # A draft may be saved with no items yet, to finish later; an order needs one.
-    if not o.lines.exists():
+    if not o.lines.exists() and not o.asset_lines.exists():
         raise ValidationError({"lines": ["Add at least one item before submitting."]})
     # An older draft saved before "Receive By" was required.
     if not o.expected_date:
@@ -1047,7 +1069,8 @@ def _revise(o: PurchaseOrder, data: dict, user) -> None:
     reason = " ".join((data.get("reason") or "").split())
     if not reason:
         raise ValidationError({"reason": ["Say why the order is changed."]})
-    if not data["lines"]:
+    assets = data["asset_lines"] if "asset_lines" in data else o.asset_lines.all()
+    if not data["lines"] and not assets:
         raise ValidationError({"lines": ["An order needs at least one item."]})
     data["supplier"], data["branch"], data["order_date"] = o.supplier, o.branch, o.order_date
     old_value = o.insured_value if o.insurance_policy_id else Decimal("0")
@@ -1381,6 +1404,27 @@ class OrderSetupView(APIView):
                     _plain(r)
                     for r in GstRate.objects.filter(is_active=True).values_list("rate", flat=True)
                 ],
+                # Fixed assets a line may pick instead of an item (2026-12-24), the
+                # units for them, and whether "Create …" may add one (Owners).
+                "assets": [
+                    {
+                        "id": a.pk,
+                        "number": a.number,
+                        "name": a.name,
+                        "group_name": a.group.name,
+                        "branch_name": a.branch.name,
+                        "status_label": a.get_status_display(),
+                        "is_active": a.is_active,
+                    }
+                    for a in company.fixed_assets.select_related("group", "branch").order_by(
+                        "number"
+                    )
+                ],
+                "units": [
+                    {"id": u.pk, "name": u.short_name or u.name, "is_active": u.is_active}
+                    for u in Unit.objects.order_by("name")
+                ],
+                "can_add_assets": request.user.is_owner,
                 "import_choices": {
                     key: [list(c) for c in options] for key, options in imports.CHOICES.items()
                 },

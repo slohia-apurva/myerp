@@ -448,6 +448,10 @@ class AssetDetailView(APIView):
         asset = _one(request, pk)
         out = asset_out(_assets(asset.company).get(pk=asset.pk))
         out["cost_lines"] = cost_lines(asset)
+        # Open purchase orders still to be billed (2026-12-24): shown, never cost.
+        from buying.order_assets import on_order
+
+        out["on_order"] = on_order(asset)
         return Response(out)
 
     @tenant_atomic()

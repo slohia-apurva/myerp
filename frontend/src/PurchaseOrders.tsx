@@ -1,5 +1,5 @@
 import { ItemLink } from "./ItemLink";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, Fragment, useCallback, useEffect, useState } from "react";
 import { MadeBy, MadeByNote } from "./InPlace";
 import { HoldBanner, useHold } from "./HoldBanner";
 import { useTransporterSearch } from "./Shipments";
@@ -13,7 +13,7 @@ import { useItemSearch } from "./ItemSearch";
 import { usePeopleSearch } from "./SalesPeople";
 import { Combobox } from "./Combobox";
 import { longDate, money } from "./Companies";
-import { announceSaved, closeThisTab, creatable, itemCreatable, useCreated, type Creatable } from "./Create";
+import { announceSaved, closeThisTab, creatable, itemCreatable, openCreate, useCreated, type Creatable } from "./Create";
 import { useCreditTerms, type CreditTerm } from "./CreditTerms";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
@@ -67,6 +67,36 @@ type Line = {
   stock?: boolean;
   /** A service, or goods kept out of stock: billed from the order, never received (2026-12-11). */
   bill_only?: boolean;
+  closed_at?: string | null;
+  closed_by_name?: string;
+  close_reason?: string;
+};
+/** A fixed asset bought on the order (Sidharth, 2026-12-24, preview fixed-assets/3): never on a
+ * Goods Receipt, billed from the order; HSN or SAC and GST typed. */
+export type AssetLine = {
+  id?: number;
+  position: number;
+  asset: number;
+  asset_number: string;
+  asset_name: string;
+  group_name: string;
+  description: string;
+  hsn: string;
+  unit: number;
+  unit_name: string;
+  qty: string;
+  rate: string;
+  taxable: string;
+  gst_rate: string;
+  cgst: string;
+  sgst: string;
+  igst: string;
+  amount: string;
+  billed_qty: string;
+  pending_qty: string;
+  epcg_line: number | null;
+  epcg_label: string;
+  closed: boolean;
   closed_at?: string | null;
   closed_by_name?: string;
   close_reason?: string;
@@ -125,6 +155,7 @@ type LicencePick = {
 };
 
 export type PurchaseOrder = OrderInsurance & {
+  asset_lines?: AssetLine[];
   /** "Bill Only" lines still to bill, and a draft bill already made for them (2026-12-10). */
   bill_not_received?: boolean;
   /** Stock lines still to come: something for a Goods Receipt. */
@@ -273,7 +304,15 @@ type Setup = {
   charge_items: { id: number; name: string; sac: string; add_to_stock: string; gst_rate: string | null }[];
   gst_rates: string[];
   supplier_group: number | null;
+  /** Fixed assets a line may pick instead of an item (preview fixed-assets/3), the units for
+   * them, and whether "Create …" may add an asset (Owners). */
+  assets?: AssetPick[];
+  units?: { id: number; name: string; is_active: boolean }[];
+  can_add_assets?: boolean;
 };
+type AssetPick = { id: number; number: string; name: string; group_name: string; branch_name: string; status_label: string; is_active: boolean };
+/** An open EPCG licence's S.No, for an asset line's "EPCG Licence · S.No". */
+type EpcgPick = { id: number; label: string; hint: string };
 /** Shipment and payment terms of an import; `<key>_label` and `documents_labels` come
  * back from the server beside the codes. */
 type ImportDetails = Record<string, string | string[] | undefined> & { documents?: string[] };
@@ -576,6 +615,10 @@ type Draft = {
    * typed over, nor given a discount (Sidharth, 2026-11-26). */
   locked: boolean;
 };
+/** A fixed asset line on the form (preview fixed-assets/3): HSN or SAC, unit and GST typed or
+ * picked here, as an asset has no item master to bring them. */
+type AssetDraft = { key: number; id?: number; asset: string; description: string; hsn: string; unit: string; qty: string; rate: string; gst: string; epcg: string };
+const ASSET = "asset:";
 let nextKey = 1;
 const blankLine = (): Draft => ({ key: nextKey++, item: "", description: "", batch: "", licence: "", licenceTyped: false, unit: "", qty: "", rate: "", discount: "", rateTyped: false, source: "", locked: false });
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -709,6 +752,20 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
     })),
     blankLine(),
   ]);
+  const [assetLines, setAssetLines] = useState<AssetDraft[]>(() =>
+    (from?.asset_lines ?? []).map((a) => ({
+      key: nextKey++,
+      id: order ? a.id : undefined,
+      asset: String(a.asset),
+      description: a.description,
+      hsn: a.hsn,
+      unit: String(a.unit),
+      qty: a.qty,
+      rate: a.rate,
+      gst: a.gst_rate,
+      epcg: a.epcg_line ? String(a.epcg_line) : "",
+    })),
+  );
   const [charges, setCharges] = useState<ChargeDraft[]>(() =>
     (from?.charges ?? []).map((c) => ({ key: nextKey++, item: String(c.item), basis: c.basis, rate: c.rate, gst: c.gst_rate, stock: c.add_to_stock })),
   );
@@ -895,7 +952,32 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
   // Back from adding a new price in another tab: lines whose price had expired read
   // their rate again (Sidharth, 2026-12-08).
   useOnReturn(() => lines.forEach((l) => l.item && l.locked && priceExpired(l.source) && fetchRate(l)));
+  // Picking a fixed asset in an item row makes it an asset line, shown after the items.
+  const addAsset = (assetId: string, fromKey?: number, name?: string) => {
+    const a = setup?.assets?.find((x) => String(x.id) === assetId);
+    setAssetLines((as) => [...as, { key: nextKey++, asset: assetId, description: a?.name ?? name ?? "", hsn: "", unit: "", qty: "1", rate: "", gst: "", epcg: "" }]);
+    if (fromKey !== undefined) setLines((ls) => { const left = ls.filter((l) => l.key !== fromKey || !l.item); return left.some((l) => !l.item) ? left : [...left, blankLine()]; });
+  };
+  const changeAsset = (key: number, patch: Partial<AssetDraft>) => setAssetLines((as) => as.map((a) => (a.key === key ? { ...a, ...patch } : a)));
+  const removeAsset = (key: number) => setAssetLines((as) => as.filter((a) => a.key !== key));
+  // "Create … as a fixed asset" opens the register in a new tab; the saved asset comes back here.
+  const newAsset = setup?.can_add_assets ? creatable("fixed_asset", `companies/${companyId}/fixed-assets`, refreshSetup) : undefined;
+  const [awaitingAsset, setAwaitingAsset] = useState<number | null>(null);
+  useCreated(newAsset?.kind, async (c) => {
+    if (awaitingAsset === null) return;
+    await refreshSetup();
+    addAsset(String(c.id), awaitingAsset, c.name.replace(/^\S+\s+/, ""));
+    setAwaitingAsset(null);
+  });
+  const [epcgPicks, setEpcgPicks] = useState<EpcgPick[]>([]);
+  useEffect(() => {
+    api<EpcgPick[]>(`v1/companies/${companyId}/epcg-licences/lines/`).then(setEpcgPicks, () => setEpcgPicks([]));
+  }, [companyId]);
   const change = (key: number, patch: Partial<Draft>) => {
+    if (patch.item?.startsWith(ASSET)) {
+      addAsset(patch.item.slice(ASSET.length), key);
+      return;
+    }
     setLines((ls) => {
       let next = ls.map((l) => (l.key === key ? { ...l, ...patch } : l));
       const changed = next.find((l) => l.key === key)!;
@@ -921,7 +1003,13 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
   const worked = filled.map((l) => ({ line: l, ...work(l, gstOf(l)) }));
   const itemsValue = worked.reduce((s, w) => s + w.taxable, 0);
   const itemsTax = worked.reduce((s, w) => s + w.tax, 0);
-  const itemsExact = round2(itemsValue + itemsTax);
+  // Fixed asset lines: no GST on an import (paid at customs).
+  const assetGst = (a: AssetDraft) => (sup?.charges_gst && !importing ? Number(a.gst) || 0 : 0);
+  const assetsOn = assetLines.filter((a) => a.asset);
+  const assetWorked = assetsOn.map((a) => ({ a, ...work({ ...blankLine(), qty: a.qty, rate: a.rate }, assetGst(a)) }));
+  const assetsValue = assetWorked.reduce((s, w) => s + w.taxable, 0);
+  const assetsTax = assetWorked.reduce((s, w) => s + w.tax, 0);
+  const itemsExact = round2(itemsValue + itemsTax + assetsValue + assetsTax);
   // Charges, worked out as the server does: "Per unit" needs every line in one unit.
   const lineUnits = new Set(filled.map((l) => l.unit));
   const totalQty = filled.reduce((s, l) => s + (Number(l.qty) || 0), 0);
@@ -947,14 +1035,15 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
   });
   const chargesValue = chargeRows.reduce((s, r) => s + r.amount, 0);
   const chargesTax = chargeRows.reduce((s, r) => s + r.tax, 0);
-  const taxable = itemsValue + chargesValue;
-  const tax = itemsTax + chargesTax;
+  const taxable = itemsValue + assetsValue + chargesValue;
+  const tax = itemsTax + assetsTax + chargesTax;
   const exact = round2(taxable + tax);
   // A rupee order rounds to the rupee; a foreign currency order is not rounded.
   const sym = sup?.currency_symbol ?? "₹";
   const rounded = sup && sup.currency !== "INR" ? exact : Math.round(exact);
   const interstate = !!sup?.charges_gst && !!br && sup.state_code !== br.state_code;
-  const half = worked.reduce((s, w) => s + round2(w.tax / 2), 0) + chargeRows.reduce((s, r) => s + round2(r.tax / 2), 0);
+  const half =
+    worked.reduce((s, w) => s + round2(w.tax / 2), 0) + assetWorked.reduce((s, w) => s + round2(w.tax / 2), 0) + chargeRows.reduce((s, r) => s + round2(r.tax / 2), 0);
   const changeCharge = (key: number, patch: Partial<ChargeDraft>) =>
     setCharges((cs) =>
       cs.map((c) => {
@@ -1006,6 +1095,17 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
       ...(sup?.overseas ? { import_details: { ...imp, latest_shipment: imp.latest_shipment || null } } : {}),
       notes,
       lines: filled.map((l) => ({ ...(l.id ? { id: l.id } : {}), item: Number(l.item), description: l.description, batch_number: l.batch.trim(), licence_line: sup?.overseas && l.licence ? Number(l.licence) : null, unit: Number(l.unit), qty: l.qty || "0", rate: l.rate || "0", discount_pct: l.discount || "0" })),
+      asset_lines: assetsOn.map((a) => ({
+        ...(a.id ? { id: a.id } : {}),
+        asset: Number(a.asset),
+        description: a.description,
+        hsn: a.hsn.trim(),
+        unit: Number(a.unit) || 0,
+        qty: a.qty || "0",
+        rate: a.rate || "0",
+        gst_rate: a.gst === "" ? null : a.gst,
+        epcg_line: a.epcg ? Number(a.epcg) : null,
+      })),
       charges: chargesOn.map((c) => ({
         item: Number(c.item),
         basis: c.basis,
@@ -1051,7 +1151,80 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
     e.preventDefault();
     save(false);
   };
-  const itemOptions = items.map((i) => ({ value: String(i.id), label: i.name, hint: i.item_number }));
+  const itemOptions = [
+    ...items.map((i) => ({ value: String(i.id), label: i.name, hint: i.item_number })),
+    // Fixed assets from the register, picked the same way (preview fixed-assets/3).
+    ...(setup?.assets ?? [])
+      .filter((a) => a.is_active)
+      .map((a) => ({ value: `${ASSET}${a.id}`, label: `${a.number} ${a.name}`, hint: `Fixed Asset · ${a.group_name} · ${a.branch_name} · ${a.status_label}`, search: `${a.number} ${a.name}` })),
+  ];
+
+  const gstChoices = (setup?.gst_rates ?? []).map((r) => ({ value: r, label: `${r}%` }));
+  const unitChoices = (u: string) => (setup?.units ?? []).filter((x) => x.is_active || String(x.id) === u).map((x) => ({ value: String(x.id), label: x.name }));
+  /** A fixed asset line (preview fixed-assets/3): billed from the order, never received. */
+  const assetRow = (a: AssetDraft, n: number, w: { taxable: number; amount: number }) => {
+    const fa = setup?.assets?.find((x) => String(x.id) === a.asset);
+    return (
+      <tr key={`a${a.key}`}>
+        <td>{n}</td>
+        <td className="po-item">
+          <b>{fa ? `${fa.number} ${fa.name}` : "Fixed asset"}</b> <span className="tag">Fixed Asset</span>
+          <span className="small">
+            {fa ? `${fa.group_name} · ` : ""}Billed from this order, never on a Goods Receipt
+          </span>
+          <textarea
+            className="po-desc"
+            rows={Math.min(4, Math.max(1, a.description.split("\n").length))}
+            maxLength={5000}
+            aria-label={`Description ${n}`}
+            placeholder="Description for the supplier"
+            value={a.description}
+            onChange={(e) => changeAsset(a.key, { description: e.target.value })}
+          />
+          <label className="po-batch">
+            <span className="req">HSN / SAC</span>
+            <input maxLength={8} inputMode="numeric" aria-label={`HSN or SAC ${n}`} value={a.hsn} onChange={(e) => changeAsset(a.key, { hsn: e.target.value.replace(/\D/g, "") })} />
+          </label>
+          {epcgPicks.length > 0 && (
+            <label className="po-batch">
+              <span>EPCG Licence · S.No</span>
+              <Combobox
+                value={a.epcg}
+                onChange={(v) => changeAsset(a.key, { epcg: v })}
+                empty="None, pay duty"
+                ariaLabel={`EPCG Licence ${n}`}
+                options={epcgPicks.map((p) => ({ value: String(p.id), label: p.label, hint: p.hint }))}
+              />
+            </label>
+          )}
+        </td>
+        <td className="num">
+          <input className="num" inputMode="decimal" aria-label={`Qty ${n}`} value={a.qty} onChange={(e) => changeAsset(a.key, { qty: e.target.value })} />
+        </td>
+        <td className="po-unit">
+          <Combobox value={a.unit} onChange={(v) => changeAsset(a.key, { unit: v })} ariaLabel={`Unit ${n}`} options={unitChoices(a.unit)} />
+        </td>
+        <td className="num">
+          <input className="num" inputMode="decimal" aria-label={`Rate ${n}`} value={a.rate} onChange={(e) => changeAsset(a.key, { rate: e.target.value })} />
+        </td>
+        <td />
+        <td className="num">{money(w.taxable)}</td>
+        <td className="num">
+          {sup?.charges_gst && !importing ? (
+            <Combobox value={a.gst} onChange={(v) => changeAsset(a.key, { gst: v })} ariaLabel={`GST ${n}`} options={gstChoices} />
+          ) : (
+            "0"
+          )}
+        </td>
+        <td className="num">{money(w.amount)}</td>
+        <td>
+          <button type="button" className="link danger" aria-label={`Remove line ${n}`} onClick={() => removeAsset(a.key)}>
+            ✕
+          </button>
+        </td>
+      </tr>
+    );
+  };
 
   return (
     <section className="page item-edit">
@@ -1282,7 +1455,11 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
               />
             )}
           </Fold>
-          <Fold title="Items" open summary={`${filled.length} ${filled.length === 1 ? "item" : "items"}`}>
+          <Fold
+            title="Items"
+            open
+            summary={`${filled.length} ${filled.length === 1 ? "item" : "items"}${assetsOn.length ? ` · ${assetsOn.length} fixed asset ${assetsOn.length === 1 ? "line" : "lines"}` : ""}`}
+          >
             {!supplier && <p className="small">Pick the supplier first: the items it supplies are offered here.</p>}
             <div className="table-scroll">
               <table className="grid po-lines">
@@ -1301,24 +1478,37 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                   </tr>
                 </thead>
                 <tbody>
-                  {lines.map((l, i) => {
+                  {[...filled, ...lines.filter((x) => !x.item)].map((l, i) => {
                     const it = items.find((x) => String(x.id) === l.item);
                     const w = work(l, gstOf(l));
                     const theirs = [it?.item_number, it?.supplier_name && `Supplier calls it "${it.supplier_name}"`, it?.supplier_code && `code ${it.supplier_code}`, it?.hsn && `HSN ${it.hsn}`]
                       .filter(Boolean)
                       .join(" · ");
                     return (
-                      <tr key={l.key}>
-                        <td>{i + 1}</td>
+                      <Fragment key={l.key}>
+                      {i === filled.length && assetWorked.map((w, j) => assetRow(w.a, filled.length + j + 1, w))}
+                      <tr>
+                        <td>{i < filled.length ? i + 1 : i + 1 + assetsOn.length}</td>
                         <td className="po-item">
                           <Combobox
                             value={l.item}
                             onChange={(v) => change(l.key, { item: v })}
-                            placeholder="Type to search items…"
+                            placeholder="Type to search items or fixed assets…"
                             ariaLabel={`Item ${i + 1}`}
                             options={itemOptions}
                             onType={findItems}
                             create={mayAddMasters ? itemCreatable(() => undefined) : undefined}
+                            createHere={
+                              newAsset
+                                ? {
+                                    label: "Create fixed asset",
+                                    pick: (typed) => {
+                                      setAwaitingAsset(l.key);
+                                      openCreate(newAsset, typed);
+                                    },
+                                  }
+                                : undefined
+                            }
                           />
                           {theirs && <span className="small">{theirs}</span>}
                           {l.item && (
@@ -1398,10 +1588,11 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                           )}
                         </td>
                       </tr>
+                      </Fragment>
                     );
                   })}
                 </tbody>
-                {filled.length > 0 && (
+                {filled.length + assetsOn.length > 0 && (
                   <tfoot>
                     <tr>
                       <td />
@@ -1410,7 +1601,7 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                       </td>
                       <td colSpan={4} />
                       <td className="num">
-                        <b>{money(itemsValue)}</b>
+                        <b>{money(itemsValue + assetsValue)}</b>
                       </td>
                       <td />
                       <td className="num">
@@ -2033,7 +2224,7 @@ const createFromOrder = (companyId: number, id: number, drafts: Record<string, S
         ? [
             {
               label: both ? "Purchase Invoice (from the order)" : "Purchase Invoice",
-              title: "A bill made from the order: services, goods not kept in stock, and goods billed before they come",
+              title: "A bill made from the order: services, goods not kept in stock, fixed assets, and goods billed before they come",
               onClick: () =>
                 api<{ invoice: number }>(`v1/purchase-orders/${id}/bill-not-received/`, {})
                   .then((made) => openTab(`#/companies/${companyId}/purchase-invoices?view=${made.invoice}`))
@@ -2344,6 +2535,36 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                       <td className="num">{money(l.amount)}</td>
                     </tr>
                   ))}
+                  {(order.asset_lines ?? []).map((a) => (
+                    <tr key={`a${a.id}`}>
+                      <td>{a.position}</td>
+                      <td>
+                        <a
+                          href={`#/companies/${companyId}/fixed-assets?form=${a.asset}`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            openTab(`#/companies/${companyId}/fixed-assets?form=${a.asset}`);
+                          }}
+                        >
+                          {a.asset_number} {a.asset_name}
+                        </a>{" "}
+                        <span className="tag" title="Billed from this order, never on a Goods Receipt; booked to the asset's group ledger">
+                          Fixed Asset
+                        </span>
+                        <div className="small">{a.group_name}</div>
+                        {a.epcg_label && <div className="small">EPCG Licence {a.epcg_label}</div>}
+                        {a.description && <div className="line-desc">{a.description}</div>}
+                      </td>
+                      <td>{a.hsn}</td>
+                      <td className="num">{a.qty}</td>
+                      <td>{a.unit_name}</td>
+                      <td className="num">{money(a.rate)}</td>
+                      <td />
+                      <td className="num">{money(a.taxable)}</td>
+                      <td className="num">{a.gst_rate}</td>
+                      <td className="num">{money(a.amount)}</td>
+                    </tr>
+                  ))}
                 </tbody>
                 <tfoot>
                   <tr>
@@ -2353,11 +2574,11 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                     </td>
                     <td colSpan={5} />
                     <td className="num">
-                      <b>{money(sumOf(order.lines, "taxable"))}</b>
+                      <b>{money(sumOf(order.lines, "taxable") + sumOf(order.asset_lines, "taxable"))}</b>
                     </td>
                     <td />
                     <td className="num">
-                      <b>{money(sumOf(order.lines, "amount"))}</b>
+                      <b>{money(sumOf(order.lines, "amount") + sumOf(order.asset_lines, "amount"))}</b>
                     </td>
                   </tr>
                 </tfoot>
@@ -2366,6 +2587,9 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
           </Fold>
           {!draft && order.status !== "cancelled" && (order.lines ?? []).some((l) => l.stock) && (
             <ReceivedBox order={order} canClose={can("submit")} onDone={(o) => setOrder(o)} />
+          )}
+          {!draft && order.status !== "cancelled" && !!order.asset_lines?.length && (
+            <AssetsBilledBox order={order} canClose={can("submit")} onDone={(o) => setOrder(o)} />
           )}
           {!!order.supplier_response?.rows.length && <SupplierReplies box={order.supplier_response} />}
           {!draft && order.status !== "cancelled" && can("submit") && (
@@ -2797,6 +3021,113 @@ function ReceivedBox({ order, canClose, onDone }: { order: PurchaseOrder; canClo
                   </td>
                   <td className="num">
                     {l.received_qty} {l.unit_name}
+                  </td>
+                  <td className="num">{l.pending_qty === "0" ? "0" : `${l.pending_qty} ${l.unit_name}`}</td>
+                  <td>
+                    <span className={look}>{label}</span>
+                  </td>
+                  <td className="num no-print">
+                    {canClose && open && closing !== l.id && (
+                      <button type="button" className="link danger" onClick={() => setClosing(l.id!)}>
+                        Close Line
+                      </button>
+                    )}
+                    {canClose && l.closed_at && (
+                      <button type="button" className="link" onClick={() => act(l.id!, { reopen: true })}>
+                        Reopen Line
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Fold>
+  );
+}
+
+/** "Fixed Assets Billed" (preview fixed-assets/3): each asset line, what bills made from the
+ * order have billed of it, and "Close Line" for a rest that will not come. */
+function AssetsBilledBox({ order, canClose, onDone }: { order: PurchaseOrder; canClose: boolean; onDone: (o: PurchaseOrder) => void }) {
+  const [closing, setClosing] = useState<number | null>(null);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<unknown>("");
+  const lines = order.asset_lines ?? [];
+  const act = async (line: number, body: object) => {
+    setError("");
+    try {
+      const done = await api<PurchaseOrder>(`v1/purchase-orders/${order.id}/asset-lines/${line}/close/`, body);
+      setClosing(null);
+      setReason("");
+      onDone(done);
+      announceSaved("purchase_order_saved", { id: order.id, name: done.number });
+    } catch (err) {
+      setError(err);
+    }
+  };
+  const pending = lines.filter((l) => Number(l.pending_qty) > 0).length;
+  const state = (l: AssetLine): [string, string] => {
+    const got = Number(l.billed_qty);
+    const want = Number(l.qty);
+    if (l.closed_at) return [`Closed · ${plainQty(Math.max(want - got, 0))} ${l.unit_name} not coming`, "pill"];
+    if (got >= want) return ["Billed", "pill on"];
+    if (got === 0) return ["Not billed", "pill bad"];
+    return [`${plainQty(want - got)} ${l.unit_name} to bill`, "pill warn"];
+  };
+  return (
+    <Fold title="Fixed Assets Billed" open summary={pending ? `${pending} line${pending > 1 ? "s" : ""} still to bill` : "Nothing pending"}>
+      <ErrorNote error={error} />
+      <div className="table-scroll">
+        <table className="grid">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Fixed Asset</th>
+              <th className="num">Ordered</th>
+              <th className="num">Billed</th>
+              <th className="num">Pending</th>
+              <th>Status</th>
+              <th className="no-print" />
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => {
+              const [label, look] = state(l);
+              const open = Number(l.pending_qty) > 0;
+              return (
+                <tr key={l.id}>
+                  <td>{l.position}</td>
+                  <td>
+                    {l.asset_number} {l.asset_name}
+                    {l.closed_at && (
+                      <div className="line-desc">
+                        Closed by {l.closed_by_name} on {shortDate(l.closed_at.slice(0, 10))}: {l.close_reason}
+                      </div>
+                    )}
+                    {closing === l.id && (
+                      <div className="close-line no-print">
+                        <label>
+                          <b>Why will the rest not come?</b>
+                          <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Our own fitters do the erection" />
+                        </label>
+                        <div className="buttons">
+                          <button type="button" className="link" onClick={() => setClosing(null)}>
+                            Keep it open
+                          </button>
+                          <button type="button" className="link danger" onClick={() => act(l.id!, { reason })}>
+                            Close Line
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </td>
+                  <td className="num">
+                    {l.qty} {l.unit_name}
+                  </td>
+                  <td className="num">
+                    {l.billed_qty} {l.unit_name}
                   </td>
                   <td className="num">{l.pending_qty === "0" ? "0" : `${l.pending_qty} ${l.unit_name}`}</td>
                   <td>

@@ -90,6 +90,8 @@ type Licence = {
   years?: Year[];
   extensions?: Extension[];
   machines?: Machine[];
+  /** Machines ordered under the licence, not yet billed (fixed-assets preview 3): a note only. */
+  on_order?: OnOrder[];
   /** Submitted export sales orders whose lines picked this licence (2026-12-09). */
   export_orders?: ExportOrderRow[];
   /** Submitted export invoices with a shipping bill (2026-12-09). */
@@ -641,7 +643,7 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
           </p>
         )}
       </Section>
-      {l && <MachinesBox companyId={props.companyId} rows={l.machines ?? []} />}
+      {l && <MachinesBox companyId={props.companyId} rows={l.machines ?? []} onOrder={l.on_order ?? []} />}
       {l && (
         <Section title="Export Obligation">
           <table className="grid">
@@ -875,10 +877,36 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
 
 /** "Machines Bought Under This Licence" (preview 5): filled by itself from the submitted bills of entry
  * and Indian purchase bills picked under "EPCG Licence · S.No". */
-function MachinesBox({ companyId, rows }: { companyId: number; rows: Machine[] }) {
+type OnOrder = { order: number; number: string; date: string; serial: number; qty: string; unit_name: string; asset: number; asset_label: string };
+
+function MachinesBox({ companyId, rows, onOrder }: { companyId: number; rows: Machine[]; onOrder: OnOrder[] }) {
   const total = (key: "duty_saved" | "obligation") => rows.reduce((n, m) => n + Number(m[key]), 0);
   return (
     <Section title="Machines Bought Under This Licence">
+      {onOrder.length > 0 && (
+        <table className="grid">
+          <tbody>
+            {onOrder.map((o) => (
+              <tr key={`${o.order}-${o.asset}-${o.serial}`}>
+                <td>
+                  <a href={`#/companies/${companyId}/purchase-orders?view=${o.order}`}>{o.number}</a> <span className="tag">On Order</span>
+                </td>
+                <td>{dmy(o.date)}</td>
+                <td>{o.serial}</td>
+                <td className="num nowrap">
+                  {trim(o.qty)} {o.unit_name}
+                </td>
+                <td>
+                  <a href={`#/companies/${companyId}/fixed-assets?form=${o.asset}`}>{o.asset_label}</a>
+                </td>
+                <td className="small" colSpan={3}>
+                  Not counted until its bill of entry or bill is submitted.
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {rows.length === 0 ? (
         <p className="small">
           None yet. Each bill of entry line (an imported machine) or Indian purchase bill line picked under "EPCG Licence · S.No" will show here with its fixed asset and the

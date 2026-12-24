@@ -469,8 +469,12 @@ def _draft_from_bill(company, inv: PurchaseInvoice) -> dict:
         left = bill_to_clear(bl)
         if left <= 0:
             continue
+        # The EPCG licence S.No picked on the purchase order (2026-12-24).
+        epcg = bl.order_asset_line.epcg_line if bl.order_asset_line_id else None
         rows.append(
             {
+                "epcg_line": epcg.pk if epcg else None,
+                "epcg_label": epcg_licences.label(epcg),
                 "receipt_line": None,
                 "bill_line": bl.pk,
                 "bill": inv.pk,

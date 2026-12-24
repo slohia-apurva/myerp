@@ -4764,12 +4764,15 @@ export const MANUAL: Chapter[] = [
           </li>
         </ul>
         <p>
-          Nothing is posted to the books from this screen. An asset is bought on
-          a purchase bill without goods receipt: a line that picks the asset
+          Nothing is posted to the books from this screen. An asset can be
+          ordered on a purchase order (see "Purchase Order") and is billed on a
+          purchase bill without goods receipt: a line that picks the asset
           (the machine, its freight, erection or any other cost) is booked
           straight to its "Asset Group" ledger. The "Cost Built Up" box on the
           asset lists every submitted bill that added to it, with the "Opening
           Cost" if any, and "Cost ₹" is their total; a cancelled bill drops out.
+          Open purchase orders still to be billed show there too, marked "On
+          Order" with the amount ordered in grey; they never count in the cost.
           Once a bill names the asset, its "Asset Group" is locked. An imported
           asset is billed in the supplier's currency and cleared on a bill of
           entry made from that bill; the customs duty (BCD, SWS, other) is added
@@ -6347,6 +6350,29 @@ export const MANUAL: Chapter[] = [
             be billed. A Sales Order with goods never kept in stock puts them,
             in full, on the draft purchase order to the item's "Preferred
             Supplier" made on "Submit", and never orders them twice.
+          </li>
+          <li>
+            A machine or other fixed asset is bought on the same order. In an
+            item line, type the asset's name or "FA-" number: the picker offers
+            the company's fixed assets after the items, and an Owner can add a
+            new one with "Create fixed asset …" (the Fixed Assets screen opens
+            in a new tab and the asset comes back to the order once saved). The
+            line becomes a "Fixed Asset" line, shown after the item lines. Type
+            the description for the supplier, the "HSN / SAC" (4 to 8 digits)
+            and pick the unit and the GST rate, as an asset has no item master
+            to bring them; an order in a foreign currency has no GST on it. The
+            supplier's own costs for the same machine (packing, freight,
+            erection) are more lines picking the same asset. Under an EPCG
+            licence, pick "EPCG Licence · S.No" on the line: an Indian machine's
+            bill takes it (type the "Duty Saved" there before "Submit"), and an
+            imported machine's bill of entry, made from its import bill, starts
+            with it. The order prints the lines like items, with their
+            description and HSN; the FA number does not print. A fixed asset
+            never goes on a goods receipt: "Create ▾" › "Purchase Invoice" makes
+            the bill (the import bill for an order in a foreign currency), booked
+            straight to the asset's group ledger. Part billing works, the
+            "Fixed Assets Billed" box shows what is billed and pending, and
+            "Close Line" and "Reopen Line" work there as in "Received".
           </li>
           <li>
             A submitted order shows a "Received" box: each stock line's
@@ -8040,7 +8066,9 @@ export const MANUAL: Chapter[] = [
             "Machines Bought Under This Licence" fills in by itself from those
             submitted bills of entry and bills: each machine with its fixed
             asset, "Imported" or "Indian", the duty saved and the obligation it
-            makes. "Installation Certificate" has a row for each, due 6 months
+            makes. A machine on a purchase order that picked the licence shows
+            above them, marked "On Order", until its bill is submitted; it is a
+            note only and counts for nothing yet. "Installation Certificate" has a row for each, due 6 months
             from its bill of entry or bill: an Owner types "Extended Till" (if
             DGFT extends it), "Certificate From", "Certificate Date" and "Sent
             To DGFT" and clicks "Save Certificates". The bell reminds the Owners
