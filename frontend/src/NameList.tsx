@@ -34,7 +34,7 @@ export const ORIGINS: ListKind = {
   path: "origins",
   title: "Origins",
   noun: "origin",
-  sub: "Where an item's goods come from (Darjeeling, Assam…). An item picks one in its General section. One list for every company in the group.",
+  sub: "Where an item's goods come from (Darjeeling, Assam…). An item picks one in its General section; items that are not teas keep \"Not Applicable\". One list for every company in the group.",
   placeholder: "e.g. Darjeeling",
 };
 

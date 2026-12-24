@@ -108,6 +108,16 @@ class _NameList:
         return record
 
 
+# Teas have an origin; every other item reads "Not Applicable" (Sidharth, 2026-12-24).
+NOT_APPLICABLE = "Not Applicable"
+
+
+def not_applicable() -> Origin:
+    """The "Not Applicable" origin, given to an item saved without one."""
+    found = Origin.objects.filter(name__iexact=NOT_APPLICABLE).first()
+    return found or Origin.objects.create(name=NOT_APPLICABLE)
+
+
 def _a(noun: str) -> str:
     return f"an {noun}" if noun[:1] in "aeiou" else f"a {noun}"
 

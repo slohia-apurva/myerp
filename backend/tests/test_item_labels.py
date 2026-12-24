@@ -106,7 +106,8 @@ def test_an_item_carries_an_origin_and_its_certifications(owner, alpha):
     )
     assert changed.status_code == 200, changed.json()
     assert changed.json()["certification_names"] == ["NOP Organic"]
-    assert changed.json()["origin_name"] is None
+    # Teas have an origin; every other item reads "Not Applicable" (Sidharth, 2026-12-24).
+    assert changed.json()["origin_name"] == "Not Applicable"
 
     # Activity shows the ticks, as it shows the units.
     with use_tenant(alpha):
@@ -138,7 +139,8 @@ def test_the_items_list_searches_and_sorts_by_them(owner):
     assam = call(owner, "post", "origins/", {"name": "Assam"}).json()["id"]
     new_item(owner, "Tea A", origin=darj, certifications=[have["EU Organic"], have["Fairtrade"]])
     new_item(owner, "Tea B", origin=assam, certifications=[have["Fairtrade"]])
-    new_item(owner, "Tea C")
+    plain = new_item(owner, "Tea C").json()
+    assert plain["origin_name"] == "Not Applicable"
 
     def names(**params):
         query = "&".join(f"{k}={v}" for k, v in {"page": 1, **params}.items())
@@ -147,7 +149,8 @@ def test_the_items_list_searches_and_sorts_by_them(owner):
     assert names(origin="darj") == ["Tea A"]
     assert sorted(names(certifications="fairtrade")) == ["Tea A", "Tea B"]
     assert names(certifications="eu+organic") == ["Tea A"]
-    assert names(sort="origin")[:2] == ["Tea B", "Tea A"]
+    assert names(sort="origin") == ["Tea B", "Tea A", "Tea C"]
+    assert names(origin="not+applicable") == ["Tea C"]
     listed = call(owner, "get", "items/?page=1&name=tea+a").json()["results"][0]
     assert listed["certification_names"] == ["EU Organic", "Fairtrade"]
 

@@ -1715,7 +1715,8 @@ export const MANUAL: Chapter[] = [
             with the item name as you type it; edit it to the goods&apos; own
             words (as "Assam Black Tea, 100 g packs"). Left blank, the item
             name is used. "Origin" says where the goods come from (Darjeeling,
-            Assam…); it may be left empty (see the chapter "Origins and
+            Assam…). Items that are not teas keep "Not Applicable", which is
+            filled in when the box is left empty (see the chapter "Origins and
             Certifications"). "Notes" are in the box at the bottom.
           </li>
           <li>
@@ -3299,7 +3300,9 @@ export const MANUAL: Chapter[] = [
         <p>
           The certifications list starts with "NPOP Organic", "EU Organic",
           "NOP Organic", "Fairtrade" and "Rainforest Alliance". The origins
-          list starts empty.
+          list starts with "Not Applicable", which every item gets until an
+          origin such as Assam or Darjeeling is picked; add the tea origins
+          you need.
         </p>
         <h3>Add an origin or a certification</h3>
         <ol>

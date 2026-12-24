@@ -1940,7 +1940,7 @@ function ItemForm(props: {
                   Origin
                   <Combobox
                     value={origin}
-                    placeholder="Type to search origins…"
+                    placeholder="Not Applicable (type to search origins…)"
                     options={origins
                       .filter((o) => o.is_active || String(o.id) === origin)
                       .map((o) => ({ value: String(o.id), label: o.name }))}

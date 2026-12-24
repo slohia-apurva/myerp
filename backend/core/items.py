@@ -34,7 +34,7 @@ from rest_framework.utils.encoders import JSONEncoder
 from rest_framework.views import APIView
 
 from audit import recorder
-from core import duplicates, erpnext, exchange, quality
+from core import duplicates, erpnext, exchange, item_labels, quality
 from core.api import EDIT, VIEW, Signed, _check
 from core.gst_rates import refuse_unlisted_rates
 from core.locks import lock_status, refuse_key_changes, refuse_move_outside_top, uses
@@ -638,6 +638,8 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
     ):
         if field in data:
             setattr(item, field, data[field])
+    if item.origin_id is None:
+        item.origin = item_labels.not_applicable()
     item.tds_section = check_section(item.tds_section)
     if item.purchase_charge and item.item_type != Item.SERVICE:
         raise ValidationError(

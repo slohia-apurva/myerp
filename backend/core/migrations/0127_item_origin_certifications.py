@@ -10,10 +10,20 @@ from django.db import migrations, models
 STARTING = ["NPOP Organic", "EU Organic", "NOP Organic", "Fairtrade", "Rainforest Alliance"]
 
 
+# Teas have an origin; every other item reads "Not Applicable" (Sidharth, 2026-12-24).
+NOT_APPLICABLE = "Not Applicable"
+
+
 def add_starting(apps, schema_editor):
     Certification = apps.get_model("core", "Certification")
     if not Certification.objects.exists():
         Certification.objects.bulk_create(Certification(name=n) for n in STARTING)
+    Origin = apps.get_model("core", "Origin")
+    Item = apps.get_model("core", "Item")
+    na = Origin.objects.filter(name__iexact=NOT_APPLICABLE).first()
+    if na is None:
+        na = Origin.objects.create(name=NOT_APPLICABLE)
+    Item.objects.filter(origin__isnull=True).update(origin=na)
 
 
 class Migration(migrations.Migration):
