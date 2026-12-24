@@ -120,6 +120,9 @@ const MailTemplatesPage = lazy(() =>
 const BrandsPage = lazy(() =>
   import("./Brands").then((m) => ({ default: m.BrandsPage })),
 );
+const NameListPage = lazy(() =>
+  import("./NameList").then((m) => ({ default: m.NameListPage })),
+);
 const QualityCheckListsPage = lazy(() =>
   import("./QualityCheckLists").then((m) => ({
     default: m.QualityCheckListsPage,
@@ -521,6 +524,8 @@ type Page =
   | "units"
   | "item-groups"
   | "brands"
+  | "origins"
+  | "certifications"
   | "quality-check-lists"
   | "quality-settings"
   | "sales-people"
@@ -636,6 +641,8 @@ function routeFromHash(): Route {
       page === "units" ||
       page === "item-groups" ||
       page === "brands" ||
+      page === "origins" ||
+      page === "certifications" ||
       page === "quality-check-lists" ||
       page === "quality-settings" ||
       page === "sales-people" ||
@@ -816,6 +823,8 @@ function Shell({
                 page === "units" ||
                 page === "item-groups" ||
                 page === "brands" ||
+                page === "origins" ||
+                page === "certifications" ||
                 page === "quality-check-lists" ||
                 page === "export-declarations" ||
                 page === "sales-people" ||
@@ -1611,6 +1620,8 @@ function Shell({
             <MailTemplatesPage session={session} />
           ) : page === "brands" && canSeeMasters ? (
             <BrandsPage session={session} />
+          ) : (page === "origins" || page === "certifications") && canSeeMasters ? (
+            <NameListPage session={session} page={page} />
           ) : page === "quality-check-lists" && canSeeMasters ? (
             <QualityCheckListsPage session={session} />
           ) : page === "sales-people" && canSeeMasters ? (

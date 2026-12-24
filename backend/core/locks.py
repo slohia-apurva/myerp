@@ -44,6 +44,8 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
     "quality_check_list": {},  # inspections keep their own copy of the checks
     "export_declaration": {},  # printed only; the wording may change any time
     "brand": {},  # the name stays open; nothing else on a brand is a key
+    "origin": {},  # as a brand
+    "certification": {},  # as a brand
     "mail_template": {},  # nothing refers to a template; every field stays open
     "sales_person": {},  # name, ticks and contact stay open
     "ledger_group": {"parent": "the group it sits under"},

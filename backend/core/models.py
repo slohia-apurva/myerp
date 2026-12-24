@@ -1051,6 +1051,42 @@ class Brand(models.Model):
         return self.name
 
 
+class Origin(models.Model):
+    """Where an item's goods come from (Darjeeling, Assam, ...), picked on the
+    item's General section to sort items and reports by origin (Sidharth,
+    2026-12-24). One list shared by every company in the group. Never
+    deleted, only made inactive."""
+
+    name = models.CharField(max_length=100)
+    notes = models.CharField(max_length=200, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(Lower("name"), name="origin_name_unique")]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Certification(models.Model):
+    """A certification an item can carry (NPOP Organic, Fairtrade, ...): one tick
+    box each in the item's "Certifications" section, for reports (Sidharth,
+    2026-12-24). Not the company's own licences (Certificate). One list shared
+    by every company in the group. Never deleted, only made inactive."""
+
+    name = models.CharField(max_length=100)
+    notes = models.CharField(max_length=200, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(Lower("name"), name="certification_name_unique")]
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class SalesPerson(models.Model):
     """A salesman (picked on customers), purchaser (picked on suppliers) or
     stores person (picked on goods receipts), with or without a MyERP sign-in
@@ -1174,6 +1210,10 @@ class Item(models.Model):
     brand = models.ForeignKey(
         "Brand", null=True, blank=True, on_delete=models.PROTECT, related_name="items"
     )
+    origin = models.ForeignKey(
+        "Origin", null=True, blank=True, on_delete=models.PROTECT, related_name="items"
+    )
+    certifications = models.ManyToManyField("Certification", blank=True, related_name="items")
     # Sales tab: printed on the pack. Best before is a period counted from the
     # manufacturing date, so a manufacturing order can work out the date.
     mrp = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)

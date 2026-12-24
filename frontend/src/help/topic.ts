@@ -7,6 +7,7 @@ export function helpTopicFor(hash: string): string {
   if (page === "batches" && sub === "trace") return "batch-trace";
   if (page === "users" || page === "roles" || page === "credit-terms" || page === "price-lists" || page === "terms" || page === "mail-templates" || page === "reminder-schedule" || page === "collection-schedule" || page === "units" || page === "item-groups" || page === "brands" || page === "sales-people" || page === "contacts" || page === "batches" || page === "items" || page === "boms" || page === "hsn" || page === "reset" || page === "bill-reading" || page === "gst-portal" || page === "group-companies" || page === "migration" || page === "central")
     return page;
+  if (page === "origins" || page === "certifications") return "origins-certifications";
   if (page === "report-schedules") return "report-schedules";
   if (page === "quality-check-lists" || page === "quality-settings") return "quality-check-lists";
   if (page === "request-addition") return "hsn";
