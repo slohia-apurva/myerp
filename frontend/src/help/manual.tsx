@@ -287,8 +287,9 @@ export const MANUAL: Chapter[] = [
             <strong>Top menu</strong> (white bar): the modules you may use, such
             as Dashboard and Masters. You only see the ones your role allows.
             Click "Masters" to open its groups: "Accounts" (ledger groups,
-            ledgers, insurance policies, fixed assets), "Items & Stock" (items,
-            item groups, brands, units, batches, BOMs, warehouses), "Pricing &
+            ledgers, insurance policies, fixed assets), "Items & Stock" (item
+            groups, items, brands, origins, certifications, units, batches,
+            quality check lists, BOMs, warehouses), "Pricing &
             Terms" (price lists, credit terms, terms and conditions), "People &
             Transport" (people, transporters), "Mail" (mail templates, reminder
             schedule, collection schedule) "GST & Places" (HSN codes, countries, PIN codes) and
