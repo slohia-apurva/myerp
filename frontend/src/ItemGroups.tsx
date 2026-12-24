@@ -1,3 +1,4 @@
+import { FoldAll } from "./FoldAll";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
@@ -245,7 +246,7 @@ function GroupList(props: { session: SignedIn; canEdit: boolean }) {
     <section className="page">
       <PageHeader
         title="Item groups"
-        sub="Groups and sub-groups for items, such as Raw material > Spices > Whole spices. One tree for every company in the group."
+        sub={`${searching ? `${hits.size} of ${groups.length} groups match` : `${groups.length} groups`}. Groups and sub-groups for items, such as Raw material > Spices > Whole spices. One tree for every company in the group.`}
         actions={
           <>
             {io.buttons}
@@ -256,10 +257,7 @@ function GroupList(props: { session: SignedIn; canEdit: boolean }) {
       {io.panel}
       <div className="side-layout">
         <div className="side-main">
-          <div className="page-head">
-            <p className="small">{searching ? `${hits.size} of ${groups.length} groups match.` : `${groups.length} groups.`}</p>
-            <LevelPicker levels={deepest} value={level} onPick={showLevels} />
-          </div>
+          <FoldAll onExpand={() => showLevels(Infinity)} onCollapse={() => showLevels(1)} />
           <table className="groups">
             <thead>
               <tr className="col-search no-print">
@@ -269,8 +267,9 @@ function GroupList(props: { session: SignedIn; canEdit: boolean }) {
                 <th>
                   <input type="search" placeholder="Search Notes" aria-label="Search Notes" value={find.notes} onChange={(e) => setFind({ ...find, notes: e.target.value })} />
                 </th>
-                <th />
-                <th />
+                <th colSpan={2} className="levels-cell">
+                  <LevelPicker levels={deepest} value={level} onPick={showLevels} />
+                </th>
               </tr>
               {searching && hits.size === 0 && (
                 <tr className="col-search-none">

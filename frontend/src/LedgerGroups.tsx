@@ -1,3 +1,4 @@
+import { FoldAll } from "./FoldAll";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
@@ -68,6 +69,7 @@ function GroupList(props: {
     <section className="page">
       <PageHeader
         title="Ledger groups"
+        sub={`${groups.length} groups. The standard groups follow Schedule III of the Companies Act and cannot be changed; add your own under them, for example Export debtors under Sundry Debtors.`}
         crumbs={[
           { label: "Companies", href: "#/companies" },
           { label: detail.company.name, href: `#/companies/${id}` },
@@ -270,20 +272,16 @@ function GroupTree(props: {
 
   return (
     <>
-      <div className="page-head">
-        <p className="small">
-          {props.groups.length} groups. The standard groups follow Schedule III of the Companies Act and cannot be
-          changed; add your own under them, for example Export debtors under Sundry Debtors.
-        </p>
-        <LevelPicker levels={deepest} value={level} onPick={showLevels} />
-      </div>
+      <FoldAll onExpand={() => showLevels(Infinity)} onCollapse={() => showLevels(1)} />
       <table className="groups">
         <thead>
           <tr>
             <th>Group</th>
             <th>Nature</th>
             <th className="num">Ledgers</th>
-            <th />
+            <th className="levels-cell">
+              <LevelPicker levels={deepest} value={level} onPick={showLevels} />
+            </th>
           </tr>
         </thead>
         <tbody>{tops.flatMap((g) => rows(g, 0))}</tbody>
