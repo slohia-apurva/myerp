@@ -3504,14 +3504,16 @@ export const MANUAL: Chapter[] = [
           <li>
             Click "Add group" for a main group, or click "+ Sub-group" beside a
             group to add one under it. The form opens in the same tab. Give the
-            "Name" (for example Whole spices) and, if you like, "Notes".
+            "Name" (for example Whole spices) and, if you like, "Notes". Each
+            field's name is on the left of its box; a green "i" after a name
+            shows its help.
           </li>
           <li>
             To place a group elsewhere, change the "Under" box. A group cannot
             go under itself or a group below it.
           </li>
           <li>
-            An Owner may pick a "Receiving Check List" in the "Quality" box: its
+            An Owner may pick the receiving "Check List" in the "Quality" box: its
             items ticked "Quality Check on Receipt" that have no list of their
             own are checked with it. A sub-group with none uses the group above
             it.
