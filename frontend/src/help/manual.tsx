@@ -3094,11 +3094,12 @@ export const MANUAL: Chapter[] = [
             check lists".
           </li>
           <li>
-            Click "Add Check List". Give the "Name" and choose "Packages To
-            Open": "√n + 1" (25 bags received means 6 opened), "All packages",
-            "A fixed number" or "A share of the packages (%)". "Checked By
-            (Role)" says who may submit the inspection; leave it as "Anyone with
-            Quality rights" otherwise.
+            Click "Add Check List". Give the "Name" and choose "Packages" (the
+            packages to open): "√n + 1" (25 bags received means 6 opened), "All
+            packages", "A fixed number" (fill in "How Many") or "A share of the
+            packages (%)" (fill in "Share %"). "Checked By" names the role that
+            may submit the inspection; leave it as "Anyone with Quality rights"
+            otherwise.
           </li>
           <li>
             In "Checks", fill one line per check: the "Check" name (and, under
@@ -3237,7 +3238,7 @@ export const MANUAL: Chapter[] = [
             send with the return or keep for audits, and "Download PDF".
           </li>
           <li>
-            If the check list names a role in "Checked By (Role)", only that
+            If the check list names a role in "Checked By", only that
             role (or an Owner) can submit.
           </li>
           <li>
