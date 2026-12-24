@@ -20,7 +20,7 @@ def tick_organic(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0127_item_origin_certifications"),
+        ("core", "0128_item_gst_not_eligible"),
     ]
 
     operations = [

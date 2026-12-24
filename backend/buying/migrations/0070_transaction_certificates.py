@@ -12,7 +12,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("buying", "0069_order_asset_lines"),
-        ("core", "0128_certification_bodies"),
+        ("core", "0129_certification_bodies"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
