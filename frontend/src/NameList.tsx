@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName } from "./Create";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { useOpenParam } from "./ErrorNote";
 import { useExchange } from "./Exchange";
 import { Cells, useColumns, type Column } from "./Columns";
@@ -294,16 +294,14 @@ function NameForm(props: {
       share={r ? { type: list.kind, id: r.id, master: true } : undefined}
     >
       <Section title="General" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Name</span>
+        <Fields>
+          <Field name="Name" required>
             <input required autoFocus value={name} placeholder={list.placeholder} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            Notes
+          </Field>
+          <Field name="Notes" span={2}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
     </FormPage>
   );

@@ -3269,7 +3269,8 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Click "Add brand". The form opens in the same tab. Give the "Name"
-            (for example Apurvam) and, if you like, "Notes".
+            (for example Apurvam) and, if you like, "Notes" (on the same line,
+            each name on the left of its box).
           </li>
           <li>
             Click "Save"; the tab closes and the brand is selected in the list.
@@ -3316,7 +3317,7 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Click "Add origin" (or "Add certification"). Give the "Name" (for
-            example Darjeeling) and, if you like, "Notes", then click "Save".
+            example Darjeeling) and, if you like, "Notes" beside it, then click "Save".
           </li>
         </ol>
         <p>
