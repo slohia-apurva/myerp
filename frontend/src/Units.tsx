@@ -4,7 +4,7 @@ import { useOpenParam } from "./ErrorNote";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, FieldTicks, PageHeader, Section } from "./Brand";
 import { useExchange } from "./Exchange";
 import { Cells, useColumns, type Column } from "./Columns";
 import { InUseNote, isLocked, Locked, type LockInfo } from "./Lock";
@@ -305,17 +305,14 @@ function UnitForm(props: {
     >
       <InUseNote lock={u?.lock} />
       <Section title="General" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Name</span>
+        <Fields>
+          <Field name="Name" required>
             <input required autoFocus value={name} placeholder="e.g. Carton" onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            <span className="req">Short Name</span>
+          </Field>
+          <Field name="Short Name" required short>
             <input required value={shortName} maxLength={10} placeholder="e.g. ctn" onChange={(e) => setShortName(e.target.value)} />
-          </label>
-          <label>
-            <span className="req">GST Unit Code</span>
+          </Field>
+          <Field name="GST Code" required hint="The GST unit code (UQC) printed on bills and e-invoices.">
             <Locked on={locked("gst_code")}>
               <Combobox
                 required
@@ -325,14 +322,16 @@ function UnitForm(props: {
                 options={codes.map((c) => ({ value: c.code, label: `${c.code} - ${c.name}` }))}
               />
             </Locked>
-          </label>
-        </div>
-        <Locked on={locked("whole_numbers")}>
-          <label className="check">
-            <input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} />
-            Whole numbers only (2.5 cartons is not allowed)
-          </label>
-        </Locked>
+          </Field>
+          <FieldTicks name="Options" span={3}>
+            <Locked on={locked("whole_numbers")}>
+              <label className="check">
+                <input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} />
+                Whole numbers only (2.5 cartons is not allowed)
+              </label>
+            </Locked>
+          </FieldTicks>
+        </Fields>
       </Section>
     </FormPage>
   );
