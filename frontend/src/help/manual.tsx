@@ -1040,7 +1040,7 @@ export const MANUAL: Chapter[] = [
             That decides which lines the mail shows (the pending lines for a
             reminder, the short or excess lines for "Short / Excess Supply", the
             bills due for "Payment Reminder to Customer") and which document
-            "Attach" adds.
+            "Attach" (on the same row) adds.
           </li>
           <li>
             Write the "Subject", "Opening" and "Closing". The box "Fields You
@@ -1094,9 +1094,10 @@ export const MANUAL: Chapter[] = [
             reminders" after the last step. Put 0 days for no repeats.
           </li>
           <li>
-            Under "Sending", pick the hour ("Send At"), who gets a copy (the
-            order's purchaser, the person who submitted it) and whether to skip
-            Sundays (Sunday's reminder then goes on Monday). Click "Save".
+            Under "Sending", pick the hour ("Send At"), whether to skip Sundays
+            ("Skip Days") and who gets a copy ("Copy To": the order's purchaser,
+            the person who submitted it). With Sundays skipped, Sunday's reminder
+            goes on Monday. Click "Save".
           </li>
         </ol>
         <p>
@@ -1156,9 +1157,9 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Under "Sending", pick the hour ("Send At"), the smallest amount worth
-            a mail ("Leave Out Due Below ₹", after any advance the customer has
-            with us), whether the salesman gets a copy, and whether to skip
-            Sundays. Click "Save".
+            a mail ("Min. Due ₹": a customer owing less, after any advance it
+            has with us, gets no mail), whether the salesman gets a copy ("Copy
+            To"), and whether to skip Sundays ("Skip Days"). Click "Save".
           </li>
           <li>
             "If Switched On Today" lists the customers of the company picked at
