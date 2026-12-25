@@ -8,6 +8,7 @@ class PostingConfig(AppConfig):
     def ready(self):
         from posting import (  # noqa: F401  (register attachment, lock, reset hooks)
             contra,
+            journal,
             locks,
             reset,
         )

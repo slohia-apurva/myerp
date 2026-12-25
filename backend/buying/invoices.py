@@ -991,6 +991,12 @@ def _cancel(inv: PurchaseInvoice, user, reason: str) -> None:
 
     if paid := paid_by(inv):
         raise ValidationError({"detail": f"Payment {paid} pays this bill; cancel it first."})
+    from posting.journal import against_bill
+
+    if journals := against_bill(purchase_invoice=inv):
+        raise ValidationError(
+            {"detail": f"Journal entry {journals} is against this bill; cancel it first."}
+        )
     if inv.status == PurchaseInvoice.SUBMITTED:
         tds_in_quarter(inv)
 

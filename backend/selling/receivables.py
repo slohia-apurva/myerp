@@ -164,6 +164,9 @@ def open_bills(company, a: Asked, settled: bool = False) -> list[Bill]:
                 )
             )
     _receipts(company, a, out, ledgers)
+    from posting.journal import bill_lines
+
+    bill_lines(company, a.as_on, out, ledgers, a.branch, "customer")
     for b in out:
         b.settle(a.as_on, a.by_bill)
     if not settled:  # the receipt advice shows bills a receipt settled in full

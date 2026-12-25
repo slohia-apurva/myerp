@@ -300,3 +300,91 @@ class ContraEntry(models.Model):
 
     def __str__(self) -> str:
         return self.number or f"Draft contra {self.pk}"
+
+
+class JournalEntry(models.Model):
+    """An adjustment between ledgers (Sidharth, 2026-12-25, previews
+    mockups/accounts-layout/5 and 7, approved): lines of one ledger each with a
+    Dr or a Cr, the two sides equal. A customer or supplier line may be set
+    against one of its open bills ("Against"), else it is "On Account". Bank and
+    cash ledgers are not offered (Payment, Receipt, Contra), nor stock ledgers
+    (only stock entries move stock). Submit and Cancel are the Owner's; a
+    submitted entry is cancelled, never changed."""
+
+    DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
+    STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
+
+    company = models.ForeignKey("core.Company", on_delete=models.PROTECT, related_name="+")
+    branch = models.ForeignKey("core.Branch", on_delete=models.PROTECT, related_name="+")
+    number = models.CharField(max_length=30, blank=True)
+    entry_date = models.DateField()
+    reference = models.CharField(max_length=60, blank=True)
+    narration = models.TextField(blank=True)
+    total = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        "accounts.User", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-entry_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                "company", "number", condition=~Q(number=""), name="journal_number_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number or f"Draft journal {self.pk}"
+
+
+class JournalLine(models.Model):
+    """One line of a journal entry: a ledger, a Dr or a Cr (never both), a note,
+    and for a customer or supplier ledger the bill it settles (one of a purchase
+    invoice, a sales invoice or an opening bill), else On Account."""
+
+    entry = models.ForeignKey(JournalEntry, on_delete=models.CASCADE, related_name="lines")
+    position = models.PositiveIntegerField(default=0)
+    ledger = models.ForeignKey("core.Ledger", on_delete=models.PROTECT, related_name="+")
+    debit = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    credit = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    note = models.CharField(max_length=200, blank=True)
+    purchase_invoice = models.ForeignKey(
+        "buying.PurchaseInvoice",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="journal_lines",
+    )
+    sales_invoice = models.ForeignKey(
+        "selling.SalesInvoice",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="journal_lines",
+    )
+    opening_bill = models.ForeignKey(
+        "core.LedgerOpeningBill",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="journal_lines",
+    )
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(Q(debit__gt=0, credit=0) | Q(debit=0, credit__gt=0)),
+                name="journal_line_one_side",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.ledger_id} Dr {self.debit} Cr {self.credit}"

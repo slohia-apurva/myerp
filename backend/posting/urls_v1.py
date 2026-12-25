@@ -8,6 +8,7 @@ from posting import (
     contra,
     financials,
     financials_pdf,
+    journal,
     ledger_pdf,
     owner_dashboard,
     reports,
@@ -120,4 +121,32 @@ urlpatterns = [
         name="contra-posting",
     ),
     path("contra-entries/<int:pk>/pdf/", contra.ContraPdfView.as_view(), name="contra-pdf"),
+    # Journal Entry (posting/journal.py)
+    path(
+        "companies/<int:pk>/journal-entries/",
+        journal.JournalListView.as_view(),
+        name="journal-entries",
+    ),
+    path(
+        "companies/<int:pk>/journal-entries/setup/",
+        journal.JournalSetupView.as_view(),
+        name="journal-setup",
+    ),
+    path(
+        "companies/<int:pk>/journal-entries/bills/",
+        journal.JournalBillsView.as_view(),
+        name="journal-bills",
+    ),
+    path("journal-entries/<int:pk>/", journal.JournalDetailView.as_view(), name="journal-entry"),
+    path(
+        "journal-entries/<int:pk>/cancel/",
+        journal.JournalCancelView.as_view(),
+        name="journal-cancel",
+    ),
+    path(
+        "journal-entries/<int:pk>/ledger-posting/",
+        journal.JournalPostingView.as_view(),
+        name="journal-posting",
+    ),
+    path("journal-entries/<int:pk>/pdf/", journal.JournalPdfView.as_view(), name="journal-pdf"),
 ]

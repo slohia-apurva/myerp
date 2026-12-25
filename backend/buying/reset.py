@@ -75,6 +75,17 @@ def _certificates(company):
     return rows.filter(company=company) if company else rows
 
 
+def _journals(company):
+    """Journal entries point at purchase and sales invoices, so they go first of
+    all (buying registers before every other entry module)."""
+    from posting.models import JournalEntry
+
+    rows = JournalEntry.objects.all()
+    return rows.filter(company=company) if company else rows
+
+
+register_entries("Journal entries", lambda c: _journals(c).count(), lambda c: _journals(c).delete())
+
 register_entries(
     "Transaction certificates",
     lambda c: _certificates(c).count(),

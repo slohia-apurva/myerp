@@ -281,7 +281,7 @@ def _register() -> None:
         MaterialReturn,
         ProductionEntry,
     )
-    from posting.models import ContraEntry
+    from posting.models import ContraEntry, JournalEntry
     from selling.models import (
         CollectionSchedule,
         CreditNote,
@@ -937,6 +937,29 @@ def _register() -> None:
                         lambda a: "; ".join(
                             f"{ln.invoice.number} {_number(ln.amount)}"
                             for ln in a.lines.select_related("invoice")
+                        )
+                        or None,
+                    ),
+                },
+            ),
+            JournalEntry: Tracked(
+                "journal",
+                "Journal entry",
+                by_company,
+                labels={
+                    "entry_date": "Date",
+                    "branch": "Branch",
+                    "reference": "Ref no",
+                    "total": "Total",
+                },
+                extras={
+                    "journal_status": ("Status", lambda e: e.get_status_display()),
+                    "lines": (
+                        "Lines",
+                        lambda e: "; ".join(
+                            f"{ln.ledger.name} {'Dr' if ln.debit else 'Cr'} "
+                            f"{_number(ln.debit or ln.credit)}"
+                            for ln in e.lines.select_related("ledger")
                         )
                         or None,
                     ),
