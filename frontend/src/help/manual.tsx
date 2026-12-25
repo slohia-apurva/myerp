@@ -5951,9 +5951,12 @@ export const MANUAL: Chapter[] = [
           release to start", the BOM's Packing Notes as numbered steps with
           "Done" and "By" boxes, the "Materials To Collect" with how much is
           needed, how much was "Sent To Floor" by Material Issues (less
-          returns), what is "Still To Send" and the bins and packages still to
-          come from the pick list, and a "Daily Output Log" and "Quality Checks"
-          to fill in by hand. Each day's output is then entered in MyERP as a
+          returns), what is "Still To Send", the bins, batches and packages
+          still to come from the pick list and the batches already sent, and a
+          "Daily Output Log" and "Quality Checks" to fill in by hand. Under each
+          batch of a certified (organic) material it prints the batch's
+          Transaction Certificate, "TC … dt …", or "TC pending" when none has
+          been entered yet (see "Transaction Certificates"). Each day's output is then entered in MyERP as a
           Production Entry.
         </p>
         <p>
@@ -6025,7 +6028,8 @@ export const MANUAL: Chapter[] = [
           goods (job work) are scanned the same way but move as quantity only.
           The order counts what is issued and becomes "In Process"; the issued
           packages leave its pick list. "Print" gives the "Material Issue Slip"
-          with a sign line for the person it went to. Only the Owner can cancel
+          with a sign line for the person it went to; under the batch of a
+          certified (organic) material it prints "TC … dt …" or "TC pending". Only the Owner can cancel
           a submitted issue (a draft can be cancelled by whoever made it), and
           not after something of it has come back with a Material Return: cancel
           that first.
@@ -8347,6 +8351,11 @@ export const MANUAL: Chapter[] = [
             In "Batch Trace": under "Batch" for a bought batch, and in "Made
             From" for a batch we made, against each certified material it was
             made from ("TC pending" when one has not come yet).
+          </li>
+          <li>
+            On the Manufacturing Order's Operator Copy and the Material Issue
+            Slip, under each batch of a certified material: "TC … dt …", or "TC
+            pending".
           </li>
           <li>
             In the "Connections" box of each purchase invoice it covers, under

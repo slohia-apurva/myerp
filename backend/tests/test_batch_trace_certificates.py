@@ -10,6 +10,7 @@ from decimal import Decimal
 import pytest
 
 from core.models import Batch, Certification, Item
+from manufacturing.models import MaterialIssue
 from tenancy.context import use_tenant
 from tests.test_delivery_notes import books  # noqa: F401  (fixture)
 from tests.test_material_issues import give_back
@@ -17,6 +18,11 @@ from tests.test_production_entries import produce, setup_order
 from tests.test_sales_orders import TODAY, call, owner, world  # noqa: F401  (fixtures)
 
 pytestmark = [pytest.mark.django_db(databases="__all__"), pytest.mark.usefixtures("hsn_list")]
+
+
+def _sent(client, mo):
+    lines = call(client, "get", f"manufacturing-orders/{mo['id']}/").json()["lines"]
+    return [b for ln in lines for b in ln.get("sent_batches", [])]
 
 
 def test_a_made_batch_shows_its_materials_and_their_certificates(owner, books, monkeypatch):
@@ -31,6 +37,10 @@ def test_a_made_batch_shows_its_materials_and_their_certificates(owner, books, m
         Item.objects.get(pk=w["loose"]).certifications.add(
             Certification.objects.get(name="NPOP Organic")
         )
+
+    # The Operator Copy shows the batch sent to the floor with "TC pending".
+    sent = _sent(owner, mo)
+    assert [(b["batch_number"], b["qty"], b["tc"]) for b in sent] == [("L1", "26", "TC pending")]
 
     t = call(owner, "get", f"batches/{made}/trace/").json()
     m = t["made_from"]
@@ -48,7 +58,10 @@ def test_a_made_batch_shows_its_materials_and_their_certificates(owner, books, m
     import buying.certificates as certificates
 
     real = certificates.by_batch
-    tc = {"id": 1, "company": w["company"], "number": "TC/NPOP/26-27/0991", "qty": "30"}
+    tc = {
+        "id": 1, "company": w["company"], "number": "TC/NPOP/26-27/0991", "qty": "30",
+        "tc_date": TODAY,
+    }  # fmt: skip
 
     def by_batch(ids, companies):
         got = real(ids, companies)
@@ -61,6 +74,16 @@ def test_a_made_batch_shows_its_materials_and_their_certificates(owner, books, m
     assert m["tc_pending"] == 0
     assert [c["number"] for c in m["materials"][0]["certificates"]] == [tc["number"]]
     leaf = call(owner, "get", f"batches/{p3.batch_id}/trace/").json()
-    assert leaf["needs_tc"] is True and leaf["certificates"] == [tc]
+    assert leaf["needs_tc"] is True
+    assert [c["number"] for c in leaf["certificates"]] == [tc["number"]]
+    # The Operator Copy and the Material Issue Slip print the certificate under the batch.
+    line = f"TC TC/NPOP/26-27/0991 dt {TODAY.strftime('%d-%m-%Y')}"
+    assert [b["tc"] for b in _sent(owner, mo)] == [line]
+    from buying.certificates import tc_lines
+
+    with use_tenant(w["tenant"]):
+        assert tc_lines([p3.batch_id]) == {p3.batch_id: line}
+        slip = MaterialIssue.objects.filter(order_id=mo["id"]).first().pk
+    assert call(owner, "get", f"material-issues/{slip}/pdf/").status_code == 200
     assert leaf["made_from"] == {"orders": [], "materials": [], "tc_pending": 0}
     assert Decimal(leaf["balance"]["in_stock"]) == Decimal("4")
