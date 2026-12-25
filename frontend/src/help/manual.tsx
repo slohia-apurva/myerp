@@ -7919,7 +7919,7 @@ export const MANUAL: Chapter[] = [
             ["Print With", '"Every export invoice", "When the customer asks" (ticked on the customer), "When factory stuffed", "When a line is under a licence" or "For chosen countries".'],
             ["Countries", 'For "For chosen countries": one country a line, as the customer\'s country is written.'],
             ["Text", "The wording, with blanks."],
-            ["Items Table Shows", 'None, or the invoice lines with HS code and quantity, with or without batches. Put {items_table} where it goes; without it the table follows the text.'],
+            ["Items Table", 'What the items table shows: none, or the invoice lines with HS code and quantity, with or without batches. Put {items_table} where it goes; without it the table follows the text.'],
             ["Signed By", "The person who prints it, or the name left blank to sign by hand."],
             ["Copies", "How many copies print (1 to 10)."],
           ]}
