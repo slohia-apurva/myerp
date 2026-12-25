@@ -4,7 +4,7 @@ import { StockEntries } from "./StockEntries";
 import { api, ApiError, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { money } from "./Companies";
@@ -679,29 +679,25 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
           <ErrorNote error={error} />
           <Fold title="Stock Adjustment" open summary={e ? `${e.branch_name} · ${shortDate(e.entry_date)}` : ""}>
             {mayEdit ? (
-              <div className="item-fields">
-                <label>
-                  <span className="req">Store</span>
+              <Fields>
+                <Field name="Store" required>
                   <Combobox value={branch} onChange={setBranch} required options={branches.filter((b) => b.is_active || String(b.id) === branch).map((b) => ({ value: String(b.id), label: b.name }))} />
-                </label>
-                <label>
-                  <span className="req">Date</span>
+                </Field>
+                <Field name="Date" required>
                   <input type="date" value={date} min={setup?.books_start ?? undefined} onChange={(ev) => setDate(ev.target.value)} />
-                </label>
-                <label>
-                  <span className="req">Reason</span>
+                </Field>
+                <Field name="Reason" required>
                   <input list="sa-reasons" value={why} placeholder="e.g. Physical Count" onChange={(ev) => setWhy(ev.target.value)} />
                   <datalist id="sa-reasons">
                     {(setup?.reasons ?? []).map((r) => (
                       <option key={r} value={r} />
                     ))}
                   </datalist>
-                </label>
-                <label className="wide">
-                  Notes
+                </Field>
+                <Field name="Notes" span={3}>
                   <input value={notes} placeholder="e.g. Count of godown 1 on 07-12-2026; two bags found behind rack A-02" onChange={(ev) => setNotes(ev.target.value)} />
-                </label>
-              </div>
+                </Field>
+              </Fields>
             ) : (
               e && (
                 <dl className="kv">
