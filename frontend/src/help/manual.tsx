@@ -2166,8 +2166,9 @@ export const MANUAL: Chapter[] = [
           the item form (the "GST Rates" section has one too). A new tab opens:
           pick the "List" ("HSN or SAC code", "GST rate", "Country" or "PIN
           code"), type the code or rate, the "Description" for an HSN code, the
-          "2-Letter Country Code" for a country, the "City" and "State" for a
-          PIN, and a "Note For The MyERP Team" if you like, then click "Send
+          2-letter "Code" for a country, the "City" and "State" for a PIN,
+          and a "Note to MyERP" if you like (the green "i" beside a name says
+          more), then click "Send
           Request". The same entry cannot be asked for twice while a request for
           it is open, and an entry that is already in the list is refused.
         </p>
