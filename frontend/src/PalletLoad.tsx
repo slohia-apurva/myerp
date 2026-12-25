@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Combobox } from "./Combobox";
 import { Fold } from "./Master";
-import { Hint } from "./Hint";
+import { Field, Fields } from "./Brand";
 
 /** Pallet Load on the Delivery Note (Sidharth, 2026-12-09, preview
  * mockups/pallet-load/2). Bins, batches and packages are chosen on the lines as
@@ -205,13 +205,11 @@ export function PalletLoadBox(props: {
         </div>
       )}
       {edit ? (
-        <div className="item-fields">
-          <label>
-            Pallet Weight Kg
+        <Fields>
+          <Field name="Pallet Kg" hint="The empty pallet's own weight, added to each pallet's gross">
             <input className="num" inputMode="decimal" value={palletKg} onChange={(e) => onChange?.(rows, e.target.value)} />
-            <Hint>The empty pallet's own weight, added to each pallet's gross</Hint>
-          </label>
-        </div>
+          </Field>
+        </Fields>
       ) : (
         palletKg && <p className="small">Pallet weight {palletKg} kg each, in the gross.</p>
       )}
@@ -407,9 +405,8 @@ export function InvoicePalletLoad(props: { load: InvoiceLoad; edit: boolean; onS
   return (
     <Fold title="Pallet Load" open={numbers.length > 0 || dirty} summary={summary}>
       {edit ? (
-        <div className="item-fields">
-          <label>
-            Load Type
+        <Fields>
+          <Field name="Load Type">
             <Combobox
               value={loose ? "loose" : "pallet"}
               onChange={(v) => {
@@ -422,10 +419,9 @@ export function InvoicePalletLoad(props: { load: InvoiceLoad; edit: boolean; onS
               ]}
               ariaLabel="Load Type"
             />
-          </label>
+          </Field>
           {!loose && (
-            <label>
-              Pallet Weight Kg
+            <Field name="Pallet Kg" hint="The empty pallet's own weight, added to each pallet's gross">
               <input
                 className="num"
                 inputMode="decimal"
@@ -435,10 +431,9 @@ export function InvoicePalletLoad(props: { load: InvoiceLoad; edit: boolean; onS
                   setDirty(true);
                 }}
               />
-              <Hint>The empty pallet's own weight, added to each pallet's gross</Hint>
-            </label>
+            </Field>
           )}
-        </div>
+        </Fields>
       ) : (
         <p className="small">
           {loose ? "Loose, in loading lines." : `Palletised${palletKg ? `, pallet weight ${palletKg} kg each, in the gross` : ""}.`}
