@@ -3,7 +3,7 @@ import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { BatchLink } from "./BatchLink";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { longDate, money } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
@@ -17,7 +17,6 @@ import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { People } from "./SupplierMail";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry › Purchase › Supplier Complaints (Sidharth, 2026-12-06, previews mockups/supplier-complaints/1-3):
  * a complaint against a submitted purchase bill, the lines with a problem, mailed to the supplier
@@ -490,9 +489,20 @@ function ComplaintForm(props: { companyId: number; title: string; complaint: Com
           </div>
           <ErrorNote error={error} />
           <Fold title="Complaint" open required>
-            <div className="item-fields">
-              <label>
-                <span className="req">Purchase Invoice</span>
+            <Fields>
+              <Field
+                name="Invoice"
+                required
+                span={2}
+                hint="Our purchase invoice the complaint is about"
+                note={
+                  bill && (
+                    <span className="small">
+                      Linked: {[...bill.receipts.map((r) => r.number), ...bill.orders.map((o) => o.number)].join(", ") || "no goods receipt"}
+                    </span>
+                  )
+                }
+              >
                 <Combobox
                   ariaLabel="Purchase Invoice"
                   value={bill ? String(bill.invoice) : ""}
@@ -501,43 +511,31 @@ function ComplaintForm(props: { companyId: number; title: string; complaint: Com
                   options={billOptions}
                   onChange={(v) => v && loadBill(Number(v))}
                 />
-                {bill && (
-                  <span className="small">
-                    Linked: {[...bill.receipts.map((r) => r.number), ...bill.orders.map((o) => o.number)].join(", ") || "no goods receipt"}
-                  </span>
-                )}
-              </label>
-              <label>
-                Supplier
-                <input value={bill?.supplier_name ?? ""} readOnly placeholder="From the bill" />
-              </label>
-              <label>
-                <span className="req">Complaint Date</span>
+              </Field>
+              <Field name="Supplier">
+                <span className="lf-read">{bill?.supplier_name || <span className="small">From the bill</span>}</span>
+              </Field>
+              <Field name="Date" required>
                 <input type="date" required max="9999-12-31" value={date} onChange={(e) => setDate(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Complaint Type</span>
+              </Field>
+              <Field name="Type" required hint={"Type anything. Types used before are offered as you type; the report counts the same words together."}>
                 <input list="sc-types" required maxLength={80} value={type} onChange={(e) => setType(e.target.value)} placeholder="e.g. Moisture / Musty Smell" />
                 <datalist id="sc-types">
                   {types.map((t) => (
                     <option key={t} value={t} />
                   ))}
                 </datalist>
-                <Hint>Type anything. Types used before are offered as you type; the report counts the same words together.</Hint>
-              </label>
-              <label>
-                Priority
+              </Field>
+              <Field name="Priority">
                 <Combobox ariaLabel="Priority" value={priority} onChange={setPriority} options={PRIORITIES} />
-              </label>
-              <label>
-                <span className="req">Action Wanted</span>
+              </Field>
+              <Field name="Action" required hint="What we want the supplier to do">
                 <Combobox ariaLabel="Action Wanted" value={action} onChange={setAction} options={ACTIONS} />
-              </label>
-              <label>
-                Reply Wanted By
+              </Field>
+              <Field name="Reply By" hint="The date we want the supplier's reply by">
                 <input type="date" max="9999-12-31" value={replyBy} onChange={(e) => setReplyBy(e.target.value)} />
-              </label>
-            </div>
+              </Field>
+            </Fields>
           </Fold>
           <Fold title="Items Complained About" open summary={`₹${money(total)}`}>
             {!bill ? (
@@ -612,10 +610,11 @@ function ComplaintForm(props: { companyId: number; title: string; complaint: Com
             <p className="small">Tick the lines with a problem and type the affected qty. Value Affected = Affected Qty × Bill Rate (before GST).</p>
           </Fold>
           <Fold title="Details" open>
-            <label className="field">
-              <span className="req">Description</span>
-              <textarea rows={4} required value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What was found, when and where, and what you want the supplier to do" />
-            </label>
+            <Fields>
+              <Field name="Description" required span={3} top>
+                <textarea rows={4} required value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What was found, when and where, and what you want the supplier to do" />
+              </Field>
+            </Fields>
           </Fold>
         </div>
         <DocSide type="supplier_complaint" id={draftId} />
@@ -989,20 +988,17 @@ function ComplaintView({ companyId, id, can }: { companyId: number; id: number; 
           {box === "reply" && (
             <div className="use-note no-print">
               <b>What did the supplier say?</b>
-              <div className="item-fields">
-                <label>
-                  Date
+              <Fields>
+                <Field name="Date">
                   <input type="date" max="9999-12-31" value={day} onChange={(e) => setDay(e.target.value)} />
-                </label>
-                <label>
-                  From
+                </Field>
+                <Field name="From">
                   <input value={who} onChange={(e) => setWho(e.target.value)} placeholder="Their person" />
-                </label>
-                <label className="wide">
-                  <span className="req">Their Reply</span>
+                </Field>
+                <Field name="Their Reply" required span={3} top>
                   <textarea autoFocus rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Will replace 300 Kg in the next lot" />
-                </label>
-              </div>
+                </Field>
+              </Fields>
               <p className="small">Add their letter or credit note in the Attachments box.</p>
               <div className="buttons">
                 <button type="button" className="link" onClick={() => setBox("")}>
@@ -1016,14 +1012,11 @@ function ComplaintView({ companyId, id, can }: { companyId: number; id: number; 
           )}
           {box === "resolve" && (
             <Fold title="Resolve" open>
-              <div className="item-fields">
-                <label>
-                  <span className="req">Outcome</span>
+              <Fields>
+                <Field name="Outcome" required hint={"The first four mark it Resolved; the others Closed (nothing recovered)."}>
                   <Combobox ariaLabel="Outcome" value={outcome} onChange={setOutcome} options={OUTCOMES} placeholder="Pick how it ended" />
-                  <Hint>The first four mark it Resolved; the others Closed (nothing recovered).</Hint>
-                </label>
-                <label>
-                  Debit Note
+                </Field>
+                <Field name="Debit Note">
                   <Combobox
                     ariaLabel="Debit Note"
                     value={note}
@@ -1036,21 +1029,17 @@ function ComplaintView({ companyId, id, can }: { companyId: number; id: number; 
                     options={options.debit_notes.map((n) => ({ value: String(n.id), label: n.number, hint: `₹${money(n.total)}` }))}
                   />
                   {options.debit_notes.length === 0 && <span className="small">No submitted debit note against this bill yet.</span>}
-                </label>
-                <label>
-                  Purchase Return
+                </Field>
+                <Field name="Return" hint="The purchase return the goods went back on">
                   <Combobox ariaLabel="Purchase Return" value={ret} empty="None" onChange={setRet} options={options.returns.map((r) => ({ value: String(r.id), label: r.number }))} />
-                </label>
-                <label>
-                  Amount Recovered ₹
+                </Field>
+                <Field name="Recovered ₹" hint={"Filled from the debit note (before GST); type it for a replacement."}>
                   <input inputMode="decimal" disabled={!!outcome && !SETTLES.has(outcome)} value={SETTLES.has(outcome) || !outcome ? amount : "0"} onChange={(e) => setAmount(e.target.value)} />
-                  <Hint>Filled from the debit note (before GST); type it for a replacement.</Hint>
-                </label>
-                <label className="wide">
-                  How It Was Settled
+                </Field>
+                <Field name="Settled" span={2} hint="How it was settled">
                   <input maxLength={200} value={settled} onChange={(e) => setSettled(e.target.value)} placeholder="e.g. 300 Kg replaced on GRN-2026-0530" />
-                </label>
-              </div>
+                </Field>
+              </Fields>
               <div className="buttons">
                 <button type="button" className="link" onClick={() => setBox("")}>
                   Cancel
