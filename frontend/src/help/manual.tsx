@@ -9046,8 +9046,8 @@ export const MANUAL: Chapter[] = [
         </p>
         <ul>
           <li>
-            Pick "Deposited From" and "To", type the "Mobile Registered for the
-            TAN" and click "Send OTP". Type the OTP that comes to that mobile
+            Pick "From" and "To" (the dates the challans were deposited), type
+            the "Mobile" registered for the TAN and click "Send OTP". Type the OTP that comes to that mobile
             and click "Download". The mobile is remembered for next time.
           </li>
           <li>
