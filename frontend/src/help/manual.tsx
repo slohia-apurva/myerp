@@ -10321,7 +10321,9 @@ export const MANUAL: Chapter[] = [
           only what is short (the Manufacturing Order already holds the Bill of
           Materials' loss % and any retention samples). "Needed By" is the day
           before the earliest Manufacturing Order is due, and never before
-          today.
+          today. The "Request" box has "Customer" and "Request Date" on the
+          first line, with "Deliver To" and "Needed By" under them. "Notes" are
+          for your own people and are not mailed to the customer.
         </p>
         <p>
           <b>Nothing is mailed by itself.</b> Open the draft (Entry › Sales ›

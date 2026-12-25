@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { longDate } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
@@ -16,7 +16,6 @@ import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { People } from "./SupplierMail";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry › Sales › Material Requests (Sidharth, 2026-12-09, previews mockups/customer-material-request/1-5):
  * the customer's own goods (Customer Provided items) that job work for their sales order needs and we do
@@ -377,9 +376,8 @@ function RequestForm({ companyId, title, req }: { companyId: number; title: stri
           </div>
           <ErrorNote error={error} />
           <Fold title="Request" open required>
-            <div className="item-fields">
-              <label>
-                <span className="req">Customer</span>
+            <Fields>
+              <Field name="Customer" required span={2}>
                 {fixedCustomer ? (
                   <input value={req?.customer_name ?? ""} readOnly />
                 ) : (
@@ -394,21 +392,17 @@ function RequestForm({ companyId, title, req }: { companyId: number; title: stri
                     }}
                   />
                 )}
-              </label>
-              <label>
-                <span className="req">Deliver To</span>
-                <Combobox ariaLabel="Deliver To" value={branch} options={(opts?.branches ?? []).map((b) => ({ value: String(b.id), label: b.name }))} onChange={setBranch} />
-                <Hint>The mail gives this branch's address, GSTIN, Contact Person and Phone (Branch master).</Hint>
-              </label>
-              <label>
-                <span className="req">Request Date</span>
+              </Field>
+              <Field name="Request Date" required>
                 <input type="date" required max="9999-12-31" value={date} onChange={(e) => setDate(e.target.value)} />
-              </label>
-              <label>
-                Needed By
+              </Field>
+              <Field name="Deliver To" required hint="The mail gives this branch's address, GSTIN, Contact Person and Phone (Branch master).">
+                <Combobox ariaLabel="Deliver To" value={branch} options={(opts?.branches ?? []).map((b) => ({ value: String(b.id), label: b.name }))} onChange={setBranch} />
+              </Field>
+              <Field name="Needed By">
                 <input type="date" max="9999-12-31" value={neededBy} onChange={(e) => setNeededBy(e.target.value)} />
-              </label>
-            </div>
+              </Field>
+            </Fields>
           </Fold>
           <Fold title="Items Needed" open summary={`${lines.length} ${lines.length === 1 ? "item" : "items"}`}>
             <div className="table-scroll">
@@ -461,10 +455,11 @@ function RequestForm({ companyId, title, req }: { companyId: number; title: stri
             <p className="small">Quantities are in each item's stock unit. A material needed by several products is one line with the total; "For" shows how it splits.</p>
           </Fold>
           <Fold title="Notes" open>
-            <label className="field">
-              Notes (ours, not mailed)
-              <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
-            </label>
+            <Fields>
+              <Field name="Notes" span={3} top hint="Ours, not mailed to the customer">
+                <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </Field>
+            </Fields>
           </Fold>
         </div>
         <DocSide type="material_request" id={draftId} />
