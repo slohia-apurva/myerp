@@ -8860,6 +8860,67 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "contra-entries",
+    title: "Contra entries",
+    summary:
+      "Move money between your own bank and cash ledgers: cash put into the bank, cash drawn out, or one bank account to another.",
+    body: (
+      <>
+        <p>
+          A Contra Entry moves money between two of the company's own bank or
+          cash ledgers. Open it from "Entry" in the top menu, then "Accounts",
+          then "Contra Entry" (the list), and click "New Contra Entry".
+        </p>
+        <ul>
+          <li>
+            "Date", "Mode", "Amount ₹", "From" and "To" are needed. "Mode" is
+            "Cash Deposit", "Cash Withdrawal", "Bank Transfer" or "Cheque".
+          </li>
+          <li>
+            "From" and "To" list only ledgers under Cash-in-Hand, Bank Accounts
+            and Bank OD, and the two must be different. Under each the grey line
+            shows its balance on the entry's date ("Dr" is money held; a bank
+            overdraft shows "Cr").
+          </li>
+          <li>
+            "Ref No" is the bank slip, UTR or cheque number; it is not needed to
+            Submit. "Narration" says what the money was for.
+          </li>
+          <li>
+            "Entries on Submit" shows what will post: "To" is debited and "From"
+            credited with the amount. There is no party, no GST and no stock.
+          </li>
+          <li>
+            "Save" keeps a draft. "Submit" is the Owner's: it gives the entry
+            its number from the contra series (CV) and posts the two ledgers.
+            Cash going out may not take a cash ledger below zero on the entry's
+            date: "Submit" refuses it and says how much the ledger has.
+          </li>
+          <li>
+            "Print ▾" holds "Contra Voucher" (the office paper: Transfer and
+            Bank Details boxes, the ledger posting, the amount in words, the
+            narration and Prepared, Checked and Approved By) and "Download PDF".
+          </li>
+          <li>
+            A submitted entry is never changed. "Cancel entry" is the Owner's:
+            it asks why, and the entries are reversed on the entry's own date.
+            A draft can be cancelled by whoever may make one.
+          </li>
+          <li>
+            The "Attachments" box takes the deposit slip or bank advice, also
+            after Submit.
+          </li>
+        </ul>
+        <p>
+          The list shows 25 entries a page, newest first, with a "Search" box
+          above each heading and a click on a heading to sort. "Show" picks
+          "Submitted", "Drafts", "Cancelled" or "All". Click an entry to see it
+          at the right, with "Open" and "Print".
+        </p>
+      </>
+    ),
+  },
+  {
     id: "tds-check",
     title: "TDS check and TDS adjustments",
     summary:

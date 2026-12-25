@@ -5,6 +5,7 @@ from posting import (
     api,
     books,
     connections,
+    contra,
     financials,
     financials_pdf,
     ledger_pdf,
@@ -98,4 +99,25 @@ urlpatterns = [
         ledger_pdf.LedgerStatementPdfView.as_view(),
         name="ledger-statement-pdf",
     ),
+    # Contra Entry (posting/contra.py)
+    path(
+        "companies/<int:pk>/contra-entries/",
+        contra.ContraListView.as_view(),
+        name="contra-entries",
+    ),
+    path(
+        "companies/<int:pk>/contra-entries/setup/",
+        contra.ContraSetupView.as_view(),
+        name="contra-setup",
+    ),
+    path("contra-entries/<int:pk>/", contra.ContraDetailView.as_view(), name="contra-entry"),
+    path(
+        "contra-entries/<int:pk>/cancel/", contra.ContraCancelView.as_view(), name="contra-cancel"
+    ),
+    path(
+        "contra-entries/<int:pk>/ledger-posting/",
+        contra.ContraPostingView.as_view(),
+        name="contra-posting",
+    ),
+    path("contra-entries/<int:pk>/pdf/", contra.ContraPdfView.as_view(), name="contra-pdf"),
 ]

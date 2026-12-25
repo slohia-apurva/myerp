@@ -32,3 +32,12 @@ def _delete(company) -> None:
 
 
 register_entries("GL entries and stock moves", _count, _delete)
+
+
+def _contras(company):
+    from posting.models import ContraEntry
+
+    return _of(ContraEntry, company)
+
+
+register_entries("Contra entries", lambda c: _contras(c).count(), lambda c: _contras(c).delete())

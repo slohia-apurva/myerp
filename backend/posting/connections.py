@@ -37,6 +37,7 @@ SEE = {
     "payment": ("accounts.view",),
     "receipt": ("accounts.view",),
     "tds_payment": ("accounts.view",),
+    "contra": ("accounts.view",),
     "sales_order": ("sales.view",),
     "pick_list": ("sales.view", "stock.view"),
     "delivery_note": ("sales.view", "stock.view"),
@@ -81,6 +82,7 @@ SHORT = {
     "payment": "Payment",
     "receipt": "Receipt",
     "tds_payment": "TDS Payment",
+    "contra": "Contra",
     "sales_order": "SO",
     "pick_list": "Pick List",
     "delivery_note": "DN",
@@ -717,6 +719,7 @@ def _models():
         ProductionEntry,
         ProductionPlan,
     )
+    from posting.models import ContraEntry
     from selling.models import (
         CreditNote,
         DeliveryNote,
@@ -743,6 +746,7 @@ def _models():
         "payment": (Payment, _pv),
         "receipt": (Receipt, _rv),
         "tds_payment": (TdsPayment, lambda p: ([], [])),
+        "contra": (ContraEntry, lambda c: ([], [])),
         "sales_order": (SalesOrder, _so),
         "pick_list": (PickList, _pick),
         "delivery_note": (DeliveryNote, _dn_sell),
