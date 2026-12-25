@@ -5,7 +5,7 @@ import { StockEntries } from "./StockEntries";
 import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, FieldTicks, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
@@ -524,17 +524,28 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
           <Fold title="Credit Note Details" open={!submitted} summary={`${note.kind_label} · ${note.reason_label} · ${shortDate(mayEdit ? date : note.note_date)}`}>
             {mayEdit && (
               <>
-                <div className="kind-pick">
-                  <span className="fact-label req">Type</span>
-                  <div className="checks" role="radiogroup" aria-label="Type">
+                <Fields>
+                  <FieldTicks name="Type" required span={3}>
                     {KINDS.map(([value, label]) => (
                       <label key={value} className="check">
                         <input type="radio" name="kind" checked={kind === value} onChange={() => setKind(value)} />
                         {label}
                       </label>
                     ))}
-                  </div>
-                </div>
+                  </FieldTicks>
+                  <Field name="Note Date" required>
+                    <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+                  </Field>
+                  <Field name="Reason" required>
+                    <Combobox value={reason} onChange={(v) => setReason(v || reason)} ariaLabel="Reason" options={REASONS.map(([value, label]) => ({ value, label }))} />
+                  </Field>
+                  <Field name="Their Ref" hint="The customer's own return or debit note number">
+                    <input value={ref} maxLength={60} onChange={(e) => setRef(e.target.value)} />
+                  </Field>
+                  <Field name="Remarks" span={3}>
+                    <input value={remarks} maxLength={200} onChange={(e) => setRemarks(e.target.value)} />
+                  </Field>
+                </Fields>
                 {kindChanged && (
                   <div className="use-note">
                     <p>A new type starts the lines again from the invoice; what was typed on them is dropped.</p>
@@ -548,24 +559,6 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                     </div>
                   </div>
                 )}
-                <div className="item-fields">
-                  <label>
-                    <span className="req">Credit Note Date</span>
-                    <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-                  </label>
-                  <label>
-                    <span className="req">Reason</span>
-                    <Combobox value={reason} onChange={(v) => setReason(v || reason)} ariaLabel="Reason" options={REASONS.map(([value, label]) => ({ value, label }))} />
-                  </label>
-                  <label>
-                    Customer's Ref
-                    <input value={ref} maxLength={60} placeholder="Their return or debit note number" onChange={(e) => setRef(e.target.value)} />
-                  </label>
-                  <label>
-                    Remarks
-                    <input value={remarks} maxLength={200} onChange={(e) => setRemarks(e.target.value)} />
-                  </label>
-                </div>
               </>
             )}
             <Facts
@@ -741,24 +734,20 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                   />
                   <span className="small"> The JSON the portal gives back after the upload; it fills the numbers and the signed QR below.</span>
                 </p>
-                <div className="item-fields">
-                  <label className="wide">
-                    IRN
+                <Fields>
+                  <Field name="IRN" span={3}>
                     <input value={portal.irn} maxLength={64} placeholder="64 letters and digits, from the portal" onChange={(ev) => setPortal({ ...portal, irn: ev.target.value.trim() })} />
-                  </label>
-                  <label>
-                    Ack No
+                  </Field>
+                  <Field name="Ack No">
                     <input value={portal.ack_no} maxLength={20} inputMode="numeric" onChange={(ev) => setPortal({ ...portal, ack_no: ev.target.value.trim() })} />
-                  </label>
-                  <label>
-                    Ack Date
+                  </Field>
+                  <Field name="Ack Date">
                     <input type="datetime-local" value={portal.ack_date} onChange={(ev) => setPortal({ ...portal, ack_date: ev.target.value })} />
-                  </label>
-                  <label className="wide">
-                    Signed QR Code
-                    <textarea rows={2} value={portal.signed_qr} placeholder="Paste the signed QR text from the portal; it prints on the credit note" onChange={(ev) => setPortal({ ...portal, signed_qr: ev.target.value })} />
-                  </label>
-                </div>
+                  </Field>
+                  <Field name="Signed QR" span={3} top hint="Paste the signed QR text from the portal; it prints on the credit note">
+                    <textarea rows={2} value={portal.signed_qr} onChange={(ev) => setPortal({ ...portal, signed_qr: ev.target.value })} />
+                  </Field>
+                </Fields>
                 <div className="buttons">
                   <button type="button" className="link" onClick={() => setPortal(null)}>
                     Cancel

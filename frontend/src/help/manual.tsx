@@ -5012,7 +5012,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           Tick the lines and click "Create Stock Transfers": one draft stock
-          transfer is made per source branch, with Expected Arrival today plus
+          transfer is made per source branch, with "Arrives On" today plus
           the Transfer Days. The source's stores open it, check it and click
           "Dispatch" (see "Stock transfers"). A source short of stock is only a
           warning: the draft counts as "Reserved" there, so that branch's own
@@ -5080,7 +5080,7 @@ export const MANUAL: Chapter[] = [
             transfer.
           </li>
           <li>
-            Give the "Transfer Date", and if you know them "Expected Arrival",
+            Give the "Transfer Date", and if you know them "Arrives On" (the expected arrival),
             "Transporter" ("Own vehicle" if none), "Vehicle No", "E-way Bill No"
             and a "Reason".
           </li>
@@ -5119,7 +5119,7 @@ export const MANUAL: Chapter[] = [
             start with). Give "Received On".
           </li>
           <li>
-            If less came than was sent, give the "Shortfall Reason". What did
+            If less came than was sent, give the "Shortfall" (why less came). What did
             not arrive goes out of stock as a transit loss: Dr Stock Adjustment,
             Cr Stock, at its cost.
           </li>
@@ -5352,11 +5352,11 @@ export const MANUAL: Chapter[] = [
             who have "Customer Provided" items are listed, with how many they
             have. Then pick the "Branch" and, if you like, the "Area" where the
             goods go ("Receiving area or default store" otherwise). Give the
-            "Date", the "Customer's Challan No" and "Challan Date", the
+            "Date", the "Challan No" (the customer's challan number) and "Challan Date", the
             "Transporter" ("By Customer" if they brought it), "Vehicle No",
             "E-way Bill No", who "Received By" and a "Reason", such as the job
             work order. If the goods answer a Material Request to Customer, pick
-            it under "Against Request" (only the customer's submitted requests
+            it under "Request" (only the customer's submitted requests
             with something still pending are listed): the lines fill in with the
             pending items, and you give their bins and bags as usual.
           </li>
@@ -5397,7 +5397,7 @@ export const MANUAL: Chapter[] = [
             Pick the "Customer" first, as on the receipt. Then pick the "Branch"
             and, if the goods should come from one area only, the "Area" ("Whole
             branch" otherwise). Give the "Date", "Transporter", "Vehicle No",
-            "E-way Bill No", who "Handed Over By" and the "Reason".
+            "E-way Bill No", who "Handed By" and the "Reason".
           </li>
           <li>
             Add the items: only that customer's items are listed. "Customer's
@@ -5460,7 +5460,8 @@ export const MANUAL: Chapter[] = [
           <li>
             Pick the "Branch" and, if the goods should come from one area only,
             the "Area" ("Whole branch" otherwise). Give the "Date", who "Issued
-            By" and the "Reason", such as "Office pantry, November".
+            By" and the "Reason", such as "Office pantry, November". Branch, Area and
+            Date sit on one line; the help for "Area" is behind its green "i".
           </li>
           <li>
             Add the items with "Qty" and "Unit". "Free Here" shows what is free
@@ -5613,7 +5614,8 @@ export const MANUAL: Chapter[] = [
         <ol>
           <li>
             Click "New Opening Stock" and pick the "Store". "As On" is the
-            company's "Books Beginning From" date and cannot be changed. Make
+            company's "Books Beginning From" date (shown behind its green "i")
+            and cannot be changed. Make
             more than one entry for a store if you count it godown by godown.
           </li>
           <li>
@@ -5711,8 +5713,8 @@ export const MANUAL: Chapter[] = [
           <li>
             Click "New Stock Adjustment", pick the "Store" and the "Date", and
             give the "Reason" (pick "Physical Count", "Found in Store",
-            "Damaged" or "Wrong Entry Put Right", or type your own). "Notes" can
-            say who counted and where.
+            "Damaged" or "Wrong Entry Put Right", or type your own). "Notes" (across
+            the full width under them) can say who counted and where.
           </li>
           <li>
             Add one line per item: "Item", "Gain / Short" and, for a gain of a
@@ -10321,7 +10323,9 @@ export const MANUAL: Chapter[] = [
           only what is short (the Manufacturing Order already holds the Bill of
           Materials' loss % and any retention samples). "Needed By" is the day
           before the earliest Manufacturing Order is due, and never before
-          today.
+          today. The "Request" box has "Customer" and "Request Date" on the
+          first line, with "Deliver To" and "Needed By" under them. "Notes" are
+          for your own people and are not mailed to the customer.
         </p>
         <p>
           <b>Nothing is mailed by itself.</b> Open the draft (Entry › Sales ›
@@ -10372,7 +10376,7 @@ export const MANUAL: Chapter[] = [
         <p>
           <b>When the goods come.</b> On a submitted request, "Create ▾" ›
           "Stock Receipt (their goods in)" opens a new Stock Receipt for the
-          customer with "Against Request" already picked and the pending items
+          customer with "Request" already picked and the pending items
           on its lines (or "Open Saved Draft: Stock Receipt" if one is already
           saved). Give the bins and bags and press "Submit". Each line's
           "Received" adds up the submitted receipts against the request, in the
@@ -10436,9 +10440,9 @@ export const MANUAL: Chapter[] = [
           <li>
             In "Credit Note Details" pick the "Type". Changing it shows "Change
             Type", which starts the lines again from the invoice. Set the
-            "Credit Note Date" (not before the invoice), the "Reason", and if
-            you like the "Customer's Ref" (their return or debit note number)
-            and "Remarks".
+            "Note Date" (not before the invoice), the "Reason", and if you
+            like "Their Ref" (the customer's return or debit note number) and
+            "Remarks".
           </li>
           <li>
             For a sales return, "Items" lists every invoice line with "Billed"
@@ -10502,7 +10506,7 @@ export const MANUAL: Chapter[] = [
           "e-Invoice" box and upload it on the e-invoice portal. Then click
           "Enter Portal Numbers" and either "Read Portal File" (pick the JSON
           the portal gives back) or type the "IRN", "Ack No", "Ack Date" and
-          "Signed QR Code"; click "Save". The QR code prints on the credit note.
+          "Signed QR"; click "Save". The QR code prints on the credit note.
           No e-way bill is made for a credit note.
         </p>
         <h3>After Submit</h3>

@@ -5,7 +5,7 @@ import { StockEntries } from "./StockEntries";
 import { api, ApiError, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { usePeopleSearch } from "./SalesPeople";
@@ -21,7 +21,6 @@ import { BAG_PRINT, BagLabelPrint, labelSize, type LabelSize } from "./GrnPrint"
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry > Stock > Stock Receipt and Stock Delivery: a customer's own goods coming in (their tea for
  * job work, their packing material, against their challan) and going back to them unused
@@ -749,9 +748,8 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
           <ErrorNote error={error} />
           <Fold title={receipt ? "Customer and Challan" : "Customer and Despatch"} open summary={e ? `${e.customer_name} · ${shortDate(e.entry_date)}` : ""}>
             {mayEdit ? (
-              <div className="item-fields">
-<label>
-                  <span className="req">Customer</span>
+              <Fields>
+                <Field name="Customer" required span={2} hint={'Only customers with "Customer Provided" items are listed'}>
                   <Combobox
                     value={fields.customer}
                     onChange={pickCustomer}
@@ -760,11 +758,17 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                       .filter((c) => c.is_active || String(c.id) === fields.customer)
                       .map((c) => ({ value: String(c.id), label: c.name, hint: `${c.items} ${c.items === 1 ? "item" : "items"}` }))}
                   />
-                  <Hint>Only customers with "Customer Provided" items are listed</Hint>
-                </label>
+                </Field>
+                <Field name="Date" required>
+                  <input type="date" required value={fields.entry_date} onChange={(ev) => set({ entry_date: ev.target.value })} />
+                </Field>
                 {receipt && (
-                  <label>
-                    Against Request
+                  <Field
+                    name="Request"
+                    span={2}
+                    hint="The customer's Material Request these goods answer, if any. It fills the lines with what is pending."
+                    note={request && <span className="small">Pending: {request.lines.map((x) => `${x.item_name} ${x.pending} ${x.unit_name}`).join("; ")}</span>}
+                  >
                     <Combobox
                       value={fields.material_request}
                       onChange={pickRequest}
@@ -781,50 +785,45 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                         })),
                       ]}
                     />
-                    <span className="small">
-                      {request
-                        ? `Pending: ${request.lines.map((x) => `${x.item_name} ${x.pending} ${x.unit_name}`).join("; ")}`
-                        : "The customer's Material Request these goods answer, if any. It fills the lines with what is pending."}
-                    </span>
-                  </label>
+                  </Field>
                 )}
-                <label>
-                  <span className="req">Branch</span>
+                {receipt && (
+                  <Field name="Challan No" hint="The customer's challan number">
+                    <input value={fields.challan_no} maxLength={40} placeholder="e.g. OHF/DC/118" onChange={(ev) => set({ challan_no: ev.target.value })} />
+                  </Field>
+                )}
+                <Field name="Branch" required>
                   <Combobox
                     value={fields.branch}
                     onChange={(v) => set({ branch: v, area: "" })}
                     required
                     options={branches.filter((b) => b.is_active || String(b.id) === fields.branch).map((b) => ({ value: String(b.id), label: b.name }))}
                   />
-                </label>
-                <label>
-                  Area
+                </Field>
+                <Field name="Area" hint={receipt ? "Where lines go unless they name a place" : "Bins and batches are picked from here (earliest expiry first)"}>
                   <Combobox
                     value={fields.area}
                     onChange={(v) => set({ area: v })}
                     empty={receipt ? "Receiving area or default store" : "Whole branch"}
                     options={(branch?.areas ?? []).filter((a) => a.is_active || String(a.id) === fields.area).map((a) => ({ value: String(a.id), label: a.name }))}
                   />
-                  <span className="small">{receipt ? "Where lines go unless they name a place" : "Bins and batches are picked from here (earliest expiry first)"}</span>
-                </label>
-                <label>
-                  <span className="req">Date</span>
-                  <input type="date" required value={fields.entry_date} onChange={(ev) => set({ entry_date: ev.target.value })} />
-                </label>
-                {receipt && (
-                  <>
-                    <label>
-                      Customer's Challan No
-                      <input value={fields.challan_no} maxLength={40} placeholder="e.g. OHF/DC/118" onChange={(ev) => set({ challan_no: ev.target.value })} />
-                    </label>
-                    <label>
-                      Challan Date
-                      <input type="date" value={fields.challan_date} onChange={(ev) => set({ challan_date: ev.target.value })} />
-                    </label>
-                  </>
+                </Field>
+                {receipt ? (
+                  <Field name="Challan Date">
+                    <input type="date" value={fields.challan_date} onChange={(ev) => set({ challan_date: ev.target.value })} />
+                  </Field>
+                ) : (
+                  <Field name="Handed By" hint="Who handed the goods over">
+                    <Combobox
+                      value={fields.stores_person}
+                      onChange={(v) => set({ stores_person: v })}
+                      create={newPerson}
+                      onType={findPeople}
+                      options={storesPeople.map((p) => ({ value: String(p.id), label: p.name }))}
+                    />
+                  </Field>
                 )}
-                <label>
-                  Transporter
+                <Field name="Transporter">
                   <Combobox
                     value={fields.transporter}
                     onChange={(v) => set({ transporter: v })}
@@ -836,38 +835,33 @@ function EntryView({ companyId, id, session, kind }: { companyId: number; id: nu
                       label: c.name,
                     }))}
                   />
-                </label>
-                <label>
-                  Vehicle No
+                </Field>
+                <Field name="Vehicle No">
                   <input value={fields.vehicle_no} maxLength={20} placeholder="e.g. WB11A2290" onChange={(ev) => set({ vehicle_no: ev.target.value })} />
-                </label>
-                <label>
-                  E-way Bill No
+                </Field>
+                <Field name="E-way Bill No">
                   <input value={fields.eway_bill_no} maxLength={20} onChange={(ev) => set({ eway_bill_no: ev.target.value })} />
-                </label>
-                <label>
-                  {text.person}
-                  <Combobox
-                    value={fields.stores_person}
-                    onChange={(v) => set({ stores_person: v })}
-                    create={newPerson}
-                    onType={findPeople}
-                    options={storesPeople.map((p) => ({
-                      value: String(p.id),
-                      label: p.name,
-                    }))}
-                  />
-                </label>
-                <label className="wide">
-                  Reason
+                </Field>
+                {receipt && (
+                  <Field name={text.person}>
+                    <Combobox
+                      value={fields.stores_person}
+                      onChange={(v) => set({ stores_person: v })}
+                      create={newPerson}
+                      onType={findPeople}
+                      options={storesPeople.map((p) => ({ value: String(p.id), label: p.name }))}
+                    />
+                  </Field>
+                )}
+                <Field name="Reason" span={receipt ? 2 : 3}>
                   <input
                     value={fields.reason}
                     maxLength={200}
                     placeholder={receipt ? "e.g. Tea for packing, job work order JW-14" : "e.g. Not needed, sent back"}
                     onChange={(ev) => set({ reason: ev.target.value })}
                   />
-                </label>
-              </div>
+                </Field>
+              </Fields>
             ) : (
               e && (
                 <Facts

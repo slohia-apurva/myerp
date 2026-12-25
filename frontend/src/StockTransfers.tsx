@@ -6,7 +6,7 @@ import { StockEntries } from "./StockEntries";
 import { api, ApiError, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { money } from "./Companies";
@@ -21,7 +21,6 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry > Stock > Stock Transfer: goods moving between two branches of one company with the same
  * GSTIN (Sidharth, 2026-11-22, preview 9a in mockups/planning). Draft → Dispatch (the goods leave
@@ -577,51 +576,38 @@ function TransferView({ companyId, id, session }: { companyId: number; id: numbe
           <Fold title="From and To" open summary={t ? `${t.from_name} → ${t.to_name}` : ""}>
             {mayEdit ? (
               <>
-                <div className="item-fields">
-                  <label>
-                    <span className="req">From Branch</span>
+                <Fields>
+                  <Field name="From Branch" required>
                     <Combobox value={fields.from_branch} onChange={(v) => set({ from_branch: v, from_area: "" })} required options={branchOptions(fields.from_branch)} />
-                  </label>
-                  <label>
-                    From Area
+                  </Field>
+                  <Field name="From Area" hint="Bins and batches are picked from here (earliest expiry first)">
                     <Combobox value={fields.from_area} onChange={(v) => set({ from_area: v })} empty="Whole branch" options={areaOptions(fields.from_branch, fields.from_area)} />
-                    <Hint>Bins and batches are picked from here (earliest expiry first)</Hint>
-                  </label>
-                  <label>
-                    <span className="req">To Branch</span>
-                    <Combobox value={fields.to_branch} onChange={(v) => set({ to_branch: v, to_area: "" })} required options={branchOptions(fields.to_branch).filter((o) => o.value !== fields.from_branch)} />
-                    {otherGstin && <span className="error small">Another GSTIN: that is a sale, not a transfer, and cannot be made here.</span>}
-                  </label>
-                  <label>
-                    To Area
-                    <Combobox value={fields.to_area} onChange={(v) => set({ to_area: v })} empty="Default store" options={areaOptions(fields.to_branch, fields.to_area)} />
-                    <Hint>Where the goods go on Receive, unless another place is picked then</Hint>
-                  </label>
-                  <label>
-                    <span className="req">Transfer Date</span>
+                  </Field>
+                  <Field name="Transfer Date" required>
                     <input type="date" required value={fields.transfer_date} onChange={(e) => set({ transfer_date: e.target.value })} />
-                  </label>
-                  <label>
-                    Expected Arrival
+                  </Field>
+                  <Field name="To Branch" required note={otherGstin && <span className="error small">Another GSTIN: that is a sale, not a transfer, and cannot be made here.</span>}>
+                    <Combobox value={fields.to_branch} onChange={(v) => set({ to_branch: v, to_area: "" })} required options={branchOptions(fields.to_branch).filter((o) => o.value !== fields.from_branch)} />
+                  </Field>
+                  <Field name="To Area" hint="Where the goods go on Receive, unless another place is picked then">
+                    <Combobox value={fields.to_area} onChange={(v) => set({ to_area: v })} empty="Default store" options={areaOptions(fields.to_branch, fields.to_area)} />
+                  </Field>
+                  <Field name="Arrives On" hint="The expected arrival date">
                     <input type="date" value={fields.expected_date} onChange={(e) => set({ expected_date: e.target.value })} />
-                  </label>
-                  <label>
-                    Transporter
+                  </Field>
+                  <Field name="Transporter">
                     <Combobox create={canAddMasters() ? creatable("courier_account", `companies/${companyId}/couriers`, () => undefined) : undefined} value={fields.transporter} onChange={(v) => set({ transporter: v })} empty="Own vehicle" onType={findTransporters} options={transporters.filter((c) => c.is_active || String(c.id) === fields.transporter).map((c) => ({ value: String(c.id), label: c.name }))} />
-                  </label>
-                  <label>
-                    Vehicle No
+                  </Field>
+                  <Field name="Vehicle No">
                     <input value={fields.vehicle_no} maxLength={20} placeholder="e.g. WB23C4410" onChange={(e) => set({ vehicle_no: e.target.value })} />
-                  </label>
-                  <label>
-                    E-way Bill No
+                  </Field>
+                  <Field name="E-way Bill No">
                     <input value={fields.eway_bill_no} maxLength={20} onChange={(e) => set({ eway_bill_no: e.target.value })} />
-                  </label>
-                  <label>
-                    Reason
+                  </Field>
+                  <Field name="Reason" span={3}>
                     <input value={fields.reason} maxLength={200} placeholder="e.g. Depot stock below safety stock" onChange={(e) => set({ reason: e.target.value })} />
-                  </label>
-                </div>
+                  </Field>
+                </Fields>
               </>
             ) : (
               t && (
@@ -760,19 +746,16 @@ function TransferView({ companyId, id, session }: { companyId: number; id: numbe
           {receiving && t && (
             <div id="st-receive">
               <Fold title={`Receive at ${t.to_branch_name}`} open summary="what came and where it goes">
-                <div className="item-fields">
-                  <label>
-                    <span className="req">Received On</span>
+                <Fields>
+                  <Field name="Received On" required>
                     <input type="date" required value={gotDate} onChange={(e) => setGotDate(e.target.value)} />
-                  </label>
+                  </Field>
                   {shortAny && (
-                    <label className="wide">
-                      <span className="req">Shortfall Reason</span>
+                    <Field name="Shortfall" required span={2} hint="Why less arrived. What did not arrive goes out of stock as a transit loss: Dr Stock Adjustment, Cr Stock.">
                       <input value={shortReason} maxLength={200} placeholder="e.g. 2 cartons wet in the truck" onChange={(e) => setShortReason(e.target.value)} />
-                      <Hint>What did not arrive goes out of stock as a transit loss: Dr Stock Adjustment, Cr Stock.</Hint>
-                    </label>
+                    </Field>
                   )}
-                </div>
+                </Fields>
                 <div className="table-scroll">
                   <table className="grid po-lines">
                     <thead>

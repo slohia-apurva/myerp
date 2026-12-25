@@ -4,7 +4,7 @@ import { StockEntries } from "./StockEntries";
 import { api, ApiError, upload, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { money } from "./Companies";
@@ -592,20 +592,17 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
           )}
           <Fold title="Opening Stock" open summary={e ? `${e.branch_name} · ${shortDate(e.entry_date)}` : ""}>
             {mayEdit ? (
-              <div className="item-fields">
-                <label>
-                  <span className="req">Store</span>
+              <Fields>
+                <Field name="Store" required>
                   <Combobox value={branch} onChange={setBranch} required options={branches.filter((b) => b.is_active || String(b.id) === branch).map((b) => ({ value: String(b.id), label: b.name }))} />
-                </label>
-                <label>
-                  As On
-                  <input value={asOn ? `${shortDate(asOn)} (Books Beginning From)` : ""} readOnly disabled />
-                </label>
-                <label className="wide">
-                  Notes
+                </Field>
+                <Field name="As On" hint="The company's Books Beginning From date">
+                  <input value={asOn ? shortDate(asOn) : ""} readOnly disabled />
+                </Field>
+                <Field name="Notes" span={3}>
                   <input value={notes} placeholder="e.g. Physical count 30-11-2026, Godown 1" onChange={(ev) => setNotes(ev.target.value)} />
-                </label>
-              </div>
+                </Field>
+              </Fields>
             ) : (
               e && (
                 <dl className="kv">
