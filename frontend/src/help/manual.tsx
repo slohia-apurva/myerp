@@ -2952,14 +2952,30 @@ export const MANUAL: Chapter[] = [
         <ul>
           <li>
             "Batch": the item, batch number, the supplier's batch number, mfg
-            date, expiry and quality status.
+            date, expiry and quality status. For an item ticked for a
+            certification that needs a Transaction Certificate (such as "NPOP
+            Organic"), "Transaction Certificate" shows the certificate that
+            covers the bought batch, with its date, standard and certification
+            body (click it to open it), or "TC pending" in red until one is
+            entered (see "Transaction Certificates").
           </li>
           <li>
             "Where It Came From": each entry that brought the batch in, with the
             date, the supplier (with their number and main contact), the
             purchase order, the purchase invoice with the supplier's bill
             number, the branch and the quantity. A customer's own goods (Stock
-            Receipt) show the customer.
+            Receipt) show the customer. A batch we made shows its Production
+            Entry with its Manufacturing Order.
+          </li>
+          <li>
+            "Made From" (a batch we made): every material issued to its
+            Manufacturing Order less what came back, with its batch (click it
+            for that batch's own trace), the quantity and its "Transaction
+            Certificate", or "TC pending" when a certified material has none
+            yet; the heading counts those pending. A material we made ourselves
+            shows its own materials just under it. An order's issues are not
+            split between its days, so every batch of one order shows all of
+            the order's materials.
           </li>
           <li>
             "Where It Is Now": each bin or area that holds it, with the branch,
@@ -2987,9 +3003,8 @@ export const MANUAL: Chapter[] = [
         </ul>
         <p>
           A cancelled entry is left out of the three lists, as it moved nothing.
-          When the Material Issue and Production Entry screens are in use, a
-          batch we make will show the batches it was made from, and a batch
-          issued to production the batches made from it.
+          A batch issued to production shows the Material Issue under "Where
+          It Went".
         </p>
         <h3>Print or keep a copy</h3>
         <p>
@@ -8324,6 +8339,11 @@ export const MANUAL: Chapter[] = [
           <li>
             On the batch's page in "Masters", "Batches": a "Transaction
             Certificates" box with the number, date, standard, body and qty.
+          </li>
+          <li>
+            In "Batch Trace": under "Batch" for a bought batch, and in "Made
+            From" for a batch we made, against each certified material it was
+            made from ("TC pending" when one has not come yet).
           </li>
           <li>
             In the "Connections" box of each purchase invoice it covers, under

@@ -23,6 +23,7 @@ Who may do what: purchase.view sees, purchase.create saves and deletes."""
 
 from __future__ import annotations
 
+from collections import defaultdict
 from decimal import Decimal
 
 from django.db.models import Exists, OuterRef, Q
@@ -606,13 +607,12 @@ def certificate_ref(ln: TransactionCertificateLine) -> dict:
     }
 
 
-def of_batch(user, batch) -> list[dict]:
-    """The certificates that cover a batch, in the companies the person may see."""
-    if not user.can(VIEW):
-        return []
+def by_batch(batch_ids, companies) -> dict[int, list[dict]]:
+    """The certificates covering each of these batches, in these companies."""
+    out: dict[int, list[dict]] = defaultdict(list)
     lines = (
         TransactionCertificateLine.objects.filter(
-            batch=batch, certificate__company__in=visible_companies(user)
+            batch_id__in=batch_ids, certificate__company__in=companies
         )
         .select_related(
             "certificate__standard",
@@ -621,9 +621,29 @@ def of_batch(user, batch) -> list[dict]:
             "unit",
             "invoice_line__invoice",
         )
-        .order_by("certificate__tc_date", "certificate_id")
+        .order_by("certificate__tc_date", "certificate_id", "id")
     )
-    return [certificate_ref(ln) for ln in lines]
+    for ln in lines:
+        out[ln.batch_id].append(certificate_ref(ln))
+    return out
+
+
+def needing_items(item_ids) -> set[int]:
+    """Those of these items ticked for a certification that needs a TC."""
+    from core.models import Item
+
+    return set(
+        Item.objects.filter(pk__in=item_ids, certifications__needs_tc=True).values_list(
+            "pk", flat=True
+        )
+    )
+
+
+def of_batch(user, batch) -> list[dict]:
+    """The certificates that cover a batch, in the companies the person may see."""
+    if not user.can(VIEW):
+        return []
+    return by_batch([batch.pk], visible_companies(user)).get(batch.pk, [])
 
 
 class BatchView(APIView):

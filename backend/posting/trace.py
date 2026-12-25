@@ -216,6 +216,20 @@ def _material_issues(ids):
     }
 
 
+def _production_entries(ids):
+    from manufacturing.models import ProductionEntry
+
+    return {
+        e.pk: {
+            "to": f"Made on {e.order.number}",
+            "orders": [_ref("manufacturing_order", e.order, e.company_id)],
+            "bills": [],
+            "note": e.notes,
+        }
+        for e in ProductionEntry.objects.filter(pk__in=ids).select_related("order")
+    }
+
+
 DESCRIBE = {
     "goods_receipt": _goods_receipts,
     "purchase_return": _purchase_returns,
@@ -228,6 +242,7 @@ DESCRIBE = {
     "stock_adjustment": _stock_adjustments,
     "stock_transfer": _transfers,
     "material_issue": _material_issues,
+    "production_entry": _production_entries,
 }
 
 
@@ -415,7 +430,12 @@ def trace(batch: Batch, companies) -> dict:
         )
 
     item = batch.item
+    from buying.certificates import by_batch, needing_items
+
     return {
+        "certificates": by_batch([batch.pk], companies).get(batch.pk, []),
+        "needs_tc": bool(needing_items([item.pk])),
+        "made_from": made_from(batch, companies),
         "batch": {
             "id": batch.pk,
             "number": batch.number,
@@ -449,6 +469,110 @@ def trace(batch: Batch, companies) -> dict:
             "held": _num(held_total),
         },
     }
+
+
+# --- Made From: what a batch we made was made of -------------------------------
+# A Production Entry gives its batch; the materials are what was issued to its
+# Manufacturing Order less what came back (an order's issues are not split
+# between its days, so every batch of an order shows all its materials). A
+# material made by us in turn shows its own materials, one level further in.
+
+DEPTH = 5
+
+
+def _inputs(batch_id: int, companies) -> tuple[list[dict], list]:
+    """The materials of one batch we made, and the orders that made it."""
+    from manufacturing.models import (
+        MaterialIssueRow,
+        MaterialReturnRow,
+        ProductionEntry,
+    )
+
+    made = ProductionEntry.objects.filter(
+        batch_id=batch_id, status=ProductionEntry.SUBMITTED, company__in=companies
+    ).select_related("order")
+    orders = {e.order_id: e.order for e in made}
+    if not orders:
+        return [], []
+    net: dict[tuple, Decimal] = defaultdict(lambda: ZERO)
+    for r in MaterialIssueRow.objects.filter(
+        issue__order_id__in=orders, issue__status="submitted"
+    ).values("item_id", "batch_id", "qty"):
+        net[(r["item_id"], r["batch_id"])] += r["qty"]
+    for r in MaterialReturnRow.objects.filter(
+        ret__order_id__in=orders, ret__status="submitted"
+    ).values("item_id", "batch_id", "qty"):
+        net[(r["item_id"], r["batch_id"])] -= r["qty"]
+    from core.models import Item
+
+    items = Item.objects.in_bulk({i for i, _b in net}, field_name="pk")
+    unit_ids = {it.stock_unit_id for it in items.values()}
+    from core.models import Unit
+
+    units = Unit.objects.in_bulk(unit_ids)
+    batches = Batch.objects.in_bulk({b for _i, b in net if b})
+    rows = []
+    for (item_id, b_id), q in net.items():
+        if q <= 0:
+            continue
+        it = items[item_id]
+        u = units.get(it.stock_unit_id)
+        rows.append(
+            {
+                "item": item_id,
+                "item_name": it.name,
+                "item_number": it.item_number,
+                "batch": b_id,
+                "batch_number": batches[b_id].number if b_id else "",
+                "qty": q,
+                "unit": u.short_name if u else "",
+            }
+        )
+    rows.sort(key=lambda r: (r["item_name"], r["batch_number"]))
+    refs = [_ref("manufacturing_order", o, o.company_id) for o in orders.values()]
+    return rows, refs
+
+
+def made_from(batch: Batch, companies) -> dict:
+    """The materials a batch we made came from, each with its Transaction
+    Certificates, and further in for materials we made ourselves."""
+    from buying.certificates import by_batch, needing_items
+
+    rows: list[dict] = []
+    seen = {batch.pk}
+
+    def walk(batch_id: int, level: int) -> list:
+        found, orders = _inputs(batch_id, companies)
+        for r in found:
+            rows.append({**r, "level": level})
+            if r["batch"] and r["batch"] not in seen and level < DEPTH:
+                seen.add(r["batch"])
+                walk(r["batch"], level + 1)
+        return orders
+
+    orders = walk(batch.pk, 1)
+    certs = by_batch({r["batch"] for r in rows if r["batch"]}, companies)
+    needs = needing_items({r["item"] for r in rows})
+    parents = set()
+    for i, r in enumerate(rows):
+        if i + 1 < len(rows) and rows[i + 1]["level"] > r["level"]:
+            parents.add(i)
+    out, pending = [], 0
+    for i, r in enumerate(rows):
+        tcs = certs.get(r["batch"], []) if r["batch"] else []
+        needed = r["item"] in needs and i not in parents
+        if needed and not tcs:
+            pending += 1
+        out.append(
+            {
+                **r,
+                "qty": _num(r["qty"]),
+                "made": i in parents,
+                "needs_tc": needed,
+                "certificates": tcs,
+            }
+        )
+    return {"orders": orders, "materials": out, "tc_pending": pending}
 
 
 def _held(batch: Batch, companies) -> dict[int, list[dict]]:
