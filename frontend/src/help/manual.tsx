@@ -9111,10 +9111,11 @@ export const MANUAL: Chapter[] = [
         <ol>
           <li>Click "New sales order".</li>
           <li>
-            "Customer and Dates" has two columns: on the left "Customer",
-            "Salesman", "Transporter", "Customer's PO No" and "Customer's PO
-            Date"; on the right "Order Date", "Delivery Date", "Credit Term" and
-            "Despatch From".
+            "Customer and Dates" has the "Customer" in a wide box with
+            "Salesman", "Transporter", "Credit Term" and "Despatch" under it,
+            and the dates on the right: "Order Date", "Delivery Date", "PO No"
+            and "PO Date" (the customer's purchase order). A green "i" beside a
+            name says more.
           </li>
           <li>
             Pick the "Customer". The line under it
@@ -9128,10 +9129,11 @@ export const MANUAL: Chapter[] = [
           <li>
             Fill in the "Order Date" and the "Delivery Date" (the date the
             customer wants the goods by; an order cannot be saved without it),
-            and if you like the "Customer's PO No" and "Customer's PO Date".
+            and if you like the customer's "PO No" and "PO Date".
           </li>
           <li>
-            Pick "Despatch From": a branch, or one area of a branch (shown as
+            Pick "Despatch" (where the goods go from: "Despatch From" on the
+            list and the print): a branch, or one area of a branch (shown as
             "Branch › Area", with how many racks it has). With an area picked,
             stock is counted only in that area and the racks and bins in it;
             with a branch, in the whole branch. Branches that keep no stock are
@@ -9193,8 +9195,8 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Under "Terms and Notes" the customer's own set of sales terms (else
-            the company's default) fills in; change the text if needed. The
-            "Internal Note" is not printed. Add files under "Attachments".
+            the company's default) fills in under "Terms Set" and "Terms";
+            change the text if needed. The "Note" is internal and not printed. Add files under "Attachments".
           </li>
           <li>
             Click "Save" to keep a draft (the page stays open) or "Submit" to
