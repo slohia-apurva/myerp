@@ -1077,11 +1077,35 @@ class Certification(models.Model):
 
     name = models.CharField(max_length=100)
     notes = models.CharField(max_length=200, blank=True)
+    # Goods bought under it come with a Transaction Certificate from the
+    # seller's certification body (organic NPOP / EU / NOP; Sidharth,
+    # 2026-12-24): its bills wait in "Bills Waiting for TC" until one is entered.
+    needs_tc = models.BooleanField("needs transaction certificate", default=False)
     is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["name"]
         constraints = [models.UniqueConstraint(Lower("name"), name="certification_name_unique")]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class CertificationBody(models.Model):
+    """A certification body that issues Transaction Certificates (OneCert,
+    Control Union, ...), picked on each certificate: one supplier may use
+    several (Sidharth, 2026-12-24). One list shared by every company in the
+    group. Never deleted, only made inactive."""
+
+    name = models.CharField(max_length=100)
+    notes = models.CharField(max_length=200, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(Lower("name"), name="certification_body_name_unique")
+        ]
 
     def __str__(self) -> str:
         return self.name

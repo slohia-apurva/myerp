@@ -181,6 +181,7 @@ export function MastersMenu(props: {
         ["Brands", "#/brands", see],
         ["Origins", "#/origins", see],
         ["Certifications", "#/certifications", see],
+        ["Certification Bodies", "#/certification-bodies", see],
         ["Units", "#/units", see],
         ["Batches", "#/batches", see],
         ["Quality check lists", "#/quality-check-lists", see],
@@ -1081,6 +1082,15 @@ export function EntryMenu(props: {
                     onClick={() => setOpen(false)}
                   >
                     Supplier Complaints
+                  </a>
+                )}
+                {props.orders && (
+                  <a
+                    role="menuitem"
+                    href={`#/companies/${id}/transaction-certificates`}
+                    onClick={() => setOpen(false)}
+                  >
+                    Transaction Certificates
                   </a>
                 )}
               </div>

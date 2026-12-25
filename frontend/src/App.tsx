@@ -471,6 +471,11 @@ const PurchaseReturnsPage = lazy(() =>
 const DebitNotesPage = lazy(() =>
   import("./DebitNotes").then((m) => ({ default: m.DebitNotesPage })),
 );
+const TransactionCertificatesPage = lazy(() =>
+  import("./TransactionCertificates").then((m) => ({
+    default: m.TransactionCertificatesPage,
+  })),
+);
 const SupplierComplaintsPage = lazy(() =>
   import("./SupplierComplaints").then((m) => ({
     default: m.SupplierComplaintsPage,
@@ -526,6 +531,7 @@ type Page =
   | "brands"
   | "origins"
   | "certifications"
+  | "certification-bodies"
   | "quality-check-lists"
   | "quality-settings"
   | "sales-people"
@@ -643,6 +649,7 @@ function routeFromHash(): Route {
       page === "brands" ||
       page === "origins" ||
       page === "certifications" ||
+      page === "certification-bodies" ||
       page === "quality-check-lists" ||
       page === "quality-settings" ||
       page === "sales-people" ||
@@ -825,6 +832,7 @@ function Shell({
                 page === "brands" ||
                 page === "origins" ||
                 page === "certifications" ||
+                page === "certification-bodies" ||
                 page === "quality-check-lists" ||
                 page === "export-declarations" ||
                 page === "sales-people" ||
@@ -893,6 +901,7 @@ function Shell({
                     sub === "debit-notes" ||
                     sub === "bills-of-entry" ||
                     sub === "supplier-complaints" ||
+                    sub === "transaction-certificates" ||
                     sub === "payments" ||
                     sub === "receipts" ||
                     sub === "tds-adjustments" ||
@@ -962,6 +971,7 @@ function Shell({
                     "advance-licences",
                     "epcg-licences",
                     "supplier-complaints",
+                    "transaction-certificates",
                     "payments",
                     "receipts",
                     "tds-adjustments",
@@ -1482,6 +1492,11 @@ function Shell({
             <SupplierComplaintsPage key={id} companyId={id} session={session} />
           ) : page === "companies" &&
             id &&
+            sub === "transaction-certificates" &&
+            canSeePurchase ? (
+            <TransactionCertificatesPage key={id} companyId={id} session={session} />
+          ) : page === "companies" &&
+            id &&
             sub === "advance-licences" &&
             canSeePurchase ? (
             <AdvanceLicencesPage
@@ -1620,7 +1635,7 @@ function Shell({
             <MailTemplatesPage session={session} />
           ) : page === "brands" && canSeeMasters ? (
             <BrandsPage session={session} />
-          ) : (page === "origins" || page === "certifications") && canSeeMasters ? (
+          ) : (page === "origins" || page === "certifications" || page === "certification-bodies") && canSeeMasters ? (
             <NameListPage session={session} page={page} />
           ) : page === "quality-check-lists" && canSeeMasters ? (
             <QualityCheckListsPage session={session} />

@@ -46,6 +46,7 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
     "brand": {},  # the name stays open; nothing else on a brand is a key
     "origin": {},  # as a brand
     "certification": {},  # as a brand
+    "certification_body": {},  # as a brand
     "mail_template": {},  # nothing refers to a template; every field stays open
     "sales_person": {},  # name, ticks and contact stay open
     "ledger_group": {"parent": "the group it sits under"},

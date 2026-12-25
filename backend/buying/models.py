@@ -2692,3 +2692,87 @@ class QualityInspectionCheck(QualityCheckFields):
 
     class Meta(QualityCheckFields.Meta):
         pass
+
+
+class TransactionCertificate(models.Model):
+    """A Transaction Certificate (TC) for certified goods we bought (Sidharth,
+    2026-12-24, previews mockups/transaction-certificates/1-2, approved "Seems
+    ok"): the seller's certification body issues it after the sale, under one
+    standard (NPOP / EU / NOP Organic), with its own number and date. One
+    certificate can cover many of the supplier's bills and many batches; each
+    covered batch line says how much of it the certificate names. Not an
+    accounting entry: nothing is posted, so it can be added or corrected at any
+    time. Shown on the batch's page and its trace."""
+
+    company = models.ForeignKey(
+        Company, on_delete=models.PROTECT, related_name="transaction_certificates"
+    )
+    supplier = models.ForeignKey(
+        Ledger, on_delete=models.PROTECT, related_name="transaction_certificates"
+    )
+    number = models.CharField(max_length=60)
+    tc_date = models.DateField()
+    standard = models.ForeignKey(
+        "core.Certification", on_delete=models.PROTECT, related_name="transaction_certificates"
+    )
+    # One supplier may use several bodies (Sidharth, 2026-12-24): picked each time.
+    body = models.ForeignKey(
+        "core.CertificationBody",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="transaction_certificates",
+    )
+    invoices = models.ManyToManyField(
+        PurchaseInvoice, related_name="transaction_certificates", blank=True
+    )
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-tc_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                "company", "supplier", Lower("number"), name="tc_number_unique_per_supplier"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.number
+
+
+class TransactionCertificateLine(models.Model):
+    """A batch (or, for an item without batches, a bill line) the certificate
+    covers, and how much of it the certificate names: never more than billed."""
+
+    certificate = models.ForeignKey(
+        TransactionCertificate, on_delete=models.CASCADE, related_name="lines"
+    )
+    position = models.PositiveSmallIntegerField()
+    invoice_line = models.ForeignKey(
+        PurchaseInvoiceLine, on_delete=models.PROTECT, related_name="certificate_lines"
+    )
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+")
+    batch = models.ForeignKey(
+        "core.Batch",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="certificate_lines",
+    )
+    billed_qty = models.DecimalField(**QTY)
+    qty = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.000001"))])
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.item_id}: {self.qty}"
