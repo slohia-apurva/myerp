@@ -22,6 +22,7 @@ import { NotificationBell } from "./Notifications";
 import { SignIn } from "./Login";
 import { helpTopicFor } from "./help/topic";
 import { ErrorNote } from "./ErrorNote";
+import "./Saved"; // the "Record Saved" pop-up after every Save / Submit
 import { ScreenLoadGuard } from "./NewVersion";
 
 // Each screen is fetched when it is first opened, instead of everything in one

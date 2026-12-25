@@ -347,7 +347,15 @@ export const MANUAL: Chapter[] = [
           Every form that adds or changes something has a green "Save" button.
           "Save" only saves: the form stays open, now showing what was saved,
           with "Saved at" and the time beside the buttons, so you can carry on
-          changing it. A new record stays open as its "Edit" form. When you are
+          changing it. Every time a save goes through, a green "Record Saved"
+          note with the record's name pops up at the top of the page for a few
+          seconds (click its "✕" to close it sooner). On entry screens it reads
+          "Draft Saved" after "Save" and "Submitted" with the new number after
+          "Submit". When
+          something must be fixed first, the "Can't save yet" message shows
+          instead. "Done" on a line inside a form (a unit, an address, a
+          contact) only closes that line, so no note shows: press the form's
+          "Save" to keep it. A new record stays open as its "Edit" form. When you are
           adding several records one after another (racks, bins, items, parties
           and so on), use "Save &amp; New" instead: it saves the record and opens
           a blank "Add" form straight away, with the record just saved named in
