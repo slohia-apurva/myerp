@@ -5613,7 +5613,8 @@ export const MANUAL: Chapter[] = [
         <ol>
           <li>
             Click "New Opening Stock" and pick the "Store". "As On" is the
-            company's "Books Beginning From" date and cannot be changed. Make
+            company's "Books Beginning From" date (shown behind its green "i")
+            and cannot be changed. Make
             more than one entry for a store if you count it godown by godown.
           </li>
           <li>
