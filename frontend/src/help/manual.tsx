@@ -5012,7 +5012,7 @@ export const MANUAL: Chapter[] = [
         </p>
         <p>
           Tick the lines and click "Create Stock Transfers": one draft stock
-          transfer is made per source branch, with Expected Arrival today plus
+          transfer is made per source branch, with "Arrives On" today plus
           the Transfer Days. The source's stores open it, check it and click
           "Dispatch" (see "Stock transfers"). A source short of stock is only a
           warning: the draft counts as "Reserved" there, so that branch's own
@@ -5080,7 +5080,7 @@ export const MANUAL: Chapter[] = [
             transfer.
           </li>
           <li>
-            Give the "Transfer Date", and if you know them "Expected Arrival",
+            Give the "Transfer Date", and if you know them "Arrives On" (the expected arrival),
             "Transporter" ("Own vehicle" if none), "Vehicle No", "E-way Bill No"
             and a "Reason".
           </li>
@@ -5119,7 +5119,7 @@ export const MANUAL: Chapter[] = [
             start with). Give "Received On".
           </li>
           <li>
-            If less came than was sent, give the "Shortfall Reason". What did
+            If less came than was sent, give the "Shortfall" (why less came). What did
             not arrive goes out of stock as a transit loss: Dr Stock Adjustment,
             Cr Stock, at its cost.
           </li>
