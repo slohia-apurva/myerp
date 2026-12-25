@@ -7,7 +7,7 @@ import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { TermsText } from "./Terms";
 import { useItemSearch } from "./ItemSearch";
 import { usePeopleSearch } from "./SalesPeople";
@@ -1099,10 +1099,25 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
           <ErrorNote error={error} />
           {warning && <p className="use-note">{warning}</p>}
           <Fold title="Customer and Dates" open summary={cust ? `${cust.name} · ${showDate(orderDate)}` : ""} required>
-            <div className="item-fields">
-              {/* Read across in rows so left and right stay level (Sidharth 2026-12-22): Customer | Order Date, Salesman | Delivery Date, Transporter | Credit Term, PO No | Despatch From, PO Date. Help sits behind ⓘ (Hint), so only live lines add height, to both sides of a row alike. */}
-              <label>
-                <span className="req">Customer</span>
+            <Fields>
+              {/* Rows (Sidharth 2026-12-25 preview): Customer | Order Date; Salesman | Transporter | Delivery Date; Credit Term | Despatch From | PO No; PO Date on the right. */}
+              <Field
+                name="Customer"
+                required
+                span={2}
+                note={
+                  cust && (
+                    <span className="small">
+                      {[
+                        cust.gstin ? `GSTIN ${cust.gstin}` : cust.gst_type_label,
+                        `Outstanding ₹${money(owing)}`,
+                        Number(cust.credit_limit) ? `limit ₹${money(cust.credit_limit)}` : "no credit limit",
+                        ...(Number(cust.min_order_value) ? [`minimum order ₹${money(cust.min_order_value)} before GST`] : []),
+                      ].join(" · ")}
+                    </span>
+                  )
+                }
+              >
                 <Combobox
                   required
                   value={customer}
@@ -1114,23 +1129,11 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                     .map((c) => ({ value: String(c.id), label: c.name, hint: c.customer_number, mark: c.on_hold ? "On Hold" : undefined }))}
                   onType={findCustomers}
                 />
-                {cust && (
-                  <span className="small">
-                    {[
-                      cust.gstin ? `GSTIN ${cust.gstin}` : cust.gst_type_label,
-                      `Outstanding ₹${money(owing)}`,
-                      Number(cust.credit_limit) ? `limit ₹${money(cust.credit_limit)}` : "no credit limit",
-                      ...(Number(cust.min_order_value) ? [`minimum order ₹${money(cust.min_order_value)} before GST`] : []),
-                    ].join(" · ")}
-                  </span>
-                )}
-              </label>
-              <label>
-                <span className="req">Order Date</span>
+              </Field>
+              <Field name="Order Date" required>
                 <input type="date" required value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
-              </label>
-              <label>
-                Salesman
+              </Field>
+              <Field name="Salesman" hint={"From the customer; you can change it here"}>
                 <Combobox
                   value={salesman}
                   onChange={setSalesman}
@@ -1139,14 +1142,8 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                   onType={findSalesmen}
                   options={salesmen.filter((s) => s.is_active || String(s.id) === salesman).map((s) => ({ value: String(s.id), label: s.name }))}
                 />
-                <Hint>From the customer; you can change it here</Hint>
-              </label>
-              <label>
-                <span className="req">Delivery Date</span>
-                <input type="date" required value={delivery} min={orderDate} onChange={(e) => setDelivery(e.target.value)} />
-              </label>
-              <label>
-                Transporter
+              </Field>
+              <Field name="Transporter" hint={'From the customer; "By Customer" if the customer collects'}>
                 <Combobox
                   value={transporter}
                   onChange={setTransporter}
@@ -1157,10 +1154,11 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                     .filter((t) => t.is_active || String(t.id) === transporter)
                     .map((t) => ({ value: String(t.id), label: t.name }))}
                 />
-                <Hint>From the customer; "By Customer" if the customer collects</Hint>
-              </label>
-              <label>
-                Credit Term
+              </Field>
+              <Field name="Delivery Date" required>
+                <input type="date" required value={delivery} min={orderDate} onChange={(e) => setDelivery(e.target.value)} />
+              </Field>
+              <Field name="Credit Term" hint={"From the customer; you can change it here"}>
                 <Combobox
                   value={term}
                   onChange={setTerm}
@@ -1168,14 +1166,8 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                   create={newTerm}
                   options={terms.filter((t) => t.is_active || String(t.id) === term).map((t) => ({ value: String(t.id), label: t.name }))}
                 />
-                <Hint>From the customer; you can change it here</Hint>
-              </label>
-              <label>
-                Customer's PO No
-                <input value={poNo} maxLength={60} onChange={(e) => setPoNo(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Despatch From</span>
+              </Field>
+              <Field name="Despatch" required hint={'Despatch from: a branch, or one area of it. "In Stock" counts only there.'}>
                 <Combobox
                   required
                   value={despatch}
@@ -1185,12 +1177,14 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                     .filter((d) => !setup?.branches.find((b) => b.id === d.branch)?.no_stock)
                     .map((d) => ({ value: d.value, label: d.label, hint: d.hint }))}
                 />
-                <Hint>A branch, or one area of it. "In Stock" counts only there.</Hint>
-              </label>
-              <label>
-                Customer's PO Date
+              </Field>
+              <Field name="PO No" hint="The customer's purchase order number">
+                <input value={poNo} maxLength={60} onChange={(e) => setPoNo(e.target.value)} />
+              </Field>
+              <Field name="PO Date" place="right" hint="The date of the customer's purchase order">
                 <input type="date" value={poDate} onChange={(e) => setPoDate(e.target.value)} />
-              </label>
+              </Field>
+            </Fields>
               {heldLines.length > 0 && (
                 <div className="hold-note wide">
                   <span className="tag">Bill and Hold</span> <b>Set by the items</b>:{" "}
@@ -1210,7 +1204,7 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                   </span>
                 </label>
               )}
-            </div>
+
           </Fold>
           <Fold title="Addresses" open summary={[billBranch && `Bill from ${billBranch.name}`, shipAddr && `ship to ${shipAddr}`].filter(Boolean).join(" · ")}>
             <div className="address-cols">
@@ -1511,9 +1505,8 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
             </p>
           </Fold>}
           <Fold title="Terms and Notes" summary="Terms for the customer, internal note" open={!!(termsText || notes)}>
-            <div className="item-fields">
-              <label>
-                Terms and Conditions
+            <Fields>
+              <Field name="Terms Set" span={2} hint={"The set of terms and conditions: from the customer (its own set), else the company's default. Picking a set brings its text."}>
                 <Combobox
                   value={termsSet}
                   onChange={pickTerms}
@@ -1522,10 +1515,8 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                   create={newTerms}
                   options={(setup?.terms_sets ?? []).filter((t) => t.is_active || String(t.id) === termsSet).map((t) => ({ value: String(t.id), label: t.name }))}
                 />
-                <Hint>From the customer (its own set), else the company's default. Picking a set brings its text.</Hint>
-              </label>
-              <label className="wide">
-                Terms for the Customer
+              </Field>
+              <Field name="Terms" span={3} top hint={'The terms for the customer, printed on the order. Change them for this order if needed; a line ending in ":" prints as a heading.'}>
                 <textarea
                   rows={8}
                   value={termsText}
@@ -1535,13 +1526,11 @@ function OrderForm(props: { companyId: number; title: string; order: SalesOrder 
                   }}
                   placeholder="Delivery, payment and other terms printed on the order"
                 />
-                <Hint>Change it for this order if needed; a line ending in ":" prints as a heading.</Hint>
-              </label>
-              <label>
-                Internal Note
+              </Field>
+              <Field name="Note" span={3} top hint="An internal note for your own people; not printed.">
                 <textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="For your own people; not printed" />
-              </label>
-            </div>
+              </Field>
+            </Fields>
           </Fold>
         </div>
         <DocSide type="sales_order" id={draftId}>
