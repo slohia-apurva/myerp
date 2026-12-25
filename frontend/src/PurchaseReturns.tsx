@@ -6,7 +6,7 @@ import { StockEntries } from "./StockEntries";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { longDate, money } from "./Companies";
 import { announceSaved, canAddMasters, closeThisTab, creatable, useCreated } from "./Create";
@@ -21,7 +21,6 @@ import { useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections, draftOr, openDraft, useSavedDrafts } from "./Connections";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry > Purchase > Purchase Return (Sidharth, 2026-11-15, preview 74): goods sent back
  * to the supplier against a goods receipt. Submit takes them out of the bin they were put
@@ -537,41 +536,32 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
           </div>
           <ErrorNote error={error} />
           <Fold title="Return Details" open required>
-            <div className="item-fields">
-              <label>
-                <span className="req">Supplier</span>
-                <input value={from?.supplier_name ?? ""} readOnly placeholder="Comes from the goods receipt" />
-              </label>
-              <label>
-                <span className="req">Return Date</span>
+            <Fields>
+              <Field name="Supplier" required span={2}>
+                <span className="lf-read">{from?.supplier_name || <span className="small">Comes from the goods receipt</span>}</span>
+              </Field>
+              <Field name="Return Date" required>
                 <input type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Goods Receipt</span>
+              </Field>
+              <Field name="Receipt" required hint="The goods receipt the goods came in on">
                 <Combobox required value={receipt} onChange={pickReceipt} options={receiptOptions} />
-              </label>
-              <label>
-                <span className="req">Reason</span>
+              </Field>
+              <Field name="Reason" required>
                 <Combobox required value={reason} onChange={(v) => setReason(v || "damaged")} options={REASONS} />
-              </label>
-              <label>
-                Transporter
+              </Field>
+              <Field name="Transporter">
                 <Combobox create={canAddMasters() ? creatable("courier_account", `companies/${companyId}/couriers`, () => undefined) : undefined} value={transporter} onChange={setTransporter} empty="By Supplier" onType={findTransporters} options={transporters.filter((t) => t.is_active || String(t.id) === transporter).map((t) => ({ value: String(t.id), label: t.name }))} />
-              </label>
-              <label>
-                Vehicle No
+              </Field>
+              <Field name="Vehicle No">
                 <input value={vehicleNo} maxLength={20} onChange={(e) => setVehicleNo(e.target.value)} />
-              </label>
-              <label>
-                LR / Docket No
+              </Field>
+              <Field name="LR No" hint="The transporter's LR or docket number">
                 <input value={lrNo} maxLength={40} onChange={(e) => setLrNo(e.target.value)} />
-              </label>
-              <label>
-                E-way Bill No
+              </Field>
+              <Field name="E-way Bill" hint={"E-way bill number: needed only above ₹50,000 of goods"}>
                 <input value={ewayNo} maxLength={20} onChange={(e) => setEwayNo(e.target.value)} />
-                <Hint>Needed only above ₹50,000 of goods</Hint>
-              </label>
-            </div>
+              </Field>
+            </Fields>
           </Fold>
           <Fold title="Items Going Back" open summary={total ? `₹${money(String(total))}` : ""}>
             {lines.length === 0 ? (
@@ -663,7 +653,11 @@ function ReturnForm(props: { companyId: number; title: string; ret: Return | nul
             </EntriesBox>
           )}
           <Fold title="Notes" open={!!notes}>
-            <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Notes" />
+            <Fields>
+              <Field name="Note" span={3} top hint="Only for our own people">
+                <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </Field>
+            </Fields>
           </Fold>
         </div>
         <DocSide type="purchase_return" id={draftId} />
