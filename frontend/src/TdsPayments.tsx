@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api, upload, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { longDate, money } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
@@ -16,7 +16,6 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry › Accounts › TDS Payment (Sidharth, 2026-12-12, preview mockups/tds-payments/1): the month's
  * TDS paid to the government. Each section's "Deducted" comes from its "TDS Payable <section>" ledger,
@@ -423,9 +422,8 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
           </div>
           <ErrorNote error={error} />
           <Fold title="Payment" open required>
-            <div className="item-fields">
-              <label>
-                <span className="req">TDS Of</span>
+            <Fields>
+              <Field name="TDS Of" required hint={"The month the TDS was deducted in."}>
                 <input
                   type="month"
                   required
@@ -435,26 +433,20 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
                     setMonth(e.target.value);
                   }}
                 />
-                <Hint>The month the TDS was deducted in.</Hint>
-              </label>
-              <label>
-                <span className="req">Pay Date</span>
+              </Field>
+              <Field name="Pay Date" required>
                 <input type="date" required value={payDate} onChange={(e) => setPayDate(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Paid From</span>
+              </Field>
+              <Field name="Paid From" required>
                 <Combobox required value={paidFrom} onChange={setPaidFrom} options={(due?.banks ?? []).map((b) => ({ value: String(b.id), label: b.name }))} />
-              </label>
-              <label>
-                Interest ₹
+              </Field>
+              <Field name="Interest ₹" hint={'For paying late, if any; booked to "Interest on Late TDS".'}>
                 <input type="number" min="0" step="0.01" value={interest} onChange={(e) => setInterest(e.target.value)} placeholder="0.00" />
-                <Hint>For paying late, if any; booked to "Interest on Late TDS".</Hint>
-              </label>
-              <label className="wide">
-                Narration
+              </Field>
+              <Field name="Narration" span={3} top>
                 <textarea rows={2} value={narration} onChange={(e) => setNarration(e.target.value)} />
-              </label>
-            </div>
+              </Field>
+            </Fields>
           </Fold>
           <Fold title="Sections" open summary={`₹${money(String(total))}`}>
             <div className="table-scroll">
@@ -884,28 +876,24 @@ function ChallansPage({ companyId, canCreate, owner }: { companyId: number; canC
       {list && !list.tan && <p className="use-note">Set the company's TAN first (Admin › Companies).</p>}
       {canCreate && list?.tan && (
         <Fold title="Bring In Challans" open>
-          <div className="item-fields">
-            <label>
-              <span className="req">Deposited From</span>
+          <Fields>
+            <Field name="From" required hint="Challans deposited from this date">
               <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-            </label>
-            <label>
-              <span className="req">To</span>
+            </Field>
+            <Field name="To" required>
               <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-            </label>
+            </Field>
             {list.sandbox && (
-              <label>
-                <span className="req">Mobile Registered for the TAN</span>
+              <Field name="Mobile" required hint="The mobile number registered for the TAN">
                 <input inputMode="numeric" maxLength={10} value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g, ""))} placeholder="10 digits" />
-              </label>
+              </Field>
             )}
             {reference && (
-              <label>
-                <span className="req">OTP</span>
+              <Field name="OTP" required>
                 <input autoFocus inputMode="numeric" maxLength={8} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} />
-              </label>
+              </Field>
             )}
-          </div>
+          </Fields>
           {note && <p className="small">{note}</p>}
           <div className="buttons">
             <input
