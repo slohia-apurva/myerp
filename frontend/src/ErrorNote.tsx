@@ -360,6 +360,13 @@ if (typeof document !== "undefined") {
   queueMicrotask(watchPresses);
 }
 
+/** The button the person last pressed and when (Date.now()), or null: the "Record Saved" pop-up
+ * (Saved.tsx) shows only after a "Save…" or "Submit…" press. */
+export function lastPress(): { text: string; at: number } | null {
+  watchPresses();
+  return pressed;
+}
+
 /** The words of the action the person last pressed, when it was one ("Submit", "Make Payment"). */
 function lastAction(within: number): string | null {
   if (!pressed || Date.now() - pressed.at > within) return null;
@@ -390,6 +397,8 @@ function offerPopup(error: unknown, extra: Pick<Offer, "fields" | "onSection">, 
   if (isObject) offered.add(error);
   shown = { error, ...extra, action: lastAction(10 * 60 * 1000) ?? "Save" };
   listeners.forEach((f) => f());
+  // A refusal never shows beside "Record Saved" (Saved.tsx).
+  window.dispatchEvent(new Event("myerp-save-refused"));
 }
 
 function closePopup() {

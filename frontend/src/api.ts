@@ -72,8 +72,16 @@ export async function api<T>(path: string, body?: unknown, method?: Method): Pro
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data: unknown = res.status === 204 ? {} : await res.json().catch(() => ({}));
+  if (verb !== "GET") tellWrite(res.ok, data);
   if (!res.ok) throw new ApiError(errorMessage(data, res.status), res.status, existingOf(data), keptDraftOf(data), data, verb);
   return data as T;
+}
+
+/** Every change sent to the server, accepted or refused, as a "myerp-write" event on the window:
+ * the "Record Saved" pop-up (Saved.tsx) listens for it. */
+function tellWrite(ok: boolean, data: unknown) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("myerp-write", { detail: { ok, data } }));
 }
 
 export type SignedIn = {
@@ -95,6 +103,7 @@ export async function upload<T>(path: string, form: FormData): Promise<T> {
     body: form,
   });
   const data: unknown = await res.json().catch(() => ({}));
+  tellWrite(res.ok, data);
   if (!res.ok) throw new ApiError(errorMessage(data, res.status), res.status, existingOf(data), undefined, data, "POST");
   return data as T;
 }

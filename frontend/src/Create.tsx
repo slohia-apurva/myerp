@@ -9,6 +9,7 @@
  * picks the new record.
  */
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { showSaved } from "./Saved";
 
 /** What a Combobox needs to offer "Create …" for its master. */
 export type Creatable = {
@@ -19,7 +20,7 @@ export type Creatable = {
 
 const CHANNEL = "myerp-created";
 
-export type Created = { kind: string; id: number; name: string };
+export type Created = { kind: string; id: number; name: string; fromTab?: boolean };
 
 /* A form saved in THIS tab goes back to its list in the same tab (Sidharth, 2026-11-25), so the
  * list was not on screen to hear the message and showed the old rows until a refresh
@@ -59,7 +60,7 @@ export function useNewName(): string | null {
  * and closes this tab if it was opened for that. */
 export function announceCreated(kind: string, record: { id: number; name: string }) {
   const opened = newName() !== null;
-  tell({ kind, id: record.id, name: record.name }, false);
+  tell({ kind, id: record.id, name: record.name, fromTab: opened }, false);
   if (opened) window.close(); // allowed: the tab was opened by script
 }
 
@@ -77,7 +78,10 @@ export function useCreated(kind: string | undefined, onCreated: (c: Created) => 
     if (typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel(CHANNEL);
     channel.onmessage = (e: MessageEvent<Created>) => {
-      if (e.data?.kind === kind) handler.current(e.data);
+      if (e.data?.kind !== kind) return;
+      // The "Create …" tab closed as it saved: say so here, in the form that asked for it.
+      if (e.data.fromTab) showSaved("Record Saved", e.data.name);
+      handler.current(e.data);
     };
     return () => channel.close();
   }, [kind]);
