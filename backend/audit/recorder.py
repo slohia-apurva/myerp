@@ -281,6 +281,7 @@ def _register() -> None:
         MaterialReturn,
         ProductionEntry,
     )
+    from posting.models import ContraEntry
     from selling.models import (
         CollectionSchedule,
         CreditNote,
@@ -940,6 +941,19 @@ def _register() -> None:
                         or None,
                     ),
                 },
+            ),
+            ContraEntry: Tracked(
+                "contra",
+                "Contra entry",
+                by_company,
+                labels={
+                    "entry_date": "Date",
+                    "branch": "Branch",
+                    "from_ledger": "From",
+                    "to_ledger": "To",
+                    "reference": "Ref no",
+                },
+                extras={"contra_status": ("Status", lambda c: c.get_status_display())},
             ),
             TdsPayment: Tracked(
                 "tds_payment",

@@ -21,6 +21,16 @@ locks.register("branch", lambda branch: _stock(branch=branch))
 locks.register("warehouse_location", lambda loc: _stock(location=loc))
 
 
+def _contras(**where) -> str:
+    from posting.models import ContraEntry
+
+    rows = ContraEntry.objects.filter(**where).exclude(status=ContraEntry.DRAFT)
+    return locks._count(rows, "contra voucher")
+
+
+locks.register("branch", lambda branch: _contras(branch=branch))
+
+
 def _group_use(group, company) -> str:
     """Once stock of a main group's items has been valued in a company, that
     company's Stock and COGS ledgers on the group stop changing. One query over

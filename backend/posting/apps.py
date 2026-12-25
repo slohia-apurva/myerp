@@ -6,4 +6,8 @@ class PostingConfig(AppConfig):
     verbose_name = "Posting: the GL and the stock ledger"
 
     def ready(self):
-        from posting import locks, reset  # noqa: F401  (register lock and reset hooks)
+        from posting import (  # noqa: F401  (register attachment, lock, reset hooks)
+            contra,
+            locks,
+            reset,
+        )

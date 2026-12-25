@@ -130,6 +130,7 @@ def test_a_company_can_need_a_file_before_submit(owner, buyer, world, alpha):  #
         "tds_payment",
         "bill_of_entry",
         "supplier_complaint",
+        "contra",
         "sales_order",
         "pick_list",
         "delivery_note",

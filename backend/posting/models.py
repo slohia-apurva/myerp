@@ -247,3 +247,56 @@ class CostFollow(models.Model):
 
     def __str__(self) -> str:
         return f"{self.voucher_type} {self.voucher_id}: {self.value} to {self.ledger_id}"
+
+
+# Accounts vouchers that move money between ledgers only -------------------------------------
+
+
+class ContraEntry(models.Model):
+    """Money moved between our own bank and cash ledgers (Sidharth, 2026-12-25,
+    previews mockups/accounts-layout/6 and 8, approved): cash put into the bank,
+    cash drawn out, one bank account to another. Dr "To", Cr "From". No party,
+    no GST, no stock. Submit and Cancel are the Owner's; a submitted entry is
+    cancelled, never changed."""
+
+    DRAFT, SUBMITTED, CANCELLED = "draft", "submitted", "cancelled"
+    STATUSES = [(DRAFT, "Draft"), (SUBMITTED, "Submitted"), (CANCELLED, "Cancelled")]
+    MODES = [
+        ("deposit", "Cash Deposit"),
+        ("withdrawal", "Cash Withdrawal"),
+        ("transfer", "Bank Transfer"),
+        ("cheque", "Cheque"),
+    ]
+
+    company = models.ForeignKey("core.Company", on_delete=models.PROTECT, related_name="+")
+    branch = models.ForeignKey("core.Branch", on_delete=models.PROTECT, related_name="+")
+    number = models.CharField(max_length=30, blank=True)
+    entry_date = models.DateField()
+    mode = models.CharField(max_length=10, choices=MODES, default="deposit")
+    from_ledger = models.ForeignKey("core.Ledger", on_delete=models.PROTECT, related_name="+")
+    to_ledger = models.ForeignKey("core.Ledger", on_delete=models.PROTECT, related_name="+")
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    reference = models.CharField(max_length=40, blank=True)  # slip, UTR or cheque number
+    narration = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        "accounts.User", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-entry_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                "company", "number", condition=~Q(number=""), name="contra_number_unique"
+            ),
+            models.CheckConstraint(condition=Q(amount__gt=0), name="contra_amount_positive"),
+        ]
+
+    def __str__(self) -> str:
+        return self.number or f"Draft contra {self.pk}"
