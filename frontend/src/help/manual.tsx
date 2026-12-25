@@ -10424,9 +10424,9 @@ export const MANUAL: Chapter[] = [
           <li>
             In "Credit Note Details" pick the "Type". Changing it shows "Change
             Type", which starts the lines again from the invoice. Set the
-            "Credit Note Date" (not before the invoice), the "Reason", and if
-            you like the "Customer's Ref" (their return or debit note number)
-            and "Remarks".
+            "Note Date" (not before the invoice), the "Reason", and if you
+            like "Their Ref" (the customer's return or debit note number) and
+            "Remarks".
           </li>
           <li>
             For a sales return, "Items" lists every invoice line with "Billed"
@@ -10490,7 +10490,7 @@ export const MANUAL: Chapter[] = [
           "e-Invoice" box and upload it on the e-invoice portal. Then click
           "Enter Portal Numbers" and either "Read Portal File" (pick the JSON
           the portal gives back) or type the "IRN", "Ack No", "Ack Date" and
-          "Signed QR Code"; click "Save". The QR code prints on the credit note.
+          "Signed QR"; click "Save". The QR code prints on the credit note.
           No e-way bill is made for a credit note.
         </p>
         <h3>After Submit</h3>
