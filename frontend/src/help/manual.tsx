@@ -8463,10 +8463,10 @@ export const MANUAL: Chapter[] = [
         </p>
         <ul>
           <li>
-            "Debit Note Details": "Against Invoice" is the supplier's bill (the
-            supplier comes from it), the "Debit Note Date", the "Reason" ("Goods
-            returned") and, if the supplier sends its own credit note,
-            "Supplier's Credit Note No" and "Supplier's Credit Note Date".
+            "Debit Note Details": "Invoice" is the supplier's bill (the supplier
+            comes from it), the "Note Date", the "Reason" ("Goods returned")
+            and, if the supplier sends its own credit note, its number and date
+            in "CN No" and "CN Date".
           </li>
           <li>
             "Items" lists each returned line billed on that invoice and not yet
