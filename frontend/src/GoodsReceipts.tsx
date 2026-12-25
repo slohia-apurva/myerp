@@ -10,7 +10,7 @@ import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { BillCheckBox, BillCheckPopup, billCheckOf, CHALLAN_WORDS } from "./BillCheck";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { longDate, money } from "./Companies";
 import { announceSaved, canAddMasters, closeThisTab, creatable, useCreated } from "./Create";
@@ -28,7 +28,6 @@ import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts, type SavedDraft } from "./Connections";
 import { answersOf, ChecksTable, type CheckAnswer, type CheckRow } from "./QualityInspections";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry > Purchase > Goods Receipt: what arrived against a supplier's purchase orders, and
  * which bins and batches it went into. Submit posts the stock (Dr Stock, Cr Goods Received
@@ -1019,9 +1018,8 @@ function ReceiptForm(props: {
           <HoldBanner companyId={companyId} {...hold} entry="goods receipt" />
           <ErrorNote error={error} />
           <Fold title="Supplier and Receipt" open summary={sup ? `${showDate(date)} · ${br?.name ?? ""}` : ""} required>
-            <div className="item-fields">
-              <label>
-                <span className="req">Supplier</span>
+            <Fields>
+              <Field name="Supplier" required span={2}>
                 <Combobox
                   required
                   value={supplier}
@@ -1032,58 +1030,45 @@ function ReceiptForm(props: {
                     label: s.name,
                   }))}
                 />
-              </label>
-              <label>
-                <span className="req">Receipt Date</span>
+              </Field>
+              <Field name="Receipt Date" required>
                 <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Receiving Warehouse</span>
+              </Field>
+              <Field name="Store" required hint="Our branch the goods came into; bins are chosen on each line">
                 <Combobox required value={branch} onChange={setBranch} options={(setup?.branches ?? []).map((b) => ({ value: String(b.id), label: b.name }))} />
-                <Hint>Our branch the goods came into; bins are chosen on each line</Hint>
-              </label>
-              <label>
-                Supplier's Challan / Invoice No
+              </Field>
+              <Field name="Challan No" hint="The supplier's challan or invoice number">
                 <input value={challanNo} maxLength={40} onChange={(e) => setChallanNo(e.target.value)} />
-              </label>
-              <label>
-                Challan / Invoice Date
+              </Field>
+              <Field name="Challan Date" hint="The date on the supplier's challan or invoice">
                 <input type="date" value={challanDate} max={date} onChange={(e) => setChallanDate(e.target.value)} />
-              </label>
-              <label>
-                Transporter
+              </Field>
+              <Field name="Transporter">
                 <Combobox create={canAddMasters() ? creatable("courier_account", `companies/${companyId}/couriers`, () => undefined) : undefined}
                   value={transporter}
                   onChange={setTransporter}
                   empty="By Supplier"
                   onType={findTransporters} options={transporters.filter((t) => t.is_active || String(t.id) === transporter).map((t) => ({ value: String(t.id), label: t.name }))}
                 />
-              </label>
-              <label>
-                LR / Docket No
+              </Field>
+              <Field name="LR No" hint="The transporter's LR or docket number">
                 <input value={lr} maxLength={40} onChange={(e) => setLr(e.target.value)} />
-              </label>
-              <label>
-                Vehicle No
+              </Field>
+              <Field name="Vehicle No">
                 <input value={vehicle} maxLength={20} onChange={(e) => setVehicle(e.target.value.toUpperCase())} />
-              </label>
-              <label>
-                E-way Bill No
+              </Field>
+              <Field name="E-way Bill No">
                 <input value={eway} maxLength={20} onChange={(e) => setEway(e.target.value)} />
-              </label>
-              <label>
-                Received By
+              </Field>
+              <Field name="Received By" note={noPeople ? <span className="small">No Stores people yet. Add them in Masters › People.</span> : undefined}>
                 <Combobox value={receivedBy} onChange={setReceivedBy} empty="Not given" options={peopleFor(receivedBy)} onType={findPeople} create={newPerson} />
-                {noPeople && <span className="small">No Stores people yet. Add them in Masters › People.</span>}
-              </label>
+              </Field>
               {currency !== "INR" && (
-                <label>
-                  <span className="req">Exchange Rate</span>
+                <Field name="Rate" required hint={`The orders are in ${currency}; the stock is valued in rupees at this rate`}>
                   <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder={`Rupees per ${currency}`} />
-                  <span className="small">The orders are in {currency}; the stock is valued in rupees at this rate</span>
-                </label>
+                </Field>
               )}
-            </div>
+            </Fields>
             <div className="grn-orders">
               <div className="fact-label">Purchase Orders</div>
               {!supplier && <p className="small">Pick the supplier: its open orders are listed here.</p>}
@@ -1218,28 +1203,26 @@ function ReceiptForm(props: {
           )}
           {!receiptChecks.length && (
           <Fold title="Quality Check" open={anyQc || !!(qcCartons || qcPrint)} summary={anyQc ? 'For items marked "QC required"' : "Optional"}>
-            <div className="item-fields">
-              <label>
-                Cartons (CFC) Condition
+            <Fields>
+              <Field name="Cartons" hint="Condition of the cartons (CFC)">
                 <Combobox value={qcCartons} onChange={setQcCartons} empty="Not checked" options={CARTONS} />
-              </label>
-              <label>
-                Batch Code Printed on Packs
+              </Field>
+              <Field name="Batch Print" hint="Batch code printed on the packs">
                 <Combobox value={qcPrint} onChange={setQcPrint} empty="Not checked" options={PRINTS} />
-              </label>
-              <label>
-                Checked By
+              </Field>
+              <Field name="Checked By">
                 <Combobox value={qcBy} onChange={setQcBy} empty="Not given" options={peopleFor(qcBy)} onType={findPeople} create={newPerson} />
-              </label>
-            </div>
+              </Field>
+            </Fields>
             <p className="small">New batches of items marked "QC required" go into stock as "Quarantine" and wait for a Quality Inspection (Entry › Quality).</p>
           </Fold>
           )}
           <Fold title="Notes" open={!!notes}>
-            <label>
-              Internal Note
-              <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
-            </label>
+            <Fields>
+              <Field name="Note" span={3} top hint="Only for our own people">
+                <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </Field>
+            </Fields>
           </Fold>
           <LedgerPosting url={draftId ? `v1/goods-receipts/${draftId}/ledger-posting/` : null} stamp={saves} />
         </div>
