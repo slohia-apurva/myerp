@@ -6144,7 +6144,8 @@ export const MANUAL: Chapter[] = [
         <p>
           Each entry has its own "Batch No": the first takes the order's Batch
           No, later ones are offered the next number (DG-2612-14, then
-          DG-2612-15); type over it if needed. "Pkd Date" is the production date
+          DG-2612-15); type over it if needed. "Made On" is the production date
+          and "Pkd Date" starts as it
           and "Expiry Date" follows from the order's Best Before; MRP and USP
           stay the order's. Under "Goods Made" put the goods into bins as
           "Packages" × "Qty per Package" with their "Package Type"; each package
