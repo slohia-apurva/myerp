@@ -3229,10 +3229,10 @@ export const MANUAL: Chapter[] = [
             link in the goods receipt's "Quality Inspections" box).
           </li>
           <li>
-            "What Came In" shows the goods receipt, supplier, item, batch and
+            "What Came In" shows the "Receipt" (the goods receipt), supplier, item, batch and
             quantity, the "Check List" used (the item's, or its item group's,
             plus the supplier's "Extra Checks") and who checks it. Set the
-            "Inspection Date" if it is not today.
+            "QC Date" (the inspection date) if it is not today.
           </li>
           <li>
             "Packages To Open" marks the bags to open and sample, spread over
@@ -3277,7 +3277,7 @@ export const MANUAL: Chapter[] = [
           <li>
             A failed "Must Pass" check stops the goods being released: with
             "Pass, Reject Some Bags" every bag that failed it must be ticked.
-            Only an Owner may otherwise tick "Release Anyway" and give the
+            Only an Owner may otherwise tick "Release Anyway" (on the "Override" row) and give the
             reason; it is shown on the inspection for good.
           </li>
           <li>
