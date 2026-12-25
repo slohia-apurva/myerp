@@ -28,6 +28,11 @@ def _migration_tools() -> bool:
     return bool(tenant and tenant.migration_tools)
 
 
+def _group() -> dict | None:
+    tenant = current_tenant()
+    return {"slug": tenant.slug, "name": tenant.name} if tenant else None
+
+
 def session_state(request) -> dict:
     """Whether someone is signed in, and what the sign-in screen needs."""
     user = request.user
@@ -41,6 +46,9 @@ def session_state(request) -> dict:
             },
             "permissions": sorted(user.permission_codes()),
             "migration_tools": _migration_tools(),
+            # The group of companies (tenant) this screen works in, shown in
+            # the top bar so an owner who opens several groups knows which.
+            "group": _group(),
         }
     return {"signed_in": False, "google_client_id": settings.MYERP_GOOGLE_CLIENT_ID}
 

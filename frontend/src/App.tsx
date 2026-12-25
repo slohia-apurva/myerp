@@ -1002,6 +1002,11 @@ function Shell({
           }
         </nav>
         <span className="who">
+          {session.user.is_owner && session.group && (
+            <span className="company-pick" title="Group of companies you are working in">
+              Group: {session.group.name}
+            </span>
+          )}
           <CompanyPicker
             companies={current.companies}
             company={current.company}

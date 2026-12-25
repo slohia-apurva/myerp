@@ -315,7 +315,10 @@ export const MANUAL: Chapter[] = [
             <strong>Company</strong> (top right, beside "Help"): the company you
             are working in. Check it before you enter anything. If there are
             several companies, click it to pick another; on a company's screen,
-            MyERP then opens the same screen for the company you picked.
+            MyERP then opens the same screen for the company you picked. A
+            company added in another tab appears in the list when you come back
+            to this tab. Owners also see "Group:" with the name of the group of
+            companies the screen works in, so it is clear which group is open.
           </li>
           <li>
             <strong>Green band</strong>: where you are (the small links above

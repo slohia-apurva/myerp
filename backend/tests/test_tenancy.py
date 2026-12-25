@@ -148,3 +148,12 @@ def test_tenant_atomic_needs_a_tenant(tenants):
 
     with pytest.raises(NoTenantSelected), tenant_atomic():
         pass
+
+
+def test_session_names_the_group(logged_in):
+    """The top bar shows owners which group of companies is open, since an
+    owner can open several groups at one address."""
+    alpha = logged_in("alpha").get("/api/auth/session/", HTTP_HOST="alpha.localhost").json()
+    beta = logged_in("beta").get("/api/auth/session/", HTTP_HOST="beta.localhost").json()
+    assert alpha["group"]["slug"] == "alpha"
+    assert beta["group"]["slug"] == "beta"
