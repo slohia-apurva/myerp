@@ -6240,9 +6240,9 @@ export const MANUAL: Chapter[] = [
             this order. "Transporter" is "By Supplier" when the supplier sends
             the goods, or one of the company's transporters. Fill in the "Order
             Date", "Deliver To" (the branch the goods come to; the line under it
-            says which store they go to) and the "Expected Delivery" date (the
-            date the goods should be received by; an order cannot be saved or
-            submitted without it), and if you like the "Supplier's Quote Ref".
+            says which store they go to) and "Due On" (the date the goods should
+            be received by; an order cannot be saved or submitted without it),
+            and if you like the "Quote Ref" (the supplier's quotation number).
           </li>
           <li>
             Under "Addresses", "Bill To" starts as the branch ticked as the
@@ -6261,10 +6261,11 @@ export const MANUAL: Chapter[] = [
             order is in the "Currency" of the supplier's ledger (rates, totals
             and the print are in that currency, with no GST and no rupee value
             or exchange rate). Fill in the "Incoterms" and "Named Place", the
-            "Mode of Shipment", "Port of Loading" and "Port of Discharge",
-            "Country of Origin", "Latest Shipment Date", "Payment Method",
-            "Partial Shipment", "Transhipment" and "Insurance By", tick the
-            "Documents Required" and write the "Packing and Marking". The next
+            "Mode" of shipment, "Loading Port" and "Discharge Port", "Origin"
+            (country of origin), "Ship By" (latest shipment date), "Payment"
+            method, "Partial" (partial shipment), "Transhipment" and "Insurance
+            By", tick the "Documents" required and write the "Packing" and
+            marking. The next
             order to the same supplier starts with these details (except the
             date).
           </li>
@@ -6272,7 +6273,7 @@ export const MANUAL: Chapter[] = [
             Under "Supplier Contacts and Agent", tick "Send Mail" for each
             person who should get the order by mail. The supplier's purchase
             contacts and its main contact are ticked to start with; a contact
-            with no email cannot be ticked. The "Buying Agent" starts as the
+            with no email cannot be ticked. The "Agent" starts as the
             supplier's "Purchaser" in this company (set on the supplier). Change
             it to a broker or firm from the suppliers list (marked "Supplier";
             add it as a supplier first) or to another person ticked "Purchaser"
@@ -6323,12 +6324,12 @@ export const MANUAL: Chapter[] = [
             The "Totals" show "Items", "Charges" and the "Taxable Value".
           </li>
           <li>
-            Under "Terms and Notes", "Terms and Conditions" starts with the
+            Under "Terms and Notes", "Terms Set" starts with the
             supplier's own set, else the company's default (see the chapter
             "Terms and conditions"); picking another set brings its text. The
-            "Terms for the Supplier" box holds this order's own copy, printed on
+            "Terms" box holds this order's own copy, printed on
             the order: change it here for this one order. Once you change the
-            text by hand, picking another supplier keeps it. The "Internal Note"
+            text by hand, picking another supplier keeps it. The "Note"
             is only for your own people.
           </li>
           <li>
@@ -6646,7 +6647,7 @@ export const MANUAL: Chapter[] = [
           when the supplier insures them, or "Not insured". A new order starts
           with "Us" and the policy marked "Default For" purchases, when there is
           one valid on the order date. Under "Us", pick the "Policy"; the
-          "Insured Value" is the order total, plus 10% when the policy says so,
+          "Insured ₹" is the order total, plus 10% when the policy says so,
           worked out on "Save". A red line warns when the value is above the
           policy's "Limit per Transit" or above the cover left. Submitting the
           order uses up the policy's cover; the goods receipts and purchase
