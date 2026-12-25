@@ -4,7 +4,7 @@ import { api, type SignedIn } from "./api";
 import { Attachments } from "./Attachments";
 import { ShareWith } from "./ShareWith";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
 import { canAddMasters, closeOrStay, creatable, itemCreatable } from "./Create";
@@ -16,7 +16,6 @@ import { useKept } from "./Keep";
 import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { useOnReturn } from "./Refresh";
 import { unitLabel, useUnits } from "./Units";
-import { Hint } from "./Hint";
 
 /** Masters › ImExp › Advance Licences (Sidharth, 2026-12-07, previews
  * mockups/advance-licence/1 and 3): each licence with the imports it allows duty free,
@@ -879,92 +878,64 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
       activity={l ? <ChangeLog company={props.companyId} type="advance_licence" id={l.id} stamp={JSON.stringify(l) + files} /> : undefined}
     >
       <Section title="Licence" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Licence No</span>
+        <Fields>
+          <Field name="Licence No" required hint={"The 10 digits on the licence"}>
             <input required autoFocus maxLength={12} inputMode="numeric" value={number} onChange={(e) => setNumber(e.target.value)} />
-            <Hint>The 10 digits on the licence</Hint>
-          </label>
-          <label>
-            <span className="req">Licence Date</span>
+          </Field>
+          <Field name="Licence Date" required>
             <input type="date" required value={licenceDate} onChange={(e) => changeDate(e.target.value)} />
-          </label>
-          <label>
-            Issued By
+          </Field>
+          <Field name="Issued By">
             <input value={issuedBy} maxLength={80} placeholder="DGFT Kolkata" onChange={(e) => setIssuedBy(e.target.value)} />
-          </label>
-          <label>
-            File No
+          </Field>
+          <Field name="File No">
             <input value={fileNo} maxLength={60} onChange={(e) => setFileNo(e.target.value)} />
-          </label>
-          <label>
-            Amendment No
+          </Field>
+          <Field name="Amendment" hint="The number of the last amendment sheet applied">
             <input value={amendmentNo} maxLength={10} onChange={(e) => setAmendmentNo(e.target.value)} />
-            <Hint>The last amendment sheet applied</Hint>
-          </label>
-          <label>
-            <span className="req">Port Of Registration</span>
+          </Field>
+          <Field name="Port" required hint="The port of registration: bills of entry under the licence are filed at this port">
             <input required value={port} maxLength={6} placeholder="INCCU1" onChange={(e) => setPort(e.target.value.toUpperCase())} />
-            <Hint>Bills of entry under the licence are filed at this port</Hint>
-          </label>
-          <label>
-            <span className="req">Type Of Norm</span>
+          </Field>
+          <Field name="Norm Type" required>
             <Combobox ariaLabel="Type Of Norm" required value={normType} onChange={(v) => setNormType(v || "self")} options={NORM_TYPES} />
-          </label>
+          </Field>
           {normType === "sion" && (
-            <label>
-              SION No
+            <Field name="SION No">
               <input value={norms} maxLength={80} placeholder="E-5" onChange={(e) => setNorms(e.target.value)} />
-            </label>
+            </Field>
           )}
-          <label>
-            <span className="req">Currency</span>
+          <Field name="Currency" required>
             <input required value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
-          </label>
-          <label>
-            Export Rate (1 {currency || "USD"})
+          </Field>
+          <Field name="Export Rate" hint={`"Foreign Exchange Export Rate" on the licence: rupees for 1 ${currency || "USD"}`}>
             <input inputMode="decimal" value={exportRate} onChange={(e) => setExportRate(e.target.value)} />
-            <Hint>"Foreign Exchange Export Rate" on the licence</Hint>
-          </label>
-          <label>
-            Import Rate (1 {currency || "USD"})
+          </Field>
+          <Field name="Import Rate" hint={`"Foreign Exchange Import Rate" on the licence: rupees for 1 ${currency || "USD"}`}>
             <input inputMode="decimal" value={importRate} onChange={(e) => setImportRate(e.target.value)} />
-            <Hint>"Foreign Exchange Import Rate" on the licence</Hint>
-          </label>
-          <label>
-            <span className="req">Import Valid Till</span>
+          </Field>
+          <Field name="Imports Till" required note={<span className="small">12 months from the licence date
+              {l && l.import_valid_till !== l.import_till ? `; extended to ${dmy(l.import_valid_till)}` : ""}</span>}>
             <input type="date" required value={importTill} min={licenceDate} onChange={(e) => setImportTill(e.target.value)} />
-            <span className="small">
-              12 months from the licence date
-              {l && l.import_valid_till !== l.import_till ? `; extended to ${dmy(l.import_valid_till)}` : ""}
-            </span>
-          </label>
-          <label>
-            <span className="req">Export Obligation Till</span>
+          </Field>
+          <Field name="Export By" required hint="The export obligation is to be met by this date" note={<span className="small">18 months from the licence date
+              {l && l.export_valid_till !== l.export_till ? `; extended to ${dmy(l.export_valid_till)}` : ""}</span>}>
             <input type="date" required value={exportTill} min={importTill} onChange={(e) => setExportTill(e.target.value)} />
-            <span className="small">
-              18 months from the licence date
-              {l && l.export_valid_till !== l.export_till ? `; extended to ${dmy(l.export_valid_till)}` : ""}
-            </span>
-          </label>
-          <label>
-            Bond / Bank Guarantee
+          </Field>
+          <Field name="Bond / BG" hint="The bond or bank guarantee given for the licence">
             <input value={bond} maxLength={120} onChange={(e) => setBond(e.target.value)} />
-          </label>
-          <label>
-            Duty Saved Limit ₹
+          </Field>
+          <Field name="Duty Limit ₹" note={<span className="small">{linesSaved.length > 0 ? 'The total of "Duty Saved ₹" on the import lines' : "As on the licence, if given"}</span>}>
             {linesSaved.length > 0 ? (
               <input readOnly value={money(savedTotal.toFixed(2))} />
             ) : (
               <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} />
             )}
-            <span className="small">{linesSaved.length > 0 ? 'The total of "Duty Saved ₹" on the import lines' : "As on the licence, if given"}</span>
-          </label>
-          <label>
-            Notes
+          </Field>
+          <Field name="Notes" span={2}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
       <Section title="Export Obligation">
         <p className="small">Each export item on the licence, by its S.No. Export invoices will count towards it once they are in Sales.</p>
@@ -1094,39 +1065,31 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
             </button>
           </p>
         )}
-        <div className="item-fields">
-          <label>
-            Status
+        <Fields>
+          <Field name="Status" hint={'"Imports Done" and "Export Done" show by themselves while it is open'}>
             <Combobox ariaLabel="Status" value={status} onChange={(v) => setStatus(v || "open")} options={STATUSES} />
-            <Hint>"Imports Done" and "Export Done" show by themselves while it is open</Hint>
-          </label>
+          </Field>
           {(status === "closing_applied" || status === "closed") && (
             <>
-              <label>
-                <span className="req">Closing Applied On</span>
+              <Field name="Applied On" required hint={"The EODC application"}>
                 <input type="date" required={status === "closing_applied"} value={appliedOn} onChange={(e) => setAppliedOn(e.target.value)} />
-                <Hint>The EODC application</Hint>
-              </label>
-              <label>
-                Closing File No
+              </Field>
+              <Field name="Closing File No">
                 <input value={closingFile} maxLength={60} onChange={(e) => setClosingFile(e.target.value)} />
-              </label>
+              </Field>
             </>
           )}
           {status === "closed" && (
             <>
-              <label>
-                <span className="req">Closed On</span>
+              <Field name="Closed On" required hint={"The date of the closing letter (EODC)"}>
                 <input type="date" required value={closedOn} onChange={(e) => setClosedOn(e.target.value)} />
-                <Hint>The date of the closing letter (EODC)</Hint>
-              </label>
-              <label>
-                Closing Letter No
+              </Field>
+              <Field name="Letter No" hint="The closing letter (EODC) number">
                 <input value={letterNo} maxLength={60} onChange={(e) => setLetterNo(e.target.value)} />
-              </label>
+              </Field>
             </>
           )}
-        </div>
+        </Fields>
       </Section>
       {l ? (
         <>
