@@ -3,7 +3,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { longDate, money } from "./Companies";
 import { announceSaved, closeThisTab, creatable, useCreated } from "./Create";
@@ -19,7 +19,6 @@ import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { CostFollowed, StockEntries } from "./StockEntries";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry › Purchase › Bill of Entry (Sidharth, 2026-12-04, previews mockups/bill-of-entry/1-2): the customs
  * bill of entry of an import goods receipt. Its duties (BCD, SWS, other) go onto the cost of the batches still
@@ -909,106 +908,81 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
           </div>
           <ErrorNote error={error} />
           <Fold title="Bill of Entry" open required>
-            <div className="item-fields">
-              <label>
-                <span className="req">Bill of Entry No</span>
+            <Fields>
+              <Field name="BE No" hint="The bill of entry number" required>
                 <input value={boeNo} maxLength={20} onChange={(e) => setBoeNo(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Bill of Entry Date</span>
+              </Field>
+              <Field name="BE Date" required hint={"Bill of entry date: the entries are dated on it"}>
                 <input type="date" value={boeDate} onChange={(e) => setBoeDate(e.target.value)} />
-                <Hint>The entries are dated on it</Hint>
-              </label>
-              <label>
-                <span className="req">Port Code</span>
+              </Field>
+              <Field name="Port Code" required>
                 <input value={port} maxLength={10} onChange={(e) => setPort(e.target.value.toUpperCase())} placeholder="e.g. INCCU1" />
-              </label>
-              <label>
-                <span className="req">Type</span>
+              </Field>
+              <Field name="Type" required note={<span className="small">{ex ? "Clears part of the goods in bond" : into ? "Goods kept in a customs bonded warehouse: no duty yet" : "Goods cleared straight out"}</span>}>
                 {props.pickType ? (
                   <Combobox required value={type} onChange={props.pickType} options={TYPES} ariaLabel="Type" />
                 ) : (
                   <input value={typeLabel(type)} disabled readOnly aria-label="Type" />
                 )}
-                <span className="small">{ex ? "Clears part of the goods in bond" : into ? "Goods kept in a customs bonded warehouse: no duty yet" : "Goods cleared straight out"}</span>
-              </label>
+              </Field>
               {ex && (
-                <label>
-                  Into-Bond Bill
+                <Field name="Into-Bond BE">
                   <input value={intoBondText} disabled readOnly aria-label="Into-bond bill" />
-                </label>
+                </Field>
               )}
               {into ? (
                 <>
-                  <label>
-                    <span className="req">Bonded Warehouse</span>
+                  <Field name="Bond Store" required span={2} hint={"The bonded warehouse, as on the bill of entry"}>
                     <input value={warehouse} maxLength={120} onChange={(e) => setWarehouse(e.target.value)} placeholder="Code and name, e.g. CCU-WH-017 Balmer Lawrie CFS" />
-                    <Hint>As on the bill of entry</Hint>
-                  </label>
-                  <label>
-                    Warehousing Period Ends
+                  </Field>
+                  <Field name="Bond Ends" hint={"Left blank: one year from the bill of entry date. Change it if customs extends the period"}>
                     <input type="date" value={bondEnds} onChange={(e) => setBondEnds(e.target.value)} />
-                    <Hint>Left blank: one year from the bill of entry date. Change it if customs extends the period</Hint>
-                  </label>
+                  </Field>
                 </>
               ) : (
                 ex && (
-                  <label>
-                    Bonded Warehouse
+                  <Field name="Bond Store" span={2}>
                     <input value={fixedWarehouse} disabled readOnly aria-label="Bonded warehouse" />
-                  </label>
+                  </Field>
                 )
               )}
-              <label>
-                <span className="req">Customs Exchange Rate</span>
+              <Field
+                name="Rate"
+                required
+                hint={ex ? "Comes from the into-bond bill: it fixed the assessable value" : `₹ per ${currency} as printed on the bill of entry; used only for the assessable value`}
+                note={!ex && from?.receipt_rate ? <span className="small">The receipt was at {from.receipt_rate}</span> : undefined}
+              >
                 <input inputMode="decimal" value={rate} disabled={ex} onChange={(e) => {
                     setRate(e.target.value);
                     setLines((ls) => ls.map((l) => ({ ...l, fixed: freed(l.fixed, AMOUNTS) })));
                   }} placeholder={`Rupees per ${currency}`} />
-                <span className="small">
-                  {ex
-                    ? "Comes from the into-bond bill: it fixed the assessable value"
-                    : `₹ per ${currency} as printed on the bill of entry${from?.receipt_rate ? ` (the receipt was at ${from.receipt_rate})` : ""}. Used only for the assessable value`}
-                </span>
-              </label>
+              </Field>
               {!ex && (
                 <>
-                  <label>
-                    Freight %
+                  <Field name="Freight %" hint={"When the bill of entry gives freight as a % (customs take 20% when the actual freight is not known)"}>
                     <input inputMode="decimal" value={charges.freight} onChange={(e) => charge({ freight: e.target.value, freightAmt: "" })} />
-                    <Hint>When the bill of entry gives freight as a % (customs take 20% when the actual freight is not known)</Hint>
-                  </label>
-                  <label>
-                    Freight ({currency})
+                  </Field>
+                  <Field name={`Freight ${currency}`} hint={'Or as an amount, as printed under "2.FREIGHT"'}>
                     <input inputMode="decimal" value={charges.freightAmt} onChange={(e) => charge({ freightAmt: e.target.value, freight: "" })} />
-                    <Hint>Or as an amount, as printed under "2.FREIGHT"</Hint>
-                  </label>
-                  <label>
-                    Insurance %
+                  </Field>
+                  <Field name="Ins. %" hint={"Insurance as a % of the invoice value and misc charges (customs take 1.125% when not known)"}>
                     <input inputMode="decimal" value={charges.insurance} onChange={(e) => charge({ insurance: e.target.value, insuranceAmt: "" })} />
-                    <Hint>Of the invoice value and misc charges (customs take 1.125% when not known)</Hint>
-                  </label>
-                  <label>
-                    Insurance ({currency})
+                  </Field>
+                  <Field name={`Ins. ${currency}`} hint={"Insurance, or as an amount"}>
                     <input inputMode="decimal" value={charges.insuranceAmt} onChange={(e) => charge({ insuranceAmt: e.target.value, insurance: "" })} />
-                    <Hint>Or as an amount</Hint>
-                  </label>
-                  <label>
-                    Misc Charges ({currency})
+                  </Field>
+                  <Field name={`Misc ${currency}`} hint={'As printed under "13.MISC CHARGE": added to the invoice value'}>
                     <input inputMode="decimal" value={charges.misc} onChange={(e) => charge({ misc: e.target.value })} />
-                    <Hint>As printed under "13.MISC CHARGE": added to the invoice value</Hint>
-                  </label>
+                  </Field>
                 </>
               )}
               {!into && (
-                <label>
-                  <span className="req">Duty Paid By</span>
+                <Field name="Paid By" required hint="Who paid the duty">
                   <Combobox required value={paidBy} onChange={setPaidBy} options={PAID_BY} ariaLabel="Duty paid by" />
-                </label>
+                </Field>
               )}
               {!into && paidBy === "cha" && (
-                <label>
-                  <span className="req">CHA</span>
+                <Field name="CHA" required hint={"The CHA's ledger is credited with the duty and IGST"}>
                   <Combobox
                     required
                     value={cha}
@@ -1018,23 +992,19 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
                     create={props.mayAddMasters ? creatable("ledger", `companies/${companyId}/ledgers`, () => setAgain((n) => n + 1)) : undefined}
                     ariaLabel="CHA"
                   />
-                  <Hint>The CHA's ledger is credited with the duty and IGST</Hint>
-                </label>
+                </Field>
               )}
               {!into && (
                 <>
-                  <label>
-                    Duty Challan No
+                  <Field name="Challan No" hint={'The ICEGATE challan the duty was paid by: "Payment Details" on the bill of entry'}>
                     <input value={challanNo} maxLength={30} onChange={(e) => setChallanNo(e.target.value)} />
-                    <Hint>The ICEGATE challan the duty was paid by: "Payment Details" on the bill of entry</Hint>
-                  </label>
-                  <label>
-                    Duty Paid On
+                  </Field>
+                  <Field name="Paid On">
                     <input type="date" value={challanDate} onChange={(e) => setChallanDate(e.target.value)} />
-                  </label>
+                  </Field>
                 </>
               )}
-            </div>
+            </Fields>
           </Fold>
           <Fold title={into ? "Items in Bond" : "Items and Duties"} open summary={`${lines.length} ${lines.length === 1 ? "line" : "lines"}`}>
             <div className="table-scroll">
@@ -1218,7 +1188,11 @@ function EntryForm(props: { companyId: number; title: string; entry: Entry | nul
           {!into && lines.some((l) => l.licence_line) && (licenceUse.length > 0 ? <LicenceBox companyId={companyId} rows={licenceUse} /> : <p className="small">Save to see what this bill takes from each advance licence.</p>)}
           {draftId && <LedgerPosting url={`v1/bills-of-entry/${draftId}/ledger-posting/`} stamp={saved} />}
           <Fold title="Notes" open={!!notes}>
-            <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Notes" />
+            <Fields>
+              <Field name="Note" span={3} top hint="Only for our own people">
+                <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </Field>
+            </Fields>
           </Fold>
         </div>
         <DocSide type="bill_of_entry" id={draftId} />
