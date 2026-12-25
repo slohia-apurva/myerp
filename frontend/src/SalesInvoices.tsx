@@ -6,7 +6,7 @@ import { StockEntries } from "./StockEntries";
 import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
 import { announceSaved, canAddMasters, closeThisTab, creatable, useCreated } from "./Create";
@@ -1024,9 +1024,8 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
               summary={inv.job_work.challans.map((c) => c.number || "made on Submit").join(", ")}
             >
               {inv.job_work.needed && (
-                <div className="item-fields" id="eway-sub-type">
-                  <label>
-                    <span className="req">e-Way Bill Sub-type</span>
+                <Fields>
+                  <Field name="Sub-type" required hint="The e-way bill sub-type">
                     {can(session, "create") && (draft || (submitted && !inv.job_work.sub_type && !inv.eway_bill_no)) ? (
                       <Combobox
                         required
@@ -1044,8 +1043,8 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                         {inv.job_work.sub_type_label ? `${inv.job_work.sub_type_label} · on the ${inv.job_work.doc_type}` : "Not picked"}
                       </span>
                     )}
-                  </label>
-                </div>
+                  </Field>
+                </Fields>
               )}
               <div className="table-scroll">
                 <table className="grid">
@@ -1132,13 +1131,11 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                     />
                     <span className="small"> The JSON the portal gives back after the upload; it fills the numbers and the signed QR below.</span>
                   </p>
-                  <div className="item-fields">
-                    <label className="wide">
-                      IRN
+                  <Fields>
+                    <Field name="IRN" span={3}>
                       <input value={portal.irn} maxLength={64} placeholder="64 letters and digits, from the portal" onChange={(e) => setPortal({ ...portal, irn: e.target.value.trim() })} />
-                    </label>
-                    <label>
-                      Ack No
+                    </Field>
+                    <Field name="Ack No">
                       <input
                         value={portal.ack_no}
                         maxLength={20}
@@ -1150,11 +1147,10 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                           })
                         }
                       />
-                    </label>
-                    <label>
-                      Ack Date
+                    </Field>
+                    <Field name="Ack Date">
                       <input type="datetime-local" value={portal.ack_date} onChange={(e) => setPortal({ ...portal, ack_date: e.target.value })} />
-                    </label>
+                    </Field>
                     <label className="wide">
                       Signed QR Code
                       <textarea
@@ -1164,12 +1160,10 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                         onChange={(e) => setPortal({ ...portal, signed_qr: e.target.value })}
                       />
                     </label>
-                    <label>
-                      e-Way Bill No
+                    <Field name="e-Way Bill No">
                       <input value={portal.eway_bill_no} maxLength={14} inputMode="numeric" placeholder="12 digits" onChange={(e) => setPortal({ ...portal, eway_bill_no: e.target.value })} />
-                    </label>
-                    <label>
-                      e-Way Bill Date
+                    </Field>
+                    <Field name="e-Way Bill Date">
                       <input
                         type="datetime-local"
                         value={portal.eway_bill_date}
@@ -1180,9 +1174,8 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                           })
                         }
                       />
-                    </label>
-                    <label>
-                      Valid Until
+                    </Field>
+                    <Field name="Valid Until">
                       <input
                         type="datetime-local"
                         value={portal.eway_valid_until}
@@ -1193,8 +1186,8 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                           })
                         }
                       />
-                    </label>
-                  </div>
+                    </Field>
+                  </Fields>
                   <div className="buttons">
                     <button type="button" className="link" onClick={() => setPortal(null)}>
                       Cancel
@@ -1368,12 +1361,11 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
           )}
           <Fold title="Customer and Billing" open={!submitted} summary={`${inv.customer_name} · ${shortDate(mayEdit ? date : inv.invoice_date)}`}>
             {mayEdit && (
-              <div className="item-fields">
-                <label>
-                  <span className="req">Invoice Date</span>
+              <Fields>
+                <Field name="Invoice Date" required>
                   <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-                </label>
-              </div>
+                </Field>
+              </Fields>
             )}
             <Facts
               rows={[
@@ -1657,9 +1649,8 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
             >
               {transportEditable ? (
                 <>
-                  <div className="item-fields">
-                    <label>
-                      Transporter
+                  <Fields>
+                    <Field name="Transporter" hint={'From the delivery note; "By Customer" if the customer collects'}>
                       <Combobox create={canAddMasters() ? creatable("courier_account", `companies/${companyId}/couriers`, () => undefined) : undefined}
                         value={transport.transporter}
                         onChange={(v) => setT({ transporter: v })}
@@ -1667,10 +1658,8 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                         onType={findTransporters}
                         options={transporters.filter((t) => t.is_active || String(t.id) === transport.transporter).map((t) => ({ value: String(t.id), label: t.name }))}
                       />
-                      <Hint>From the delivery note; "By Customer" if the customer collects</Hint>
-                    </label>
-                    <label>
-                      Mode
+                    </Field>
+                    <Field name="Mode">
                       <Combobox
                         value={transport.mode}
                         onChange={(v) => setT({ mode: v || "road" })}
@@ -1679,39 +1668,29 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                           label,
                         }))}
                       />
-                    </label>
-                    <label>
-                      Vehicle No
+                    </Field>
+                    <Field name="Vehicle No">
                       <input value={transport.vehicle_no} maxLength={20} placeholder="e.g. WB11D2290" onChange={(e) => setT({ vehicle_no: e.target.value })} />
-                    </label>
-                    <label>
-                      Distance (km)
+                    </Field>
+                    <Field name="Distance (km)">
                       <input className="num" inputMode="numeric" value={transport.distance_km} onChange={(e) => setT({ distance_km: e.target.value.replace(/\D/g, "") })} />
-                    </label>
-                    <label>
-                      LR / Docket No
+                    </Field>
+                    <Field name="LR No" hint="The LR or docket number. With a transporter, this is the number its tracking follows">
                       <input value={transport.lr_no} maxLength={40} onChange={(e) => setT({ lr_no: e.target.value })} />
-                      <Hint>With a transporter, this is the number its tracking follows</Hint>
-                    </label>
-                    <label>
-                      LR Date
+                    </Field>
+                    <Field name="LR Date">
                       <input type="date" value={transport.lr_date} onChange={(e) => setT({ lr_date: e.target.value })} />
-                    </label>
-                    <label>
-                      Dispatched On
+                    </Field>
+                    <Field name="Sent On" hint="The day the goods left (dispatched on)">
                       <input type="date" value={transport.dispatched_on} onChange={(e) => setT({ dispatched_on: e.target.value })} />
-                      <Hint>The day the goods left</Hint>
-                    </label>
-                    <label>
-                      Freight
+                    </Field>
+                    <Field name="Freight">
                       <Combobox value={transport.freight_terms} onChange={(v) => setT({ freight_terms: v })} empty="Not Said" options={FREIGHT_TERMS.map(([value, label]) => ({ value, label }))} />
-                    </label>
-                    <label>
-                      Freight Amount ₹
+                    </Field>
+                    <Field name="Charged ₹" hint="The freight amount: what the transporter charges; filled from its API where it gives it">
                       <input className="num" inputMode="decimal" value={transport.freight_amount} placeholder="0.00" onChange={(e) => setT({ freight_amount: e.target.value.replace(/[^\d.]/g, "") })} />
-                      <Hint>What the transporter charges; filled from its API where it gives it</Hint>
-                    </label>
-                  </div>
+                    </Field>
+                  </Fields>
                   {submitted && (
                     <>
                       {inv.portal_ready && inv.eway_bill_no && !inv.eway_cancelled_at && can(session, "submit") ? (
@@ -1727,20 +1706,17 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                             </p>
                           )}
                           {partB.send && (
-                            <div className="item-fields">
-                              <label>
-                                <span className="req">Reason</span>
+                            <Fields>
+                              <Field name="Reason" required>
                                 <Combobox value={partB.reason_code} onChange={(v) => setPartB({ ...partB, reason_code: v })} options={VEHICLE_REASONS.map(([value, label]) => ({ value, label }))} />
-                              </label>
-                              <label>
-                                <span className="req">Remark</span>
+                              </Field>
+                              <Field name="Remark" required>
                                 <input value={partB.remark} maxLength={50} onChange={(e) => setPartB({ ...partB, remark: e.target.value })} />
-                              </label>
-                              <label>
-                                <span className="req">Goods Are At (Place)</span>
+                              </Field>
+                              <Field name="Goods At" required hint="The place the goods are at now">
                                 <input value={partB.from_place} maxLength={50} placeholder="Town where the new vehicle takes over" onChange={(e) => setPartB({ ...partB, from_place: e.target.value })} />
-                              </label>
-                            </div>
+                              </Field>
+                            </Fields>
                           )}
                         </fieldset>
                       ) : (
@@ -1828,12 +1804,11 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
           </div>
           {mayEdit && (
             <Fold title="Notes" summary={notes ? "Internal note" : "None"} open={!!notes}>
-              <div className="item-fields">
-                <label className="wide">
-                  Internal Note
+              <Fields>
+                <Field name="Note" span={3} top hint="An internal note for your own people; not printed.">
                   <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="For your own people; not printed" />
-                </label>
-              </div>
+                </Field>
+              </Fields>
             </Fold>
           )}
           <LedgerPosting url={`v1/sales-invoices/${inv.id}/ledger-posting/`} stamp={`${saved}-${inv.status}`} />
@@ -1984,30 +1959,26 @@ function AddStatus({ shipment, onDone, onCancel }: { shipment: Shipment; onDone:
   return (
     <fieldset>
       <legend>Add Status</legend>
-      <div className="item-fields">
-        <label>
-          Status
+      <Fields>
+        <Field name="Status">
           <Combobox value={status} onChange={setStatus} empty="Pick a status" options={TRACK_STATUSES.map(([value, label]) => ({ value, label }))} />
-        </label>
-        <label>
-          When
+        </Field>
+        <Field name="When">
           <input type="datetime-local" value={stamp} onChange={(e) => setStamp(e.target.value)} />
-        </label>
-        <label>
-          Place
+        </Field>
+        <Field name="Place">
           <input value={place} placeholder="e.g. Nagpur hub" onChange={(e) => setPlace(e.target.value)} />
-        </label>
+        </Field>
         {status === "delivered" && (
-          <label>
-            Received By
+          <Field name="Received By">
             <input value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)} />
-          </label>
+          </Field>
         )}
         <label className="wide">
           Remarks
           <input value={remarks} placeholder="What the transporter said" onChange={(e) => setRemarks(e.target.value)} />
         </label>
-      </div>
+      </Fields>
       <ErrorNote error={error} />
       <div className="buttons">
         <button type="button" className="link" onClick={onCancel}>
@@ -2086,36 +2057,31 @@ function PortalChange(props: { form: PortalForm; busy: boolean; onChange: (f: Po
   return (
     <fieldset className="portal-change">
       <legend>{title}</legend>
-      <div className="item-fields">
-        <label>
-          <span className="req">Reason</span>
+      <Fields>
+        <Field name="Reason" required>
           <Combobox value={f.reason_code} onChange={(v) => set({ reason_code: v })} options={reasons.map(([value, label]) => ({ value, label }))} />
-        </label>
-        <label>
-          <span className="req">Remark</span>
+        </Field>
+        <Field name="Remark" required>
           <input value={f.remark} maxLength={f.what === "einvoice" ? 100 : 50} onChange={(e) => set({ remark: e.target.value })} />
-        </label>
+        </Field>
         {f.what === "extend" && (
           <>
-            <label>
-              <span className="req">Goods Are At (Place)</span>
+            <Field name="Goods At" required hint="The place the goods are at now">
               <input value={f.from_place} maxLength={50} onChange={(e) => set({ from_place: e.target.value })} />
-            </label>
-            <label>
-              <span className="req">PIN Code There</span>
+            </Field>
+            <Field name="PIN Code" required hint="The PIN code of the place the goods are at">
               <input value={f.from_pincode} inputMode="numeric" maxLength={6} onChange={(e) => set({ from_pincode: e.target.value.replace(/\D/g, "") })} />
-            </label>
-            <label>
-              <span className="req">Distance Still to Go (km)</span>
+            </Field>
+            <Field name="Km to Go" required hint="The distance still to go, in km">
               <input className="num" inputMode="numeric" value={f.remaining_km} onChange={(e) => set({ remaining_km: e.target.value.replace(/\D/g, "") })} />
-            </label>
+            </Field>
             <label className="check">
               <input type="checkbox" checked={!!f.in_transit} onChange={(e) => set({ in_transit: e.target.checked })} />
               Goods are standing (in a warehouse or yard), not moving
             </label>
           </>
         )}
-      </div>
+      </Fields>
       <p className="small">
         {f.what === "extend"
           ? "The portal gives more days only in the 8 hours before or after the e-way bill runs out."
@@ -2230,56 +2196,43 @@ function ExportDetailsBox({
   return (
     <Fold title="Export Details" open={!submitted || missing || !details.shipping_bill_no || editing} summary={summary}>
       {open ? (
-        <div className="item-fields">
-          <label>
-            Export Type
+        <Fields>
+          <Field name="Export Type" hint={"An overseas customer's invoice carries no GST"}>
             <input value="Under LUT (no IGST)" readOnly />
-            <Hint>An overseas customer's invoice carries no GST</Hint>
-          </label>
-          <label>
-            <span className="req">Currency</span>
+          </Field>
+          <Field name="Currency" required>
             <input value={f.currency} maxLength={3} placeholder="USD" onChange={(e) => set({ currency: e.target.value.toUpperCase() })} />
-          </label>
-          <label>
-            <span className="req">Exchange Rate ₹</span>
+          </Field>
+          <Field name="Rate ₹" required hint="The exchange rate: the customs notified rate on the invoice date">
             <input value={f.rate} inputMode="decimal" onChange={(e) => set({ rate: e.target.value })} />
-            <Hint>Customs notified rate on the invoice date</Hint>
-          </label>
-          <label>
-            Terms
+          </Field>
+          <Field name="Terms">
             <Combobox value={f.terms} onChange={(v) => set({ terms: v })} empty="Not given" options={TERMS} />
-          </label>
-          <label>
-            <span className="req">Port Of Loading</span>
+          </Field>
+          <Field name="Loading Port" required>
             <input value={f.port_of_loading} maxLength={6} placeholder="INCCU1" onChange={(e) => set({ port_of_loading: e.target.value.toUpperCase() })} />
-          </label>
-          <label>
-            Port Of Discharge
+          </Field>
+          <Field name="Discharge Port">
             <input value={f.port_of_discharge} maxLength={60} placeholder="DEHAM Hamburg" onChange={(e) => set({ port_of_discharge: e.target.value })} />
-          </label>
-          <label>
-            Freight {cur}
+          </Field>
+          <Field name={<>Freight {cur}</>}>
             <input value={f.freight} inputMode="decimal" onChange={(e) => set({ freight: e.target.value })} />
-          </label>
-          <label>
-            Insurance {cur}
+          </Field>
+          <Field name={<>Insurance {cur}</>}>
             <input value={f.insurance} inputMode="decimal" onChange={(e) => set({ insurance: e.target.value })} />
-          </label>
+          </Field>
           <ShipmentFields value={f.shipment} onChange={(patch) => set({ shipment: { ...f.shipment, ...patch } })} />
           {submitted && (
             <>
-              <label>
-                Shipping Bill No
+              <Field name="SB No" hint="The shipping bill number. With it the export counts on its licences">
                 <input value={f.shipping_bill_no} maxLength={20} inputMode="numeric" onChange={(e) => set({ shipping_bill_no: e.target.value })} />
-                <Hint>With it the export counts on its licences</Hint>
-              </label>
-              <label>
-                Shipping Bill Date
+              </Field>
+              <Field name="SB Date" hint="The shipping bill date">
                 <input type="date" value={f.shipping_bill_date} onChange={(e) => set({ shipping_bill_date: e.target.value })} />
-              </label>
+              </Field>
             </>
           )}
-        </div>
+        </Fields>
       ) : (
         <SideRows
           rows={[

@@ -9750,8 +9750,8 @@ export const MANUAL: Chapter[] = [
           its quantity. The quantity fills with what is still left of that item;
           make it less when the item goes over another pallet too. "+ Add Item
           to P-01" puts a second item on the same pallet. "Remove Pallet" and ✕
-          take a pallet or one item off. Type the "Pallet Weight Kg" once (the
-          empty pallet). Cartons, net and gross kg are worked out from the
+          take a pallet or one item off. Type the "Pallet Kg" once (the
+          empty pallet's own weight). Cartons, net and gross kg are worked out from the
           item's units (Items › Units: the biggest unit is the carton, with its
           net and gross weight); an item with no weights shows –. The table
           under it shows, for each item, what is "Sent", what is "On Pallets"
@@ -10021,7 +10021,7 @@ export const MANUAL: Chapter[] = [
           When we pack a customer&apos;s own goods, the item is a service that
           keeps stock, with the SAC as its "HSN/SAC Code" and the goods code as
           its "Delivery HSN" (Masters › Items). Such an invoice has the box
-          "Job Work Goods and e-Way Bill". Pick its "e-Way Bill Sub-type"
+          "Job Work Goods and e-Way Bill". Pick its "Sub-type"
           while making the invoice: it starts blank and Submit is refused
           until it is picked ("Go to field" in the message takes you there).
           "Supply" makes the e-way bill on the Tax Invoice (the invoice&apos;s
@@ -10056,9 +10056,9 @@ export const MANUAL: Chapter[] = [
         <p>
           An overseas customer's invoice carries no GST (export under LUT) and
           has an "Export Details" box. Fill in the "Currency" (its 3-letter
-          code, as USD), the "Exchange Rate ₹" (the customs notified rate on the
-          invoice date) and the "Port Of Loading" (its code, as INCCU1): Submit
-          needs all three. "Terms", "Port Of Discharge", "Freight" and
+          code, as USD), the "Rate ₹" (the exchange rate: the customs notified rate
+          on the invoice date) and the "Loading Port" (its code, as INCCU1): Submit
+          needs all three. "Terms", "Discharge Port", "Freight" and
           "Insurance" (in the invoice currency) are optional. The box shows the
           "Invoice Value" in that currency and the "FOB": the invoice value less
           freight and insurance, in the currency and in rupees. The "Items" box
@@ -10068,8 +10068,8 @@ export const MANUAL: Chapter[] = [
           ("Change").
         </p>
         <p>
-          After Submit, click "Type Shipping Bill" and give the "Shipping Bill
-          No" (digits only) and "Shipping Bill Date". Only then does the export
+          After Submit, click "Type Shipping Bill" and give the "SB No"
+          (the shipping bill number, digits only) and "SB Date". Only then does the export
           count on the licences: the "Exports Counted On Licences" box shows,
           for each advance licence Export S.No, the quantity and FOB counted,
           and for the EPCG licence the FOB. Until the shipping bill is typed the
@@ -10175,13 +10175,16 @@ export const MANUAL: Chapter[] = [
           Shipments are entered on the invoice itself; there is no separate
           Shipments screen. The "Transport and Shipment" box holds the
           "Transporter" ("By Customer" if the customer collects), "Mode",
-          "Vehicle No", "Distance (km)", "LR / Docket No", "LR Date",
-          "Dispatched On" (the day the goods left), "Freight" ("Prepaid" or "To
-          Pay") and "Freight Amount ₹" (what the transporter charges; it is
+          "Vehicle No", "Distance (km)", "LR No" (the LR or docket number), "LR
+          Date", "Sent On" (the day the goods left), "Freight" ("Prepaid" or "To
+          Pay") and "Charged ₹" (what the transporter charges; it is
           filled from the transporter's API where the API gives it, else typed).
           None of these post anything, so after Submit "Update Shipment" changes
           them and "Save Shipment" keeps them. Until the portal is linked, make
           a transport change on the e-way bill portal too.
+        </p>
+        <p>
+          The "Notes" box holds a "Note" for your own people; it is not printed.
         </p>
         <p>
           Once an invoice has a transporter and an "LR / Docket No", MyERP
@@ -10211,7 +10214,7 @@ export const MANUAL: Chapter[] = [
           rows={[
             [
               "Not Shipped",
-              'Submitted invoices with no docket and no "Dispatched On" yet.',
+              'Submitted invoices with no docket and no "Sent On" yet.',
             ],
             [
               "Shipped, Not Delivered",
