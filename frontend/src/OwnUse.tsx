@@ -4,7 +4,7 @@ import { StockEntries } from "./StockEntries";
 import { api, ApiError, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { usePeopleSearch } from "./SalesPeople";
@@ -19,7 +19,6 @@ import { LedgerPosting, MissingLedgersPopup, missingLedgersOf, type MissingLedge
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry > Stock > Own Use: our own stock used inside the company, for the office, canteen,
  * maintenance, R&D, or damaged and thrown away (Sidharth, 2026-11-22, preview 9c in
@@ -444,29 +443,23 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
           <ErrorNote error={error} />
           <Fold title="Where and Why" open summary={e ? `${e.place_name} · ${shortDate(e.entry_date)}` : ""}>
             {mayEdit ? (
-              <div className="item-fields">
-                <label>
-                  <span className="req">Branch</span>
+              <Fields>
+                <Field name="Branch" required>
                   <Combobox value={fields.branch} onChange={(v) => set({ branch: v, area: "" })} required options={branches.filter((b) => b.is_active || String(b.id) === fields.branch).map((b) => ({ value: String(b.id), label: b.name }))} />
-                </label>
-                <label>
-                  Area
+                </Field>
+                <Field name="Area" hint="Bins and batches are picked from here (earliest expiry first)">
                   <Combobox value={fields.area} onChange={(v) => set({ area: v })} empty="Whole branch" options={(branch?.areas ?? []).filter((a) => a.is_active || String(a.id) === fields.area).map((a) => ({ value: String(a.id), label: a.name }))} />
-                  <Hint>Bins and batches are picked from here (earliest expiry first)</Hint>
-                </label>
-                <label>
-                  <span className="req">Date</span>
+                </Field>
+                <Field name="Date" required>
                   <input type="date" required value={fields.entry_date} onChange={(ev) => set({ entry_date: ev.target.value })} />
-                </label>
-                <label>
-                  Issued By
+                </Field>
+                <Field name="Issued By">
                   <Combobox value={fields.stores_person} onChange={(v) => set({ stores_person: v })} create={newPerson} onType={findPeople} options={storesPeople.map((p) => ({ value: String(p.id), label: p.name }))} />
-                </label>
-                <label className="wide">
-                  Reason
+                </Field>
+                <Field name="Reason" span={2}>
                   <input value={fields.reason} maxLength={200} placeholder="e.g. Office pantry, November" onChange={(ev) => set({ reason: ev.target.value })} />
-                </label>
-              </div>
+                </Field>
+              </Fields>
             ) : (
               e && (
                 <Facts

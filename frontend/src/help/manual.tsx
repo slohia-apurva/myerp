@@ -5460,7 +5460,8 @@ export const MANUAL: Chapter[] = [
           <li>
             Pick the "Branch" and, if the goods should come from one area only,
             the "Area" ("Whole branch" otherwise). Give the "Date", who "Issued
-            By" and the "Reason", such as "Office pantry, November".
+            By" and the "Reason", such as "Office pantry, November". Branch, Area and
+            Date sit on one line; the help for "Area" is behind its green "i".
           </li>
           <li>
             Add the items with "Qty" and "Unit". "Free Here" shows what is free
