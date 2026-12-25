@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { longDate, money } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
@@ -19,7 +19,6 @@ import { useItemSearch } from "./ItemSearch";
 import { useReturns } from "./Refresh";
 import { StatementMail } from "./Payables";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry › Accounts › Receipt (Sidharth, 2026-12-18, preview mockups/receipt-voucher/1): money received
  * from ONE customer into a bank or cash ledger, set against its open invoices. Each ticked invoice takes
@@ -813,28 +812,8 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
           </div>
           <ErrorNote error={error} />
           <Fold title="Receipt" open required>
-            <div className="item-fields">
-              <label>
-                <span className="req">Date</span>
-                <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-                <Hint>The day the money reached the bank or the cash came in.</Hint>
-              </label>
-              <label>
-                <span className="req">Mode</span>
-                <Combobox required value={mode} onChange={setMode} options={(setup?.modes ?? [{ value: "neft", label: "NEFT" }]).filter((m) => !fc || (m.value !== "cash" && m.value !== "upi"))} />
-              </label>
-              <label>
-                <span className="req">Received In</span>
-                <Combobox
-                  required
-                  value={receivedIn}
-                  onChange={setReceivedIn}
-                  options={(setup?.received_in ?? []).filter((x) => x.cash === cash).map((x) => ({ value: String(x.id), label: x.name }))}
-                />
-                <span className="small">{into ? `Balance ₹${money(into.balance)} today` : cash ? "Cash ledgers" : "Bank ledgers"}</span>
-              </label>
-              <label>
-                <span className="req">Customer</span>
+            <Fields>
+              <Field name="Customer" required span={2}>
                 <Combobox
                   required
                   value={customer}
@@ -845,54 +824,55 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
                     ...(r && !customers.some((c) => c.id === r.customer) ? [{ id: r.customer, name: r.customer_name, customer_number: r.customer_number }] : []),
                   ].map((c) => ({ value: String(c.id), label: c.customer_number ? `${c.name} · ${c.customer_number}` : c.name }))}
                 />
-              </label>
+              </Field>
+              <Field name="Date" required hint={"The day the money reached the bank or the cash came in."}>
+                <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+              </Field>
+              <Field name="Mode" required>
+                <Combobox required value={mode} onChange={setMode} options={(setup?.modes ?? [{ value: "neft", label: "NEFT" }]).filter((m) => !fc || (m.value !== "cash" && m.value !== "upi"))} />
+              </Field>
+              <Field name="Received In" required note={<span className="small">{into ? `Balance ₹${money(into.balance)} today` : cash ? "Cash ledgers" : "Bank ledgers"}</span>}>
+                <Combobox
+                  required
+                  value={receivedIn}
+                  onChange={setReceivedIn}
+                  options={(setup?.received_in ?? []).filter((x) => x.cash === cash).map((x) => ({ value: String(x.id), label: x.name }))}
+                />
+              </Field>
               {!cash && (
-                <label>
-                  <span className="req">{fc ? "Bank Reference" : mode === "cheque" ? "Cheque No" : "UTR"}</span>
+                <Field name={fc ? "Bank Ref" : mode === "cheque" ? "Cheque No" : "UTR"} required hint={setOffOnly ? "Not needed for an Advance Set-Off." : fc ? "The SWIFT / inward reference on the bank's advice; needed to Submit." : "From the bank statement; needed to Submit."}>
                   <input value={reference} maxLength={40} onChange={(e) => setReference(e.target.value)} />
-                  <span className="small">
-                    {setOffOnly ? "Not needed for an Advance Set-Off." : fc ? "The SWIFT / inward reference on the bank's advice; needed to Submit." : "From the bank statement; needed to Submit."}
-                  </span>
-                </label>
+                </Field>
               )}
               {fc && (
-                <label>
-                  <span className="req">Bank Rate (₹ per {cur})</span>
+                <Field name="Bank Rate" required hint={`₹ per ${cur}, from the bank's credit advice. ${setOffOnly ? "Not needed for an Advance Set-Off." : "Needed to Submit."}`}>
                   <input className="num" inputMode="decimal" value={rate} placeholder="e.g. 85.20" onChange={(e) => setRate(e.target.value)} />
-                  <span className="small">{setOffOnly ? "Not needed for an Advance Set-Off." : "From the bank's credit advice; needed to Submit."}</span>
-                </label>
+                </Field>
               )}
               {fc && (
-                <label>
-                  Purpose Code
+                <Field name="Purpose" hint={"Purpose code: P0102 for export invoices, P0103 for an advance before shipment."}>
                   <Combobox value={purpose} onChange={setPurpose} empty="By the invoices ticked" options={setup?.purposes ?? []} />
-                  <Hint>P0102 for export invoices, P0103 for an advance before shipment.</Hint>
-                </label>
+                </Field>
               )}
               {fc && (
-                <label>
-                  FIRC / e-BRC No
+                <Field name="FIRC No" hint={"FIRC or e-BRC number. Can be typed after Submit too."}>
                   <input value={firc} maxLength={40} onChange={(e) => setFirc(e.target.value)} />
-                  <Hint>Can be typed after Submit too.</Hint>
-                </label>
+                </Field>
               )}
               {mode === "cheque" && (
-                <label>
-                  Cheque Date
+                <Field name="Cheque Date">
                   <input type="date" value={chequeDate ?? ""} onChange={(e) => setChequeDate(e.target.value)} />
-                </label>
+                </Field>
               )}
               {mode === "cheque" && (
-                <label>
-                  Drawn On
+                <Field name="Drawn On">
                   <input value={drawnOn} maxLength={80} placeholder="the customer's bank" onChange={(e) => setDrawnOn(e.target.value)} />
-                </label>
+                </Field>
               )}
-              <label className="wide">
-                Narration
+              <Field name="Narration" span={3} top>
                 <textarea rows={2} value={narration} onChange={(e) => setNarration(e.target.value)} />
-              </label>
-            </div>
+              </Field>
+            </Fields>
             {cash && setup?.cash_limit && (
               <p className={overCash ? "use-note" : "small"}>
                 Cash of ₹{money(setup.cash_limit)} or more from one customer in a day is not allowed (Income-tax Act s.269ST); Submit refuses it.
