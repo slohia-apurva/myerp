@@ -8543,7 +8543,7 @@ export const MANUAL: Chapter[] = [
           <li>
             "Date", "Paid From" (bank and cash ledgers only, with the balance
             today), "Mode" (NEFT, RTGS, IMPS, UPI, Cheque or Cash) and
-            "Supplier" are needed. "Pay To Account" picks one of the supplier's
+            "Supplier" are needed. "Pay To" picks one of the supplier's
             bank accounts (its Main one to start); it is needed to Submit a
             NEFT, RTGS or IMPS payment, as the bank file pays to it. "UTR" (or
             "Cheque No" and "Cheque Date") is not needed to Submit: fill it in
@@ -8585,8 +8585,8 @@ export const MANUAL: Chapter[] = [
             under it, in its currency "at" the rate it was booked at (the import
             bill's exchange rate, as on the bill of entry); "Pay Now", "On
             Account" and advances are typed in the currency. Pick the mode "Wire
-            Transfer (SWIFT)" and type the "Bank Rate (₹ per USD)" from the
-            bank's debit advice (needed to Submit) and any "Bank Charges ₹". The
+            Transfer (SWIFT)" and type the "Bank Rate" (₹ per USD) from the
+            bank's debit advice (needed to Submit) and any bank "Charges ₹". The
             supplier is debited at each bill's own rate, the bank is credited at
             the bank rate plus charges, and the difference goes to the ledger
             "Exchange Gain or Loss" (charges to "Bank Charges"). Paying all of a

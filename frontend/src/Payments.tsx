@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, download, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { longDate, money } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
@@ -599,36 +599,8 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
           </div>
           <ErrorNote error={error} />
           <Fold title="Payment" open required>
-            <div className="item-fields">
-              <label>
-                <span className="req">Date</span>
-                <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Paid From</span>
-                <Combobox required value={paidFrom} onChange={setPaidFrom} options={(setup?.paid_from ?? []).map((x) => ({ value: String(x.id), label: x.name }))} />
-                <span className="small">{from ? `Balance ₹${money(from.balance)} today` : "Bank and cash ledgers only"}</span>
-              </label>
-              <label>
-                <span className="req">Mode</span>
-                <Combobox required value={mode} onChange={setMode} options={setup?.modes ?? [{ value: "neft", label: "NEFT" }]} />
-              </label>
-              {fc && (
-                <label>
-                  {`Bank Rate (₹ per ${cur})`}
-                  <input className="num" inputMode="decimal" value={bankRate} placeholder="from the bank's advice" onChange={(e) => setBankRate(e.target.value)} />
-                  <Hint>Needed to Submit. Each bill keeps the rate it was booked at; the difference is exchange gain or loss.</Hint>
-                </label>
-              )}
-              {fc && (
-                <label>
-                  Bank Charges ₹
-                  <input className="num" inputMode="decimal" value={charges} placeholder="0.00" onChange={(e) => setCharges(e.target.value)} />
-                  <Hint>As on the bank's advice, if any.</Hint>
-                </label>
-              )}
-              <label>
-                <span className="req">Supplier</span>
+            <Fields>
+              <Field name="Supplier" required span={2}>
                 <Combobox
                   required
                   value={supplier}
@@ -639,32 +611,45 @@ function PaymentForm(props: { companyId: number; title: string; p: Payment | nul
                     ...(p && !suppliers.some((s) => s.id === p.supplier) ? [{ id: p.supplier, name: p.supplier_name, vendor_number: p.vendor_number }] : []),
                   ].map((s) => ({ value: String(s.id), label: s.vendor_number ? `${s.name} · ${s.vendor_number}` : s.name }))}
                 />
-              </label>
-              {!cash && (
-                <label>
-                  Pay To Account
-                  <Combobox value={account} onChange={setAccount} empty={accounts.length ? "None picked" : "No bank account on the supplier"} options={accounts.map((a) => ({ value: String(a.id), label: a.label }))} />
-                  <span className="small">{picked ? (picked.verified ? "✓ Verified with the bank" : "Not verified") : supplier ? "From the supplier's bank box" : ""}</span>
-                </label>
+              </Field>
+              <Field name="Date" required>
+                <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+              </Field>
+              <Field name="Paid From" required note={<span className="small">{from ? `Balance ₹${money(from.balance)} today` : "Bank and cash ledgers only"}</span>}>
+                <Combobox required value={paidFrom} onChange={setPaidFrom} options={(setup?.paid_from ?? []).map((x) => ({ value: String(x.id), label: x.name }))} />
+              </Field>
+              <Field name="Mode" required>
+                <Combobox required value={mode} onChange={setMode} options={setup?.modes ?? [{ value: "neft", label: "NEFT" }]} />
+              </Field>
+              {fc && (
+                <Field name="Bank Rate" hint={`₹ per ${cur}, from the bank's advice. Needed to Submit. Each bill keeps the rate it was booked at; the difference is exchange gain or loss.`}>
+                  <input className="num" inputMode="decimal" value={bankRate} placeholder="from the bank's advice" onChange={(e) => setBankRate(e.target.value)} />
+                </Field>
+              )}
+              {fc && (
+                <Field name="Charges ₹" hint={"Bank charges, as on the bank's advice, if any."}>
+                  <input className="num" inputMode="decimal" value={charges} placeholder="0.00" onChange={(e) => setCharges(e.target.value)} />
+                </Field>
               )}
               {!cash && (
-                <label>
-                  {mode === "cheque" ? "Cheque No" : "UTR"}
+                <Field name="Pay To" hint="The supplier's bank account the money goes to" note={<span className="small">{picked ? (picked.verified ? "✓ Verified with the bank" : "Not verified") : supplier ? "From the supplier's bank box" : ""}</span>}>
+                  <Combobox value={account} onChange={setAccount} empty={accounts.length ? "None picked" : "No bank account on the supplier"} options={accounts.map((a) => ({ value: String(a.id), label: a.label }))} />
+                </Field>
+              )}
+              {!cash && (
+                <Field name={<>{mode === "cheque" ? "Cheque No" : "UTR"}</>} hint={"Not needed to Submit: fill it in once the bank has paid."}>
                   <input value={reference} maxLength={40} onChange={(e) => setReference(e.target.value)} />
-                  <Hint>Not needed to Submit: fill it in once the bank has paid.</Hint>
-                </label>
+                </Field>
               )}
               {mode === "cheque" && (
-                <label>
-                  Cheque Date
+                <Field name="Cheque Date">
                   <input type="date" value={chequeDate ?? ""} onChange={(e) => setChequeDate(e.target.value)} />
-                </label>
+                </Field>
               )}
-              <label className="wide">
-                Narration
+              <Field name="Narration" span={3} top>
                 <textarea rows={2} value={narration} onChange={(e) => setNarration(e.target.value)} />
-              </label>
-            </div>
+              </Field>
+            </Fields>
           </Fold>
           {bills && ((bills.advances ?? []).length > 0 || Object.keys(use).length > 0) && (
             <Fold title="Advances To Use" open summary={usedTotal ? `₹${money(String(usedTotal))} used` : `${(bills.advances ?? []).length} open`}>
@@ -1191,21 +1176,17 @@ export function MakePaymentPopup(props: { companyId: number; bills: string[]; sk
         <h3>Make Payment: one draft per supplier</h3>
         <ErrorNote error={error} />
         {!made && (
-          <div className="item-fields">
-            <label>
-              <span className="req">Date</span>
+          <Fields>
+            <Field name="Date" required>
               <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-            </label>
-            <label>
-              <span className="req">Paid From</span>
+            </Field>
+            <Field name="Paid From" required note={from && <span className="small">Balance ₹{money(from.balance)} today</span>}>
               <Combobox required value={paidFrom} onChange={setPaidFrom} options={(setup?.paid_from ?? []).map((x) => ({ value: String(x.id), label: x.name }))} />
-              {from && <span className="small">Balance ₹{money(from.balance)} today</span>}
-            </label>
-            <label>
-              <span className="req">Mode</span>
+            </Field>
+            <Field name="Mode" required>
               <Combobox required value={mode} onChange={setMode} options={setup?.modes ?? [{ value: "neft", label: "NEFT" }]} />
-            </label>
-          </div>
+            </Field>
+          </Fields>
         )}
         {rows && !made && (
           <table className="grid po-lines">
