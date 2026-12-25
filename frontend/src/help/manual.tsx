@@ -5711,8 +5711,8 @@ export const MANUAL: Chapter[] = [
           <li>
             Click "New Stock Adjustment", pick the "Store" and the "Date", and
             give the "Reason" (pick "Physical Count", "Found in Store",
-            "Damaged" or "Wrong Entry Put Right", or type your own). "Notes" can
-            say who counted and where.
+            "Damaged" or "Wrong Entry Put Right", or type your own). "Notes" (across
+            the full width under them) can say who counted and where.
           </li>
           <li>
             Add one line per item: "Item", "Gain / Short" and, for a gain of a
