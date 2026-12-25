@@ -8212,15 +8212,15 @@ export const MANUAL: Chapter[] = [
         </p>
         <ul>
           <li>
-            "Complaint": pick the "Purchase Invoice" (type our bill number, the
+            "Complaint": pick the "Invoice" (our purchase invoice: type our bill number, the
             supplier's bill number or the supplier); the "Supplier" and the
-            linked goods receipt and order come from it. "Complaint Type" is
+            linked goods receipt and order come from it. "Type" (the complaint type) is
             typed in your own words, such as "Moisture / Musty Smell"; types
             used before are offered as you type, and the same words in other
-            capitals count as the same type. Pick the "Priority", the "Action
-            Wanted" (Replacement, Debit Note, Take Back Goods, Rate Reduction or
-            Explanation Only) and, if you want a reply by a date, "Reply Wanted
-            By".
+            capitals count as the same type. Pick the "Priority", the "Action"
+            wanted (Replacement, Debit Note, Take Back Goods, Rate Reduction or
+            Explanation Only) and, if you want a reply by a date, "Reply By". Under
+            "Details" type the "Description".
           </li>
           <li>
             "Items Complained About" lists the bill's lines: tick each one with
@@ -8258,7 +8258,7 @@ export const MANUAL: Chapter[] = [
             Once the complaint is resolved or closed the link only shows it.
           </li>
           <li>
-            When the complaint has a "Reply Wanted By" date, the first "Send to
+            When the complaint has a "Reply By" date, the first "Send to
             Supplier" has the tick "Send a reminder if no reply by …" (on by
             default). If there is still no reply on that date, a reminder goes
             once from 9 am to the same addresses, with a fresh reply link, and
@@ -8274,9 +8274,8 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             "Resolve…" ends it. "Replaced", "Debit Note Made", "Goods Returned"
-            and "Rate Reduced" mark it "Resolved", with the "Amount Recovered"
-            (picking the debit note fills its amount before GST) and the debit
-            note or return that settled it. "Explanation Accepted", "Rejected by
+            and "Rate Reduced" mark it "Resolved", with the "Recovered ₹"
+            (picking the debit note fills its amount before GST) and the "Debit Note" or "Return" that settled it, and how it was "Settled". "Explanation Accepted", "Rejected by
             Supplier" and "Written Off" mark it "Closed", with nothing
             recovered. "Reopen" takes it back.
           </li>
