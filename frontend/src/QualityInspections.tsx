@@ -3,7 +3,7 @@ import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { BatchLink } from "./BatchLink";
-import { PageHeader } from "./Brand";
+import { Field, Fields, FieldTicks, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
@@ -15,7 +15,6 @@ import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Master";
 import { useKept } from "./Keep";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry › Quality › Quality Inspection (Sidharth, 2026-12-12, preview 3 in
  * mockups/quality-receiving): a submitted Goods Receipt makes one draft per batch of an item whose
@@ -556,45 +555,38 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
           )}
           <ErrorNote error={error} />
           <Fold title="What Came In" open summary={`${q.receipt_number} · ${q.supplier_name}`}>
-            <div className="item-fields">
-              <label>
-                Goods Receipt
-                <a href={`#/companies/${companyId}/goods-receipts?view=${q.receipt}`}>{q.receipt_number}</a>
-              </label>
-              <label>
-                Supplier
-                <span>{q.supplier_name}</span>
-              </label>
-              <label>
-                Item
-                <span>
+            <Fields>
+              <Field name="Receipt" hint="The Goods Receipt">
+                <span className="lf-read">
+                  <a href={`#/companies/${companyId}/goods-receipts?view=${q.receipt}`}>{q.receipt_number}</a>
+                </span>
+              </Field>
+              <Field name="Supplier">
+                <span className="lf-read">{q.supplier_name}</span>
+              </Field>
+              <Field name="Item">
+                <span className="lf-read">
                   {q.item_name} <span className="small">{q.item_number}</span>
                 </span>
-              </label>
-              <label>
-                Batch
-                <span>{q.batch ? <BatchLink id={q.batch} number={q.batch_number} /> : "Not batch-tracked"}</span>
-                {q.batch && <span className="small">Now: {q.batch_status_label}</span>}
-              </label>
-              <label>
-                Qty
-                <span>
+              </Field>
+              <Field name="Batch" note={q.batch && <span className="small">Now: {q.batch_status_label}</span>}>
+                <span className="lf-read">{q.batch ? <BatchLink id={q.batch} number={q.batch_number} /> : "Not batch-tracked"}</span>
+              </Field>
+              <Field name="Qty">
+                <span className="lf-read">
                   {num(q.qty)} {q.unit_name} in {q.package_count} packages
                 </span>
-              </label>
-              <label>
-                Check List
-                <span>{q.check_list_name}</span>
-              </label>
-              <label>
-                Checked By
-                <span>{q.checked_by_role_name || "Quality"}</span>
-              </label>
-              <label>
-                <span className="req">Inspection Date</span>
-                {mayEdit ? <input type="date" required value={date} min={q.receipt_date} onChange={(ev) => setDate(ev.target.value)} /> : <span>{shortDate(q.inspection_date)}</span>}
-              </label>
-            </div>
+              </Field>
+              <Field name="Check List">
+                <span className="lf-read">{q.check_list_name}</span>
+              </Field>
+              <Field name="Checked By">
+                <span className="lf-read">{q.checked_by_role_name || "Quality"}</span>
+              </Field>
+              <Field name="QC Date" required={mayEdit} hint="The inspection date">
+                {mayEdit ? <input type="date" required value={date} min={q.receipt_date} onChange={(ev) => setDate(ev.target.value)} /> : <span className="lf-read">{shortDate(q.inspection_date)}</span>}
+              </Field>
+            </Fields>
           </Fold>
           {packages.length > 0 && (
             <Fold title="Packages To Open" open summary={`${opened.length} of ${packages.length} packages`}>
@@ -638,9 +630,8 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
           </Fold>
           <Fold title="Result" open summary={q.result_label || "Not given"}>
             {mayEdit ? (
-              <div className="item-fields">
-                <label>
-                  <span className="req">Result</span>
+              <Fields>
+                <Field name="Result" required hint="Pass releases the batch for picking and issue; rejected goods are held, Purchase is told and a draft Purchase Return is made.">
                   <Combobox
                     value={result}
                     onChange={(v) => {
@@ -651,10 +642,12 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
                     empty="Not given"
                     options={RESULTS.filter((r) => r.value !== "some" || (q.batch && packages.length > 1))}
                   />
-                  <Hint>Pass releases the batch for picking and issue; rejected goods are held, Purchase is told and a draft Purchase Return is made.</Hint>
-                </label>
+                </Field>
+                <Field name="Remarks" span={2}>
+                  <input value={remarks} maxLength={300} onChange={(ev) => setRemarks(ev.target.value)} />
+                </Field>
                 {result === "some" && (
-                  <div className="wide">
+                  <div className="lf-span3">
                     <b>Bags Rejected</b>
                     <div className="row" style={{ flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                       {packages.map((p) => {
@@ -672,27 +665,22 @@ function InspectionView({ companyId, id, session }: { companyId: number; id: num
                     </p>
                   </div>
                 )}
-                <label className="wide">
-                  Remarks
-                  <input value={remarks} maxLength={300} onChange={(ev) => setRemarks(ev.target.value)} />
-                </label>
                 {owner && (result === "pass" || result === "some") && failedMust.length > 0 && (
                   <>
-                    <label>
-                      <span>
-                        <input type="checkbox" checked={anyway} onChange={(ev) => setAnyway(ev.target.checked)} /> Release Anyway
-                      </span>
-                      <span className="small">Owner only: a must-pass check failed ({failedMust.join(", ")})</span>
-                    </label>
-                    {anyway && (
-                      <label className="wide">
-                        <span className="req">Reason</span>
-                        <input value={anywayReason} maxLength={200} onChange={(ev) => setAnywayReason(ev.target.value)} />
+                    <FieldTicks name="Override" span={3} hint={`Owner only: a must-pass check failed (${failedMust.join(", ")})`}>
+                      <label className="check">
+                        <input type="checkbox" checked={anyway} onChange={(ev) => setAnyway(ev.target.checked)} />
+                        Release Anyway
                       </label>
+                    </FieldTicks>
+                    {anyway && (
+                      <Field name="Reason" required span={3}>
+                        <input value={anywayReason} maxLength={200} onChange={(ev) => setAnywayReason(ev.target.value)} />
+                      </Field>
                     )}
                   </>
                 )}
-              </div>
+              </Fields>
             ) : (
               <dl className="kv">
                 {[
