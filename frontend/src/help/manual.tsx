@@ -6720,7 +6720,7 @@ export const MANUAL: Chapter[] = [
           <li>
             Click "New goods receipt". The form opens. Pick the "Supplier" (only
             suppliers with open orders are listed), the "Receipt Date" and the
-            "Receiving Warehouse" (the branch the goods came into).
+            "Store" (the branch the goods came into).
           </li>
           <li>
             The supplier's open orders are listed under "Purchase Orders", each
@@ -6728,7 +6728,7 @@ export const MANUAL: Chapter[] = [
             come into another, for example an order for "Head office" received
             at "Sankrail-1": the stock goes where it came in, and the "Purchase
             Invoice" is made at that branch. Only orders for branches in the
-            same state as the "Receiving Warehouse" are listed, because the
+            same state as the "Store" are listed, because the
             supplier's bill and its GST follow the order's state; goods for a
             branch in another state are received there and then moved by a
             "Stock Transfer". Tick the orders the goods came against and click
@@ -6736,9 +6736,14 @@ export const MANUAL: Chapter[] = [
             quantity.
           </li>
           <li>
-            Fill in the supplier's challan or invoice number and date, the
-            "Transporter", "LR / Docket No", "Vehicle No", "E-way Bill No" and
-            "Received By". "Received By" lists the people ticked "Stores" in
+            Fill in the supplier's challan or invoice number and date ("Challan
+            No" and "Challan Date"), the "Transporter", "LR No" (the LR or
+            docket number), "Vehicle No", "E-way Bill No" and "Received By". For
+            an overseas supplier also type the "Rate" (rupees per unit of the
+            order's currency). Under "Quality Check" you may note the "Cartons"
+            condition, whether the batch code is printed on the packs ("Batch
+            Print") and who "Checked By"; the "Note" under "Notes" is only for
+            your own people. "Received By" lists the people ticked "Stores" in
             "Masters" › "People & Transport" › "People", whether or not they
             sign in to MyERP; type a new name and pick 'Create "…"' to add
             someone.
