@@ -5352,11 +5352,11 @@ export const MANUAL: Chapter[] = [
             who have "Customer Provided" items are listed, with how many they
             have. Then pick the "Branch" and, if you like, the "Area" where the
             goods go ("Receiving area or default store" otherwise). Give the
-            "Date", the "Customer's Challan No" and "Challan Date", the
+            "Date", the "Challan No" (the customer's challan number) and "Challan Date", the
             "Transporter" ("By Customer" if they brought it), "Vehicle No",
             "E-way Bill No", who "Received By" and a "Reason", such as the job
             work order. If the goods answer a Material Request to Customer, pick
-            it under "Against Request" (only the customer's submitted requests
+            it under "Request" (only the customer's submitted requests
             with something still pending are listed): the lines fill in with the
             pending items, and you give their bins and bags as usual.
           </li>
@@ -5397,7 +5397,7 @@ export const MANUAL: Chapter[] = [
             Pick the "Customer" first, as on the receipt. Then pick the "Branch"
             and, if the goods should come from one area only, the "Area" ("Whole
             branch" otherwise). Give the "Date", "Transporter", "Vehicle No",
-            "E-way Bill No", who "Handed Over By" and the "Reason".
+            "E-way Bill No", who "Handed By" and the "Reason".
           </li>
           <li>
             Add the items: only that customer's items are listed. "Customer's
@@ -10374,7 +10374,7 @@ export const MANUAL: Chapter[] = [
         <p>
           <b>When the goods come.</b> On a submitted request, "Create ▾" ›
           "Stock Receipt (their goods in)" opens a new Stock Receipt for the
-          customer with "Against Request" already picked and the pending items
+          customer with "Request" already picked and the pending items
           on its lines (or "Open Saved Draft: Stock Receipt" if one is already
           saved). Give the bins and bags and press "Submit". Each line's
           "Received" adds up the submitted receipts against the request, in the
