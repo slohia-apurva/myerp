@@ -4,7 +4,7 @@ import { CostFollowed } from "./StockEntries";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { longDate, money } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
@@ -21,7 +21,6 @@ import { billOnlyTaxable, BillOnlyLinesTable } from "./BillOnlyLines";
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry > Purchase > Debit Note (Sidharth, 2026-11-15, preview 75): goods sent back on a
  * Purchase Return, debited against the supplier's bill at the bill's rate and GST. Submit
@@ -574,37 +573,30 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
           </div>
           <ErrorNote error={error} />
           <Fold title="Debit Note Details" open required>
-            <div className="item-fields">
-              <label>
-                <span className="req">Supplier</span>
-                <input value={head.supplier} readOnly placeholder="Comes from the invoice" />
-              </label>
-              <label>
-                <span className="req">Debit Note Date</span>
+            <Fields>
+              <Field name="Supplier" required span={2}>
+                <span className="lf-read">{head.supplier || <span className="small">Comes from the invoice</span>}</span>
+              </Field>
+              <Field name="Note Date" required>
                 <input type="date" value={noteDate} onChange={(e) => setNoteDate(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Against Invoice</span>
+              </Field>
+              <Field name="Invoice" required hint="The purchase invoice this note is against">
                 <Combobox required value={invoice} onChange={pickInvoice} options={invoiceOptions} />
-              </label>
-              <label>
-                <span className="req">Reason</span>
+              </Field>
+              <Field name="Reason" required>
                 {isBillOnly ? (
                   <input value="Bill without goods receipt" readOnly />
                 ) : (
                   <Combobox required value={reason} onChange={pickReason} options={REASONS} />
                 )}
-              </label>
-              <label>
-                Supplier's Credit Note No
+              </Field>
+              <Field name="CN No" hint={"The supplier's credit note number, if the supplier sends a credit note for it"}>
                 <input value={supNo} maxLength={40} onChange={(e) => setSupNo(e.target.value)} />
-                <Hint>If the supplier sends a credit note for it</Hint>
-              </label>
-              <label>
-                Supplier's Credit Note Date
+              </Field>
+              <Field name="CN Date" hint="The date on the supplier's credit note">
                 <input type="date" value={supDate} onChange={(e) => setSupDate(e.target.value)} />
-              </label>
-            </div>
+              </Field>
+            </Fields>
           </Fold>
           {isCharges ? (
             <Fold title="Charges Claimed Back" open summary={charges.length ? `${charges.length}` : "None"}>
@@ -802,7 +794,11 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
           )}
           {saved && <DuesAfter dues={saved.dues_after ?? []} />}
           <Fold title="Notes" open={!!notes}>
-            <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Notes" />
+            <Fields>
+              <Field name="Note" span={3} top hint="Only for our own people">
+                <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </Field>
+            </Fields>
           </Fold>
         </div>
         <DocSide type="debit_note" id={draftId} />
