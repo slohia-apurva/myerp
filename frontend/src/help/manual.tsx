@@ -6093,7 +6093,7 @@ export const MANUAL: Chapter[] = [
           This Project" add each product with its "BOM Version" (the ★ version
           comes first), "Qty", "Unit" and "Due Date", or pick a "Sales Order"
           and press "Load Products" to bring in its products that have a BOM;
-          the customer then comes from the sales order. Leave "Use free stock of
+          the customer then comes from the sales order. On the "Free Stock" row leave "Use free stock of
           finished products first" ticked to make only what is not already in
           stock and free (in stock less held for other orders).
         </p>
