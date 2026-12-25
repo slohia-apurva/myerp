@@ -4,7 +4,7 @@ import { api, type SignedIn } from "./api";
 import { Attachments } from "./Attachments";
 import { ShareWith } from "./ShareWith";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
 import { canAddMasters, closeOrStay, creatable } from "./Create";
@@ -15,7 +15,6 @@ import { useKept } from "./Keep";
 import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { useOnReturn } from "./Refresh";
 import { unitLabel, useUnits } from "./Units";
-import { Hint } from "./Hint";
 
 /** Masters › ImExp › EPCG Licences (Sidharth, 2026-12-07/08, previews mockups/epcg-licence/1-4): each
  * EPCG licence with the machines it lets in duty free, the export obligation (6 × the duty saved, half by
@@ -494,91 +493,63 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
       activity={l ? <ChangeLog company={props.companyId} type="epcg_licence" id={l.id} stamp={JSON.stringify(l) + files} /> : undefined}
     >
       <Section title="Licence" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Licence No</span>
+        <Fields>
+          <Field name="Licence No" required hint={"The 10 digits on the licence"}>
             <input required autoFocus maxLength={12} inputMode="numeric" value={number} onChange={(e) => setNumber(e.target.value)} />
-            <Hint>The 10 digits on the licence</Hint>
-          </label>
-          <label>
-            <span className="req">Licence Date</span>
+          </Field>
+          <Field name="Licence Date" required>
             <input type="date" required value={licenceDate} onChange={(e) => changeDate(e.target.value)} />
-          </label>
-          <label>
-            Issued By
+          </Field>
+          <Field name="Issued By">
             <input value={issuedBy} maxLength={80} placeholder="DGFT Kolkata" onChange={(e) => setIssuedBy(e.target.value)} />
-          </label>
-          <label>
-            File No
+          </Field>
+          <Field name="File No">
             <input value={fileNo} maxLength={60} onChange={(e) => setFileNo(e.target.value)} />
-          </label>
-          <label>
-            <span className="req">Port Of Registration</span>
+          </Field>
+          <Field name="Port" required hint="The port of registration">
             <input required value={port} maxLength={6} placeholder="INCCU1" onChange={(e) => setPort(e.target.value.toUpperCase())} />
-          </label>
-          <label>
-            Customs Registration
+          </Field>
+          <Field name="Customs" hint="The customs registration, as stamped by the Custom House">
             <input value={customsReg} maxLength={120} onChange={(e) => setCustomsReg(e.target.value)} />
-            <Hint>As stamped by the Custom House</Hint>
-          </label>
-          <label>
-            Customs Notification
+          </Field>
+          <Field name="Notification" hint="The customs notification">
             <input value={notification} maxLength={80} placeholder="26/2023 dated 01-04-2023" onChange={(e) => setNotification(e.target.value)} />
-          </label>
-          <label>
-            <span className="req">Import Valid Till</span>
+          </Field>
+          <Field name="Imports Till" required note={<span className="small">24 months from the licence date
+              {l && l.import_valid_till !== l.import_till ? `; extended to ${dmy(l.import_valid_till)}` : ""}</span>}>
             <input type="date" required value={importTill} min={licenceDate} onChange={(e) => setImportTill(e.target.value)} />
-            <span className="small">
-              24 months from the licence date
-              {l && l.import_valid_till !== l.import_till ? `; extended to ${dmy(l.import_valid_till)}` : ""}
-            </span>
-          </label>
-          <label>
-            <span className="req">Obligation Period (Years)</span>
+          </Field>
+          <Field name="Years" required short hint="The obligation period in years. Block 1 = years 1-4 (50%), Block 2 = the rest (50%)">
             <input required inputMode="numeric" value={years} onChange={(e) => setYears(e.target.value)} />
-            <Hint>Block 1 = years 1-4 (50%), Block 2 = the rest (50%)</Hint>
-          </label>
-          <label>
-            <span className="req">Obligation Ends</span>
+          </Field>
+          <Field name="Ends On" required hint="The export obligation ends on this date" note={<span className="small">{l && l.obligation_ends !== l.obligation_till ? `Extended to ${dmy(l.obligation_ends)}` : "From the licence date"}</span>}>
             <input type="date" required value={obligationTill} min={importTill} onChange={(e) => setObligationTill(e.target.value)} />
-            <span className="small">{l && l.obligation_ends !== l.obligation_till ? `Extended to ${dmy(l.obligation_ends)}` : "From the licence date"}</span>
-          </label>
-          <label>
-            Average Exports To Keep ₹
+          </Field>
+          <Field name="Average ₹" hint='The average exports to keep ("Annual Average"), a year, over and above the obligation'>
             <input inputMode="decimal" value={average} onChange={(e) => setAverage(e.target.value)} />
-            <Hint>"Annual Average", a year, over and above the obligation</Hint>
-          </label>
-          <label>
-            <span className="req">Currency</span>
+          </Field>
+          <Field name="Currency" required>
             <input required value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
-          </label>
-          <label>
-            FOB On Licence ₹
+          </Field>
+          <Field name="FOB ₹" hint="The export obligation printed on the licence">
             <input inputMode="decimal" value={fobInr} onChange={(e) => setFobInr(e.target.value)} />
-            <Hint>The export obligation printed on the licence</Hint>
-          </label>
-          <label>
-            FOB On Licence {currency || "USD"}
+          </Field>
+          <Field name={<>FOB {currency || "USD"}</>} hint="The export obligation printed on the licence, in its currency">
             <input inputMode="decimal" value={fobFc} onChange={(e) => setFobFc(e.target.value)} />
-          </label>
-          <label>
-            Duty Saved On Licence ₹
+          </Field>
+          <Field name="Saved ₹" hint={'The duty saved on the licence: the total of "Duty Saved ₹" on the capital goods; 6 × it is the obligation on the licence'}>
             <input readOnly value={savedTotal ? money(savedTotal.toFixed(2)) : ""} />
-            <Hint>The total of "Duty Saved ₹" on the capital goods; 6 × it is the obligation on the licence</Hint>
-          </label>
-          <label>
-            Bank Guarantee / Bond
+          </Field>
+          <Field name="Bond / BG" hint="The bank guarantee or bond given for the licence">
             <input value={bond} maxLength={120} onChange={(e) => setBond(e.target.value)} />
-          </label>
-          <label>
-            Install At (Supporting Manufacturer)
+          </Field>
+          <Field name="Install At" hint="The supporting manufacturer, if the machines are installed there">
             <input value={installAt} maxLength={300} onChange={(e) => setInstallAt(e.target.value)} />
-          </label>
-          <label>
-            Notes
+          </Field>
+          <Field name="Notes" span={2}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
       <Section title="Capital Goods Allowed">
         <p className="small">The machines on the licence, by S.No, brought in duty free. Bills of entry under the licence will show what came in against each.</p>
@@ -822,44 +793,34 @@ function LicenceForm(props: { companyId: number; lic: Licence | null; readOnly: 
             </button>
           </p>
         )}
-        <div className="item-fields">
-          <label>
-            Block 1 Report On
+        <Fields>
+          <Field name="Report On" hint="The Block 1 report: the online export obligation report after year 4">
             <input type="date" value={blockReport} onChange={(e) => setBlockReport(e.target.value)} />
-            <Hint>The online export obligation report after year 4</Hint>
-          </label>
-          <label>
-            Status
+          </Field>
+          <Field name="Status" hint={'"Imports Done" and "Export Done" show by themselves while it is open'}>
             <Combobox ariaLabel="Status" value={status} onChange={(v) => setStatus(v || "open")} options={STATUSES} />
-            <Hint>"Imports Done" and "Export Done" show by themselves while it is open</Hint>
-          </label>
+          </Field>
           {(status === "closing_applied" || status === "closed") && (
             <>
-              <label>
-                <span className="req">Closing Applied On</span>
+              <Field name="Applied On" required hint={"The EODC application, within 3 months of the end"}>
                 <input type="date" required={status === "closing_applied"} value={appliedOn} onChange={(e) => setAppliedOn(e.target.value)} />
-                <Hint>The EODC application, within 3 months of the end</Hint>
-              </label>
-              <label>
-                Closing File No
+              </Field>
+              <Field name="Closing File No">
                 <input value={closingFile} maxLength={60} onChange={(e) => setClosingFile(e.target.value)} />
-              </label>
+              </Field>
             </>
           )}
           {status === "closed" && (
             <>
-              <label>
-                <span className="req">Closed On</span>
+              <Field name="Closed On" required hint={"The date of the closing letter (EODC)"}>
                 <input type="date" required value={closedOn} onChange={(e) => setClosedOn(e.target.value)} />
-                <Hint>The date of the closing letter (EODC)</Hint>
-              </label>
-              <label>
-                Closing Letter No
+              </Field>
+              <Field name="Letter No" hint="The closing letter (EODC) number">
                 <input value={letterNo} maxLength={60} onChange={(e) => setLetterNo(e.target.value)} />
-              </label>
+              </Field>
             </>
           )}
-        </div>
+        </Fields>
       </Section>
       {l ? (
         <>
