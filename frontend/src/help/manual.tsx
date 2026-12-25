@@ -8917,7 +8917,9 @@ export const MANUAL: Chapter[] = [
         <p>
           <b>TDS Adjustment.</b> A submitted bill is never changed, so a gap is
           put right on a TDS Adjustment (also under "Entry" › "Accounts" › "TDS
-          Adjustment", which lists them). "Date" is the day the TDS is deducted.
+          Adjustment", which lists them). "Supplier", "Section" and "Kind" come
+          from the TDS Check and show as plain text; "Date" is the day the TDS
+          is deducted, and "Remarks" are your own.
           "Bills Covered" lists each bill with "TDS On ₹", "Rate %", "TDS Due
           ₹", "Deducted ₹" and "This Adjustment ₹", the gap the TDS Check finds;
           it cannot be typed and is worked out again on "Submit". Untick a bill

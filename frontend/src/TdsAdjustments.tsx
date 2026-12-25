@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { longDate, money } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
@@ -16,7 +16,6 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { useKept } from "./Keep";
 import { Connections } from "./Connections";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry › Accounts › TDS Adjustment (Sidharth, 2026-11-19, preview 95c): TDS missed on submitted bills
  * is deducted now (Dr supplier, Cr "TDS Payable <section>"), or TDS deducted in excess is given back.
@@ -425,29 +424,23 @@ function AdjustmentForm(props: { companyId: number; title: string; adj: Adjustme
           </div>
           <ErrorNote error={error} />
           <Fold title="Adjustment" open required>
-            <div className="item-fields">
-              <label>
-                <span className="req">Date</span>
+            <Fields>
+              <Field name="Supplier" required span={2}>
+                <span className="lf-read">{supplierName}</span>
+              </Field>
+              <Field name="Date" required hint={"The day the TDS is deducted (or given back). Dated on the bill's date: no interest."}>
                 <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-                <Hint>The day the TDS is deducted (or given back). Dated on the bill's date: no interest.</Hint>
-              </label>
-              <label>
-                <span className="req">Supplier</span>
-                <input value={supplierName} readOnly />
-              </label>
-              <label>
-                <span className="req">Section</span>
-                <input value={adj?.section_shown ?? section} readOnly />
-              </label>
-              <label>
-                Kind
-                <input value={kindOf(total)} readOnly />
-              </label>
-              <label className="wide">
-                Remarks
+              </Field>
+              <Field name="Section" required>
+                <span className="lf-read">{adj?.section_shown ?? section}</span>
+              </Field>
+              <Field name="Kind">
+                <span className="lf-read">{kindOf(total)}</span>
+              </Field>
+              <Field name="Remarks" span={3} top>
                 <textarea rows={2} value={remarks} onChange={(e) => setRemarks(e.target.value)} />
-              </label>
-            </div>
+              </Field>
+            </Fields>
           </Fold>
           <Fold title="Bills Covered" open summary={`₹${signed(String(total))}`}>
             <BillsTable lines={lines} lateInterest={late} picked={picked} onPick={pick} />
