@@ -3,7 +3,7 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { usePeopleSearch } from "./SalesPeople";
@@ -21,7 +21,6 @@ import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { OperatorCopy } from "./OperatorCopy";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry > Production > Manufacturing Order (Sidharth, 2026-11-23, preview 15d in mockups/planning):
  * what to make, how much, by when and with which BOM version (the item's ★ default to start with, or
@@ -851,35 +850,32 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
           <ErrorNote error={error} />
           <Fold title="What to Make" open summary={o ? `${o.item_name} · ${o.qty} ${o.unit_name} · due ${shortDate(o.due_date)}` : ""}>
             {mayEdit ? (
-              <div className="item-fields">
+              <Fields>
                 {draft ? (
                   <>
-                    <label>
-                      <span className="req">Branch</span>
-                      <Combobox value={fields.branch} onChange={(v) => set({ branch: v, materials_from: "", goods_to: "" })} required options={branches.filter((b) => b.is_active || String(b.id) === fields.branch).map((b) => ({ value: String(b.id), label: b.name }))} />
-                    </label>
-                    <label className="wide">
-                      <span className="req">Item</span>
+                    <Field name="Item" required span={2}>
                       <Combobox value={fields.item} onChange={pickItem} required placeholder="Items that have an active BOM…" options={makes.map((i) => ({ value: String(i.id), label: i.name, hint: i.item_number }))} />
-                    </label>
-                    <label>
-                      <span className="req">Qty</span>
+                    </Field>
+                    <Field name="Branch" required>
+                      <Combobox value={fields.branch} onChange={(v) => set({ branch: v, materials_from: "", goods_to: "" })} required options={branches.filter((b) => b.is_active || String(b.id) === fields.branch).map((b) => ({ value: String(b.id), label: b.name }))} />
+                    </Field>
+                    <Field
+                      name="Qty"
+                      required
+                      note={unitOf && Number(unitOf.factor) !== 1 && qtyNow > 0 && <span className="small">= {plain(qtyNow * Number(unitOf.factor))} {make?.units.find((u) => u.unit === make.stock_unit)?.name}</span>}
+                    >
                       <input className="num" inputMode="decimal" required value={fields.qty} onChange={(ev) => set({ qty: ev.target.value })} />
-                      {unitOf && Number(unitOf.factor) !== 1 && qtyNow > 0 && <span className="small">= {plain(qtyNow * Number(unitOf.factor))} {make?.units.find((u) => u.unit === make.stock_unit)?.name}</span>}
-                    </label>
-                    <label>
-                      <span className="req">Unit</span>
+                    </Field>
+                    <Field name="Unit" required>
                       <Combobox value={fields.unit} onChange={(v) => set({ unit: v })} required options={(make?.units ?? []).map((u) => ({ value: String(u.unit), label: u.name }))} />
-                    </label>
-                    <label className="wide">
-                      <span className="req">BOM Version</span>
+                    </Field>
+                    <Field name="BOM" required hint="The BOM version. Starts on the ★ default version; any active version can be picked.">
                       <Combobox value={str(version?.id)} onChange={pickVersion} required options={versions.map((v) => ({ value: String(v.id), label: versionLabel(v), hint: v.number }))} />
-                      <Hint>Starts on the ★ default version; any active version can be picked.</Hint>
-                    </label>
+                    </Field>
                   </>
                 ) : (
                   o && (
-                    <div className="wide">
+                    <div className="lf-span3">
                       <Facts
                         rows={[
                           ["Branch", o.branch_name],
@@ -899,50 +895,41 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                   )
                 )}
                 {jobWork && draft && (
-                  <div>
-                    <Facts rows={[["Job Work For", (setup?.customers ?? []).find((c) => c.id === version?.customer)?.name || "Set the customer on the items"]]} />
-                    <span className="small">From the customer-provided materials of this BOM version (Masters › Items)</span>
-                  </div>
+                  <Field name="Job Work For" span={3} hint="From the customer-provided materials of this BOM version (Masters › Items)">
+                    <span className="lf-read">{(setup?.customers ?? []).find((c) => c.id === version?.customer)?.name || "Set the customer on the items"}</span>
+                  </Field>
                 )}
                 {draft && (
-                  <label>
-                    <span className="req">Order Date</span>
+                  <Field name="Order Date" required>
                     <input type="date" required value={fields.order_date} onChange={(ev) => set({ order_date: ev.target.value })} />
-                  </label>
+                  </Field>
                 )}
-                <label>
-                  <span className="req">Start Date</span>
+                <Field name="Start Date" required>
                   <input type="date" required value={fields.start_date} max={draft ? undefined : fields.due_date} onChange={(ev) => (draft ? setStart(ev.target.value) : set({ start_date: ev.target.value }))} />
-                </label>
+                </Field>
                 {draft && (
                   <>
-                <label>
-                  <span className="req">Due Date</span>
-                  <input type="date" required value={fields.due_date} min={fields.start_date} onChange={(ev) => set({ due_date: ev.target.value })} />
-                </label>
-                <label>
-                  Sales Order
-                  <Combobox value={fields.sales_order} onChange={(v) => set({ sales_order: v })} empty="None" options={(setup?.sales_orders ?? []).map((s) => ({ value: String(s.id), label: s.number, hint: s.customer_name }))} />
-                </label>
-                <label>
-                  Materials From
-                  <Combobox value={fields.materials_from} onChange={(v) => set({ materials_from: v })} empty="Whole branch" options={areaOptions} />
-                </label>
-                <label>
-                  Goods Go To
-                  <Combobox value={fields.goods_to} onChange={(v) => set({ goods_to: v })} empty="Default store" options={areaOptions} />
-                </label>
+                    <Field name="Due Date" required>
+                      <input type="date" required value={fields.due_date} min={fields.start_date} onChange={(ev) => set({ due_date: ev.target.value })} />
+                    </Field>
+                    <Field name="Sales Order">
+                      <Combobox value={fields.sales_order} onChange={(v) => set({ sales_order: v })} empty="None" options={(setup?.sales_orders ?? []).map((s) => ({ value: String(s.id), label: s.number, hint: s.customer_name }))} />
+                    </Field>
+                    <Field name="Inputs From" hint="Where the materials are taken from (materials from)">
+                      <Combobox value={fields.materials_from} onChange={(v) => set({ materials_from: v })} empty="Whole branch" options={areaOptions} />
+                    </Field>
+                    <Field name="Goods Go To">
+                      <Combobox value={fields.goods_to} onChange={(v) => set({ goods_to: v })} empty="Default store" options={areaOptions} />
+                    </Field>
                   </>
                 )}
-                <label>
-                  Supervisor
+                <Field name="Supervisor">
                   <Combobox value={fields.supervisor} onChange={(v) => set({ supervisor: v })} empty="None" create={newPerson} onType={findPeople} options={people.map((p) => ({ value: String(p.id), label: p.name }))} />
-                </label>
-                <label className="wide">
-                  Notes
+                </Field>
+                <Field name="Notes" span={draft ? 2 : 3}>
                   <input value={fields.notes} maxLength={500} onChange={(ev) => set({ notes: ev.target.value })} />
-                </label>
-              </div>
+                </Field>
+              </Fields>
             ) : (
               o && (
                 <Facts
@@ -1022,33 +1009,26 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
           <Fold title="Pack Details" open summary={[fields.batch_no && `Batch ${fields.batch_no}`, fields.expiry_date && `Expiry ${shortDate(fields.expiry_date)}`].filter(Boolean).join(" · ")}>
             {mayEdit && draft ? (
               <>
-                <div className="item-fields">
-                  <label>
-                    MRP (₹)
+                <Fields>
+                  <Field name="MRP ₹">
                     <input className="num" inputMode="decimal" value={fields.mrp} onChange={(ev) => set({ mrp: ev.target.value })} />
-                  </label>
-                  <label>
-                    USP
+                  </Field>
+                  <Field name="USP" hint="Unit Selling Price, printed as typed.">
                     <input maxLength={60} placeholder="Rs. 1.65/g" value={fields.usp} onChange={(ev) => set({ usp: ev.target.value })} />
-                    <Hint>Unit Selling Price, printed as typed.</Hint>
-                  </label>
-                  <label>
-                    Batch No
+                  </Field>
+                  <Field name="Batch No">
                     <input value={fields.batch_no} maxLength={60} onChange={(ev) => set({ batch_no: ev.target.value })} />
-                  </label>
-                  <label>
-                    Pkd Date
+                  </Field>
+                  <Field name="Pkd Date">
                     <input type="date" value={fields.pkd_date} onChange={(ev) => set({ pkd_date: ev.target.value })} />
-                  </label>
-                  <label>
-                    Best Before
-                    <span className="row">
+                  </Field>
+                  <Field name="Best Before">
+                    <span className="row" style={{ flexWrap: "nowrap", gap: 6 }}>
                       <input className="num" inputMode="numeric" style={{ width: 80 }} value={fields.best_before_value} onChange={(ev) => set({ best_before_value: ev.target.value })} />
                       <Combobox value={fields.best_before_unit} onChange={(v) => set({ best_before_unit: v })} ariaLabel="Best before in" options={PERIODS} />
                     </span>
-                  </label>
-                  <label>
-                    Expiry Date
+                  </Field>
+                  <Field name="Expiry Date" note={<span className="small">{expiryTyped ? "Typed over" : "Pkd Date + Best Before"}</span>}>
                     <input
                       type="date"
                       value={fields.expiry_date}
@@ -1057,17 +1037,14 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                         setFields({ ...fields, expiry_date: ev.target.value || expiryOf(fields.pkd_date, fields.best_before_value, fields.best_before_unit) });
                       }}
                     />
-                    <span className="small">{expiryTyped ? "Typed over" : "Pkd Date + Best Before"}</span>
-                  </label>
-                  <label className="wide">
-                    Packing Notes
+                  </Field>
+                  <Field name="Packing" span={3} top hint="Packing notes">
                     <textarea rows={2} value={fields.packing_notes} onChange={(ev) => set({ packing_notes: ev.target.value })} />
-                  </label>
-                  <label className="wide">
-                    Pre-Production Cleaning
-                    <textarea rows={4} value={fields.cleaning_checklist} onChange={(ev) => set({ cleaning_checklist: ev.target.value })} placeholder="One check per line" />
-                  </label>
-                </div>
+                  </Field>
+                  <Field name="Cleaning" span={3} top hint="Pre-production cleaning: one check per line">
+                    <textarea rows={4} value={fields.cleaning_checklist} onChange={(ev) => set({ cleaning_checklist: ev.target.value })} />
+                  </Field>
+                </Fields>
                 <p className="small">Copied from the item and the BOM version; changing them here does not change the item or the BOM. They print on the batch sheet.</p>
               </>
             ) : (
