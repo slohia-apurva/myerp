@@ -4,7 +4,7 @@ import { api, ApiError, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { BatchLink } from "./BatchLink";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { usePeopleSearch } from "./SalesPeople";
 import { money } from "./Companies";
@@ -645,26 +645,22 @@ function EntryView({ kind, companyId, id, session }: { kind: Kind; companyId: nu
           <ErrorNote error={error} />
           <Fold title="Details" open summary={`${orderNumber} · ${shortDate(date)}`}>
             {mayEdit ? (
-              <div className="item-fields">
-                <label>
-                  Manufacturing Order
-                  <a href={`#/companies/${companyId}/manufacturing-orders?view=${order}`}>{orderNumber || "…"}</a>
-                  {head?.materials_from_name && <span className="small">Materials from {head.materials_from_name}</span>}
-                </label>
-                <label>
-                  <span className="req">{kind === "issue" ? "Issue Date" : "Return Date"}</span>
+              <Fields>
+                <Field name="MO" hint="The Manufacturing Order" note={head?.materials_from_name && <span className="small">Inputs from {head.materials_from_name}</span>}>
+                  <span className="lf-read">
+                    <a href={`#/companies/${companyId}/manufacturing-orders?view=${order}`}>{orderNumber || "…"}</a>
+                  </span>
+                </Field>
+                <Field name={kind === "issue" ? "Issue Date" : "Return Date"} required>
                   <input type="date" required value={date} onChange={(ev) => setDate(ev.target.value)} />
-                </label>
-                <label>
-                  {t.person}
+                </Field>
+                <Field name={t.person} hint={kind === "issue" && now?.supervisor_name ? "The order's supervisor to start with" : undefined}>
                   <Combobox value={person} onChange={setPerson} onType={findPeople} options={people.map((p) => ({ value: String(p.id), label: p.name }))} />
-                  {kind === "issue" && now?.supervisor_name && <span className="small">The order's supervisor to start with</span>}
-                </label>
-                <label className="wide">
-                  Notes
+                </Field>
+                <Field name="Notes" span={3}>
                   <input value={notes} maxLength={500} onChange={(ev) => setNotes(ev.target.value)} />
-                </label>
-              </div>
+                </Field>
+              </Fields>
             ) : (
               e && (
                 <Facts
