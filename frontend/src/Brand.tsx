@@ -212,10 +212,10 @@ export function Field(props: {
 }
 
 /** Tick boxes in a row of `Fields`, under one name: each tick keeps its own label, so it is a `div`, not a `label`. */
-export function FieldTicks(props: { name: ReactNode; hint?: ReactNode; span?: 2 | 3; children: ReactNode }) {
+export function FieldTicks(props: { name: ReactNode; required?: boolean; hint?: ReactNode; span?: 2 | 3; children: ReactNode }) {
   return (
     <div className={props.span ? `lf lf-span${props.span}` : "lf"}>
-      <span className="lf-name">{props.name}</span>
+      <span className={props.required ? "lf-name req" : "lf-name"}>{props.name}</span>
       {props.hint && <Hint>{props.hint}</Hint>}
       <span className="lf-box lf-ticks">{props.children}</span>
     </div>

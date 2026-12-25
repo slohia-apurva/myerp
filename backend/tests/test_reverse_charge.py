@@ -33,7 +33,7 @@ def rcm(alpha, owner, world):
                                     reverse_charge=Item.RCM_ALWAYS, **more)  # fmt: skip
         guard = Item.objects.create(item_number="SRV-3", name="Security", hsn="998525",
                                     reverse_charge=Item.RCM_NON_COMPANY,
-                                    rcm_input_credit=False, **more)  # fmt: skip
+                                    gst_not_eligible=True, **more)  # fmt: skip
         amc = Item.objects.create(item_number="SRV-4", name="Printer AMC", hsn="998713", **more)
         for item, rate in ((gta, "5"), (legal, "18"), (guard, "18"), (amc, "18")):
             ItemGstRate.objects.create(item=item, valid_from=TODAY.replace(day=1), rate=rate)

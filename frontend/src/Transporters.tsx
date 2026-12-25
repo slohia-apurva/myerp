@@ -1,9 +1,9 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
-import { contactOf, ContactFields } from "./Companies";
+import { contactOf } from "./Companies";
 import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName } from "./Create";
 import { useOpenParam, ErrorNote } from "./ErrorNote";
 import { exportSearch, useExchange } from "./Exchange";
@@ -16,7 +16,6 @@ import { useColumns } from "./Columns";
 import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useOnReturn } from "./Refresh";
 import { useKept } from "./Keep";
-import { Hint } from "./Hint";
 
 type Account = CourierAccount & { lock?: LockInfo; preferred_by?: number };
 
@@ -431,9 +430,8 @@ function AccountForm(props: {
     >
       <InUseNote lock={a?.lock} />
       <Section title="Transporter" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Name</span>
+        <Fields>
+          <Field name="Name" required>
             <input
               required
               autoFocus
@@ -441,9 +439,8 @@ function AccountForm(props: {
               placeholder="e.g. Delhivery B2B or Shree Roadlines"
               onChange={(e) => setName(e.target.value)}
             />
-          </label>
-          <label>
-            <span className="req">GSTIN (the Transporter ID on an e-way bill)</span>
+          </Field>
+          <Field name="GSTIN" required hint="The Transporter ID on an e-way bill.">
             <input
               required
               value={gstin}
@@ -451,9 +448,8 @@ function AccountForm(props: {
               placeholder="15 characters"
               onChange={(e) => setGstin(e.target.value.toUpperCase())}
             />
-          </label>
-          <label>
-            Courier in MyERP's List
+          </Field>
+          <Field name="Courier" hint="The courier in MyERP's list. Leave empty if it is not there.">
             <Locked on={locked("carrier_id")}>
               <Combobox
                 value={carrierId}
@@ -469,10 +465,8 @@ function AccountForm(props: {
                   .map((c) => ({ value: String(c.id), label: c.name, hint: c.kind_label }))}
               />
             </Locked>
-            <Hint>Leave empty if it is not there.</Hint>
-          </label>
-          <label>
-            Service
+          </Field>
+          <Field name="Service">
             <Locked on={locked("service")}>
               <Combobox
                 value={service}
@@ -480,23 +474,37 @@ function AccountForm(props: {
                 options={SERVICES.map(([value, label]) => ({ value, label }))}
               />
             </Locked>
-          </label>
-        </div>
-        {!carrierId && (
-          <label>
-            Note for the MyERP Team
+          </Field>
+          {!carrierId && (
+          <Field name="Note to MyERP" span={3} top hint="For the MyERP team: they see this transporter and can add it to the list for everyone.">
             <textarea
               rows={2}
               value={forCentral}
               placeholder="Anything that helps us add this transporter to the list, such as its website or the routes you use"
               onChange={(e) => setForCentral(e.target.value)}
             />
-            <Hint>The MyERP team sees this transporter and can add it to the list for everyone.</Hint>
-          </label>
-        )}
+          </Field>
+          )}
+        </Fields>
       </Section>
       <Section title="Contact">
-        <ContactFields value={contact} onChange={setContact} noAddress />
+        <Fields>
+          <Field name="Person">
+            <input value={contact.contact_person} onChange={(e) => setContact({ ...contact, contact_person: e.target.value })} />
+          </Field>
+          <Field name="Phone">
+            <input
+              type="tel"
+              value={contact.phone}
+              maxLength={20}
+              placeholder="+91 98200 12345"
+              onChange={(e) => setContact({ ...contact, phone: e.target.value })}
+            />
+          </Field>
+          <Field name="Email">
+            <input type="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
+          </Field>
+        </Fields>
       </Section>
       {credFields.length > 0 && (
         <Section title="API Credentials">
@@ -504,10 +512,9 @@ function AccountForm(props: {
             Your own login with {pickedCarrier?.name}. It is kept for this transporter only; a secret is stored
             locked and never shown again.
           </p>
-          <div className="item-fields">
+          <Fields>
             {credFields.map((f) => (
-              <label key={f.key}>
-                {f.label}
+              <Field key={f.key} name={f.label}>
                 {f.secret && savedSecret(f.key) && !changing.includes(f.key) ? (
                   <span className="saved-secret">
                     Saved · ●●●●●●●●{" "}
@@ -523,26 +530,24 @@ function AccountForm(props: {
                     onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value })}
                   />
                 )}
-              </label>
+              </Field>
             ))}
-          </div>
+          </Fields>
         </Section>
       )}
       <Section title="Booking and Tracking">
-        <div className="item-fields">
-          <label>
-            Account or Customer Code
+        <Fields>
+          <Field name="Account Code" hint="Your account or customer code with the transporter.">
             <input
               value={code}
               placeholder="The code the transporter gave you"
               onChange={(e) => setCode(e.target.value)}
             />
-          </label>
-          <label>
-            Notes
+          </Field>
+          <Field name="Notes" span={2}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
     </FormPage>
   );

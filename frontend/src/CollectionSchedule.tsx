@@ -1,11 +1,10 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, FieldTicks, PageHeader, Section } from "./Brand";
 import { closeThisTab } from "./Create";
 import { Combobox } from "./Combobox";
 import { FormPage } from "./Master";
-import { Hint } from "./Hint";
 
 /** Masters › Mail › Collection Schedule (Sidharth, 2026-12-19, preview collection-agent/3): the
  * Collection Agent's mails to customers with money due. Steps count from the due date of each
@@ -209,32 +208,26 @@ export function CollectionSchedulePage({ session, companyId }: { session: Signed
         </p>
       </Section>
       <Section title="Sending">
-        <div className="item-fields">
-          <label>
-            Send At
+        <Fields>
+          <Field name="Send At" hint="Checked once a day.">
             <Combobox ariaLabel="Send At" value={String(s.send_hour)} options={HOURS} onChange={(v) => set({ send_hour: Number(v) })} />
-            <Hint>Checked once a day.</Hint>
-          </label>
-          <label>
-            Leave Out Due Below ₹
+          </Field>
+          <Field name="Min. Due ₹" short hint="Customers who owe less than this, after any advance they have with us, are left out.">
             <input inputMode="decimal" value={s.min_due} onChange={(e) => set({ min_due: e.target.value.replace(/[^\d.]/g, "") })} />
-            <Hint>After any advance the customer has with us.</Hint>
-          </label>
-          <div>
-            <span className="fact-label">Copy To</span>
+          </Field>
+          <FieldTicks name="Copy To">
             <label className="check">
               <input type="checkbox" checked={s.copy_salesman} onChange={(e) => set({ copy_salesman: e.target.checked })} />
               The customer's salesman
             </label>
-          </div>
-          <div>
-            <span className="fact-label">Skip Days</span>
+          </FieldTicks>
+          <FieldTicks name="Skip Days">
             <label className="check">
               <input type="checkbox" checked={s.skip_sundays} onChange={(e) => set({ skip_sundays: e.target.checked })} />
               Sundays (send on Monday)
             </label>
-          </div>
-        </div>
+          </FieldTicks>
+        </Fields>
       </Section>
       <Section title="Call Today When">
         <p className="small">These customers go on the "Call Today" list of Entry › Accounts › Collections, unless someone logged a call with them in the last 7 days.</p>
@@ -297,13 +290,14 @@ export function CollectionSchedulePage({ session, companyId }: { session: Signed
           <input type="checkbox" checked={s.morning_list} onChange={(e) => set({ morning_list: e.target.checked })} />
           Mail each salesman their calls and promises due today
         </label>
-        <div className="item-fields">
-          <label>
-            Send At
+        <Fields>
+          <Field
+            name="Send At"
+            note={<span className="small">Working days{s.skip_sundays ? " (not Sundays)" : ""}.{s.last_morning_on ? ` Last sent ${s.last_morning_on}.` : ""}</span>}
+          >
             <Combobox ariaLabel="Morning list at" value={String(s.morning_hour)} options={HOURS} onChange={(v) => set({ morning_hour: Number(v) })} />
-            <span className="small">Working days{s.skip_sundays ? " (not Sundays)" : ""}.{s.last_morning_on ? ` Last sent ${s.last_morning_on}.` : ""}</span>
-          </label>
-        </div>
+          </Field>
+        </Fields>
         <p className="small">One mail and a bell per salesman: "Please call" (the Call Today customers, with contact and why), "Promised today", and what the agent mailed yesterday. Customers with no salesman go to Accounts. Sent even while the automatic customer mails are off.</p>
       </Section>
       {companyId ? <WouldSend companyId={companyId} stamp={JSON.stringify(s.steps) + s.min_due + s.repeat_days} /> : null}

@@ -4,7 +4,7 @@ import { useOpenParam } from "./ErrorNote";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { useExchange } from "./Exchange";
 import { Cells, useColumns, type Column } from "./Columns";
 import { ActionCells, ActionHeads } from "./RowActions";
@@ -275,9 +275,8 @@ function TermForm(props: {
       share={t ? { type: "credit_term", id: t.id, master: true } : undefined}
     >
       <Section title="General" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Name</span>
+        <Fields>
+          <Field name="Name" required>
             <input
               required
               autoFocus
@@ -285,12 +284,11 @@ function TermForm(props: {
               placeholder="e.g. 50% advance, 50% on delivery"
               onChange={(e) => setName(e.target.value)}
             />
-          </label>
-          <label>
-            Notes
+          </Field>
+          <Field name="Notes" span={2}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
       <Section title="Payment Parts">
         <table className="grid">

@@ -8,6 +8,7 @@ from buying import (
     bill_check,
     bills_of_entry,
     cash_outflow,
+    certificates,
     challan_check,
     complaint_analysis,
     complaint_link,
@@ -789,6 +790,42 @@ urlpatterns = [
         "quality-inspections/<int:pk>/pdf/",
         inspections.PdfView.as_view(),
         name="quality-inspection-pdf",
+    ),
+    # Transaction Certificates for certified (organic) goods bought.
+    path(
+        "companies/<int:pk>/transaction-certificates/",
+        certificates.ListView.as_view(),
+        name="transaction-certificates",
+    ),
+    path(
+        "companies/<int:pk>/transaction-certificates/waiting/",
+        certificates.WaitingView.as_view(),
+        name="transaction-certificates-waiting",
+    ),
+    path(
+        "companies/<int:pk>/transaction-certificates/suppliers/",
+        certificates.SuppliersView.as_view(),
+        name="transaction-certificates-suppliers",
+    ),
+    path(
+        "companies/<int:pk>/transaction-certificates/bills/",
+        certificates.BillsView.as_view(),
+        name="transaction-certificates-bills",
+    ),
+    path(
+        "companies/<int:pk>/transaction-certificates/lines/",
+        certificates.LinesView.as_view(),
+        name="transaction-certificates-lines",
+    ),
+    path(
+        "transaction-certificates/<int:pk>/",
+        certificates.DetailView.as_view(),
+        name="transaction-certificate",
+    ),
+    path(
+        "batches/<int:pk>/transaction-certificates/",
+        certificates.BatchView.as_view(),
+        name="batch-transaction-certificates",
     ),
     # Supplier complaints against purchase bills.
     path(

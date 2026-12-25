@@ -4,7 +4,7 @@ import { api, type SignedIn } from "./api";
 import { Attachments } from "./Attachments";
 import { ShareWith } from "./ShareWith";
 import { ChangeLog } from "./Audit";
-import { Field, Fields, PageHeader, Section } from "./Brand";
+import { Field, Fields, FieldTicks, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { money } from "./Companies";
 import { useOpenParam, ErrorNote } from "./ErrorNote";
@@ -45,6 +45,8 @@ export type FixedAsset = {
   status: string;
   status_label: string;
   notes: string;
+  /** GST on buying it cannot be claimed back: added to its cost (Sidharth, 2026-12-24). */
+  gst_not_eligible?: boolean;
   is_active: boolean;
   lock: LockInfo | null;
   /** Opening cost plus what submitted bills booked to the asset. */
@@ -288,6 +290,7 @@ function AssetList(props: { companyId: number; session: SignedIn; canEdit: boole
                   ["Cost ₹", money(current.cost)],
                   ["Put To Use On", day(current.put_to_use_on)],
                   ["Status", current.status_label],
+                  ["Not Eligible for GST Input", current.gst_not_eligible ? "Yes: its GST on bills is added to its cost" : "No"],
                   ["Disabled", current.is_active ? "No" : "Yes"],
                   ["Notes", current.notes],
                 ]}
@@ -386,6 +389,7 @@ function AssetForm(props: {
   const [putToUse, setPutToUse] = useState(a?.put_to_use_on ?? "");
   const [status, setStatus] = useState(a?.status ?? "being_installed");
   const [notes, setNotes] = useState(from?.notes ?? "");
+  const [gstNotEligible, setGstNotEligible] = useState(!!from?.gst_not_eligible);
   const [disabled, setDisabled] = useState(a ? !a.is_active : false);
   const [error, setError] = useState<unknown>("");
   const [busy, setBusy] = useState(false);
@@ -419,6 +423,7 @@ function AssetForm(props: {
       opening_cost: openingCost === "" ? null : openingCost,
       put_to_use_on: putToUse || null,
       status,
+      gst_not_eligible: gstNotEligible,
       notes,
     };
     try {
@@ -510,6 +515,18 @@ function AssetForm(props: {
           <Field name="Notes" span={2}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
+          <FieldTicks
+            name="GST Input"
+            span={3}
+            hint={'Tick for an asset whose GST cannot be claimed back (blocked credit, CGST section 17(5)): a motor car, works for a building. Its GST on bills and the IGST on its bill of entry are added to its cost instead of Input GST, and left out of "ITC to Claim in 3B". Fixed once a bill is booked to the asset.'}
+          >
+            <Locked on={isLocked(lock, "gst_not_eligible")}>
+              <label className="check">
+                <input type="checkbox" checked={gstNotEligible} onChange={(e) => setGstNotEligible(e.target.checked)} />
+                Not Eligible for GST Input
+              </label>
+            </Locked>
+          </FieldTicks>
         </Fields>
       </Section>
       {a && <CostBuiltUp asset={a} companyId={companyId} />}

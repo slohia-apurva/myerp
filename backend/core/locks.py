@@ -46,6 +46,7 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
     "brand": {},  # the name stays open; nothing else on a brand is a key
     "origin": {},  # as a brand
     "certification": {},  # as a brand
+    "certification_body": {},  # as a brand
     "mail_template": {},  # nothing refers to a template; every field stays open
     "sales_person": {},  # name, ticks and contact stay open
     "ledger_group": {"parent": "the group it sits under"},
@@ -64,7 +65,7 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
     "branch": {"gstin": "GSTIN", "state_code": "state"},
     "courier_account": {"carrier_id": "courier", "service": "service"},
     "insurance_policy": {"insurer": "insurer", "kind": "type of insurance"},
-    "fixed_asset": {"group": "asset group"},
+    "fixed_asset": {"group": "asset group", "gst_not_eligible": "Not Eligible for GST Input"},
     # A BOM in use (by a Manufacturing Order) also keeps its materials (manufacturing.boms).
     "bom": {"makes_qty": "quantity it makes", "makes_unit": "unit it makes"},
 }

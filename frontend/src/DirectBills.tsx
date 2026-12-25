@@ -28,6 +28,8 @@ import { Hint } from "./Hint";
  * listed with the purchase invoices. */
 
 export type DirectLine = {
+  /** The item's GST cannot be claimed back: added to the line's ledger (Sidharth, 2026-12-24). */
+  gst_not_eligible?: boolean;
   /** Goods not kept in stock: can take a debit note (2026-12-11). */
   debitable?: boolean;
   id?: number;
@@ -97,7 +99,7 @@ type Setup = {
   branches: { id: number; name: string; state_code: string; is_active: boolean }[];
 };
 type Lists = {
-  items: { id: number; name: string; service: boolean; hsn: string; unit: number; unit_name: string; gst_rate: string | null; booked_to_name: string; reverse_charge?: string; stock_cost?: string }[];
+  items: { id: number; name: string; service: boolean; hsn: string; unit: number; unit_name: string; gst_rate: string | null; booked_to_name: string; reverse_charge?: string; stock_cost?: string; gst_not_eligible?: boolean }[];
   ledgers: { id: number; name: string }[];
   units: { id: number; name: string }[];
   assets?: { id: number; name: string; booked_to_name: string }[];
@@ -269,7 +271,9 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
       const it = lists?.items.find((x) => String(x.id) === id);
       // Freight/CHA into the goods' cost (2026-12-12): the item's "Add to Stock Cost" decides.
       if (it?.stock_cost) return `Stock cost · ${it.stock_cost} (goods named below)`;
-      return it?.booked_to_name || "Set its Expense Account";
+      const to = it?.booked_to_name || "Set its Expense Account";
+      // Sidharth 2026-12-24: the item's GST cannot be claimed back, so it is added to the cost.
+      return it?.gst_not_eligible ? `${to} · GST not eligible: added to cost` : to;
     }
     return "";
   };

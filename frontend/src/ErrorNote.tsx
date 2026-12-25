@@ -19,6 +19,10 @@ export function existingHref(e: Existing): string | null {
       return `#/origins?open=${e.id}`;
     case "certification":
       return `#/certifications?open=${e.id}`;
+    case "certification_body":
+      return `#/certification-bodies?open=${e.id}`;
+    case "transaction_certificate":
+      return company && `${company}/transaction-certificates?view=${e.id}`;
     case "export_declaration":
       return `#/export-declarations?open=${e.id}`;
     case "quality_check_list":

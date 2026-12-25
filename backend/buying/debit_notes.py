@@ -36,7 +36,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from buying import bill_only_notes, rates, tds
+from buying import bill_only_notes, gst_input, rates, tds
 from buying.api import CANCEL, CREATE, SUBMIT, VIEW, _check, _company, _plain
 from buying.invoices import _gst, _side, _text, grni_value, system_ledger
 from buying.models import (
@@ -680,26 +680,33 @@ def _plan(note: DebitNote, preview: bool = False, work=None):
         *back,
         GLLine(ledger(accounts.GRNI), credit=grni, remarks=f"Clears goods sent back on {returns}"),
     ]
-    for code, value in (
-        (accounts.INPUT_CGST, note.cgst_total),
-        (accounts.INPUT_SGST, note.sgst_total),
-        (accounts.INPUT_IGST, note.igst_total),
+    # Charges in the goods' stock cost clear with the goods; any other charge
+    # goes back to its own expense ledger. The GST of an item not eligible for
+    # GST input was part of its cost, so it comes off the cost, not Input GST.
+    charges = list(note.charges.select_related("item"))
+    for code, value, field in (
+        (accounts.INPUT_CGST, note.cgst_total, "cgst"),
+        (accounts.INPUT_SGST, note.sgst_total, "sgst"),
+        (accounts.INPUT_IGST, note.igst_total, "igst"),
     ):
+        value -= gst_input.blocked_gst(lines, field) + gst_input.blocked_gst(charges, field)
         if value:
             gl.append(GLLine(ledger(code), credit=value, remarks="Input GST reversed"))
-    # Charges in the goods' stock cost clear with the goods; any other charge
-    # goes back to its own expense ledger.
-    charges = list(note.charges.select_related("item"))
     for c in charges:
         if not c.in_stock_cost:
             gl.append(
                 GLLine(
                     accounts.cogs_ledger(company, c.item),
-                    credit=c.amount,
+                    credit=c.amount + gst_input.blocked_gst([c]),
                     remarks=f"{c.item.name} claimed from the supplier",
                 )
             )
-    cleared = note.taxable_total - sum((c.amount for c in charges if not c.in_stock_cost), ZERO)
+    cleared = (
+        note.taxable_total
+        + gst_input.blocked_gst(lines)
+        + gst_input.blocked_gst([c for c in charges if c.in_stock_cost])
+        - sum((c.amount for c in charges if not c.in_stock_cost), ZERO)
+    )
     if grni != cleared:
         gl.append(
             _side(
@@ -736,7 +743,7 @@ def _rate_plan(note: DebitNote, preview: bool = False):
         ),
         *back,
         *split,
-        *rates.gst_lines(note, rates.DOWN, preview),
+        *rates.gst_lines(note, rates.DOWN, preview, lines),
     ]
     if note.round_off:
         gl.append(
@@ -767,12 +774,12 @@ def _charge_plan(note: DebitNote, preview: bool = False):
             gl.append(
                 GLLine(
                     accounts.cogs_ledger(note.company, c.item),
-                    credit=c.amount,
+                    credit=c.amount + gst_input.blocked_gst([c]),
                     remarks=f"{c.item.name} claimed back from the supplier",
                 )
             )
     revalue = []
-    stock = sum((c.amount for c in charges if c.in_stock_cost), ZERO)
+    stock = sum((c.amount + gst_input.blocked_gst([c]) for c in charges if c.in_stock_cost), ZERO)
     if stock:
         # Off the goods the receipt spread its charges on, in that proportion
         # (by the bill's value when the receipt spread none).
@@ -802,7 +809,7 @@ def _charge_plan(note: DebitNote, preview: bool = False):
             parts.append(SimpleNamespace(pk=il.pk, invoice_line=il, qty=il.qty, taxable=share))
         split, revalue, _ = rates.plan(note, parts, rates.DOWN, preview)
         gl += split
-    gl += rates.gst_lines(note, rates.DOWN, preview)
+    gl += rates.gst_lines(note, rates.DOWN, preview, charges)
     if note.round_off:
         gl.append(
             _side(system_ledger(note.company, accounts.ROUND_OFF, preview), -note.round_off, "")

@@ -1077,11 +1077,35 @@ class Certification(models.Model):
 
     name = models.CharField(max_length=100)
     notes = models.CharField(max_length=200, blank=True)
+    # Goods bought under it come with a Transaction Certificate from the
+    # seller's certification body (organic NPOP / EU / NOP; Sidharth,
+    # 2026-12-24): its bills wait in "Bills Waiting for TC" until one is entered.
+    needs_tc = models.BooleanField("needs transaction certificate", default=False)
     is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["name"]
         constraints = [models.UniqueConstraint(Lower("name"), name="certification_name_unique")]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class CertificationBody(models.Model):
+    """A certification body that issues Transaction Certificates (OneCert,
+    Control Union, ...), picked on each certificate: one supplier may use
+    several (Sidharth, 2026-12-24). One list shared by every company in the
+    group. Never deleted, only made inactive."""
+
+    name = models.CharField(max_length=100)
+    notes = models.CharField(max_length=200, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(Lower("name"), name="certification_body_name_unique")
+        ]
 
     def __str__(self) -> str:
         return self.name
@@ -1311,8 +1335,12 @@ class Item(models.Model):
     reverse_charge = models.CharField(
         max_length=15, choices=REVERSE_CHARGES, blank=True, default=RCM_NO
     )
-    # Off: the GST paid under reverse charge is a cost (added to the expense).
-    rcm_input_credit = models.BooleanField("reverse charge input credit", default=True)
+    # GST on buying this item cannot be claimed back (blocked credit, CGST
+    # section 17(5): staff food, gifts, club fees…; Sidharth 2026-12-24, preview
+    # mockups/gst-not-eligible/1-2). Its GST on purchase bills is added to its
+    # cost (expense ledger, stock value or asset) instead of Input GST, under
+    # reverse charge too (it replaced the old "reverse charge input credit").
+    gst_not_eligible = models.BooleanField("not eligible for GST input", default=False)
     notes = models.CharField(max_length=200, blank=True)
     is_active = models.BooleanField(default=True)
 

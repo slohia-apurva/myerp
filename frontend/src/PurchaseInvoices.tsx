@@ -46,6 +46,8 @@ type Line = {
   item: number;
   item_name: string;
   item_number?: string;
+  /** The item's GST cannot be claimed back: it goes into the goods' cost (Sidharth, 2026-12-24). */
+  gst_not_eligible?: boolean;
   hsn: string;
   /** The batches the goods went into on the GRN, for links to Batch Trace. */
   batches?: { id: number; number: string }[];
@@ -813,6 +815,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
                             <ItemLink id={l.item} name={l.item_name} newTab />
                             <span className="small">
                               {l.item_number && `${l.item_number} · `}HSN {l.hsn}
+                              {l.gst_not_eligible && " · GST not eligible: added to cost"}
                               {differs && ` · bill rate differs by ${cur}${money(String(r2(num(l.rate) - num(l.receipt_rate))))} per ${l.unit_name}`}
                             </span>
                             <BatchesLine batches={l.batches} newTab />
@@ -1362,7 +1365,10 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                         <td className="num">{money(l.taxable)}</td>
                         {!imp && <td className="num">{Number(l.gst_rate)}</td>}
                         {!imp && <td className="num">{money(String(r2(num(l.cgst) + num(l.sgst) + num(l.igst))))}</td>}
-                        <td>{l.booked_to_name}</td>
+                        <td>
+                          {l.booked_to_name}
+                          {l.gst_not_eligible && <div className="small">GST not eligible: added to cost</div>}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1398,6 +1404,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
                             <ItemLink id={l.item} name={l.item_name} />
                             <span className="small">
                               {l.item_number && `${l.item_number} · `}HSN {l.hsn}
+                              {l.gst_not_eligible && " · GST not eligible: added to cost"}
                               {inv.status === "submitted" && (num(l.stock_difference) || num(l.price_difference))
                                 ? ` · rate difference: ${[
                                     num(l.stock_difference) ? `₹${money(l.stock_difference ?? "0")} to stock on hand` : "",

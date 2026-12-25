@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName } from "./Create";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, FieldTicks, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useOpenParam, ErrorNote } from "./ErrorNote";
 import { exportSearch, useExchange } from "./Exchange";
@@ -14,7 +14,6 @@ import { useItemSearch } from "./ItemSearch";
 import { useColumns } from "./Columns";
 import { Pager, ShowInactive, useShowInactive, type Paged } from "./Pager";
 import { useKept } from "./Keep";
-import { Hint } from "./Hint";
 
 /** People (Sidharth, 2026-11-16, preview 83; "Stores" added 2026-11-17, preview 88): the
  * people who sell to customers, buy from suppliers or receive goods in the stores, with or
@@ -410,38 +409,33 @@ function PersonForm(props: {
       share={p ? { type: "sales_person", id: p.id, master: true } : undefined}
     >
       <Section title="General" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Name</span>
+        <Fields>
+          <Field name="Name" required>
             <input required autoFocus value={name} placeholder="e.g. Ramesh Kumar" onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            Mobile
+          </Field>
+          <Field name="Mobile">
             <input value={mobile} inputMode="tel" maxLength={20} onChange={(e) => setMobile(e.target.value)} />
-          </label>
-          <label>
-            Email
+          </Field>
+          <Field name="Email">
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          </label>
-          <label>
-            MyERP User
+          </Field>
+          <Field name="MyERP User" hint="Only if this person also signs in to MyERP">
             <Combobox
               value={user === null ? "" : String(user)}
               empty="None (no sign-in)"
               options={users.map((u) => ({ value: String(u.id), label: u.name }))}
               onChange={(v) => setUser(v ? Number(v) : null)}
             />
-            <Hint>Only if this person also signs in to MyERP</Hint>
-          </label>
-          <label>
-            Notes
+          </Field>
+          <Field name="Notes" span={2}>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </div>
-        <fieldset className="item-checks">
-          <legend>
-            <span className="req">Works As</span>
-          </legend>
+          </Field>
+          <FieldTicks
+            name="Works As"
+            required
+            span={3}
+            hint={'Tick at least one. A Salesman is offered on customers, a Purchaser on suppliers, Stores as "Received By" and "QC By" on goods receipts.'}
+          >
           <label className="check">
             <input type="checkbox" checked={salesman} onChange={(e) => setSalesman(e.target.checked)} />
             Salesman
@@ -454,10 +448,8 @@ function PersonForm(props: {
             <input type="checkbox" checked={stores} onChange={(e) => setStores(e.target.checked)} />
             Stores
           </label>
-          <p className="small">
-            Tick at least one. A Salesman is offered on customers, a Purchaser on suppliers, Stores as "Received By" and "QC By" on goods receipts.
-          </p>
-        </fieldset>
+          </FieldTicks>
+        </Fields>
         {salesman && (
           <fieldset className="item-checks">
             <legend>Commission and Target</legend>
@@ -516,8 +508,8 @@ function PersonForm(props: {
                 </button>
               </div>
             ))}
-            <label className="share-add">
-              Add Store
+            <Fields>
+            <Field name="Add Store" span={2}>
               <Combobox
                 ariaLabel="Add Store"
                 value=""
@@ -525,7 +517,8 @@ function PersonForm(props: {
                 options={storeChoices.filter((c) => !places.includes(c.id)).map((c) => ({ value: String(c.id), label: c.name }))}
                 onChange={(v) => v && setPlaces([...places, Number(v)])}
               />
-            </label>
+            </Field>
+            </Fields>
             <p className="small">The stores this person works in: their Warehouse home page shows the goods coming in, picking, transfers and batches of these stores.</p>
           </fieldset>
         )}

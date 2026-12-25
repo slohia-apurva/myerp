@@ -930,8 +930,8 @@ export const MANUAL: Chapter[] = [
             "Credit terms".
           </li>
           <li>
-            Click "Add credit terms" and give them a name, such as "30% advance,
-            70% in 15 days".
+            Click "Add credit terms" and give them a "Name", such as "30% advance,
+            70% in 15 days". "Notes" sits beside it, on the same row.
           </li>
           <li>
             Fill in one row per part: the share of the bill, when it falls "Due"
@@ -987,8 +987,10 @@ export const MANUAL: Chapter[] = [
             "Type".
           </li>
           <li>
-            Under "Terms", write one term per line. A line ending in ":", such
-            as "Invoices:", prints as a heading over the terms below it.
+            Under "Terms", write one term per line (the green "i" beside the
+            name says so too). A line ending in ":", such as "Invoices:",
+            prints as a heading over the terms below it. The box grows as you
+            type.
           </li>
           <li>
             Under "Default For", tick the companies whose new orders should
@@ -1038,7 +1040,7 @@ export const MANUAL: Chapter[] = [
             That decides which lines the mail shows (the pending lines for a
             reminder, the short or excess lines for "Short / Excess Supply", the
             bills due for "Payment Reminder to Customer") and which document
-            "Attach" adds.
+            "Attach" (on the same row) adds.
           </li>
           <li>
             Write the "Subject", "Opening" and "Closing". The box "Fields You
@@ -1092,9 +1094,10 @@ export const MANUAL: Chapter[] = [
             reminders" after the last step. Put 0 days for no repeats.
           </li>
           <li>
-            Under "Sending", pick the hour ("Send At"), who gets a copy (the
-            order's purchaser, the person who submitted it) and whether to skip
-            Sundays (Sunday's reminder then goes on Monday). Click "Save".
+            Under "Sending", pick the hour ("Send At"), whether to skip Sundays
+            ("Skip Days") and who gets a copy ("Copy To": the order's purchaser,
+            the person who submitted it). With Sundays skipped, Sunday's reminder
+            goes on Monday. Click "Save".
           </li>
         </ol>
         <p>
@@ -1154,9 +1157,9 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Under "Sending", pick the hour ("Send At"), the smallest amount worth
-            a mail ("Leave Out Due Below ₹", after any advance the customer has
-            with us), whether the salesman gets a copy, and whether to skip
-            Sundays. Click "Save".
+            a mail ("Min. Due ₹": a customer owing less, after any advance it
+            has with us, gets no mail), whether the salesman gets a copy ("Copy
+            To"), and whether to skip Sundays ("Skip Days"). Click "Save".
           </li>
           <li>
             "If Switched On Today" lists the customers of the company picked at
@@ -1452,7 +1455,8 @@ export const MANUAL: Chapter[] = [
           <li>
             Click "Add price list". Give it a "Name", such as "Retail 2026", a
             "Type" ("Selling" or "Buying") and, if it is not rupees, the
-            "Currency".
+            "Currency". These sit on one row, with "Notes" across the box below
+            them.
           </li>
           <li>
             Under "Prices" click "Add price". Pick the "Item" and one of its
@@ -1775,9 +1779,10 @@ export const MANUAL: Chapter[] = [
             cost of the goods); "Reverse Charge" says whether we pay its GST to
             the government instead of the supplier ("Yes, always", "Yes, unless
             the supplier charges GST on his bill" for goods transport, "Yes,
-            when the supplier is not a company" for security services), and
-            "Input Credit" (reverse charge input credit) whether that GST can be claimed back
-            (see "Reverse charge" in the chapter "Purchase invoices"). Below are
+            when the supplier is not a company" for security services; see
+            "Reverse charge" in the chapter "Purchase invoices"). Whether its
+            GST can be claimed back is the "Not Eligible for GST Input" tick in
+            "GST Rates". Below are
             "Supplier Names" (a supplier's own name and code for the item: type
             the supplier in "Add Supplier", pick it, and fill in "Their Item
             Name", "Their Item Code" or both) and "Supplier Prices" (what each
@@ -1852,6 +1857,28 @@ export const MANUAL: Chapter[] = [
             padlock) and can be neither changed nor removed. A new rate may be
             backdated, as long as no entry of the item falls on or after its
             "From" date.
+          </li>
+          <li>
+            At the top of "GST Rates", tick "Not Eligible for GST Input" for an
+            item whose GST cannot be claimed back (blocked credit under CGST
+            section 17(5)): staff food and canteen, gifts, club fees, health
+            insurance for staff, motor car repairs, works for a building. Keep
+            its GST rates: the supplier still charges GST and the bill still
+            shows it. But the GST is not booked to "Input CGST", "Input SGST"
+            or "Input IGST": it is added to the item's cost. On a bill without
+            goods receipt it goes onto the line's expense ledger with the rest
+            of the line ("GST not eligible" shows in the Ledger Posting). On a
+            bill for goods received it joins the goods' cost like a bill rate
+            difference: into stock for what is still in store, into
+            consumption for what is already used or sold. Goods billed before
+            they come carry it into their value when received; a bill of entry
+            adds the import IGST to the goods' cost; a debit note takes it off
+            the cost again. Under reverse charge the GST is still paid to the
+            government, but none comes back as input credit. GSTR-2B
+            Reconciliation leaves it out of "ITC to Claim in 3B". Each bill
+            line follows its own item, so one bill can have both kinds. Such an
+            item's form shows "GST Input Not Eligible" under its name. Changing the tick changes only bills submitted
+            afterwards.
           </li>
           <li>
             "Stock And Planning" has three boxes. In "Batches", tick "Track
@@ -3341,6 +3368,15 @@ export const MANUAL: Chapter[] = [
           many at once, use "Actions" at the top of the screen (see "Import,
           export and print").
         </p>
+        <p>
+          A certification has the tick "Needs Transaction Certificate" when
+          goods bought under it come with a Transaction Certificate from the
+          seller's certification body (organic NPOP, EU and NOP start ticked).
+          Bills of items carrying it then wait for their certificate (see
+          "Transaction Certificates"). The bodies that issue certificates are
+          kept in "Certification Bodies", next to "Certifications", and work
+          the same way.
+        </p>
       </>
     ),
   },
@@ -3433,8 +3469,8 @@ export const MANUAL: Chapter[] = [
             and if you like the "Mobile", "Email" and "Notes".
           </li>
           <li>
-            Under "Works As", tick "Salesman", "Purchaser", "Stores", or more
-            than one. A Salesman is offered on customers, a Purchaser on
+            On the "Works As" row, tick "Salesman", "Purchaser", "Stores", or
+            more than one (the green "i" beside it says what each does). A Salesman is offered on customers, a Purchaser on
             suppliers, Stores on goods receipts.
           </li>
           <li>
@@ -4677,8 +4713,8 @@ export const MANUAL: Chapter[] = [
               "Required. It is the Transporter ID on an e-way bill. The state is read from its first two digits. A courier with a B2C and a B2B account uses the same GSTIN on both.",
             ],
             [
-              "Courier in MyERP's list",
-              'Pick the courier from the list, or choose "Not in the list" for a transporter that is not there; you can then write a "Note for the MyERP team", and the team sees the transporter and can add it to the list for everyone.',
+              "Courier",
+              'The courier in MyERP\'s list. Pick it, or choose "Not in the list" for a transporter that is not there; you can then write a "Note to MyERP", and the MyERP team sees the transporter and can add it to the list for everyone.',
             ],
             [
               "Service",
@@ -4686,11 +4722,11 @@ export const MANUAL: Chapter[] = [
             ],
             [
               "Contact",
-              "The contact person, phone and email. The transporter's pickup details come from the sales invoice, so there is no address here.",
+              `The contact "Person", "Phone" and "Email", on one row. The transporter's pickup details come from the sales invoice, so there is no address here.`,
             ],
             [
-              "Account or customer code",
-              "The code the transporter gave you, to find the account on their bills.",
+              "Account Code",
+              "Your account or customer code with the transporter, the code it gave you, to find the account on their bills.",
             ],
             ["Notes", "Anything worth knowing."],
           ]}
@@ -4707,7 +4743,7 @@ export const MANUAL: Chapter[] = [
           saved, never the values. With the login saved, a courier that MyERP
           can talk to sends its tracking to the sales invoices once a day by
           itself (see "Sales invoices"). Once a shipment has been entered
-          against a transporter, its "Courier in MyERP's list" and "Service"
+          against a transporter, its "Courier" and "Service"
           cannot be changed. The name, GSTIN and notes can still be corrected. A
           transporter in use shows a line "In use: ..." at the top of its form
           and those two fields are greyed. Transporters are
@@ -4772,6 +4808,16 @@ export const MANUAL: Chapter[] = [
             On" day, which cannot be before "Bought On". "Opening Cost ₹" is
             only for an asset bought before the books began in MyERP; the cost
             of a newer asset comes from its bills.
+          </li>
+          <li>
+            Tick "Not Eligible for GST Input" for an asset whose GST cannot be
+            claimed back (blocked credit under CGST section 17(5)), such as a
+            motor car or works for a building. The GST on its bills, and the
+            IGST on its bill of entry, then goes onto the asset's cost with the
+            rest of the line instead of "Input CGST", "Input SGST" or "Input
+            IGST", and stays out of "ITC to Claim in 3B" in GSTR-2B
+            Reconciliation. Once a bill is booked to the asset the tick is
+            fixed (grey), so its cost and its bills always agree.
           </li>
           <li>
             Once saved, add the installation certificate, the invoice copy or
@@ -7301,7 +7347,9 @@ export const MANUAL: Chapter[] = [
             Totals line "GST We Pay To The Government" show the tax, while the
             "Supplier's Bill Total" is the bill without GST. "Input Credit" says
             whether that GST is taken back ("Can be claimed") or added to each
-            line's ledger ("Cannot be claimed (add to cost)"). Submit credits
+            line's ledger ("Cannot be claimed (add to cost)"); it starts from the
+            items' "Not Eligible for GST Input" tick, and a line whose item has
+            that tick adds its GST to its ledger either way. Submit credits
             the supplier without GST, debits the input GST and credits "Output
             CGST", "Output SGST" or "Output IGST (Reverse Charge)", kept apart
             from GST on sales because it is paid in cash. TDS works on the
@@ -8209,6 +8257,83 @@ export const MANUAL: Chapter[] = [
             them by supplier, complaint type, item, item group or month. Sent
             complaints also lower the supplier's "Quality" in Supplier
             Performance, unless closed as "Explanation Accepted".
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: "transaction-certificates",
+    title: "Transaction Certificates",
+    summary:
+      "The certificate the seller's certification body issues for organic (certified) goods we bought, recorded against the bills and batches it covers.",
+    body: (
+      <>
+        <p>
+          For organic goods the seller's certification body issues a
+          Transaction Certificate (TC) after the sale, with its own number and
+          date. One certificate can cover several bills and several batches. It
+          is entered under "Entry", then "Purchase", then "Transaction
+          Certificates". Nothing is posted to the books, so a certificate can
+          be added or corrected at any time.
+        </p>
+        <p>
+          Which goods need one is decided by the item: an item ticked with a
+          certification that has "Needs Transaction Certificate" ticked in
+          "Masters", "Items & Stock", "Certifications" ("NPOP Organic", "EU
+          Organic" and "NOP Organic" start ticked).
+        </p>
+        <h3>Enter a certificate</h3>
+        <ol>
+          <li>
+            Click "New", or pick "Bills Waiting for TC" in "Show" and
+            double-click the bill: the supplier, standard and bill are then
+            filled in for you.
+          </li>
+          <li>
+            Under "Certificate", give the "TC Number" and "TC Date" as printed,
+            the "Standard" (for example NPOP Organic), the "Supplier" and the
+            "Certification Body" that issued it. One supplier may use several
+            bodies, so pick the one on this certificate; a new body can be added
+            from the box with 'Create "…"', or in "Masters", "Items & Stock",
+            "Certification Bodies".
+          </li>
+          <li>
+            Under "Bills Covered", add each of the supplier's bills the
+            certificate names ("Add a bill…"). Only submitted bills with an item
+            ticked with the standard are offered.
+          </li>
+          <li>
+            "Batches Covered" fills itself with the batches those bills' goods
+            went into on their goods receipts, each at its billed qty. Untick a
+            batch the certificate leaves out, or type a smaller "Qty On TC" (a
+            certificate may give the net weight; the "Check" column then says
+            how much less). More than billed is refused.
+          </li>
+          <li>
+            Click "Save", then add the certificate's PDF in the "Attachments"
+            box. The list shows "Not attached" until a copy is added.
+          </li>
+        </ol>
+        <p>
+          The same TC number of the same supplier cannot be entered twice. The
+          view has "Edit" and "Delete"; deleting puts its bills back among the
+          bills waiting.
+        </p>
+        <h3>Where it shows</h3>
+        <ul>
+          <li>
+            On the batch's page in "Masters", "Batches": a "Transaction
+            Certificates" box with the number, date, standard, body and qty.
+          </li>
+          <li>
+            In the "Connections" box of each purchase invoice it covers, under
+            "Certificates".
+          </li>
+          <li>
+            "Bills Waiting for TC" lists the submitted bills with items that
+            need a certificate and no certificate yet, with "Days Waiting" (in
+            red from 21 days).
           </li>
         </ul>
       </>

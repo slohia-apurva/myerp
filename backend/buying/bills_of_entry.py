@@ -55,7 +55,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from buying import advance_licences, epcg_licences
+from buying import advance_licences, epcg_licences, gst_input
 from buying.api import CANCEL, CREATE, SUBMIT, VIEW, _check, _company, _plain
 from buying.invoices import rate_split
 from buying.models import (
@@ -1097,7 +1097,17 @@ def _plan(e: BillOfEntry, preview: bool = False):
     stock_by_ledger: dict[int, list] = {}
     used = ZERO
     effect = recost.Effect()
-    duty = duty_of(e, lines)
+    duty = dict(duty_of(e, lines))
+    # An item not eligible for GST input carries its import IGST into its cost
+    # with the duty (Sidharth, 2026-12-24, preview gst-not-eligible/1).
+    not_eligible = ZERO
+    for ln in lines:
+        item = ln.item if ln.item_id else None
+        if ln.bill_line_id:  # an imported fixed asset: the asset's own tick
+            item = ln.bill_line.asset
+        if gst_input.not_eligible(item) and ln.igst:
+            duty[ln.pk] = duty.get(ln.pk, ZERO) + ln.igst
+            not_eligible += ln.igst
     for ln in lines:
         if ln.bill_line_id:
             # A fixed asset: its duty goes to the asset's group, adding to its cost.
@@ -1142,10 +1152,12 @@ def _plan(e: BillOfEntry, preview: bool = False):
     for led, value, numbers in to_assets.values():
         gl.append(GLLine(led, debit=value, remarks=f"{what}: customs duty on {', '.join(numbers)}"))
     gl += effect.lines()
-    if e.igst_total:
+    if e.igst_total - not_eligible:
         gl.append(
             GLLine(
-                ledger(accounts.INPUT_IGST), debit=e.igst_total, remarks=f"{what}: IGST on import"
+                ledger(accounts.INPUT_IGST),
+                debit=e.igst_total - not_eligible,
+                remarks=f"{what}: IGST on import",
             )
         )
     if e.paid_by == BillOfEntry.CHA and e.cha_id:

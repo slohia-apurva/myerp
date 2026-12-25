@@ -49,6 +49,10 @@ class FixedAsset(models.Model):
     opening_cost = models.DecimalField(**MONEY, null=True, blank=True)
     put_to_use_on = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=16, choices=STATUSES, default=BEING_INSTALLED)
+    # GST on buying it cannot be claimed back (blocked credit, CGST 17(5): a
+    # motor car, works for a building; Sidharth 2026-12-24): its GST on bills
+    # and bills of entry is added to its cost instead of Input GST.
+    gst_not_eligible = models.BooleanField("not eligible for GST input", default=False)
     notes = models.CharField(max_length=200, blank=True)
     is_active = models.BooleanField(default=True)
 

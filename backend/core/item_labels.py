@@ -14,21 +14,34 @@ from rest_framework.views import APIView
 from core import duplicates, exchange
 from core.api import EDIT, VIEW, Signed, _check
 from core.locks import refuse_key_changes
-from core.models import Certification, Origin
+from core.models import Certification, CertificationBody, Origin
 from tenancy.context import tenant_atomic
 
 
 class _NameList:
     """The serializer, save function, Excel registration and two API views of one list."""
 
-    def __init__(self, model, kind: str, key: str, label: str, noun: str):
+    def __init__(
+        self,
+        model,
+        kind: str,
+        key: str,
+        label: str,
+        noun: str,
+        *,
+        count: str = "items",
+        extra: tuple[str, ...] = (),
+    ):
+        # `count`: the records using one, shown as item_count (items, or the
+        # certificates of a certification body); `extra`: more fields to edit.
         self.model, self.kind, self.noun = model, kind, noun
+        self.count, self.extra = count, extra
 
         class Serializer(serializers.ModelSerializer):
             item_count = serializers.IntegerField(read_only=True, default=0)
 
             class Meta:
-                fields = ["id", "name", "notes", "is_active", "item_count"]
+                fields = ["id", "name", "notes", *extra, "is_active", "item_count"]
 
         Serializer.Meta.model = model
         Serializer.__name__ = f"{model.__name__}Serializer"
@@ -84,7 +97,7 @@ class _NameList:
         self.list_view, self.detail_view = ListView, DetailView
 
     def rows(self):
-        return self.model.objects.annotate(item_count=Count("items")).order_by("name")
+        return self.model.objects.annotate(item_count=Count(self.count)).order_by("name")
 
     def save(self, record, data: dict):
         if "name" in data:
@@ -97,7 +110,7 @@ class _NameList:
                 message=f'There is already {_a(self.noun)} named "{{name}}".',
             )
         refuse_key_changes(self.kind, record, data)
-        for field in ("name", "notes", "is_active"):
+        for field in ("name", "notes", *self.extra, "is_active"):
             if field in data:
                 setattr(record, field, data[field])
         try:
@@ -124,5 +137,19 @@ def _a(noun: str) -> str:
 
 origins = _NameList(Origin, "origin", "origins", "Origins", "origin")
 certifications = _NameList(
-    Certification, "certification", "certifications", "Certifications", "certification"
+    Certification,
+    "certification",
+    "certifications",
+    "Certifications",
+    "certification",
+    extra=("needs_tc",),
+)
+# Who issues Transaction Certificates (buying/certificates.py); one supplier may use several.
+certification_bodies = _NameList(
+    CertificationBody,
+    "certification_body",
+    "certification-bodies",
+    "Certification Bodies",
+    "certification body",
+    count="transaction_certificates",
 )

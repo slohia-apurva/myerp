@@ -10,6 +10,7 @@ import { Cells, useColumns, type Column } from "./Columns";
 import type { Item } from "./Items";
 import { ActionCells, ActionHeads } from "./RowActions";
 import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
+import { BatchCertificates } from "./TransactionCertificates";
 import { ColumnSearch } from "./ColumnSearch";
 import { useOnReturn, useReturns } from "./Refresh";
 import { useItemSearch } from "./ItemSearch";
@@ -215,6 +216,7 @@ function BatchList(props: { session: SignedIn; canEdit: boolean; batches: Batch[
               </div>
             )}
           </SidePanel>
+          {selected && <BatchCertificates key={selected.id} batchId={selected.id} />}
           <SidePanel title="Activity">
             <ChangeLog type="batch" id={selected?.id} stamp={JSON.stringify(selected ?? batches.length)} />
           </SidePanel>
