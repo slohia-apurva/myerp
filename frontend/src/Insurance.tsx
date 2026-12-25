@@ -16,7 +16,6 @@ import { Fold, FormPage, hashParam, openTab, SidePanel, SideRows } from "./Maste
 import { useOnReturn } from "./Refresh";
 import { ActionCells, ActionHeads } from "./RowActions";
 import { useKept } from "./Keep";
-import { Hint } from "./Hint";
 
 /** Masters › Insurance Policies (Sidharth, 2026-11-18, previews 93a and 93d): the
  * company's marine, fire and stock policies, with the top-ups that refill a marine
@@ -630,15 +629,12 @@ export function TransitInsuranceFold(props: {
   const summary = props.insuredBy === "us" ? (picked ? `${picked.number} · ${rupees(value)}` : "Pick the policy") : (INSURED_BY.find(([v]) => v === props.insuredBy)?.[1] ?? "");
   return (
     <Fold title="Transit Insurance" open={props.insuredBy === "us"} summary={summary}>
-      <div className="item-fields">
-        <label>
-          Insured By
+      <Fields>
+        <Field name="Insured By" hint={'"Us" when the goods travel under one of our marine policies'}>
           <Combobox value={props.insuredBy} onChange={props.setInsuredBy} options={opts(INSURED_BY)} />
-          <Hint>"Us" when the goods travel under one of our marine policies</Hint>
-        </label>
+        </Field>
         {props.insuredBy === "us" && (
-          <label>
-            <span className="req">Policy</span>
+          <Field name="Policy" required hint="Valid marine policies covering purchases; the default one is filled in">
             <Combobox
               required
               value={props.policy}
@@ -655,17 +651,14 @@ export function TransitInsuranceFold(props: {
               placeholder="Type to search policies…"
               options={usable.map((p) => ({ value: String(p.id), label: p.number, hint: `${p.insurer_name} · ${p.kind_label}` }))}
             />
-            <Hint>Valid marine policies covering purchases; the default one is filled in</Hint>
-          </label>
+          </Field>
         )}
         {props.insuredBy === "us" && picked && (
-          <label>
-            Insured Value ₹
+          <Field name="Insured ₹" hint={`The insured value: ${picked.plus_ten ? "order total + 10%" : "order total"}, worked out on Save`}>
             <input readOnly value={money(value)} />
-            <span className="small">{picked.plus_ten ? "Order total + 10%" : "Order total"}, worked out on Save</span>
-          </label>
+          </Field>
         )}
-      </div>
+      </Fields>
       {warnings.map((w) => (
         <p key={w} className="error">
           {w}

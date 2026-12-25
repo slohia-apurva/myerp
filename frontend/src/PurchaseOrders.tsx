@@ -6,7 +6,7 @@ import { useTransporterSearch } from "./Shipments";
 import { api, type SignedIn } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, FieldTicks, PageHeader, Section } from "./Brand";
 import { TermsText } from "./Terms";
 import { CountryPicker } from "./Pin";
 import { useItemSearch } from "./ItemSearch";
@@ -31,7 +31,6 @@ import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts, type SavedDraft } from "./Connections";
 import { priceExpired, RateBox, RateSource, useExpiredPrices } from "./RateLock";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry > Purchase > Purchase Order: what the company asked a supplier for. A draft can
  * be changed; Submit gives it its number and fixes it. Nothing here posts to the books. */
@@ -1280,9 +1279,8 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                 This order was submitted as {order.number}. It keeps its number; "Save Changes" records what changed, and why, in Activity. Supplier, Order
                 Date and Deliver To stay as they are.
               </p>
-              <div className="item-fields">
-                <label className="wide">
-                  <span className="req">Why Is This Order Changed?</span>
+              <Fields>
+                <Field name="Reason" required span={3} hint="Why is this order changed?">
                   <input
                     required
                     maxLength={300}
@@ -1290,14 +1288,18 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                     onChange={(e) => setReason(e.target.value)}
                     placeholder="e.g. Supplier can send 500 Kg more in the same lot"
                   />
-                </label>
-              </div>
+                </Field>
+              </Fields>
             </Fold>
           )}
           <Fold title="Supplier and Dates" open summary={sup ? `${sup.name} · ${showDate(orderDate)}` : ""} required>
-            <div className="item-fields">
-              <label>
-                <span className="req">Supplier</span>
+            <Fields>
+              <Field
+                name="Supplier"
+                required
+                span={2}
+                note={sup && <span className="small">{[sup.gstin ? `GSTIN ${sup.gstin}` : sup.gst_type_label, !sup.charges_gst && "no GST on its bills"].filter(Boolean).join(" · ")}</span>}
+              >
                 {revising ? (
                   <input value={order.supplier_name} disabled title="Fixed after Submit: for another supplier, cancel this order and make a new one" />
                 ) : (
@@ -1313,14 +1315,15 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                     onType={findSuppliers}
                   />
                 )}
-                {sup && <span className="small">{[sup.gstin ? `GSTIN ${sup.gstin}` : sup.gst_type_label, !sup.charges_gst && "no GST on its bills"].filter(Boolean).join(" · ")}</span>}
-              </label>
-              <label>
-                <span className="req">Order Date</span>
+              </Field>
+              <Field name="Order Date" required>
                 <input type="date" required value={orderDate} disabled={revising} onChange={(e) => setOrderDate(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Deliver To</span>
+              </Field>
+              <Field
+                name="Deliver To"
+                required
+                note={br && <span className="small">{br.no_stock ? "This branch keeps no stock" : `Goods go to ${br.receiving || br.store || "its store"}`}</span>}
+              >
                 {revising ? (
                   <input value={order.branch_name} disabled />
                 ) : (
@@ -1333,18 +1336,11 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                       .map((b) => ({ value: String(b.id), label: b.name }))}
                   />
                 )}
-                {br && (
-                  <span className="small">
-                    {br.no_stock ? "This branch keeps no stock" : `Goods go to ${br.receiving || br.store || "its store"}`}
-                  </span>
-                )}
-              </label>
-              <label>
-                <span className="req">Expected Delivery</span>
+              </Field>
+              <Field name="Due On" required hint="The expected delivery date">
                 <input type="date" required value={expected} min={orderDate} onChange={(e) => setExpected(e.target.value)} />
-              </label>
-              <label>
-                Credit Term
+              </Field>
+              <Field name="Credit Term" hint="From the supplier; you can change it here">
                 <Combobox
                   value={term}
                   onChange={setTerm}
@@ -1352,10 +1348,8 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                   create={newTerm}
                   options={terms.filter((t) => t.is_active || String(t.id) === term).map((t) => ({ value: String(t.id), label: t.name }))}
                 />
-                <Hint>From the supplier; you can change it here</Hint>
-              </label>
-              <label>
-                Transporter
+              </Field>
+              <Field name="Transporter" hint={'From the supplier; "By Supplier" if the supplier sends the goods'}>
                 <Combobox
                   value={transporter}
                   onChange={setTransporter}
@@ -1366,13 +1360,11 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                     .filter((t) => t.is_active || String(t.id) === transporter)
                     .map((t) => ({ value: String(t.id), label: t.name }))}
                 />
-                <Hint>From the supplier; "By Supplier" if the supplier sends the goods</Hint>
-              </label>
-              <label>
-                Supplier's Quote Ref
+              </Field>
+              <Field name="Quote Ref" hint="The supplier's quote reference">
                 <input value={ref} maxLength={80} onChange={(e) => setRef(e.target.value)} />
-              </label>
-            </div>
+              </Field>
+            </Fields>
           </Fold>
           {sup?.overseas && setup && (
             <ImportFold
@@ -1422,9 +1414,8 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
               supplier's (and the agent's) ledger.
             </p>
             <ContactTicks title="Supplier Contacts" contacts={sup?.contacts ?? []} ticked={mailTo} onTick={tick} wa={waTo} onWa={tickWa} empty={sup ? "This supplier has no contacts yet." : "Pick the supplier first."} />
-            <div className="item-fields">
-              <label>
-                Buying Agent
+            <Fields>
+              <Field name="Agent" hint="The buying agent. Starts as the supplier's Purchaser; or pick a broker firm from the suppliers, or another purchaser.">
                 <Combobox
                   value={agent}
                   onChange={pickAgent}
@@ -1441,9 +1432,8 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                       .map((u) => ({ value: `p${u.id}`, label: u.name, hint: "Purchaser" })),
                   ]}
                 />
-                <Hint>Starts as the supplier's Purchaser; or pick a broker firm from the suppliers, or another purchaser.</Hint>
-              </label>
-            </div>
+              </Field>
+            </Fields>
             {ag && <ContactTicks title="Agent Contacts" contacts={ag.contacts} ticked={mailTo} onTick={tick} wa={waTo} onWa={tickWa} empty="This agent has no contacts yet." />}
             {agUser && (
               <ContactTicks
@@ -1645,9 +1635,8 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
             refresh={refreshSetup}
           />
           <Fold title="Terms and Notes" summary="Terms for the supplier, internal note" open={!!(termsText || notes)}>
-            <div className="item-fields">
-              <label>
-                Terms and Conditions
+            <Fields>
+              <Field name="Terms Set" span={2} hint="From the supplier (its own set), else the company's default. Picking a set brings its text.">
                 <Combobox
                   value={termsSet}
                   onChange={pickTerms}
@@ -1658,10 +1647,8 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                     .map((t) => ({ value: String(t.id), label: t.name }))}
                   create={newTerms}
                 />
-                <Hint>From the supplier (its own set), else the company's default. Picking a set brings its text.</Hint>
-              </label>
-              <label className="wide">
-                Terms for the Supplier
+              </Field>
+              <Field name="Terms" span={3} top hint={'The terms for the supplier, printed on the order. Change them for this order if needed; a line ending in ":" prints as a heading.'}>
                 <textarea
                   rows={8}
                   value={termsText}
@@ -1671,13 +1658,11 @@ function OrderForm(props: { companyId: number; title: string; order: PurchaseOrd
                   }}
                   placeholder="Delivery, packing, payment and other terms printed on the order"
                 />
-                <Hint>Change it for this order if needed; a line ending in ":" prints as a heading.</Hint>
-              </label>
-              <label>
-                Internal Note
-                <textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="For your own people; not printed" />
-              </label>
-            </div>
+              </Field>
+              <Field name="Note" span={3} top hint="An internal note for your own people; not printed.">
+                <textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </Field>
+            </Fields>
           </Fold>
         </div>
         <DocSide type="purchase_order" id={draftId}>
@@ -1794,16 +1779,15 @@ function ImportFold(props: {
   const d = props.details;
   const text = (k: string) => (d[k] as string) ?? "";
   const pick = (k: string, label: string, hint?: string) => (
-    <label>
-      {label}
+    <Field name={label} hint={hint}>
       <Combobox
         value={text(k)}
         onChange={(v) => props.set(k, v)}
         empty="Not set"
+        ariaLabel={label}
         options={(props.choices[k] ?? []).map(([value, l]) => ({ value, label: l }))}
       />
-      {hint && <span className="small">{hint}</span>}
-    </label>
+    </Field>
   );
   const docs = d.documents ?? [];
   const summary = [props.currency.split(" ")[0], [text("incoterm"), text("named_place")].filter(Boolean).join(" "), (props.choices.mode ?? []).find(([c]) => c === text("mode"))?.[1]]
@@ -1812,62 +1796,47 @@ function ImportFold(props: {
   return (
     <Fold title="Import Details" open summary={summary}>
       <p className="small">For an overseas supplier: printed on the order. Amounts on this order are in {props.currency}.</p>
-      <div className="import-grid">
-        <label>
-          Currency
+      <Fields>
+        <Field name="Currency" hint="From the supplier's ledger">
           <input value={props.currency} readOnly className="locked-field" />
-          <Hint>From the supplier's ledger</Hint>
-        </label>
+        </Field>
         {pick("incoterm", "Incoterms")}
-        <label>
-          Named Place
+        <Field name="Named Place" hint="Where the Incoterm applies">
           <input value={text("named_place")} maxLength={80} placeholder="e.g. Kolkata" onChange={(e) => props.set("named_place", e.target.value)} />
-          <Hint>Where the Incoterm applies</Hint>
-        </label>
-        {pick("mode", "Mode of Shipment")}
-        <label>
-          Port of Loading
+        </Field>
+        {pick("mode", "Mode", "The mode of shipment")}
+        <Field name="Loading Port" hint="The port of loading">
           <input value={text("port_loading")} maxLength={80} placeholder="e.g. Colombo" onChange={(e) => props.set("port_loading", e.target.value)} />
-        </label>
-        <label>
-          Port of Discharge
+        </Field>
+        <Field name="Discharge Port" hint="The port of discharge">
           <input value={text("port_discharge")} maxLength={80} placeholder="e.g. Kolkata" onChange={(e) => props.set("port_discharge", e.target.value)} />
-        </label>
-        <label>
-          Country of Origin
+        </Field>
+        <Field name="Origin" hint="The country of origin">
           <CountryPicker value={text("origin")} onChange={(v) => props.set("origin", v)} />
-        </label>
-        <label>
-          Latest Shipment Date
+        </Field>
+        <Field name="Ship By" hint="The latest shipment date">
           <input type="date" value={text("latest_shipment")} onChange={(e) => props.set("latest_shipment", e.target.value)} />
-        </label>
-        {pick("payment", "Payment Method")}
-        {pick("partial", "Partial Shipment")}
+        </Field>
+        {pick("payment", "Payment", "The payment method")}
+        {pick("partial", "Partial", "Partial shipment allowed or not")}
         {pick("transhipment", "Transhipment")}
         {pick("insurance_by", "Insurance By")}
-      </div>
-      <div className="item-fields">
-        <div>
-          <b className="fact-label">Documents Required</b>
-          <div className="checks">
-            {(props.choices.documents ?? []).map(([code, label]) => (
-              <label key={code} className="check">
-                <input
-                  type="checkbox"
-                  checked={docs.includes(code)}
-                  onChange={(e) => props.set("documents", e.target.checked ? [...docs, code] : docs.filter((x) => x !== code))}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-          <span className="small">The ticks start from the supplier's last order.</span>
-        </div>
-        <label>
-          Packing and Marking
+        <FieldTicks name="Documents" span={3} hint="The documents required. The ticks start from the supplier's last order.">
+          {(props.choices.documents ?? []).map(([code, label]) => (
+            <label key={code} className="check">
+              <input
+                type="checkbox"
+                checked={docs.includes(code)}
+                onChange={(e) => props.set("documents", e.target.checked ? [...docs, code] : docs.filter((x) => x !== code))}
+              />
+              {label}
+            </label>
+          ))}
+        </FieldTicks>
+        <Field name="Packing" span={3} top hint="Packing and marking">
           <textarea rows={3} value={text("packing")} maxLength={1000} onChange={(e) => props.set("packing", e.target.value)} />
-        </label>
-      </div>
+        </Field>
+      </Fields>
     </Fold>
   );
 }
@@ -2166,20 +2135,17 @@ function LicenceListPanel({ orderId, onClose }: { orderId: number; onClose: () =
     `/api/v1/purchase-orders/${orderId}/licence-list/pdf/?${new URLSearchParams({ to, invoice, bl, ...(download ? { download: "1" } : {}) }).toString()}`;
   return (
     <Section title="Licence Item List For The Customs Agent">
-      <div className="item-fields">
-        <label>
-          To
+      <Fields>
+        <Field name="To">
           <input value={to} maxLength={120} placeholder="The customs agent (CHA)" onChange={(e) => setTo(e.target.value)} />
-        </label>
-        <label>
-          Supplier Invoice No · Date
+        </Field>
+        <Field name="Invoice" hint="The supplier's invoice number and date">
           <input value={invoice} maxLength={120} onChange={(e) => setInvoice(e.target.value)} />
-        </label>
-        <label>
-          Bill Of Lading
+        </Field>
+        <Field name="BL No" hint="The bill of lading">
           <input value={bl} maxLength={120} onChange={(e) => setBl(e.target.value)} />
-        </label>
-      </div>
+        </Field>
+      </Fields>
       <p className="small">Printed on the list only; nothing is kept. Each line shows its advance licence, S.No and the licence balance before and after this shipment.</p>
       <div className="row">
         <button type="button" onClick={() => openTab(url(false))}>
