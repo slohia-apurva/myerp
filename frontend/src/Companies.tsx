@@ -1,3 +1,4 @@
+import { COMPANIES_CHANGED } from "./MastersMenu";
 import { FiscalYears, type FiscalYear } from "./FiscalYears";
 import { Numbering } from "./Numbering";
 import { PinInput } from "./Pin";
@@ -708,6 +709,8 @@ function CompanyForm(props: {
         ? await api<Company>(`v1/companies/${c.id}/`, body, "PATCH")
         : await api<Company>("v1/companies/", body);
       await mailbox.save();
+      // The company picker at the top right reads its list again.
+      window.dispatchEvent(new Event(COMPANIES_CHANGED));
       props.onDone(saved);
     } catch (err) {
       setError(err);

@@ -90,6 +90,8 @@ export type SignedIn = {
   permissions: string[];
   /** Admin > Migration Tools is on for this customer (platform admins switch it off after cutover). */
   migration_tools?: boolean;
+  /** The group of companies this screen works in (shown to owners in the top bar). */
+  group?: { slug: string; name: string } | null;
 };
 
 export type Session = { signed_in: false; google_client_id: string } | SignedIn;

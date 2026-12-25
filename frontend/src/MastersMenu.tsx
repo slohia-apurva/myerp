@@ -1,9 +1,14 @@
 import { Combobox } from "./Combobox";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { useReturns } from "./Refresh";
 import type { Company } from "./Companies";
 
 const KEY = "myerp.masters.company";
+
+/** Sent on `window` when a company is added or changed, so the picker at the
+ * top right reads its list again without a page reload. */
+export const COMPANIES_CHANGED = "myerp:companies-changed";
 
 /** The company last worked in (the picker at the top right), if any. */
 export function remembered(): number | null {
@@ -30,9 +35,18 @@ export function useCurrentCompany(
 ) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [chosen, setChosen] = useState<number | null>(remembered);
+  // Read again when a company is saved here or the person comes back to the
+  // tab, so a company added after the page opened shows in the picker.
+  const returns = useReturns();
+  const [changed, setChanged] = useState(0);
+  useEffect(() => {
+    const bump = () => setChanged((n) => n + 1);
+    window.addEventListener(COMPANIES_CHANGED, bump);
+    return () => window.removeEventListener(COMPANIES_CHANGED, bump);
+  }, []);
   useEffect(() => {
     if (canSeeMasters) api<Company[]>("v1/companies/").then(setCompanies);
-  }, [canSeeMasters]);
+  }, [canSeeMasters, returns, changed]);
   useEffect(() => {
     if (routeCompany) {
       setChosen(routeCompany);
