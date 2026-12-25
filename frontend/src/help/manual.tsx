@@ -5847,21 +5847,22 @@ export const MANUAL: Chapter[] = [
           <li>Click "New Manufacturing Order".</li>
           <li>
             Under "What to Make" pick the "Branch", the "Item" (only items with
-            an active BOM are listed), the "Qty" and the "Unit". "BOM Version"
-            starts on the item's ★ default version; pick another active version
+            an active BOM are listed), the "Qty" and the "Unit". "BOM" (the BOM
+            version) starts on the item's ★ default version; pick another active version
             if this batch should use it. A job work version shows "Job Work
             For", the customer named on its customer-provided items: only that
             customer's goods are counted for it.
           </li>
           <li>
             Give the "Start Date" and "Due Date", and if you like the "Sales
-            Order" it is for, "Materials From" (an area of the branch), "Goods
+            Order" it is for, "Inputs From" (the area of the branch the materials
+            come from), "Goods
             Go To", the "Supervisor" and "Notes".
           </li>
           <li>
-            "Pack Details" are copied from the item ("MRP (₹)", "USP",
+            "Pack Details" are copied from the item ("MRP ₹", "USP",
             "Batch No", "Best Before") and from the BOM version
-            ("Packing"). "Pre-Production Cleaning" starts as the company's
+            ("Packing"). "Cleaning" (the pre-production cleaning) starts as the company's
             checks plus the BOM version's "Cleaning" notes, one per line. Change
             them here for this order; the item and the BOM stay as they are.
             "Pkd Date" starts as the Start Date. "Expiry Date" is worked out as
@@ -5924,7 +5925,7 @@ export const MANUAL: Chapter[] = [
           batches chosen on the draft; the others get their bins,
           batches and packages chosen by the same rule as a sales pick list:
           earliest expiry first, then oldest received; Quarantine and Rejected
-          batches never; only from "Materials From" (else the whole branch); a
+          batches never; only from "Inputs From" (else the whole branch); a
           customer's goods only from that customer's stock. The "Pick Materials"
           box shows each material with what is "Still to Issue", what is
           "Picked" and "Picked From", with a green ✓ or a red ✕ and what is
@@ -6013,7 +6014,7 @@ export const MANUAL: Chapter[] = [
           that was not on its pick list: it is taken from free stock, so more
           can be issued a second time. A package is refused, with the reason in
           red, when it is not a material of the order, is held for another order
-          or pick list, is not in the order's "Materials From", or its batch is
+          or pick list, is not in the order's "Inputs From", or its batch is
           on hold. Issuing more than the order needs is not stopped: send back
           what is left with a Material Return.
         </p>
