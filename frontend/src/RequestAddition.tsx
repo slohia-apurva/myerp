@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api } from "./api";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { closeThisTab } from "./Create";
 import { ErrorNote } from "./ErrorNote";
@@ -48,11 +48,15 @@ export function RequestAdditionLink(props: { kind: Kind; label?: string }) {
 }
 
 const ENTRY_LABEL: Record<string, string> = {
-  hsn: "HSN Or SAC Code",
+  hsn: "HSN/SAC Code",
   gst_rate: "GST Rate (%)",
-  country: "Country Name",
+  country: "Country",
   pin: "PIN Code",
-  port: "Port Code (e.g. DEHAM, INCCU1)",
+  port: "Port Code",
+};
+const ENTRY_HINT: Record<string, string | undefined> = {
+  country: "The country's name.",
+  port: "The UN/LOCODE, e.g. DEHAM or INCCU1.",
 };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -121,43 +125,41 @@ export function RequestAdditionPage() {
       <form id="request-form" className="side-layout" onSubmit={send}>
         <div className="side-main">
           <Section title="Request" required>
-            <div className="item-fields">
-              <label>
-                <span className="req">List</span>
+            <Fields>
+              <Field name="List" required>
                 <Combobox options={REQUEST_LISTS} value={kind} onChange={(v) => v && setKind(v)} ariaLabel="List" />
-              </label>
-              <label>
-                <span className="req">{ENTRY_LABEL[kind]}</span>
+              </Field>
+              <Field name={ENTRY_LABEL[kind]} required hint={ENTRY_HINT[kind]}>
                 <input required value={entry} onChange={(e) => setEntry(e.target.value)} />
-              </label>
+              </Field>
               {(kind === "hsn" || kind === "country" || kind === "port") && (
-                <label>
-                  <span className="req">{{ hsn: "Description", country: "2-Letter Country Code", port: "Port Name" }[kind]}</span>
+                <Field
+                  name={{ hsn: "Description", country: "Code", port: "Port Name" }[kind]}
+                  required
+                  hint={kind === "country" ? "The 2-letter country code, e.g. DE." : undefined}
+                >
                   <input
                     required
                     maxLength={{ hsn: 500, country: 2, port: 100 }[kind]}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                   />
-                </label>
+                </Field>
               )}
               {kind === "pin" && (
                 <>
-                  <label>
-                    <span className="req">City</span>
+                  <Field name="City" required>
                     <input required value={city} onChange={(e) => setCity(e.target.value)} />
-                  </label>
-                  <label>
-                    <span className="req">State</span>
+                  </Field>
+                  <Field name="State" required>
                     <Combobox options={states} value={stateCode} onChange={setStateCode} required ariaLabel="State" />
-                  </label>
+                  </Field>
                 </>
               )}
-              <label>
-                Note For The MyERP Team
+              <Field name="Note to MyERP" span={3} top hint="Anything that helps the MyERP team check and add it.">
                 <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
-              </label>
-            </div>
+              </Field>
+            </Fields>
           </Section>
           <ErrorNote error={error} />
           {sent && (

@@ -170,3 +170,15 @@ def test_certification_bodies_are_a_name_list_without_duplicates(owner):
     assert made.json()["name"] == "Lacon Quality"
     again = call(owner, "post", "certification-bodies/", {"name": "lacon quality"})
     assert again.status_code == 400
+
+
+def test_batch_trace_shows_the_certificate_of_a_bought_batch(buyer, owner, organic):
+    lines = _lines(buyer, organic)
+    assert call(buyer, "post", _url(organic), _body(organic, lines)).status_code == 201
+    batch = lines[0]["batch"]
+    t = call(owner, "get", f"batches/{batch}/trace/").json()
+    assert t["needs_tc"] is True
+    assert [(c["number"], c["standard_name"], c["body_name"]) for c in t["certificates"]] == [
+        ("TC/NPOP/OCI/26-27/04127", "NPOP Organic", "OneCert International Pvt Ltd")
+    ]
+    assert t["made_from"]["materials"] == []

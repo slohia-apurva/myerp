@@ -2166,8 +2166,9 @@ export const MANUAL: Chapter[] = [
           the item form (the "GST Rates" section has one too). A new tab opens:
           pick the "List" ("HSN or SAC code", "GST rate", "Country" or "PIN
           code"), type the code or rate, the "Description" for an HSN code, the
-          "2-Letter Country Code" for a country, the "City" and "State" for a
-          PIN, and a "Note For The MyERP Team" if you like, then click "Send
+          2-letter "Code" for a country, the "City" and "State" for a PIN,
+          and a "Note to MyERP" if you like (the green "i" beside a name says
+          more), then click "Send
           Request". The same entry cannot be asked for twice while a request for
           it is open, and an entry that is already in the list is refused.
         </p>
@@ -2952,14 +2953,30 @@ export const MANUAL: Chapter[] = [
         <ul>
           <li>
             "Batch": the item, batch number, the supplier's batch number, mfg
-            date, expiry and quality status.
+            date, expiry and quality status. For an item ticked for a
+            certification that needs a Transaction Certificate (such as "NPOP
+            Organic"), "Transaction Certificate" shows the certificate that
+            covers the bought batch, with its date, standard and certification
+            body (click it to open it), or "TC pending" in red until one is
+            entered (see "Transaction Certificates").
           </li>
           <li>
             "Where It Came From": each entry that brought the batch in, with the
             date, the supplier (with their number and main contact), the
             purchase order, the purchase invoice with the supplier's bill
             number, the branch and the quantity. A customer's own goods (Stock
-            Receipt) show the customer.
+            Receipt) show the customer. A batch we made shows its Production
+            Entry with its Manufacturing Order.
+          </li>
+          <li>
+            "Made From" (a batch we made): every material issued to its
+            Manufacturing Order less what came back, with its batch (click it
+            for that batch's own trace), the quantity and its "Transaction
+            Certificate", or "TC pending" when a certified material has none
+            yet; the heading counts those pending. A material we made ourselves
+            shows its own materials just under it. An order's issues are not
+            split between its days, so every batch of one order shows all of
+            the order's materials.
           </li>
           <li>
             "Where It Is Now": each bin or area that holds it, with the branch,
@@ -2987,9 +3004,8 @@ export const MANUAL: Chapter[] = [
         </ul>
         <p>
           A cancelled entry is left out of the three lists, as it moved nothing.
-          When the Material Issue and Production Entry screens are in use, a
-          batch we make will show the batches it was made from, and a batch
-          issued to production the batches made from it.
+          A batch issued to production shows the Material Issue under "Where
+          It Went".
         </p>
         <h3>Print or keep a copy</h3>
         <p>
@@ -7919,7 +7935,7 @@ export const MANUAL: Chapter[] = [
             ["Print With", '"Every export invoice", "When the customer asks" (ticked on the customer), "When factory stuffed", "When a line is under a licence" or "For chosen countries".'],
             ["Countries", 'For "For chosen countries": one country a line, as the customer\'s country is written.'],
             ["Text", "The wording, with blanks."],
-            ["Items Table Shows", 'None, or the invoice lines with HS code and quantity, with or without batches. Put {items_table} where it goes; without it the table follows the text.'],
+            ["Items Table", 'What the items table shows: none, or the invoice lines with HS code and quantity, with or without batches. Put {items_table} where it goes; without it the table follows the text.'],
             ["Signed By", "The person who prints it, or the name left blank to sign by hand."],
             ["Copies", "How many copies print (1 to 10)."],
           ]}
@@ -7953,16 +7969,17 @@ export const MANUAL: Chapter[] = [
           <li>
             "+ New Licence" opens the form. Type it in from the DGFT copy:
             "Licence No" (the 10 digits), "Licence Date", "Issued By", "File
-            No", "Amendment No" (the last amendment sheet applied), "Port Of
-            Registration" (the port code bills of entry under it are filed at,
-            as INCCU1), "Type Of Norm" ("No Norms / Self Declaration", "SION"
+            No", "Amendment" (the number of the last amendment sheet applied),
+            "Port" (the port of registration, whose code bills of entry under it
+            are filed at, such as INCCU1), "Norm Type" ("No Norms / Self Declaration", "SION"
             with its "SION No", or "Ad-hoc Norms"), "Currency", "Export Rate"
             and "Import Rate" (the licence's foreign exchange rates), "Bond /
-            Bank Guarantee" and "Duty Saved Limit ₹" if the licence gives one.
+            BG" (bond or bank guarantee) and "Duty Limit ₹" if the licence gives one.
             Once "Duty Saved ₹" is typed on the import lines, the limit is their
-            total. "Import Valid Till" fills in 12 months from the licence date
-            and "Export Obligation Till" 18 months; change them if the licence
-            says otherwise.
+            total. "Imports Till" fills in 12 months from the licence date
+            and "Export By" (the end of the export obligation) 18 months; change
+            them if the licence says otherwise. A green "i" beside a name gives
+            its full meaning.
           </li>
           <li>
             "Export Obligation" (it comes first, so its S.Nos are there to
@@ -8021,8 +8038,9 @@ export const MANUAL: Chapter[] = [
             "Date", "What" it moves, "DGFT Letter" and "New Date". The licence
             then works with the new date, and keeps the date as issued. When the
             exports are done, set "Status" to "Closing Applied" with the date
-            the closing (EODC) was applied for, and to "Closed" with the date of
-            the closing letter. "Lapsed" is for a licence whose exports were not
+            the closing (EODC) was applied for ("Applied On"), and to "Closed"
+            with the date ("Closed On") and number ("Letter No") of the closing
+            letter. "Lapsed" is for a licence whose exports were not
             made in time. Attach the licence copy, the bond and DGFT letters in
             "Attachments".
           </li>
@@ -8076,18 +8094,18 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             "+ New Licence" (Owners): type the "Licence No" (10 digits),
-            "Licence Date", "Issued By", "File No", "Port Of Registration",
-            "Customs Registration" and "Customs Notification" from the DGFT
-            copy. "Import Valid Till" fills in at 24 months and "Obligation
-            Ends" at 6 years from the licence date; change them if the licence
-            says otherwise. Type the "Average Exports To Keep ₹" (the annual
-            average), the "FOB On Licence" and where the machines are to be
-            installed.
+            "Licence Date", "Issued By", "File No", "Port" (of registration),
+            "Customs" (the customs registration) and "Notification" (the customs
+            notification) from the DGFT copy. "Imports Till" fills in at 24
+            months, "Years" at 6 and "Ends On" at 6 years from the licence date;
+            change them if the licence says otherwise. Type the "Average ₹"
+            (the annual average exports to keep), the "FOB" on the licence and,
+            under "Install At", where the machines are to be installed.
           </li>
           <li>
             "Capital Goods Allowed": each machine on the licence by its S.No,
             with its HSN, "Qty Allowed" and "Duty Saved On Licence ₹". Their
-            total is the "Duty Saved On Licence ₹" above.
+            total is the "Saved ₹" above.
           </li>
           <li>
             "Products That Count": each export product on the licence by its
@@ -8140,7 +8158,7 @@ export const MANUAL: Chapter[] = [
           <li>
             "Extensions and Closing": "+ Add Extension" records a DGFT letter
             that moves "Import Valid Till", the end of Block 1 or the end of the
-            obligation. "Block 1 Report On" is the online report after year 4.
+            obligation. "Report On" is the date of the Block 1 online report after year 4.
             Set "Status" to "Closing Applied" (EODC, within 3 months of the end)
             or "Closed" with the letter. A licence is never deleted.
           </li>
@@ -8324,6 +8342,11 @@ export const MANUAL: Chapter[] = [
           <li>
             On the batch's page in "Masters", "Batches": a "Transaction
             Certificates" box with the number, date, standard, body and qty.
+          </li>
+          <li>
+            In "Batch Trace": under "Batch" for a bought batch, and in "Made
+            From" for a batch we made, against each certified material it was
+            made from ("TC pending" when one has not come yet).
           </li>
           <li>
             In the "Connections" box of each purchase invoice it covers, under
@@ -9111,10 +9134,11 @@ export const MANUAL: Chapter[] = [
         <ol>
           <li>Click "New sales order".</li>
           <li>
-            "Customer and Dates" has two columns: on the left "Customer",
-            "Salesman", "Transporter", "Customer's PO No" and "Customer's PO
-            Date"; on the right "Order Date", "Delivery Date", "Credit Term" and
-            "Despatch From".
+            "Customer and Dates" has the "Customer" in a wide box with
+            "Salesman", "Transporter", "Credit Term" and "Despatch" under it,
+            and the dates on the right: "Order Date", "Delivery Date", "PO No"
+            and "PO Date" (the customer's purchase order). A green "i" beside a
+            name says more.
           </li>
           <li>
             Pick the "Customer". The line under it
@@ -9128,10 +9152,11 @@ export const MANUAL: Chapter[] = [
           <li>
             Fill in the "Order Date" and the "Delivery Date" (the date the
             customer wants the goods by; an order cannot be saved without it),
-            and if you like the "Customer's PO No" and "Customer's PO Date".
+            and if you like the customer's "PO No" and "PO Date".
           </li>
           <li>
-            Pick "Despatch From": a branch, or one area of a branch (shown as
+            Pick "Despatch" (where the goods go from: "Despatch From" on the
+            list and the print): a branch, or one area of a branch (shown as
             "Branch › Area", with how many racks it has). With an area picked,
             stock is counted only in that area and the racks and bins in it;
             with a branch, in the whole branch. Branches that keep no stock are
@@ -9193,8 +9218,8 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Under "Terms and Notes" the customer's own set of sales terms (else
-            the company's default) fills in; change the text if needed. The
-            "Internal Note" is not printed. Add files under "Attachments".
+            the company's default) fills in under "Terms Set" and "Terms";
+            change the text if needed. The "Note" is internal and not printed. Add files under "Attachments".
           </li>
           <li>
             Click "Save" to keep a draft (the page stays open) or "Submit" to

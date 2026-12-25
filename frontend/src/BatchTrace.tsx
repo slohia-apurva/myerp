@@ -6,6 +6,7 @@ import { ErrorNote } from "./ErrorNote";
 import { readTables, usePrintMenu } from "./Exchange";
 import { Fold, openTab, SidePanel, SideRows } from "./Master";
 import { showDate } from "./Batches";
+import { BatchLink } from "./BatchLink";
 
 /** Batch Trace: where one batch came from, where it is now and where it went, for recall
  * and audits (Sidharth, 2026-11-25, preview mockups/batch-trace/1-batch-trace-preview.png).
@@ -63,7 +64,36 @@ type Move = {
   qty: string;
   balance: string;
 };
+/** A Transaction Certificate covering a batch (organic goods bought). */
+type Tc = {
+  id: number;
+  company: number;
+  number: string;
+  tc_date: string;
+  standard_name: string;
+  body_name: string;
+  supplier_name: string;
+  qty: string;
+  unit_name: string;
+  invoice_number: string;
+};
+type Material = {
+  item: number;
+  item_name: string;
+  item_number: string;
+  batch: number | null;
+  batch_number: string;
+  qty: string;
+  unit: string;
+  level: number;
+  made: boolean;
+  needs_tc: boolean;
+  certificates: Tc[];
+};
 type Trace = {
+  certificates: Tc[];
+  needs_tc: boolean;
+  made_from: { orders: Ref[]; materials: Material[]; tc_pending: number };
   batch: {
     id: number;
     number: string;
@@ -163,6 +193,39 @@ function What({ row }: { row: Row }) {
   );
 }
 
+/** "TC/NPOP/… dt 12 Dec 2026", opening the certificate. */
+function TcLink({ tc }: { tc: Tc }) {
+  const href = `#/companies/${tc.company}/transaction-certificates?view=${tc.id}`;
+  return (
+    <a
+      href={href}
+      title={`Open Transaction Certificate ${tc.number}`}
+      onClick={(e) => {
+        if (e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        openTab(href);
+      }}
+    >
+      {tc.number}
+    </a>
+  );
+}
+
+/** The certificates of a batch, one per line, or "TC pending" when one is needed. */
+function Tcs({ tcs, needed }: { tcs: Tc[]; needed: boolean }) {
+  if (!tcs.length) return needed ? <span className="warn">TC pending</span> : <>—</>;
+  return (
+    <>
+      {tcs.map((c, i) => (
+        <div key={`${c.id}-${i}`}>
+          <TcLink tc={c} />
+          <span className="small">{[`dt ${showDate(c.tc_date)}`, c.standard_name, c.body_name].filter(Boolean).join(" · ")}</span>
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function BatchTracePage({ id }: { id: number }) {
   const [t, setT] = useState<Trace | null>(null);
   const [error, setError] = useState<unknown>("");
@@ -206,6 +269,8 @@ export function BatchTracePage({ id }: { id: number }) {
       window.location.hash = `#/batches?open=${b.id}`;
     });
   const bal = t.balance;
+  const mf = t.made_from;
+  const made = mf.orders.length > 0;
   const n = (v: string) => `${qty(v)} ${t.unit}`.trim();
   return (
     <section className="page batch-trace">
@@ -254,6 +319,14 @@ export function BatchTracePage({ id }: { id: number }) {
                     <dd>{v}</dd>
                   </div>
                 ))}
+              {(t.certificates.length > 0 || (t.needs_tc && !made)) && (
+                <div>
+                  <dt>Transaction Certificate</dt>
+                  <dd>
+                    <Tcs tcs={t.certificates} needed={t.needs_tc} />
+                  </dd>
+                </div>
+              )}
             </dl>
           </Fold>
 
@@ -306,11 +379,57 @@ export function BatchTracePage({ id }: { id: number }) {
             ) : (
               <p className="small">No entry has brought this batch in yet.</p>
             )}
-            <p className="small no-print">
-              A batch we make ourselves will show its Production Entry and Manufacturing Order here, with the batches it was made from, once those entries are
-              in use.
-            </p>
           </Fold>
+
+          {made && (
+            <Fold
+              title="Made From"
+              open
+              summary={[
+                `${mf.materials.length} ${mf.materials.length === 1 ? "material" : "materials"}`,
+                mf.tc_pending ? `${mf.tc_pending} TC pending` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            >
+              <p className="small">
+                Issued to {mf.orders.map((o, i) => (
+                  <span key={o.id}>
+                    {i > 0 && ", "}
+                    <EntryLink r={o} />
+                  </span>
+                ))}{" "}
+                less what came back. A material we made ourselves shows its own materials under it.
+              </p>
+              <div className="table-scroll">
+                <table className="grid trace-table" data-title="Made From">
+                  <thead>
+                    <tr>
+                      <th>Material</th>
+                      <th>Batch</th>
+                      <th className="num">Qty</th>
+                      <th>Transaction Certificate</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {mf.materials.map((m, i) => (
+                      <tr key={`${m.item}-${m.batch}-${i}`}>
+                        <td style={m.level > 1 ? { paddingLeft: `${(m.level - 1) * 1.5}em` } : undefined}>
+                          {m.item_name}
+                          <span className="small">{m.item_number}</span>
+                        </td>
+                        <td>{m.batch ? <BatchLink id={m.batch} number={m.batch_number} /> : "—"}</td>
+                        <td className="num">
+                          {qty(m.qty)} {m.unit}
+                        </td>
+                        <td>{m.made ? <span className="small">Made by us, see below</span> : <Tcs tcs={m.certificates} needed={m.needs_tc} />}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Fold>
+          )}
 
           <Fold
             title="Where It Is Now"
