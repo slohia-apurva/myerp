@@ -7953,16 +7953,17 @@ export const MANUAL: Chapter[] = [
           <li>
             "+ New Licence" opens the form. Type it in from the DGFT copy:
             "Licence No" (the 10 digits), "Licence Date", "Issued By", "File
-            No", "Amendment No" (the last amendment sheet applied), "Port Of
-            Registration" (the port code bills of entry under it are filed at,
-            as INCCU1), "Type Of Norm" ("No Norms / Self Declaration", "SION"
+            No", "Amendment" (the number of the last amendment sheet applied),
+            "Port" (the port of registration, whose code bills of entry under it
+            are filed at, such as INCCU1), "Norm Type" ("No Norms / Self Declaration", "SION"
             with its "SION No", or "Ad-hoc Norms"), "Currency", "Export Rate"
             and "Import Rate" (the licence's foreign exchange rates), "Bond /
-            Bank Guarantee" and "Duty Saved Limit ₹" if the licence gives one.
+            BG" (bond or bank guarantee) and "Duty Limit ₹" if the licence gives one.
             Once "Duty Saved ₹" is typed on the import lines, the limit is their
-            total. "Import Valid Till" fills in 12 months from the licence date
-            and "Export Obligation Till" 18 months; change them if the licence
-            says otherwise.
+            total. "Imports Till" fills in 12 months from the licence date
+            and "Export By" (the end of the export obligation) 18 months; change
+            them if the licence says otherwise. A green "i" beside a name gives
+            its full meaning.
           </li>
           <li>
             "Export Obligation" (it comes first, so its S.Nos are there to
@@ -8021,8 +8022,9 @@ export const MANUAL: Chapter[] = [
             "Date", "What" it moves, "DGFT Letter" and "New Date". The licence
             then works with the new date, and keeps the date as issued. When the
             exports are done, set "Status" to "Closing Applied" with the date
-            the closing (EODC) was applied for, and to "Closed" with the date of
-            the closing letter. "Lapsed" is for a licence whose exports were not
+            the closing (EODC) was applied for ("Applied On"), and to "Closed"
+            with the date ("Closed On") and number ("Letter No") of the closing
+            letter. "Lapsed" is for a licence whose exports were not
             made in time. Attach the licence copy, the bond and DGFT letters in
             "Attachments".
           </li>
@@ -8076,18 +8078,18 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             "+ New Licence" (Owners): type the "Licence No" (10 digits),
-            "Licence Date", "Issued By", "File No", "Port Of Registration",
-            "Customs Registration" and "Customs Notification" from the DGFT
-            copy. "Import Valid Till" fills in at 24 months and "Obligation
-            Ends" at 6 years from the licence date; change them if the licence
-            says otherwise. Type the "Average Exports To Keep ₹" (the annual
-            average), the "FOB On Licence" and where the machines are to be
-            installed.
+            "Licence Date", "Issued By", "File No", "Port" (of registration),
+            "Customs" (the customs registration) and "Notification" (the customs
+            notification) from the DGFT copy. "Imports Till" fills in at 24
+            months, "Years" at 6 and "Ends On" at 6 years from the licence date;
+            change them if the licence says otherwise. Type the "Average ₹"
+            (the annual average exports to keep), the "FOB" on the licence and,
+            under "Install At", where the machines are to be installed.
           </li>
           <li>
             "Capital Goods Allowed": each machine on the licence by its S.No,
             with its HSN, "Qty Allowed" and "Duty Saved On Licence ₹". Their
-            total is the "Duty Saved On Licence ₹" above.
+            total is the "Saved ₹" above.
           </li>
           <li>
             "Products That Count": each export product on the licence by its
@@ -8140,7 +8142,7 @@ export const MANUAL: Chapter[] = [
           <li>
             "Extensions and Closing": "+ Add Extension" records a DGFT letter
             that moves "Import Valid Till", the end of Block 1 or the end of the
-            obligation. "Block 1 Report On" is the online report after year 4.
+            obligation. "Report On" is the date of the Block 1 online report after year 4.
             Set "Status" to "Closing Applied" (EODC, within 3 months of the end)
             or "Closed" with the letter. A licence is never deleted.
           </li>
