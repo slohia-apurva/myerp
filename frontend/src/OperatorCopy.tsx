@@ -15,7 +15,10 @@ type Pick = {
   batch_number: string;
   package_number: string;
   qty: string;
+  tc?: string;
 };
+/** A batch already sent to the floor, with its Transaction Certificate line. */
+type Sent = { batch: number; batch_number: string; qty: string; tc: string };
 type Line = {
   item: number;
   item_name: string;
@@ -27,6 +30,7 @@ type Line = {
   issued?: string;
   stock_unit_name?: string;
   picks?: Pick[];
+  sent_batches?: Sent[];
 };
 type Order = {
   number: string;
@@ -77,22 +81,41 @@ const dmy = (iso: string | null) =>
 const num = (v: string) =>
   Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 });
 
-/** Packages of each "Packing" bundled: "PK-000870 to PK-000872" when the run is unbroken. */
-function picksText(picks: Pick[]): string {
-  const byBin = new Map<string, string[]>();
+/** Packages of each bin and batch bundled: "PK-000870 to PK-000872" when the run is unbroken,
+ * one group per line, with the batch's Transaction Certificate ("TC … dt …" or "TC pending")
+ * under it for certified (organic) materials. */
+function PicksText({ picks }: { picks: Pick[] }) {
+  const byBin = new Map<string, { bags: string[]; tc: string }>();
   for (const p of picks) {
     const key = [p.location_name, p.batch_number].filter(Boolean).join(" · ");
-    byBin.set(key, [
-      ...(byBin.get(key) ?? []),
-      p.package_number || `${p.qty} loose`,
-    ]);
+    const g = byBin.get(key) ?? { bags: [], tc: p.tc ?? "" };
+    g.bags.push(p.package_number || `${p.qty} loose`);
+    byBin.set(key, g);
   }
-  return [...byBin.entries()]
-    .map(
-      ([where, bags]) =>
-        `${where} · ${bags.length > 3 ? `${bags[0]} to ${bags[bags.length - 1]} (${bags.length})` : bags.join(", ")}`,
-    )
-    .join("; ");
+  return (
+    <>
+      {[...byBin.entries()].map(([where, { bags, tc }]) => (
+        <div key={where}>
+          {where} · {bags.length > 3 ? `${bags[0]} to ${bags[bags.length - 1]} (${bags.length})` : bags.join(", ")}
+          {tc && <div className="op-small">{tc}</div>}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Batches already sent: "Batch GTE-DJ-2611 · 42.5", each with its TC line. */
+function SentText({ sent, unit }: { sent: Sent[]; unit: string }) {
+  return (
+    <>
+      {sent.map((b) => (
+        <div key={b.batch}>
+          Sent: {b.batch_number} · {num(b.qty)} {unit}
+          {b.tc && <div className="op-small">{b.tc}</div>}
+        </div>
+      ))}
+    </>
+  );
 }
 
 /** What is still to come from the store: needed less what Material Issues sent (net of returns). */
@@ -383,7 +406,7 @@ export function OperatorCopy({ id }: { id: number }) {
               </th>
               <th className="op-num">Sent To Floor</th>
               <th className="op-num">Still To Send</th>
-              <th>Bin · Package (pick list, still to send)</th>
+              <th>Bin · Batch · Package (pick list, still to send; batches sent)</th>
             </tr>
           </thead>
           <tbody>
@@ -405,7 +428,10 @@ export function OperatorCopy({ id }: { id: number }) {
                 <td className="op-num">
                   {left(l) > 0 ? `${num(String(left(l)))} ${l.unit_name}` : "—"}
                 </td>
-                <td>{picksText(l.picks ?? [])}</td>
+                <td>
+                  <PicksText picks={l.picks ?? []} />
+                  <SentText sent={l.sent_batches ?? []} unit={l.stock_unit_name ?? ""} />
+                </td>
               </tr>
             ))}
           </tbody>

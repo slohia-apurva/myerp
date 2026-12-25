@@ -1380,13 +1380,16 @@ def _pdf(request, e, kind: str, data: dict, title: str, sign: tuple[str, str]):
         ]
         if x
     )
+    from buying.certificates import tc_lines
+
+    tcs = tc_lines({r["batch"] for r in data["rows"]})
     rows = [
         [
             str(r["position"]),
             r["package_number"] or r.get("made_package_number") or "Loose",
             r["item_name"],
             r["location_name"],
-            r["batch_number"],
+            "\n".join(x for x in (r["batch_number"], tcs.get(r["batch"], "")) if x),
             f"{r['qty']} {r['unit_name']}",
             "" if not done or r["customer_goods"] else r["cost"],
         ]

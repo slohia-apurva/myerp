@@ -639,6 +639,36 @@ def needing_items(item_ids) -> set[int]:
     )
 
 
+def tc_lines(batch_ids, companies=None) -> dict[int, str]:
+    """The line printed under a batch on shop-floor prints (Sidharth, 2026-12-24,
+    preview mockups/transaction-certificates/2): "TC <number> dt <date>" for
+    each certificate, or "TC pending" when its item needs one and has none.
+    Batches of items that need no certificate are left out. Batches are shared
+    by the group, so a print looks in every company unless told otherwise."""
+    from core.models import Company
+
+    ids = {b for b in batch_ids if b}
+    if not ids:
+        return {}
+    if companies is None:
+        companies = Company.objects.all()
+    items = dict(Batch.objects.filter(pk__in=ids).values_list("pk", "item_id"))
+    needs = needing_items(set(items.values()))
+    certs = by_batch(ids, companies)
+    out = {}
+    for b in ids:
+        seen, texts = set(), []
+        for c in certs.get(b, []):
+            if c["id"] not in seen:
+                seen.add(c["id"])
+                texts.append(f"TC {c['number']} dt {c['tc_date'].strftime('%d-%m-%Y')}")
+        if texts:
+            out[b] = "; ".join(texts)
+        elif items.get(b) in needs:
+            out[b] = "TC pending"
+    return out
+
+
 def of_batch(user, batch) -> list[dict]:
     """The certificates that cover a batch, in the companies the person may see."""
     if not user.can(VIEW):

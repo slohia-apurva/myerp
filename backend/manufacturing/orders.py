@@ -536,12 +536,33 @@ def _with_picks(mo: MO, lines: list[dict]) -> None:
     rows = picks.rows_out(mo) if holds else {}
     want = picks.needs(mo) if holds else {}
     items = {i.pk: i for i in Item.objects.filter(pk__in=[ln["item"] for ln in lines])}
+    # Batches already sent to the floor (issued less returned), and the
+    # Transaction Certificate line under each batch on the Operator Copy.
+    from buying.certificates import tc_lines
+    from manufacturing.issues import out_now
+
+    net: dict[tuple, Decimal] = {}
+    for (i, _b, _p), x in out_now(mo).items():
+        if x["batch"] is not None:
+            k = (i, x["batch"].pk, x["batch"].number)
+            net[k] = net.get(k, ZERO) + x["qty"]
+    tcs = tc_lines({k[1] for k in net} | {p["batch"] for ps in rows.values() for p in ps})
+    sent: dict[int, list[dict]] = {}
+    for (i, b, number), q in sorted(net.items(), key=lambda kv: kv[0][2]):
+        if q > 0:
+            sent.setdefault(i, []).append(
+                {"batch": b, "batch_number": number, "qty": _plain(q), "tc": tcs.get(b, "")}
+            )
+    for ps in rows.values():
+        for p in ps:
+            p["tc"] = tcs.get(p["batch"], "")
     for ln in lines:
         item = items[ln["item"]]
         mine = rows.pop(ln["item"], [])
         got = sum((Decimal(p["qty"]) for p in mine), ZERO)
         need = want.get(ln["item"], (None, ZERO))[1]
         ln["picks"] = mine
+        ln["sent_batches"] = sent.get(ln["item"], [])
         ln["stock_unit_name"] = _short(item.stock_unit)
         ln["factor"] = _plain(factor(item, ln["unit"]) or Decimal(1))
         ln["picked_stock"] = _plain(got)
