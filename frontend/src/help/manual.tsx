@@ -6019,7 +6019,10 @@ export const MANUAL: Chapter[] = [
           what is left with a Material Return.
         </p>
         <p>
-          "Issued To" starts with the order's supervisor. The "Pick List Check"
+          The "Details" box shows the "MO" (the Manufacturing Order, with the
+          area its inputs come from), the "Issue Date" ("Return Date" on a
+          return), "Issued To" ("Returned By") and "Notes". "Issued To" starts
+          with the order's supervisor. The "Pick List Check"
           box at the right shows, for the whole order with this issue, each
           material's "Needed" and "Issued", with "✓", "+ over" or "to go".
           "Issues On This Order" lists the earlier ones.
