@@ -7588,11 +7588,12 @@ export const MANUAL: Chapter[] = [
         </p>
         <ul>
           <li>
-            "Return Details": pick the "Goods Receipt" (the supplier comes from
-            it), the "Return Date", the "Reason" ("Damaged in transit", "Short
+            "Return Details": pick the "Receipt" (the goods receipt; the supplier
+            comes from it), the "Return Date", the "Reason" ("Damaged in transit", "Short
             supplied", "Quality rejected", "Wrong item" or "Other"), and how the
             goods go back: "Transporter" ("By Supplier" when the supplier
-            collects), "Vehicle No", "LR / Docket No" and "E-way Bill No".
+            collects), "Vehicle No", "LR No" (the LR or docket number) and "E-way Bill".
+            The "Note" under "Notes" is only for your own people.
           </li>
           <li>
             "Items Going Back" lists every line of the receipt, one row for each
