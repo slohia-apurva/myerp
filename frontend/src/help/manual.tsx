@@ -7704,21 +7704,21 @@ export const MANUAL: Chapter[] = [
         </p>
         <ul>
           <li>
-            "Bill of Entry": type the "Bill of Entry No", "Bill of Entry Date"
-            and "Port Code" (INCCU1 for Kolkata sea, say) as printed on it. The
+            "Bill of Entry": type the "BE No", "BE Date" (bill of entry number
+            and date) and "Port Code" (INCCU1 for Kolkata sea, say) as printed on it. The
             same number of the same port cannot be entered twice. "Type" is
             "Home Consumption" for goods cleared straight out, or "Into-Bond
             (Warehousing)" for goods kept in a customs bonded warehouse (see
-            below). "Customs Exchange Rate" is the rupees per unit of the
+            below). "Rate" is the customs exchange rate: the rupees per unit of the
             supplier's currency printed on the bill of entry; it is only used
             for the assessable value, not for the supplier's bill.
           </li>
           <li>
-            "Duty Paid By": "Us, by ICEGATE challan" credits "Customs Duty
+            "Paid By" (who paid the duty): "Us, by ICEGATE challan" credits "Customs Duty
             Payable" (made automatically under Duties &amp; Taxes) until the
             challan payment is entered; "Our CHA" asks for the CHA's ledger,
-            which is credited instead, so the CHA's bill settles it. "Duty
-            Challan No" and "Duty Paid On" are the ICEGATE challan the duty was
+            which is credited instead, so the CHA's bill settles it. "Challan
+            No" and "Paid On" are the ICEGATE challan the duty was
             paid by, from "Payment Details" on the bill of entry (for reference;
             leave them blank if you don't have them).
           </li>
@@ -7734,11 +7734,11 @@ export const MANUAL: Chapter[] = [
             freight, insurance and misc charges, times the customs rate, shared
             over the lines by value; correct it to the bill of entry if it
             differs. Copy them from the "Valuation" part of the bill of entry:
-            "Freight %" or "Freight (USD)" as printed under "2.FREIGHT" (on FOB
+            "Freight %" or "Freight USD" as printed under "2.FREIGHT" (on FOB
             terms customs take 20% when the actual freight is not known),
-            "Insurance %" or "Insurance (USD)" under "3.INSURANCE" (1.125% when
+            "Ins. %" or "Ins. USD" (insurance) under "3.INSURANCE" (1.125% when
             not known; a % is of the invoice value and misc charges), and "Misc
-            Charges (USD)" under "13.MISC CHARGE", which is added to the invoice
+            USD" (misc charges) under "13.MISC CHARGE", which is added to the invoice
             value. Fill only one of the % and the amount. Each duty is worked
             out to 10 paise. As on the bill of entry, "Total Duty ₹" on each
             line and "Total Duty (paid to customs)" under "Totals" include IGST
@@ -7816,9 +7816,9 @@ export const MANUAL: Chapter[] = [
           <li>
             "Create ▾", then "Bill of Entry", on that receipt opens an
             "Into-Bond (Warehousing)" bill of entry. Type its number, date,
-            port, "Bonded Warehouse" (its code and name) and "Customs Exchange
-            Rate", which fixes the assessable value of all the goods.
-            "Warehousing Period Ends" is one year from the bill of entry date
+            port, "Bond Store" (the bonded warehouse's code and name) and
+            "Rate", which fixes the assessable value of all the goods.
+            "Bond Ends" (the end of the warehousing period) is one year from the bill of entry date
             unless you change it. Type the duty rates and amounts as customs
             assessed them in advance ("Inv. Gross Total" on the bill of entry):
             they show under "Duty Assessed in Advance" for reference only, are
@@ -7835,7 +7835,7 @@ export const MANUAL: Chapter[] = [
             Clear" and "Move To" (the bin or area the goods go to), and the duty
             rates on that date. "Assessable ₹" is that quantity's share of the
             into-bond value; the bill that clears the last of it takes whatever
-            is left, so the paise add up. "Duty Paid By" works as above.
+            is left, so the paise add up. "Paid By" works as above.
           </li>
           <li>
             Submitting an ex-bond bill moves the goods from "In Customs Bond"
