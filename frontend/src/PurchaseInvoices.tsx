@@ -9,7 +9,7 @@ import { BatchesLine } from "./BatchLink";
 import { DocSide, keptDraft } from "./Attachments";
 import { BillCheckBox, BillCheckPopup, billCheckOf } from "./BillCheck";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { longDate, money } from "./Companies";
@@ -29,7 +29,6 @@ import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
 import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry > Purchase > Purchase Invoice (Sidharth, 2026-11-15, preview 67): the supplier's
  * bill, entered against goods receipts. Submit clears "Goods Received but Bills not
@@ -697,10 +696,8 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
           <HoldBanner companyId={companyId} {...hold} entry="purchase invoice" />
           <ErrorNote error={error} />
           <Fold title="Supplier's Bill" open required>
-            <div className="item-fields">
-              <BillTypePicker companyId={companyId} direct={false} locked={!!draftId || !!from} />
-              <label>
-                <span className="req">Supplier</span>
+            <Fields>
+              <Field name="Supplier" required span={2}>
                 <Combobox create={canAddMasters() ? ledgerPartyCreatable("supplier", companyId, () => undefined) : undefined}
                   required
                   value={supplier}
@@ -711,17 +708,15 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
                     label: s.name,
                   }))}
                 />
-              </label>
-              <label>
-                <span className="req">Supplier Invoice No</span>
+              </Field>
+              <BillTypePicker companyId={companyId} direct={false} locked={!!draftId || !!from} />
+              <Field name="Bill No" required hint="The supplier's invoice number">
                 <input value={billNo} maxLength={40} onChange={(e) => setBillNo(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Supplier Invoice Date</span>
+              </Field>
+              <Field name="Bill Date" required hint="The date on the supplier's invoice">
                 <input type="date" value={billDate} onChange={(e) => changeBillDate(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Posting Date</span>
+              </Field>
+              <Field name="Post Date" required hint="Posting date: the month the entries and GST credit go into; starts as the bill date">
                 <input
                   type="date"
                   value={postingDate}
@@ -730,49 +725,41 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
                     setPostingTouched(true);
                   }}
                 />
-                <Hint>The month the entries and GST credit go into; starts as the bill date</Hint>
-              </label>
-              <label>
-                <span className="req">Branch</span>
+              </Field>
+              <Field name="Branch" required>
                 <Combobox create={canAddMasters() ? creatable("branch", `companies/${companyId}/branches`, () => undefined) : undefined} required value={branch} onChange={setBranch} options={(setup?.branches ?? []).map((b) => ({ value: String(b.id), label: b.name }))} />
-              </label>
-              <label>
-                Credit Term
+              </Field>
+              <Field name="Credit Term" hint="Due dates count from the supplier's invoice date">
                 <Combobox create={canAddMasters() ? creatable("credit_term", "credit-terms", () => undefined) : undefined} value={term} onChange={setTerm} empty="Due on the bill date" options={terms.map((t) => ({ value: String(t.id), label: t.name }))} />
-                <Hint>Due dates count from the supplier's invoice date</Hint>
-              </label>
-              <label>
-                <span className="req">Supplier's Bill Total {cur}</span>
-                <input inputMode="decimal" value={billTotal} onChange={(e) => setBillTotal(e.target.value)} placeholder="The grand total printed on the bill" />
-                {billTotal !== "" && (
-                  <span className={matches ? "small ok-note" : "small bad-note"}>
-                    {matches ? "✓ Matches our total" : `Our total is ${cur}${money(String(ours))}; difference ${cur}${money(String(r2(num(billTotal) - ours)))}`}
-                  </span>
-                )}
-                {imp && <span className="small">In the supplier's currency, as printed on the bill</span>}
-              </label>
+              </Field>
+              <Field
+                name={`Bill Total ${cur}`}
+                required
+                hint={imp ? "The grand total printed on the bill, in the supplier's currency" : "The grand total printed on the bill"}
+                note={
+                  billTotal !== "" && (
+                    <span className={matches ? "small ok-note" : "small bad-note"}>
+                      {matches ? "✓ Matches our total" : `Our total is ${cur}${money(String(ours))}; difference ${cur}${money(String(r2(num(billTotal) - ours)))}`}
+                    </span>
+                  )
+                }
+              >
+                <input inputMode="decimal" value={billTotal} onChange={(e) => setBillTotal(e.target.value)} />
+              </Field>
               {imp && (
                 <>
-                  <label>
-                    Currency
+                  <Field name="Currency" hint="From the goods receipt; it cannot be changed">
                     <input value={currency} readOnly aria-readonly />
-                    <Hint>From the goods receipt; it cannot be changed</Hint>
-                  </label>
-                  <label>
-                    <span className="req">Exchange Rate</span>
+                  </Field>
+                  <Field name="Rate" required hint={`Rupees per ${currency}. Starts at the receipt's rate; change it if you book at another rate`}>
                     <input inputMode="decimal" value={xr} onChange={(e) => setXr(e.target.value)} placeholder={`Rupees per ${currency}`} />
-                    <span className="small">Rupees per {currency}. Starts at the receipt's rate; change it if you book at another rate</span>
-                  </label>
-                  <label>
-                    Bill in Rupees
+                  </Field>
+                  <Field name="Bill ₹" hint="The supplier is credited with this. No GST: import IGST and duty are paid on the bill of entry" note={num(xr) ? <span className="small">{`${currency} ${money(String(ours))} × ${Number(xr)}`}</span> : undefined}>
                     <input value={num(xr) ? `₹${money(String(inr(ours)))}` : ""} readOnly aria-readonly />
-                    <span className="small">
-                      {num(xr) ? `${currency} ${money(String(ours))} × ${Number(xr)}. ` : ""}The supplier is credited with this. No GST: import IGST and duty are paid on the bill of entry
-                    </span>
-                  </label>
+                  </Field>
                 </>
               )}
-            </div>
+            </Fields>
             {supplier && (
               <p>
                 <button type="button" className="secondary" onClick={getItems}>
@@ -927,7 +914,11 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
           {saved && <TdsBox<Invoice> billId={saved.id} tds={saved.tds} total={saved.total} draft onChanged={setSaved} />}
           {saved && <EntriesBox entries={saved.entries ?? []} dues={saved.dues ?? []} draft currency={saved.currency} />}
           <Fold title="Notes" open={!!notes}>
-            <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Notes" />
+            <Fields>
+              <Field name="Note" span={3} top hint="Only for our own people">
+                <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </Field>
+            </Fields>
           </Fold>
         </div>
         <DocSide type="purchase_invoice" id={draftId} onChange={() => setFiles((n) => n + 1)} />

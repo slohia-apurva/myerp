@@ -7178,8 +7178,8 @@ export const MANUAL: Chapter[] = [
         </p>
         <ul>
           <li>
-            "Supplier's Bill": the "Supplier Invoice No" and "Supplier Invoice
-            Date" as printed on the bill, and the "Posting Date", which starts
+            "Supplier's Bill": the "Bill No" and "Bill Date" as printed on the
+            supplier's bill, and the "Post Date" (posting date), which starts
             as the bill date. Change the posting date only when you book a bill
             on another day (a bill of 31 October entered on 2 November, say): it
             decides the month the entries and the GST credit go into. The
@@ -7188,7 +7188,7 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             A supplier's bill number is entered only once in a financial year.
-            "Save" and "Submit" refuse a "Supplier Invoice No" that this
+            "Save" and "Submit" refuse a "Bill No" that this
             supplier's bill already has on another purchase invoice, bill
             without goods receipt or supplementary bill of the same year,
             submitted or still a saved draft, however it is written (capitals
@@ -7225,7 +7225,7 @@ export const MANUAL: Chapter[] = [
             charge's own expense ledger. "Add charge" adds another.
           </li>
           <li>
-            Type the bill's grand total in "Supplier's Bill Total". It shows "✓
+            Type the bill's grand total in "Bill Total ₹". It shows "✓
             Matches our total", or our total and the difference. Submit is
             refused until they match; a difference under one rupee goes to Round
             Off. The same supplier invoice number cannot be entered twice for
@@ -7251,12 +7251,12 @@ export const MANUAL: Chapter[] = [
           <li>
             An import bill: a goods receipt in a foreign currency (the order was
             in the supplier's currency, USD say) is billed on this same screen.
-            "Supplier's Bill Total", "Bill Rate" and the charges are typed in
-            that currency, as printed on the supplier's bill. Three more boxes
-            show under "Supplier's Bill": "Currency" (from the receipt, it
-            cannot be changed), "Exchange Rate" (rupees per unit of that
-            currency; it starts at the receipt's rate, change it if you book the
-            bill at another rate) and "Bill in Rupees", which works itself out.
+            "Bill Total", "Bill Rate" and the charges are typed in that
+            currency, as printed on the supplier's bill. Three more boxes show
+            under "Supplier's Bill": "Currency" (from the receipt, it cannot be
+            changed), "Rate" (rupees per unit of that currency; it starts at the
+            receipt's rate, change it if you book the bill at another rate) and
+            "Bill ₹", which works itself out.
             The bill has no GST: import IGST and customs duty are paid on the
             bill of entry, which is a later entry. "Items" shows each line's
             amount in the currency and in rupees, and "Due Dates" show both.
@@ -7372,12 +7372,12 @@ export const MANUAL: Chapter[] = [
             service item (Masters › Items, "Purchase" tab, "Reverse Charge")
             and, for a transporter that charges GST itself, tick "Charges GST On
             His Own Bill" on the supplier. A bill without goods receipt then
-            sets "Reverse Charge" to "Yes" by itself, with the reason under it.
-            To change it, pick the other answer and fill in "Reason For The
-            Change"; the reason is shown on the bill and in Activity. Type the
+            sets "RCM" (reverse charge) to "Yes" by itself, with the reason
+            under it. To change it, pick the other answer and fill in "Reason";
+            the reason is shown on the bill and in Activity. Type the
             GST rate on each line as usual: the "GST We Pay ₹" column and the
             Totals line "GST We Pay To The Government" show the tax, while the
-            "Supplier's Bill Total" is the bill without GST. "Input Credit" says
+            "Bill Total ₹" is the bill without GST. "Input Credit" says
             whether that GST is taken back ("Can be claimed") or added to each
             line's ledger ("Cannot be claimed (add to cost)"); it starts from the
             items' "Not Eligible for GST Input" tick, and a line whose item has

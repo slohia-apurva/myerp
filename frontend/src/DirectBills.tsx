@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { HoldBanner, useHold } from "./HoldBanner";
 import { api } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
-import { PageHeader } from "./Brand";
+import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
 import { Locked } from "./Lock";
@@ -16,7 +16,6 @@ import { TdsBox, type TdsInfo } from "./Tds";
 import { useReturns } from "./Refresh";
 import { AgainstFormBox, againstBody, draftsOf, type AgainstRow } from "./ExpenseAgainst";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Purchase Invoice of type "Without goods receipt" (Sidharth, 2026-11-16, preview 82): services
  * and goods not kept in stock. Each line picks an item, booked to the item's "Expense Account"
@@ -128,8 +127,7 @@ export const billPrintItems = (id: number | null, label = "Purchase Invoice", se
 /** The "Bill Type" picker at the top of a new purchase invoice: switching opens the other form. */
 export function BillTypePicker(props: { companyId: number; direct: boolean; locked: boolean }) {
   return (
-    <label>
-      <span className="req">Bill Type</span>
+    <Field name="Bill Type" required hint={props.locked ? "Fixed once saved" : "Against goods receipts, or without goods receipt"}>
       {/* Once saved the type is fixed, but it still reads as a dropdown: arrow faded and greyed (as other locked pickers). */}
       <Locked on={props.locked}>
         <Combobox
@@ -144,8 +142,7 @@ export function BillTypePicker(props: { companyId: number; direct: boolean; lock
           }}
         />
       </Locked>
-      <span className="small">{props.locked ? "Fixed once saved" : "Against goods receipts, Without goods receipt"}</span>
-    </label>
+    </Field>
   );
 }
 
@@ -417,10 +414,8 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
           <HoldBanner companyId={companyId} {...hold} entry="purchase invoice" />
           <ErrorNote error={error} />
           <Fold title="Supplier's Bill" open required>
-            <div className="item-fields">
-              <BillTypePicker companyId={companyId} direct locked={!!draftId} />
-              <label>
-                <span className="req">Supplier</span>
+            <Fields>
+              <Field name="Supplier" required span={2}>
                 <Combobox create={canAddMasters() ? ledgerPartyCreatable("supplier", companyId, () => undefined) : undefined}
                   required
                   value={supplier}
@@ -431,17 +426,15 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                     ...(bill && !suppliers.some((s) => s.id === bill.supplier) ? [{ id: bill.supplier, name: bill.supplier_name }] : []),
                   ].map((s) => ({ value: String(s.id), label: s.name }))}
                 />
-              </label>
-              <label>
-                <span className="req">Supplier Invoice No</span>
+              </Field>
+              <BillTypePicker companyId={companyId} direct locked={!!draftId} />
+              <Field name="Bill No" required hint="The supplier's invoice number">
                 <input value={billNo} maxLength={40} onChange={(e) => setBillNo(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Supplier Invoice Date</span>
+              </Field>
+              <Field name="Bill Date" required hint="The date on the supplier's invoice">
                 <input type="date" value={billDate} onChange={(e) => changeBillDate(e.target.value)} />
-              </label>
-              <label>
-                <span className="req">Posting Date</span>
+              </Field>
+              <Field name="Post Date" required hint="Posting date: the month the entries and GST credit go into; starts as the bill date">
                 <input
                   type="date"
                   value={postingDate}
@@ -450,71 +443,71 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                     setPostingTouched(true);
                   }}
                 />
-              </label>
-              <label>
-                <span className="req">Branch</span>
+              </Field>
+              <Field name="Branch" required>
                 <Combobox
                   required
                   value={branch}
                   onChange={setBranch}
                   options={(setup?.branches ?? []).filter((b) => b.is_active || String(b.id) === branch).map((b) => ({ value: String(b.id), label: b.name }))}
                 />
-              </label>
-              <label>
-                Credit Term
+              </Field>
+              <Field name="Credit Term" hint="From the supplier; due dates count from the bill date">
                 <Combobox create={canAddMasters() ? creatable("credit_term", "credit-terms", () => undefined) : undefined} value={term} onChange={setTerm} empty="Due on the bill date" options={terms.map((t) => ({ value: String(t.id), label: t.name }))} />
-                <Hint>From the supplier; due dates count from the bill date</Hint>
-              </label>
-              <label>
-                <span className="req">Supplier's Bill Total {fc ? currency : "₹"}</span>
-                <input inputMode="decimal" value={billTotal} onChange={(e) => setBillTotal(e.target.value)} placeholder="The grand total printed on the bill" />
-                {billTotal !== "" && (
-                  <span className={matches ? "small ok-note" : "small bad-note"}>
-                    {matches
-                      ? "✓ Matches our total"
-                      : `Our total is ${fc ? `${currency} ` : "₹"}${money(String(ours))}; difference ${fc ? `${currency} ` : "₹"}${money(String(r2(num(billTotal) - ours)))}`}
-                  </span>
-                )}
-                {rcm && <span className="small">No GST on a reverse charge bill</span>}
-                {fc && <span className="small">In the supplier's currency, as printed on the bill</span>}
-              </label>
+              </Field>
+              <Field
+                name={`Bill Total ${fc ? currency : "₹"}`}
+                required
+                hint={fc ? "The grand total printed on the bill, in the supplier's currency" : "The grand total printed on the bill"}
+                note={
+                  <>
+                    {billTotal !== "" && (
+                      <span className={matches ? "small ok-note" : "small bad-note"}>
+                        {matches
+                          ? "✓ Matches our total"
+                          : `Our total is ${fc ? `${currency} ` : "₹"}${money(String(ours))}; difference ${fc ? `${currency} ` : "₹"}${money(String(r2(num(billTotal) - ours)))}`}
+                      </span>
+                    )}
+                    {rcm && <span className="small">No GST on a reverse charge bill</span>}
+                  </>
+                }
+              >
+                <input inputMode="decimal" value={billTotal} onChange={(e) => setBillTotal(e.target.value)} />
+              </Field>
               {fc && (
-                <label>
-                  <span className="req">Exchange Rate</span>
+                <Field name="Rate" required hint={`Rupees per ${currency}. No GST: import IGST and duty are paid on the bill of entry made from this bill`}>
                   <input inputMode="decimal" value={xr} onChange={(e) => setXr(e.target.value)} placeholder={`Rupees per ${currency}`} />
-                  <span className="small">
-                    Rupees per {currency}. No GST: import IGST and duty are paid on the bill of entry made from this bill
-                  </span>
-                </label>
+                </Field>
               )}
               {!fc && (
-              <label>
-                Reverse Charge
-                <Combobox
-                  value={rcm ? "yes" : "no"}
-                  onChange={pickRcm}
-                  options={[
-                    { value: "no", label: "No" },
-                    { value: "yes", label: "Yes: we pay the GST" },
-                  ]}
-                />
-                <span className="small">
-                  {rcmChoice
-                    ? `Changed by you; the items and supplier say ${suggested ? "Yes" : "No"}.`
-                    : suggest?.why || "Set by the items and supplier (Masters › Items, Masters › Parties)."}
-                </span>
-              </label>
+                <Field
+                  name="RCM"
+                  hint="Reverse charge: when Yes, we pay the GST"
+                  note={
+                    <span className="small">
+                      {rcmChoice
+                        ? `Changed by you; the items and supplier say ${suggested ? "Yes" : "No"}.`
+                        : suggest?.why || "Set by the items and supplier (Masters › Items, Masters › Parties)."}
+                    </span>
+                  }
+                >
+                  <Combobox
+                    value={rcm ? "yes" : "no"}
+                    onChange={pickRcm}
+                    options={[
+                      { value: "no", label: "No" },
+                      { value: "yes", label: "Yes: we pay the GST" },
+                    ]}
+                  />
+                </Field>
               )}
               {!fc && rcmChoice && (
-                <label>
-                  <span className="req">Reason For The Change</span>
+                <Field name="Reason" required span={2} hint="Why the reverse charge was changed; shown on the bill and in Activity">
                   <input value={rcmReason} maxLength={200} onChange={(e) => setRcmReason(e.target.value)} placeholder="e.g. The advocate firm charges GST itself" />
-                  <Hint>Shown on the bill and in Activity</Hint>
-                </label>
+                </Field>
               )}
               {rcm && (
-                <label>
-                  Input Credit
+                <Field name="Input Credit" note={<span className="small">{credit ? "The GST we pay is taken back as input credit" : "The GST we pay is added to each line's ledger"}</span>}>
                   <Combobox
                     value={credit ? "yes" : "no"}
                     onChange={setCreditChoice}
@@ -523,10 +516,9 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
                       { value: "no", label: "Cannot be claimed (add to cost)" },
                     ]}
                   />
-                  <span className="small">{credit ? "The GST we pay is taken back as input credit" : "The GST we pay is added to each line's ledger"}</span>
-                </label>
+                </Field>
               )}
-            </div>
+            </Fields>
           </Fold>
           <Fold title="Items and Services" open summary={`${rows.filter((r) => r.pick).length} lines`}>
             <div className="table-scroll">
@@ -678,7 +670,11 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
             </EntriesBox>
           )}
           <Fold title="Notes" open={!!notes}>
-            <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Notes" />
+            <Fields>
+              <Field name="Note" span={3} top hint="Only for our own people">
+                <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </Field>
+            </Fields>
           </Fold>
         </div>
         <DocSide type="purchase_invoice" id={draftId} />
