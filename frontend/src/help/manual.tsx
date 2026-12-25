@@ -3229,10 +3229,10 @@ export const MANUAL: Chapter[] = [
             link in the goods receipt's "Quality Inspections" box).
           </li>
           <li>
-            "What Came In" shows the goods receipt, supplier, item, batch and
+            "What Came In" shows the "Receipt" (the goods receipt), supplier, item, batch and
             quantity, the "Check List" used (the item's, or its item group's,
             plus the supplier's "Extra Checks") and who checks it. Set the
-            "Inspection Date" if it is not today.
+            "QC Date" (the inspection date) if it is not today.
           </li>
           <li>
             "Packages To Open" marks the bags to open and sample, spread over
@@ -3277,7 +3277,7 @@ export const MANUAL: Chapter[] = [
           <li>
             A failed "Must Pass" check stops the goods being released: with
             "Pass, Reject Some Bags" every bag that failed it must be ticked.
-            Only an Owner may otherwise tick "Release Anyway" and give the
+            Only an Owner may otherwise tick "Release Anyway" (on the "Override" row) and give the
             reason; it is shown on the inspection for good.
           </li>
           <li>
@@ -6099,7 +6099,7 @@ export const MANUAL: Chapter[] = [
           This Project" add each product with its "BOM Version" (the ★ version
           comes first), "Qty", "Unit" and "Due Date", or pick a "Sales Order"
           and press "Load Products" to bring in its products that have a BOM;
-          the customer then comes from the sales order. Leave "Use free stock of
+          the customer then comes from the sales order. On the "Free Stock" row leave "Use free stock of
           finished products first" ticked to make only what is not already in
           stock and free (in stock less held for other orders).
         </p>
@@ -6144,7 +6144,8 @@ export const MANUAL: Chapter[] = [
         <p>
           Each entry has its own "Batch No": the first takes the order's Batch
           No, later ones are offered the next number (DG-2612-14, then
-          DG-2612-15); type over it if needed. "Pkd Date" is the production date
+          DG-2612-15); type over it if needed. "Made On" is the production date
+          and "Pkd Date" starts as it
           and "Expiry Date" follows from the order's Best Before; MRP and USP
           stay the order's. Under "Goods Made" put the goods into bins as
           "Packages" × "Qty per Package" with their "Package Type"; each package
@@ -6244,9 +6245,9 @@ export const MANUAL: Chapter[] = [
             this order. "Transporter" is "By Supplier" when the supplier sends
             the goods, or one of the company's transporters. Fill in the "Order
             Date", "Deliver To" (the branch the goods come to; the line under it
-            says which store they go to) and the "Expected Delivery" date (the
-            date the goods should be received by; an order cannot be saved or
-            submitted without it), and if you like the "Supplier's Quote Ref".
+            says which store they go to) and "Due On" (the date the goods should
+            be received by; an order cannot be saved or submitted without it),
+            and if you like the "Quote Ref" (the supplier's quotation number).
           </li>
           <li>
             Under "Addresses", "Bill To" starts as the branch ticked as the
@@ -6265,10 +6266,11 @@ export const MANUAL: Chapter[] = [
             order is in the "Currency" of the supplier's ledger (rates, totals
             and the print are in that currency, with no GST and no rupee value
             or exchange rate). Fill in the "Incoterms" and "Named Place", the
-            "Mode of Shipment", "Port of Loading" and "Port of Discharge",
-            "Country of Origin", "Latest Shipment Date", "Payment Method",
-            "Partial Shipment", "Transhipment" and "Insurance By", tick the
-            "Documents Required" and write the "Packing and Marking". The next
+            "Mode" of shipment, "Loading Port" and "Discharge Port", "Origin"
+            (country of origin), "Ship By" (latest shipment date), "Payment"
+            method, "Partial" (partial shipment), "Transhipment" and "Insurance
+            By", tick the "Documents" required and write the "Packing" and
+            marking. The next
             order to the same supplier starts with these details (except the
             date).
           </li>
@@ -6276,7 +6278,7 @@ export const MANUAL: Chapter[] = [
             Under "Supplier Contacts and Agent", tick "Send Mail" for each
             person who should get the order by mail. The supplier's purchase
             contacts and its main contact are ticked to start with; a contact
-            with no email cannot be ticked. The "Buying Agent" starts as the
+            with no email cannot be ticked. The "Agent" starts as the
             supplier's "Purchaser" in this company (set on the supplier). Change
             it to a broker or firm from the suppliers list (marked "Supplier";
             add it as a supplier first) or to another person ticked "Purchaser"
@@ -6327,12 +6329,12 @@ export const MANUAL: Chapter[] = [
             The "Totals" show "Items", "Charges" and the "Taxable Value".
           </li>
           <li>
-            Under "Terms and Notes", "Terms and Conditions" starts with the
+            Under "Terms and Notes", "Terms Set" starts with the
             supplier's own set, else the company's default (see the chapter
             "Terms and conditions"); picking another set brings its text. The
-            "Terms for the Supplier" box holds this order's own copy, printed on
+            "Terms" box holds this order's own copy, printed on
             the order: change it here for this one order. Once you change the
-            text by hand, picking another supplier keeps it. The "Internal Note"
+            text by hand, picking another supplier keeps it. The "Note"
             is only for your own people.
           </li>
           <li>
@@ -6650,7 +6652,7 @@ export const MANUAL: Chapter[] = [
           when the supplier insures them, or "Not insured". A new order starts
           with "Us" and the policy marked "Default For" purchases, when there is
           one valid on the order date. Under "Us", pick the "Policy"; the
-          "Insured Value" is the order total, plus 10% when the policy says so,
+          "Insured ₹" is the order total, plus 10% when the policy says so,
           worked out on "Save". A red line warns when the value is above the
           policy's "Limit per Transit" or above the cover left. Submitting the
           order uses up the policy's cover; the goods receipts and purchase

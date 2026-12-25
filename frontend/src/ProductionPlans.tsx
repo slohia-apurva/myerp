@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, FieldTicks, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
@@ -20,7 +20,6 @@ import {
   listStart,
 } from "./Master";
 import { useKept } from "./Keep";
-import { Hint } from "./Hint";
 
 /** Entry > Production > Production Plan (Sidharth, 2026-12-12, preview 8 in mockups/manufacturing).
  *
@@ -726,35 +725,27 @@ function PlanView({
               .join(" · ")}
           >
             {editing ? (
-              <div className="item-fields">
-                <label>
-                  <span className="req">Plan Name</span>
-                  <input
-                    value={name}
-                    maxLength={120}
-                    placeholder="e.g. Hotel Chain Gift Order"
-                    onChange={(ev) => setName(ev.target.value)}
-                  />
-                </label>
-                <label>
-                  <span className="req">Plan Date</span>
-                  <input
-                    type="date"
-                    value={date}
-                    onChange={(ev) => setDate(ev.target.value)}
-                  />
-                </label>
-                <label>
-                  <span className="req">Branch</span>
-                  <Combobox
-                    value={branch}
-                    onChange={setBranch}
-                    ariaLabel="Branch"
-                    options={branches}
-                  />
-                </label>
-                <label>
-                  Sales Order
+              <Fields>
+                <Field name="Plan Name" required span={2}>
+                  <input value={name} maxLength={120} placeholder="e.g. Hotel Chain Gift Order" onChange={(ev) => setName(ev.target.value)} />
+                </Field>
+                <Field name="Plan Date" required>
+                  <input type="date" value={date} onChange={(ev) => setDate(ev.target.value)} />
+                </Field>
+                <Field name="Branch" required>
+                  <Combobox value={branch} onChange={setBranch} ariaLabel="Branch" options={branches} />
+                </Field>
+                <Field
+                  name="Sales Order"
+                  hint="The customer comes from the sales order"
+                  note={
+                    salesOrder && (
+                      <button type="button" className="link" onClick={load}>
+                        Load Products
+                      </button>
+                    )
+                  }
+                >
                   <Combobox
                     value={salesOrder}
                     onChange={setSalesOrder}
@@ -766,44 +757,20 @@ function PlanView({
                       hint: s.customer_name,
                     }))}
                   />
-                  {salesOrder && (
-                    <button type="button" className="link" onClick={load}>
-                      Load Products
-                    </button>
-                  )}
-                  <Hint>
-                    The customer comes from the sales order
-                  </Hint>
-                </label>
-                <label>
-                  Needed By
-                  <input
-                    type="date"
-                    value={neededBy}
-                    onChange={(ev) => setNeededBy(ev.target.value)}
-                  />
-                </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={useFree}
-                    onChange={(ev) => setUseFree(ev.target.checked)}
-                  />
-                  Use free stock of finished products first
-                  <Hint>
-                    Products already in stock and not held for other orders are
-                    not made again
-                  </Hint>
-                </label>
-                <label className="wide">
-                  Notes
-                  <input
-                    value={notes}
-                    maxLength={500}
-                    onChange={(ev) => setNotes(ev.target.value)}
-                  />
-                </label>
-              </div>
+                </Field>
+                <Field name="Needed By">
+                  <input type="date" value={neededBy} onChange={(ev) => setNeededBy(ev.target.value)} />
+                </Field>
+                <FieldTicks name="Free Stock" span={3} hint="Products already in stock and not held for other orders are not made again">
+                  <label className="check">
+                    <input type="checkbox" checked={useFree} onChange={(ev) => setUseFree(ev.target.checked)} />
+                    Use free stock of finished products first
+                  </label>
+                </FieldTicks>
+                <Field name="Notes" span={3}>
+                  <input value={notes} maxLength={500} onChange={(ev) => setNotes(ev.target.value)} />
+                </Field>
+              </Fields>
             ) : (
               p && (
                 <Facts
