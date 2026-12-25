@@ -8819,7 +8819,7 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             Type "Bank Rate" (rupees per unit, from the bank's credit advice)
-            and the "Bank Reference" (the SWIFT or inward reference); both are
+            and the "Bank Ref" (the SWIFT or inward reference); both are
             needed to Submit.
           </li>
           <li>
@@ -8838,9 +8838,9 @@ export const MANUAL: Chapter[] = [
             There is no TDS for an overseas customer.
           </li>
           <li>
-            "Purpose Code" is P0102 (realisation of export invoices) or P0103
+            "Purpose" (the purpose code) is P0102 (realisation of export invoices) or P0103
             (advance before shipment); left empty it is chosen from what is
-            ticked. "FIRC / e-BRC No" can be typed on the form or, once the
+            ticked. "FIRC No" (the FIRC or e-BRC number) can be typed on the form or, once the
             bank issues it, on the submitted receipt with "Set e-BRC No".
           </li>
           <li>
