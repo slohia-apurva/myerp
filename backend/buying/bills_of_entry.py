@@ -1103,6 +1103,8 @@ def _plan(e: BillOfEntry, preview: bool = False):
     not_eligible = ZERO
     for ln in lines:
         item = ln.item if ln.item_id else None
+        if ln.bill_line_id:  # an imported fixed asset: the asset's own tick
+            item = ln.bill_line.asset
         if gst_input.not_eligible(item) and ln.igst:
             duty[ln.pk] = duty.get(ln.pk, ZERO) + ln.igst
             not_eligible += ln.igst

@@ -139,7 +139,7 @@ def line_out(ln: PurchaseInvoiceExpenseLine) -> dict:
             else "Ledger (expense)"
         ),
         "description": ln.description,
-        "gst_not_eligible": bool(ln.item_id and ln.item.gst_not_eligible),
+        "gst_not_eligible": gst_input.line_not_eligible(ln),
         "hsn": ln.hsn,
         "unit": ln.unit_id,
         "unit_name": (ln.unit.short_name or ln.unit.name) if ln.unit_id else "",
@@ -585,7 +585,7 @@ def plan(inv: PurchaseInvoice, preview: bool = False, effect=None) -> list[GLLin
         why = " · ".join(x for x in (name, ln.description) if x)
         line_gst = ln.cgst + ln.sgst + ln.igst
         not_eligible = (
-            gst_input.not_eligible(ln.item)
+            gst_input.line_not_eligible(ln)
             and not cost_gst
             and not (ln.item_id and ln.item.maintain_stock)
         )

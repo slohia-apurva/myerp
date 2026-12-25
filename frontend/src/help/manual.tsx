@@ -4800,6 +4800,16 @@ export const MANUAL: Chapter[] = [
             of a newer asset comes from its bills.
           </li>
           <li>
+            Tick "Not Eligible for GST Input" for an asset whose GST cannot be
+            claimed back (blocked credit under CGST section 17(5)), such as a
+            motor car or works for a building. The GST on its bills, and the
+            IGST on its bill of entry, then goes onto the asset's cost with the
+            rest of the line instead of "Input CGST", "Input SGST" or "Input
+            IGST", and stays out of "ITC to Claim in 3B" in GSTR-2B
+            Reconciliation. Once a bill is booked to the asset the tick is
+            fixed (grey), so its cost and its bills always agree.
+          </li>
+          <li>
             Once saved, add the installation certificate, the invoice copy or
             photos under "Attachments". The "Disabled" tick on the right hides
             the asset from the list (tick "Show Inactive" to see it).
