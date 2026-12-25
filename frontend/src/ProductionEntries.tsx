@@ -3,7 +3,7 @@ import { StockEntries } from "./StockEntries";
 import { api, ApiError, type SignedIn } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
-import { PageHeader } from "./Brand";
+import { Field, Fields, FieldTicks, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { usePeopleSearch } from "./SalesPeople";
 import { money } from "./Companies";
@@ -20,7 +20,6 @@ import { PackagesBox, type PackageRow } from "./GoodsReceipts";
 import { BAG_PRINT, BagLabelPrint, labelSize, type LabelSize } from "./GrnPrint";
 import { expiryOf } from "./ManufacturingOrders";
 import { FoldAllBoxes } from "./FoldAll";
-import { Hint } from "./Hint";
 
 /** Entry > Production > Production Entry (Sidharth, 2026-12-12, preview 6 in mockups/manufacturing).
  *
@@ -616,32 +615,29 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
           <ErrorNote error={error} />
           <Fold title="Details" open summary={`${head?.order_number ?? ""} · ${shortDate(date)}${batchNo ? ` · batch ${batchNo}` : ""}`}>
             {mayEdit ? (
-              <div className="item-fields">
-                <label>
-                  Manufacturing Order
-                  <a href={`#/companies/${companyId}/manufacturing-orders?view=${order}`}>{head?.order_number || "…"}</a>
-                  {others.length > 0 && <span className="small">{`Entry ${others.length + 1} · last was ${others[others.length - 1].number} (batch ${others[others.length - 1].batch_no || "-"})`}</span>}
-                </label>
-                <label>
-                  <span className="req">Production Date</span>
+              <Fields>
+                <Field
+                  name="MO"
+                  hint="The Manufacturing Order"
+                  note={others.length > 0 && <span className="small">{`Entry ${others.length + 1} · last was ${others[others.length - 1].number} (batch ${others[others.length - 1].batch_no || "-"})`}</span>}
+                >
+                  <span className="lf-read">
+                    <a href={`#/companies/${companyId}/manufacturing-orders?view=${order}`}>{head?.order_number || "…"}</a>
+                  </span>
+                </Field>
+                <Field name="Made On" required hint="The production date">
                   <input type="date" required value={date} onChange={(ev) => setDate(ev.target.value)} />
-                </label>
-                <label>
-                  Made By
+                </Field>
+                <Field name="Made By">
                   <Combobox value={person} onChange={setPerson} onType={findPeople} options={people.map((p) => ({ value: String(p.id), label: p.name }))} />
-                </label>
-                <label>
-                  <span className={head?.batch_tracked ? "req" : undefined}>Batch No</span>
+                </Field>
+                <Field name="Batch No" required={!!head?.batch_tracked} hint={others.length ? "The next number is suggested; type over if needed" : "From the order's Pack Details"}>
                   <input value={batchNo} maxLength={60} onChange={(ev) => setBatchNo(ev.target.value)} />
-                  <span className="small">{others.length ? "The next number is suggested; type over if needed" : "From the order's Pack Details"}</span>
-                </label>
-                <label>
-                  Pkd Date
+                </Field>
+                <Field name="Pkd Date" hint="The production date to start with">
                   <input type="date" value={pkdNow} onChange={(ev) => setPkd(ev.target.value)} />
-                  <Hint>The production date to start with</Hint>
-                </label>
-                <label>
-                  Expiry Date
+                </Field>
+                <Field name="Expiry Date" note={<span className="small">{head?.best_before_value ? `Pkd Date + Best Before ${head.best_before_value} ${head.best_before_unit}` : "No Best Before on the order"}</span>}>
                   <input
                     type="date"
                     value={expiryNow}
@@ -650,23 +646,20 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                       setExpiryTyped(true);
                     }}
                   />
-                  <span className="small">{head?.best_before_value ? `Pkd Date + Best Before ${head.best_before_value} ${head.best_before_unit}` : "No Best Before on the order"}</span>
-                </label>
-                <label>
-                  MRP / USP
-                  <span>{[head?.mrp && `₹ ${money(head.mrp)}`, head?.usp].filter(Boolean).join(" / ") || "—"}</span>
-                  <span className="small">From the order</span>
-                </label>
-                <label className="check">
-                  <input type="checkbox" checked={complete} onChange={(ev) => setComplete(ev.target.checked)} />
-                  Complete The Order
-                  <Hint>Last day: the order closes and gets one cost per unit</Hint>
-                </label>
-                <label className="wide">
-                  Notes
+                </Field>
+                <Field name="MRP / USP" hint="From the order">
+                  <span className="lf-read">{[head?.mrp && `₹ ${money(head.mrp)}`, head?.usp].filter(Boolean).join(" / ") || "—"}</span>
+                </Field>
+                <FieldTicks name="Last Day" span={2} hint="Tick on the last day: the order closes and gets one cost per unit">
+                  <label className="check">
+                    <input type="checkbox" checked={complete} onChange={(ev) => setComplete(ev.target.checked)} />
+                    Complete The Order
+                  </label>
+                </FieldTicks>
+                <Field name="Notes" span={3}>
                   <input value={notes} maxLength={500} onChange={(ev) => setNotes(ev.target.value)} />
-                </label>
-              </div>
+                </Field>
+              </Fields>
             ) : (
               e && (
                 <Facts
