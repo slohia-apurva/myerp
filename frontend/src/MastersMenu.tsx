@@ -1144,6 +1144,13 @@ export function EntryMenu(props: {
                 </a>
                 <a
                   role="menuitem"
+                  href={`#/companies/${id}/journal-entries`}
+                  onClick={() => setOpen(false)}
+                >
+                  Journal Entry
+                </a>
+                <a
+                  role="menuitem"
                   href={`#/companies/${id}/collections`}
                   onClick={() => setOpen(false)}
                 >

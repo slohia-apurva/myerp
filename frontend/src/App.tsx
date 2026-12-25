@@ -506,6 +506,9 @@ const TdsPaymentsPage = lazy(() =>
 const ContraEntriesPage = lazy(() =>
   import("./ContraEntries").then((m) => ({ default: m.ContraEntriesPage })),
 );
+const JournalEntriesPage = lazy(() =>
+  import("./JournalEntries").then((m) => ({ default: m.JournalEntriesPage })),
+);
 const TdsAdjustmentsPage = lazy(() =>
   import("./TdsAdjustments").then((m) => ({ default: m.TdsAdjustmentsPage })),
 );
@@ -909,6 +912,7 @@ function Shell({
                     sub === "payments" ||
                     sub === "receipts" ||
                     sub === "contra-entries" ||
+                    sub === "journal-entries" ||
                     sub === "tds-adjustments" ||
                     sub === "tds-payments" ||
                     sub === "tds-check" ||
@@ -980,6 +984,7 @@ function Shell({
                     "payments",
                     "receipts",
                     "contra-entries",
+                    "journal-entries",
                     "tds-adjustments",
                     "tds-payments",
                     "tds-check",
@@ -1496,6 +1501,11 @@ function Shell({
             sub === "contra-entries" &&
             (canSeeBooks || session.user.is_owner) ? (
             <ContraEntriesPage key={id} companyId={id} session={session} />
+          ) : page === "companies" &&
+            id &&
+            sub === "journal-entries" &&
+            (canSeeBooks || session.user.is_owner) ? (
+            <JournalEntriesPage key={id} companyId={id} session={session} />
           ) : page === "companies" &&
             id &&
             sub === "tds-adjustments" &&

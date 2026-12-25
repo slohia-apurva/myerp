@@ -1229,6 +1229,12 @@ def _cancel(inv: SalesInvoice, user, reason: str) -> None:
         raise ValidationError(
             {"detail": f"Receipt {received} is against this invoice; cancel it first."}
         )
+    from posting.journal import against_bill
+
+    if journals := against_bill(sales_invoice=inv):
+        raise ValidationError(
+            {"detail": f"Journal entry {journals} is against this invoice; cancel it first."}
+        )
     inv.credit_notes.filter(status=CreditNote.DRAFT).update(
         status=CreditNote.CANCELLED, cancel_reason=f"Invoice cancelled: {reason}"[:200]
     )

@@ -31,6 +31,16 @@ def _contras(**where) -> str:
 locks.register("branch", lambda branch: _contras(branch=branch))
 
 
+def _journals(**where) -> str:
+    from posting.models import JournalEntry
+
+    rows = JournalEntry.objects.filter(**where).exclude(status=JournalEntry.DRAFT)
+    return locks._count(rows, "journal voucher")
+
+
+locks.register("branch", lambda branch: _journals(branch=branch))
+
+
 def _group_use(group, company) -> str:
     """Once stock of a main group's items has been valued in a company, that
     company's Stock and COGS ledgers on the group stop changing. One query over

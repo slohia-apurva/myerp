@@ -8931,6 +8931,74 @@ export const MANUAL: Chapter[] = [
     ),
   },
   {
+    id: "journal-entries",
+    title: "Journal entries",
+    summary:
+      "Move an amount from one ledger to another when no other entry fits: discounts, write-offs, provisions and corrections. Dr and Cr must be equal.",
+    body: (
+      <>
+        <p>
+          A Journal Entry posts amounts to ledgers directly. Open it from
+          "Entry" in the top menu, then "Accounts", then "Journal Entry" (the
+          list), and click "New Journal Entry".
+        </p>
+        <ul>
+          <li>
+            The "Journal Entry" box holds "Date", "Ref No" (a letter or note it
+            comes from, not needed to Submit), "Branch" and "Narration".
+          </li>
+          <li>
+            "Lines" takes one ledger a line, with its amount in "Dr ₹" or in
+            "Cr ₹", never both. Type a few letters in "Ledger" to find it; the
+            grey line under it shows its group, and for a customer or supplier
+            its balance on the entry's date. A new empty line appears as you
+            fill the last one; "×" removes a line.
+          </li>
+          <li>
+            For a customer or supplier line, "Against" lists its open bills with
+            what is left on each. Pick the bill the line settles, or leave it as
+            "On Account". Accounts Payable and Accounts Receivable then show the
+            bill lowered, or the On Account line on its own. A line may not take
+            more off a bill than is left on it.
+          </li>
+          <li>
+            Bank and cash ledgers are not offered: use Payment, Receipt or
+            Contra Entry for money. Stock ledgers are not offered either, and
+            there is no GST on a journal.
+          </li>
+          <li>
+            The "Total" row adds up both sides and says "Dr and Cr are equal"
+            or the difference. "Save" keeps a draft even when they differ.
+            "Submit" is the Owner's: it needs Dr and Cr equal, gives the entry
+            its number from the journal series (JV) and posts each line.
+          </li>
+          <li>
+            "Print ▾" holds "Journal Voucher" (the office paper: the Entry and
+            Parties In This Entry boxes, the numbered lines with "Against", the
+            amount in words, the narration and Prepared, Checked and Approved
+            By) and "Download PDF".
+          </li>
+          <li>
+            A submitted entry is never changed. "Cancel entry" is the Owner's:
+            it asks why, the lines are reversed on the entry's own date, and any
+            bill it settled is open again. A purchase or sales invoice with a
+            journal against it cannot be cancelled until the journal is.
+          </li>
+          <li>
+            The "Attachments" box takes the papers the entry comes from, also
+            after Submit.
+          </li>
+        </ul>
+        <p>
+          The list shows 25 entries a page, newest first, with a "Search" box
+          above each heading and a click on a heading to sort. "Show" picks
+          "Submitted", "Drafts", "Cancelled" or "All". Click an entry to see it
+          at the right, with "Open" and "Print".
+        </p>
+      </>
+    ),
+  },
+  {
     id: "tds-check",
     title: "TDS check and TDS adjustments",
     summary:

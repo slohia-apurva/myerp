@@ -38,6 +38,7 @@ SEE = {
     "receipt": ("accounts.view",),
     "tds_payment": ("accounts.view",),
     "contra": ("accounts.view",),
+    "journal": ("accounts.view",),
     "sales_order": ("sales.view",),
     "pick_list": ("sales.view", "stock.view"),
     "delivery_note": ("sales.view", "stock.view"),
@@ -83,6 +84,7 @@ SHORT = {
     "receipt": "Receipt",
     "tds_payment": "TDS Payment",
     "contra": "Contra",
+    "journal": "Journal",
     "sales_order": "SO",
     "pick_list": "Pick List",
     "delivery_note": "DN",
@@ -599,6 +601,25 @@ def _receipts_for(invoices):
     return Receipt.objects.filter(lines__invoice__in=invoices).distinct()
 
 
+def _jv(e):
+    """A journal entry: the bills its lines are against."""
+    from buying.models import PurchaseInvoice
+    from selling.models import SalesInvoice
+
+    return [], [
+        (
+            "Against Bills",
+            [
+                (
+                    "purchase_invoice",
+                    PurchaseInvoice.objects.filter(journal_lines__entry=e).distinct(),
+                ),
+                ("sales_invoice", SalesInvoice.objects.filter(journal_lines__entry=e).distinct()),
+            ],
+        )
+    ]
+
+
 def _rv(r):
     from selling.models import SalesInvoice
 
@@ -719,7 +740,7 @@ def _models():
         ProductionEntry,
         ProductionPlan,
     )
-    from posting.models import ContraEntry
+    from posting.models import ContraEntry, JournalEntry
     from selling.models import (
         CreditNote,
         DeliveryNote,
@@ -747,6 +768,7 @@ def _models():
         "receipt": (Receipt, _rv),
         "tds_payment": (TdsPayment, lambda p: ([], [])),
         "contra": (ContraEntry, lambda c: ([], [])),
+        "journal": (JournalEntry, _jv),
         "sales_order": (SalesOrder, _so),
         "pick_list": (PickList, _pick),
         "delivery_note": (DeliveryNote, _dn_sell),

@@ -303,6 +303,9 @@ def every_bill(
                 )
             )
     _payments(company, as_on, out, ledgers, branch)
+    from posting.journal import bill_lines
+
+    bill_lines(company, as_on, out, ledgers, branch, "supplier")
     for b in out:
         b.settle(as_on, by_bill)
     return out
