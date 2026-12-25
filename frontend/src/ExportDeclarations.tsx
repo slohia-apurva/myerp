@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { announceCreated, announceSaved, closeOrStay, useCreated, useNewName } from "./Create";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
-import { PageHeader, Section } from "./Brand";
+import { Field, Fields, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useOpenParam } from "./ErrorNote";
 import { useExchange } from "./Exchange";
@@ -12,7 +12,6 @@ import { FormPage, hashParam, openTab, SidePanel, SideRows } from "./Master";
 import { ColumnSearch } from "./ColumnSearch";
 import { useOnReturn } from "./Refresh";
 import { useKept } from "./Keep";
-import { Hint } from "./Hint";
 
 /** Masters > ImExp > Export Declarations (Sidharth, 2026-12-17, previews
  * mockups/export-docs/8-9): our own wording, written once, with blanks such as
@@ -359,33 +358,29 @@ function DeclarationForm(props: {
       share={r ? { type: "export_declaration", id: r.id, master: true } : undefined}
     >
       <Section title="General" required>
-        <div className="item-fields">
-          <label>
-            <span className="req">Name</span>
+        <Fields>
+          <Field name="Name" required>
             <input required autoFocus value={name} placeholder="e.g. Manufacturer's Declaration" onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            Addressed To
+          </Field>
+          <Field name="Addressed To">
             <Combobox value={addressed} options={ADDRESSED} onChange={setAddressed} ariaLabel="Addressed To" />
-          </label>
-          <label>
-            <span className="req">Print With</span>
+          </Field>
+          <Field name="Print With" required>
             <Combobox value={printWith} options={PRINT_WITH} onChange={setPrintWith} ariaLabel="Print With" />
-          </label>
+          </Field>
           {printWith === "countries" && (
-            <label>
-              <span className="req">Countries</span>
+            <Field name="Countries" required top hint={"One per line, as the customer's country reads"}>
               <textarea rows={3} value={countries} placeholder={"France\nItaly"} onChange={(e) => setCountries(e.target.value)} />
-              <Hint>One per line, as the customer's country reads</Hint>
-            </label>
+            </Field>
           )}
-        </div>
+        </Fields>
       </Section>
       <Section title="Text">
-        <label className="wide">
-          <span className="req">Text</span>
-          <textarea ref={box} required rows={14} value={text} onChange={(e) => setText(e.target.value)} />
-        </label>
+        <Fields>
+          <Field name="Text" required span={3} top>
+            <textarea ref={box} required rows={14} value={text} onChange={(e) => setText(e.target.value)} />
+          </Field>
+        </Fields>
         <p className="small">Blanks you can use (click to put in where the cursor is). A blank with nothing to fill prints as a line to write on.</p>
         <p className="chips">
           {props.blanks.map((b) => (
@@ -396,21 +391,17 @@ function DeclarationForm(props: {
         </p>
       </Section>
       <Section title="Printing">
-        <div className="item-fields">
-          <label>
-            Items Table Shows
+        <Fields>
+          <Field name="Items Table" hint={<>What the items table shows. It prints where {"{items_table}"} stands in the text, else after it.</>}>
             <Combobox value={table} options={TABLES} onChange={setTable} ariaLabel="Items Table Shows" />
-            <span className="small">Where {"{items_table}"} stands in the text, else after it</span>
-          </label>
-          <label>
-            Signed By
+          </Field>
+          <Field name="Signed By">
             <Combobox value={signedBy} options={SIGNED_BY} onChange={setSignedBy} ariaLabel="Signed By" />
-          </label>
-          <label>
-            Copies
+          </Field>
+          <Field name="Copies" short>
             <input className="num" inputMode="numeric" value={copies} onChange={(e) => setCopies(e.target.value)} />
-          </label>
-        </div>
+          </Field>
+        </Fields>
       </Section>
     </FormPage>
   );
