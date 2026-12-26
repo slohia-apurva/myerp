@@ -466,6 +466,10 @@ def _order_out(o: PurchaseOrder, lines: bool = True) -> dict:
         for row in data["lines"]:
             row["supplier_code"] = codes.get(row["item"], "")
         data["asset_lines"] = [order_assets.line_out(al) for al in o.asset_lines.all()]
+        if o.status != PurchaseOrder.DRAFT:  # advances paid against it (order_advances.py)
+            from buying.order_advances import order_box
+
+            data["advances"] = order_box(o)
         data["charges"] = [_charge_out(c) for c in o.charges.all()]
         # Goods never received: billed from the order (Sidharth, 2026-12-10).
         from buying import not_received

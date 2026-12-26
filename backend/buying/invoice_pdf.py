@@ -236,6 +236,14 @@ def print_data(inv: PurchaseInvoice, self_invoice: bool = False) -> dict:
         after.append((f"Less TDS {code}".strip(), f"-{_money(amount)}", False))
     if inv.tds_total:
         after.append(("Net Payable", f"₹{_money(inv.total - inv.tds_total)}", True))
+    # Advances against the bill's purchase orders, adjusted on Submit (order_advances.py).
+    from buying.order_advances import bill_text
+
+    if adjusted := bill_text(inv):
+        for label, amount in adjusted:
+            after.append((label, f"-{_money(amount)}", False))
+        left = inv.total - inv.tds_total - sum((a for _, a in adjusted), Decimal(0))
+        after.append(("Still to pay", f"₹{_money(left)}", True))
     data["after_total"] = after
     data["dues"] = dues if inv.status != PurchaseInvoice.CANCELLED else []
     data["posting"] = [e for e in data.get("entries") or [] if e.get("ledger")]

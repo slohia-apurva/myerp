@@ -39,6 +39,7 @@ from buying import (
     expense_against,
     gst_input,
     landed_cost,
+    order_advances,
     order_assets,
     reverse_charge,
     tds,
@@ -644,6 +645,7 @@ def plan(inv: PurchaseInvoice, preview: bool = False, effect=None) -> list[GLLin
         gl.append(_side(system_ledger(company, accounts.ROUND_OFF, preview), inv.round_off, ""))
     gl += tds.bill_lines(inv, preview)
     gl.append(tds.supplier_line(inv, f"Bill {inv.bill_no}".strip()))
+    gl += order_advances.gl_lines(inv, preview)  # a foreign advance's exchange difference
     return gl
 
 
@@ -744,6 +746,7 @@ def submit(inv: PurchaseInvoice, user) -> None:
         inv.self_invoice_no = ""
     inv.save(update_fields=["number", "posting_date", "self_invoice_no"])
     tds.refresh(inv)
+    order_advances.fix(inv)  # advances against the bill's purchase orders
     voucher = Voucher(inv.company, inv.branch, inv.posting_date, KIND, inv.pk, inv.number, user)
     effect = recost.Effect()
     service.post(voucher, gl=plan(inv, effect=effect), revalue=effect.revalue)
@@ -770,6 +773,7 @@ def _apply(request, inv: PurchaseInvoice):
     serializer.is_valid(raise_exception=True)
     data = dict(serializer.validated_data)
     _save(inv, data)
+    order_advances.take_choices(inv, request.data)
     if "against" in data:
         expense_against.set_rows(inv, [dict(r) for r in data["against"]])
         recorder.touch(inv)

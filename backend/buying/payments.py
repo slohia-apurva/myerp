@@ -38,7 +38,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from buying import payables
+from buying import order_advances, payables
 from buying.api import _company
 from buying.invoices import _text
 from buying.models import Payment, PaymentAdvanceUse, PaymentLine, PurchaseInvoice
@@ -168,6 +168,9 @@ class PaymentSerializer(serializers.Serializer):
     )
     lines = LineSerializer(many=True, required=False, default=list)
     advances = AdvanceSerializer(many=True, required=False, default=list)
+    # Advance against purchase orders (2026-12-26, preview order-advances/1):
+    # `on_account` is then only the part for no particular order.
+    orders = order_advances.TagSerializer(many=True, required=False, default=list)
     # A foreign currency supplier: the bank's rate and its charges.
     exchange_rate = serializers.DecimalField(
         max_digits=18, decimal_places=9, required=False, allow_null=True, default=None
@@ -320,7 +323,9 @@ def open_advances(company, supplier, day, payment: Payment | None = None) -> lis
     for a in _advances(company, supplier, day):
         fc = a.currency != "INR"
         earlier = _used_elsewhere(a, payment, fc=fc)
-        left = (a.fc_on_account if fc else a.on_account) - earlier
+        # What its purchase order tags keep (and bills adjusted) is not free.
+        kept = order_advances.held(a, fc)
+        left = (a.fc_on_account if fc else a.on_account) - earlier - kept
         if left <= 0:
             continue
         drafts = (
@@ -336,7 +341,7 @@ def open_advances(company, supplier, day, payment: Payment | None = None) -> lis
                 "paid": payables.money(a.fc_on_account if fc else a.on_account),
                 "currency": a.currency,
                 "rate": a.exchange_rate if fc else None,
-                "used_earlier": payables.money(earlier),
+                "used_earlier": payables.money(earlier + kept),
                 "left": payables.money(left),
                 "in_draft": [
                     {"id": pid, "date": _dmy(timezone.localtime(at).date())} for pid, at in drafts
@@ -374,7 +379,8 @@ def _uses(p: Payment, wanted: list[dict]) -> list[PaymentAdvanceUse]:
         if a.currency != p.currency:
             raise ValidationError({"advances": [f"{a.number} was paid in {a.currency}."]})
         fc = foreign(p)
-        left = (a.fc_on_account if fc else a.on_account) - _used_elsewhere(a, p, fc=fc)
+        kept = order_advances.held(a, fc)
+        left = (a.fc_on_account if fc else a.on_account) - _used_elsewhere(a, p, fc=fc) - kept
         if amount > left:
             raise ValidationError(
                 {
@@ -386,7 +392,7 @@ def _uses(p: Payment, wanted: list[dict]) -> list[PaymentAdvanceUse]:
             )
         if fc:  # its rupees at the advance's own rate; all of what is left clears it
             inr = (
-                a.on_account - _used_elsewhere(a, p)
+                a.on_account - _used_elsewhere(a, p) - order_advances.held(a)
                 if amount == left
                 else _inr(amount, a.exchange_rate)
             )
@@ -426,6 +432,9 @@ def _save(p: Payment, data: dict) -> None:
     p.exchange_rate = data.get("exchange_rate") if fc else None
     if p.exchange_rate is not None and p.exchange_rate <= 0:
         raise ValidationError({"exchange_rate": ["The bank rate must be more than 0."]})
+    # Advance against orders: held in the advance with any untagged part.
+    tags = order_advances.tags(p, data.get("orders") or [], p.exchange_rate)
+    on_account += order_advances.typed(tags, fc)
     p.bank_charges = (data.get("bank_charges") or ZERO) if fc else ZERO
     if p.bank_charges < 0:
         raise ValidationError({"bank_charges": ["Bank charges cannot be less than 0."]})
@@ -478,6 +487,7 @@ def _save(p: Payment, data: dict) -> None:
     for u in uses:
         u.payment = p
     PaymentAdvanceUse.objects.bulk_create(uses)
+    order_advances.save_tags(p, tags)
 
 
 def set_off_only(p: Payment) -> bool:
@@ -499,6 +509,8 @@ def _plan(p: Payment) -> list[GLLine]:
         return []
     bills = ", ".join(_line_bill_no(ln) for ln in p.lines.select_related("invoice", "opening_bill"))
     what = f"Paid against {bills}" if bills else "Paid on account"
+    if orders := ", ".join(p.orders.values_list("order__number", flat=True)):
+        what += f"; advance against {orders}"
     if bills and p.on_account:
         what += f"; {payables.money(p.on_account)} on account"
     if p.advance_used:
@@ -614,6 +626,7 @@ def _cancel(p: Payment, user, reason: str) -> None:
     if using:
         names = ", ".join(sorted({u.payment.number or "a draft payment" for u in using}))
         raise ValidationError({"detail": f"Its advance is used on {names}; cancel that first."})
+    order_advances.payment_guard(p)
     if p.status == Payment.SUBMITTED and _plan(p):
         service.cancel(KIND, p.pk, user)
     p.status = Payment.CANCELLED
@@ -676,6 +689,12 @@ def _out(p: Payment, lines: bool = True) -> dict:
         "bank_account_detail": _account_out(p.bank_account),
         "narration": p.narration,
         "on_account": p.on_account,
+        # The part of the advance for no particular order, as typed: in the
+        # currency for a foreign supplier.
+        "untagged": payables.money(
+            (p.fc_on_account if foreign(p) else p.on_account)
+            - order_advances.typed(list(p.orders.all()), foreign(p))
+        ),
         "advance_used": p.advance_used,
         "set_off_only": set_off_only(p),
         "advances": [
@@ -689,6 +708,7 @@ def _out(p: Payment, lines: bool = True) -> dict:
             }
             for u in p.advances_used.select_related("advance")
         ],
+        "orders": order_advances.tags_out(p),
         "total": p.total,
         "currency": p.currency,
         "exchange_rate": p.exchange_rate,
@@ -931,6 +951,28 @@ class PaymentReferenceView(APIView):
         return Response(_fresh(p))
 
 
+class PaymentOrdersView(APIView):
+    """POST {orders: [{order, amount}]}: "Tag to Order" on a submitted payment
+    (Owner; it posts nothing): which purchase orders its advance is against,
+    each at least what bills adjusted of it."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, VIEW)
+        p = _payment(request, pk, lock=True)
+        _owner(request, "tag")
+        if p.status != Payment.SUBMITTED:
+            raise ValidationError({"detail": "Tag a submitted payment; a draft is saved as usual."})
+        if not p.on_account:
+            raise ValidationError({"detail": "This payment has no advance On Account."})
+        s = order_advances.TagSerializer(data=request.data.get("orders") or [], many=True)
+        s.is_valid(raise_exception=True)
+        order_advances.retag(p, list(s.validated_data))
+        return Response(_fresh(p))
+
+
 class PaymentPostingView(APIView):
     """GET: the "Ledger Posting" section."""
 
@@ -1028,6 +1070,11 @@ class PaymentBillsView(APIView):
                         company,
                         supplier,
                         day,
+                        Payment.objects.filter(pk=payment_id).first() if payment_id else None,
+                    ),
+                    "orders": order_advances.open_orders(
+                        company,
+                        supplier,
                         Payment.objects.filter(pk=payment_id).first() if payment_id else None,
                     ),
                     "total_due": payables.money(due),
@@ -1133,7 +1180,13 @@ def _make_one(user, company, supplier, paid_from, data, bills, account, draft) -
                 "reference": draft.reference,
                 "cheque_date": draft.cheque_date,
                 "narration": draft.narration,
-                "on_account": draft.fc_on_account if foreign(draft) else draft.on_account,
+                # The untagged part; the order tags go back as they were.
+                "on_account": (draft.fc_on_account if foreign(draft) else draft.on_account)
+                - order_advances.typed(list(draft.orders.all()), foreign(draft)),
+                "orders": [
+                    {"order": t.order_id, "amount": t.fc_amount if foreign(draft) else t.amount}
+                    for t in draft.orders.all()
+                ],
                 "lines": lines,
                 "advances": [
                     {"advance": u.advance_id, "amount": u.fc_amount if foreign(draft) else u.amount}

@@ -36,11 +36,11 @@ from django.db.models import F, Min, Q, Value
 from django.db.models.functions import Replace, Upper
 from django.utils import timezone
 from rest_framework import serializers, status
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from buying import bill_check, gst_input, tds
+from buying import bill_check, gst_input, order_advances, tds
 from buying.api import CANCEL, CREATE, SUBMIT, VIEW, _check, _company, _plain, orders_insurance
 from buying.models import (
     GoodsReceipt,
@@ -300,6 +300,7 @@ def _invoice_out(inv: PurchaseInvoice, lines: bool = True) -> dict:
         )
         data["entries"] = _entries(inv)
         data["tds"] = tds.box(inv)
+        data["order_advances"] = order_advances.invoice_box(inv)
         from selling.in_place import made_by
 
         data["made_by"] = made_by("purchase_invoice", inv)  # Goods Stay in Place
@@ -802,6 +803,7 @@ def _plan(inv: PurchaseInvoice, preview: bool = False) -> _Plan:
         gl.append(_side(ledger(accounts.ROUND_OFF), inv.round_off, ""))
     gl += tds.bill_lines(inv, preview)
     gl.append(tds.supplier_line(inv, f"Bill {inv.bill_no}".strip()))
+    gl += order_advances.gl_lines(inv, preview)  # a foreign advance's exchange difference
     return _Plan(gl, effect.revalue, per_line, effect)
 
 
@@ -863,6 +865,7 @@ def _submit(inv: PurchaseInvoice, user) -> None:
     )
     inv.save(update_fields=["number", "posting_date"])
     tds.refresh(inv)
+    order_advances.fix(inv)  # advances against the bill's purchase orders
     plan = _plan(inv)
     voucher = Voucher(inv.company, inv.branch, inv.posting_date, KIND, inv.pk, inv.number, user)
     service.post(voucher, gl=plan.gl, revalue=plan.revalue)
@@ -1239,6 +1242,7 @@ class InvoiceListView(APIView):
         data = dict(serializer.validated_data)
         inv = PurchaseInvoice(company=company, created_by=request.user)
         _save(inv, data)
+        order_advances.take_choices(inv, request.data)
         if data.get("submit"):
             _check(request, SUBMIT)
             if refused := attachments.refuse_submit(inv, "purchase_invoice"):
@@ -1274,6 +1278,7 @@ class InvoiceDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         _save(inv, data)
+        order_advances.take_choices(inv, request.data)
         if data.get("submit"):
             _check(request, SUBMIT)
             if refused := attachments.refuse_submit(inv, "purchase_invoice"):
@@ -1283,6 +1288,26 @@ class InvoiceDetailView(APIView):
             ):
                 return refused
             _submit(inv, request.user)
+        return Response(_fresh(inv))
+
+
+class InvoiceAdvanceCancelView(APIView):
+    """POST {advance, order}: the Owner's "Cancel adjustment" of an advance on a
+    submitted bill (buying/order_advances.py); it posts nothing."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, VIEW)
+        if not request.user.is_owner:
+            raise PermissionDenied("Only the Owner may cancel an adjustment.")
+        inv = _invoice(request, pk, lock=True)
+        try:
+            advance, order = int(request.data.get("advance")), int(request.data.get("order"))
+        except (TypeError, ValueError):
+            raise ValidationError({"detail": "Name the advance and its order."}) from None
+        order_advances.cancel_adjustment(inv, advance, order)
         return Response(_fresh(inv))
 
 
