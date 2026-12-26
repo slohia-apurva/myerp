@@ -36,7 +36,7 @@ from django.db.models import F, Min, Q, Value
 from django.db.models.functions import Replace, Upper
 from django.utils import timezone
 from rest_framework import serializers, status
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -1288,6 +1288,26 @@ class InvoiceDetailView(APIView):
             ):
                 return refused
             _submit(inv, request.user)
+        return Response(_fresh(inv))
+
+
+class InvoiceAdvanceCancelView(APIView):
+    """POST {advance, order}: the Owner's "Cancel adjustment" of an advance on a
+    submitted bill (buying/order_advances.py); it posts nothing."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, VIEW)
+        if not request.user.is_owner:
+            raise PermissionDenied("Only the Owner may cancel an adjustment.")
+        inv = _invoice(request, pk, lock=True)
+        try:
+            advance, order = int(request.data.get("advance")), int(request.data.get("order"))
+        except (TypeError, ValueError):
+            raise ValidationError({"detail": "Name the advance and its order."}) from None
+        order_advances.cancel_adjustment(inv, advance, order)
         return Response(_fresh(inv))
 
 

@@ -1,4 +1,7 @@
+import { useState } from "react";
+import { api } from "./api";
 import { money } from "./Companies";
+import { ErrorNote } from "./ErrorNote";
 import { Fold, openTab } from "./Master";
 
 /** "Advance Against Order" on a purchase invoice (Sidharth, 2026-12-26, preview mockups/order-advances/1):
@@ -37,9 +40,24 @@ export function OrderAdvancesBox(props: {
   typed?: Record<string, string> | null;
   onType?: (next: Record<string, string>) => void;
   submitted?: boolean;
+  /** The Owner's "Cancel adjustment" on a submitted bill: where to post it, and the bill it returns. */
+  cancelUrl?: string;
+  onCancelled?: (bill: unknown) => void;
 }) {
-  const { companyId, box, typed, onType, submitted } = props;
+  const { companyId, box, typed, onType, submitted, cancelUrl, onCancelled } = props;
+  const [asking, setAsking] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>("");
   if (!box) return null;
+  const cancel = async (r: AdvanceRow) => {
+    setError("");
+    try {
+      const bill = await api<unknown>(cancelUrl ?? "", { advance: r.advance, order: r.order });
+      setAsking(null);
+      onCancelled?.(bill);
+    } catch (err) {
+      setError(err);
+    }
+  };
   const cur = box.currency === "INR" ? "₹" : box.currency;
   const value = (r: AdvanceRow) => (typed ? (typed[advanceKey(r)] ?? r.amount) : r.amount);
   const adjusted = box.rows.reduce((n, r) => n + Number(value(r) || 0), 0);
@@ -48,6 +66,7 @@ export function OrderAdvancesBox(props: {
   const span = submitted ? 2 : 3;
   return (
     <Fold title="Advance Against Order" open summary={adjusted ? `${cur} ${money(String(adjusted))} adjusted` : "none"}>
+      <ErrorNote error={error} />
       {box.rows.length > 0 && (
         <div className="table-scroll">
           <table className="grid po-lines">
@@ -87,6 +106,26 @@ export function OrderAdvancesBox(props: {
                       />
                     ) : (
                       <b>{money(r.amount)}</b>
+                    )}
+                    {cancelUrl && asking !== advanceKey(r) && (
+                      <div className="no-print">
+                        <button type="button" className="link danger" onClick={() => setAsking(advanceKey(r))}>
+                          Cancel adjustment
+                        </button>
+                      </div>
+                    )}
+                    {cancelUrl && asking === advanceKey(r) && (
+                      <div className="no-print small">
+                        The advance is free again on its order and this bill is due again by this much. Nothing is posted.
+                        <div className="buttons">
+                          <button type="button" className="link" onClick={() => setAsking(null)}>
+                            Keep it
+                          </button>
+                          <button type="button" className="link danger" onClick={() => cancel(r)}>
+                            Cancel adjustment
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </td>
                 </tr>

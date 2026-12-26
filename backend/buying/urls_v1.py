@@ -435,6 +435,11 @@ urlpatterns = [
         name="expenses-against-bills",
     ),
     path(
+        "purchase-invoices/<int:pk>/advances/cancel/",
+        invoices.InvoiceAdvanceCancelView.as_view(),
+        name="purchase-invoice-advance-cancel",
+    ),
+    path(
         "purchase-invoices/<int:pk>/cancel/",
         invoices.InvoiceCancelView.as_view(),
         name="purchase-invoice-cancel",

@@ -188,7 +188,7 @@ export function PurchaseInvoicesPage({ companyId, session }: { companyId: number
   const form = hashParam("form");
   const view = Number(hashParam("view"));
   if (form && can("create")) return <InvoiceFormTab companyId={companyId} form={form} canSubmit={can("submit")} />;
-  if (view > 0) return <InvoiceView companyId={companyId} id={view} can={can} />;
+  if (view > 0) return <InvoiceView companyId={companyId} id={view} can={can} owner={session.user.is_owner} />;
   return <InvoiceList companyId={companyId} canCreate={can("create")} />;
 }
 
@@ -1100,7 +1100,7 @@ export function EntriesBox({ entries, dues, draft, currency, children }: { entri
 
 // The view ------------------------------------------------------------------------
 
-function InvoiceView({ companyId, id, can }: { companyId: number; id: number; can: (p: string) => boolean }) {
+function InvoiceView({ companyId, id, can, owner = false }: { companyId: number; id: number; can: (p: string) => boolean; owner?: boolean }) {
   const [inv, setInv] = useState<Invoice | null>(null);
   const hold = useHold(companyId, inv?.status === "draft" ? inv.supplier : null);
   const drafts = useSavedDrafts(companyId, "purchase_invoice", inv?.status === "submitted" ? inv.id : null, inv);
@@ -1487,7 +1487,13 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
             </Fold>
           )}
           <TdsBox<Invoice> billId={inv.id} companyId={companyId} tds={inv.tds} total={inv.total} draft={draft && can("create")} onChanged={setInv} />
-          <OrderAdvancesBox companyId={companyId} box={inv.order_advances} submitted={!draft} />
+          <OrderAdvancesBox
+            companyId={companyId}
+            box={inv.order_advances}
+            submitted={!draft}
+            cancelUrl={owner && inv.status === "submitted" ? `v1/purchase-invoices/${inv.id}/advances/cancel/` : undefined}
+            onCancelled={(x) => setInv(x as Invoice)}
+          />
           <EntriesBox entries={inv.entries ?? []} dues={inv.dues ?? []} draft={draft} currency={inv.currency} />
           {inv.notes && (
             <Fold title="Notes" open>

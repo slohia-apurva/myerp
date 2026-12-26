@@ -630,6 +630,42 @@ def _untagged(inv: PurchaseInvoice) -> Decimal:
     )
 
 
+def cancel_adjustment(inv: PurchaseInvoice, advance_id: int, order_id: int) -> None:
+    """The Owner's "Cancel adjustment" on a submitted bill (preview order-advances/1):
+    the advance is free again on its order and the bill is due again by that
+    much. Nothing was posted for it in rupees, so nothing is reversed; a
+    foreign currency adjustment that posted an exchange difference with the
+    bill is undone only by cancelling the bill."""
+    if inv.status != PurchaseInvoice.SUBMITTED:
+        raise ValidationError({"detail": "Only a submitted bill's adjustment can be cancelled."})
+    row = (
+        inv.order_advances.select_for_update()
+        .filter(advance_id=advance_id, order_id=order_id, amount__gt=0)
+        .select_related("advance")
+        .first()
+    )
+    if row is None:
+        raise ValidationError({"detail": "This bill does not adjust that advance."})
+    if row.amount != row.advance_amount:
+        raise ValidationError(
+            {
+                "detail": f"Adjusting {row.advance.number} posted an exchange difference with "
+                "the bill; cancel the bill instead."
+            }
+        )
+    from buying.models import PaymentLine
+
+    paid = PaymentLine.objects.filter(invoice=inv, payment__status=Payment.SUBMITTED)
+    owed = bill_left(inv) - sum((v for v in paid.values_list("amount", flat=True)), ZERO)
+    others = sum((r.amount for r in inv.order_advances.all() if r.pk != row.pk and r.amount), ZERO)
+    if owed - others < 0:  # payments already cover the bill without the advance
+        raise ValidationError(
+            {"detail": "Payments already settle this bill; cancel the payment that pays it first."}
+        )
+    row.amount = row.advance_amount = ZERO
+    row.save(update_fields=["amount", "advance_amount"])
+
+
 def adjustments(invoice_ids: list[int], as_on: datetime.date) -> list[tuple]:
     """(invoice id, advance id, advance number, invoice number, rupees on the
     bill, rupees of the advance), for Accounts Payable."""

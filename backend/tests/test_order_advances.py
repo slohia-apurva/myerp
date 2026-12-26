@@ -146,7 +146,7 @@ def test_a_bill_takes_no_more_than_it_leaves_to_pay_and_a_closed_order_frees_the
     assert [(a["number"], D(a["left"])) for a in form["advances"]] == [(adv["number"], left)]
 
 
-def test_tag_to_order_on_a_submitted_advance(ready, owner, accountant, alpha):
+def test_tag_to_order_on_a_submitted_advance(ready, owner, buyer, accountant, alpha):
     g = ready
     adv = _pay(owner, g, [], submit=True, on_account="30000.00").json()
     tag = [{"order": g["po"], "amount": "25000.00"}]
@@ -172,3 +172,16 @@ def test_tag_to_order_on_a_submitted_advance(ready, owner, accountant, alpha):
     less = [{"order": g["po"], "amount": "5000.00"}]
     refused = call(owner, "post", f"payments/{adv['id']}/orders/", {"orders": less})
     assert refused.status_code == 400 and "cannot be less" in str(refused.json())
+
+    # The Owner's "Cancel adjustment": the advance is free again, the bill due again.
+    pick = {"advance": adv["id"], "order": g["po"]}
+    no = call(buyer, "post", f"purchase-invoices/{inv['id']}/advances/cancel/", pick)
+    assert no.status_code == 403
+    owed = _owed(alpha, g)
+    undone = call(owner, "post", f"purchase-invoices/{inv['id']}/advances/cancel/", pick)
+    assert undone.status_code == 200, undone.json()
+    assert undone.json()["order_advances"] is None or not undone.json()["order_advances"]["rows"]
+    assert _owed(alpha, g) == owed  # nothing posted
+    bill = _ap_bill(owner, g, f"pi-{inv['id']}")
+    assert bill["paid"] == "0.00"
+    assert call(owner, "post", f"payments/{adv['id']}/orders/", {"orders": less}).status_code == 200

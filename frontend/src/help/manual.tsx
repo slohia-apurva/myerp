@@ -7597,7 +7597,12 @@ export const MANUAL: Chapter[] = [
             and "Still to pay" under the totals. A foreign currency advance is
             adjusted in its currency; the difference between its rate and the
             bill's goes to "Exchange Gain or Loss" with the bill. Cancelling the
-            bill frees the advance again. The box also says when the supplier
+            bill frees the advance again; or the Owner clicks "Cancel
+            adjustment" under it on the submitted bill, which frees that
+            advance and makes the bill due again by that much without posting
+            anything (refused when payments already settle the bill, or when
+            the adjustment posted an exchange difference: then cancel the
+            bill). The box also says when the supplier
             has money "On Account" for no particular order: set that off from
             Accounts Payable.
           </li>
