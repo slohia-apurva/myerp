@@ -172,10 +172,16 @@ def test_the_return_challan_and_debit_note_print(store, buyer, received, alpha):
     )
     assert "OFFICE COPY · POSTINGS" in text and "Goods Received but Bills not Received" in text
     assert "STOCK ENTRIES" in text
-    text = _pdf_text(
-        _get(buyer, f"debit-notes/{note['id']}/pdf/?layout=office", "debit-office").content
-    )
+    office_pdf = _get(buyer, f"debit-notes/{note['id']}/pdf/?layout=office", "debit-office")
+    text = _pdf_text(office_pdf.content)
     assert "OFFICE COPY · POSTINGS" in text and "This entry moves no stock." in text
+    assert "LEDGER POSTING" in text and "Input GST reversed" in text
+    # The postings follow the totals on the same page, not a page of their own
+    # (Sidharth, 2026-12-26): a one-page note stays one page.
+    import pypdfium2
+
+    plain = _get(buyer, f"debit-notes/{note['id']}/pdf/", "x").content
+    assert len(pypdfium2.PdfDocument(office_pdf.content)) == len(pypdfium2.PdfDocument(plain)) == 1
     with use_tenant(alpha):
         challan = purchase_prints.return_data(PurchaseReturn.objects.get(pk=ret["id"]))
         dn = purchase_prints.debit_note_data(DebitNote.objects.get(pk=note["id"]))

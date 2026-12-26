@@ -1181,7 +1181,7 @@ class NotePlacesView(APIView):
 class NotePdfView(APIView):
     """GET ?layout=challan|packing|office (&download=1): the Delivery Challan (items,
     quantities, values, transport), the Packing List (bins and batches), or our
-    Office Copy: the challan with its postings on a page of their own."""
+    Office Copy: the challan with its postings right after it."""
 
     permission_classes = [Signed]
 

@@ -6984,9 +6984,9 @@ export const MANUAL: Chapter[] = [
           without them: the "Tax Invoice", "Credit Note", "Delivery Challan" of
           a delivery note or a stock transfer, "Debit Note", "Return Challan"
           and the customer's "Receipt Slip" or "Delivery Challan". For our file,
-          their "Print ▾" has "Office Copy (with postings)": the same document,
-          then a page of its own headed "Office Copy" with the "Ledger Posting"
-          and "Stock Entries".
+          their "Print ▾" has "Office Copy (with postings)": the same document
+          with "Office Copy · Postings", the "Ledger Posting" and "Stock
+          Entries" right after its totals, on the same page when they fit.
         </p>
         <p>
           A submitted receipt shows "Submitted as … on … at …", its "Ledger
@@ -7057,9 +7057,9 @@ export const MANUAL: Chapter[] = [
           </li>
           <li>
             "Office Copy (with postings)": the same note marked "Office Copy",
-            then a page of its own with the "Ledger Posting" and "Stock Entries"
-            (rates and values) for our file. A draft's page says "Not yet
-            posted".
+            with the "Ledger Posting" and "Stock Entries" (rates and values)
+            for our file right after the goods, before the signatures. A
+            draft says "Not yet posted".
           </li>
           <li>
             "Bin Sheets (A4)": one A4 page for each bin the receipt put goods
