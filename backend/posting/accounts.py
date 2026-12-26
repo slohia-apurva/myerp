@@ -209,8 +209,16 @@ def cogs_ledger(company: Company, item: Item) -> Ledger:
 
 
 def sales_ledger(company: Company, item: Item) -> Ledger:
-    """Where a sales invoice books the item: its main group's Sales Ledger."""
+    """Where a sales invoice or credit note books the item: its main group's
+    Services Sales Ledger when the item is a Service (job work too) and that is
+    set (Sidharth, 2026-12-26), else the group's Sales Ledger."""
     accounts = _accounts(company, item)
+    if (
+        accounts is not None
+        and item.item_type == Item.SERVICE
+        and accounts.services_sales_ledger_id is not None
+    ):
+        return accounts.services_sales_ledger
     if accounts is None or accounts.sales_ledger_id is None:
         group = main_group(item)
         raise ValidationError(

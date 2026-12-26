@@ -1006,6 +1006,12 @@ class ItemGroupAccount(models.Model):
     sales_ledger = models.ForeignKey(
         "Ledger", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # Where sales invoices and credit notes book the group's items whose Item Type is
+    # Service, job work included (Sidharth, 2026-12-26, preview
+    # mockups/service-sales-ledger/1). Blank: they go to the Sales Ledger.
+    services_sales_ledger = models.ForeignKey(
+        "Ledger", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
 
     class Meta:
         constraints = [

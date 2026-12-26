@@ -3631,7 +3631,7 @@ export const MANUAL: Chapter[] = [
           The accounts that the items of a group post to are set once, on the
           main group, and every group and item under it uses them. Open a main
           group and fill the "Accounts" box: there is one row for each company,
-          with three ledgers to pick (click the box and type a few letters).
+          with four ledgers to pick (click the box and type a few letters).
           "Stock Ledger" holds the value of the stock on hand and lists the
           ledgers under Stock-in-Hand. "COGS/Expense Ledger" takes the cost of
           stock goods when they are sold, of stock used inside the company or
@@ -3639,6 +3639,11 @@ export const MANUAL: Chapter[] = [
           service; it lists expense ledgers. "Sales Ledger" takes the group's
           sales on sales invoices (and of a service group, charges such as
           freight); it lists income ledgers, such as one under Sales Accounts.
+          "Services Sales Ledger" takes the group's items whose Item Type is
+          "Service", job work included, on sales invoices and credit notes,
+          so goods and services of one group can go to separate sales
+          ledgers. Leave it empty and services go to the "Sales Ledger" as
+          before.
           Leave a company empty if it does not use the group. A group under a
           main group shows the same accounts read only, with a link to open the
           main group. The "Accounts" panel on the right of the list shows them
@@ -3649,8 +3654,9 @@ export const MANUAL: Chapter[] = [
         <p>
           Once any stock entry or purchase is posted against a company's
           accounts, that company's row is greyed and the
-          reason; the other companies' rows stay open. A "Sales Ledger" still
-          empty can be picked on a locked row; once picked, it locks too.
+          reason; the other companies' rows stay open. A "Sales Ledger" or
+          "Services Sales Ledger" still empty can be picked on a locked row;
+          once picked, it locks too.
         </p>
       </>
     ),
@@ -10128,7 +10134,8 @@ export const MANUAL: Chapter[] = [
           The "Ledger Posting" box shows, on a draft, what Submit will post and,
           once submitted, what was posted: the customer is debited with the
           total; each item group's "Sales Ledger" is credited with its items and
-          charges; "Output CGST" and "Output SGST" (or "Output IGST") with the
+          charges (its "Services Sales Ledger", when set, with those whose item
+          is a Service); "Output CGST" and "Output SGST" (or "Output IGST") with the
           tax; "Round Off" with the rounding to the rupee. The cost the delivery
           note set aside in "Goods Delivered but Bills not Made" moves to the
           item group's "COGS/Expense Ledger".

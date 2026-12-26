@@ -2,6 +2,7 @@ import { FoldAll } from "./FoldAll";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, type SignedIn } from "./api";
 import { ChangeLog } from "./Audit";
+import { Hint } from "./Hint";
 import { Chevron, Field, Fields, LevelPicker, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import type { Company } from "./Companies";
@@ -42,12 +43,15 @@ export type AccountRow = {
   cogs_ledger_name: string;
   sales_ledger: number | null;
   sales_ledger_name: string;
+  services_sales_ledger: number | null;
+  services_sales_ledger_name: string;
   locked: string[];
 };
 
-type Picks = { stock: string; cogs: string; sales: string };
-/** The ledgers each Accounts picker offers in one company (item-groups/ledgers/). */
-type PickLedgers = Record<keyof Picks, { id: number; name: string; is_active: boolean }[]>;
+type Picks = { stock: string; cogs: string; sales: string; services: string };
+/** The ledgers each Accounts picker offers in one company (item-groups/ledgers/); the Services
+ * Sales Ledger picker offers the same income ledgers as the Sales Ledger. */
+type PickLedgers = Record<"stock" | "cogs" | "sales", { id: number; name: string; is_active: boolean }[]>;
 
 export function useItemGroups(full = false) {
   const [groups, setGroups] = useState<ItemGroup[]>([]);
@@ -320,6 +324,7 @@ function GroupList(props: { session: SignedIn; canEdit: boolean }) {
                       ["Stock Ledger", a.stock_ledger_name],
                       ["COGS/Expense Ledger", a.cogs_ledger_name],
                       ["Sales Ledger", a.sales_ledger_name],
+                      ["Services Sales Ledger", a.services_sales_ledger_name || "Same as Sales Ledger"],
                     ]}
                   />
                 ))}
@@ -434,7 +439,12 @@ function GroupForm(props: {
     Object.fromEntries(
       startRows.map((a) => [
         a.company,
-        { stock: String(a.stock_ledger ?? ""), cogs: String(a.cogs_ledger ?? ""), sales: String(a.sales_ledger ?? "") },
+        {
+          stock: String(a.stock_ledger ?? ""),
+          cogs: String(a.cogs_ledger ?? ""),
+          sales: String(a.sales_ledger ?? ""),
+          services: String(a.services_sales_ledger ?? ""),
+        },
       ]),
     ),
   );
@@ -465,12 +475,13 @@ function GroupForm(props: {
     const body: Record<string, unknown> = { name, parent: num(parent), notes, qc_check_list: num(qcList) };
     if (parent === "")
       body.accounts_in = Object.entries(picks)
-        .filter(([, p]) => p.stock || p.cogs || p.sales)
+        .filter(([, p]) => p.stock || p.cogs || p.sales || p.services)
         .map(([company, p]) => ({
           company: Number(company),
           stock_ledger: num(p.stock),
           cogs_ledger: num(p.cogs),
           sales_ledger: num(p.sales),
+          services_sales_ledger: num(p.services),
         }));
     try {
       if (g) {
@@ -591,6 +602,7 @@ function InheritedAccounts(props: { mainId: number; sourceName: string }) {
               <th>Stock Ledger</th>
               <th>COGS/Expense Ledger</th>
               <th>Sales Ledger</th>
+              <th>Services Sales Ledger</th>
             </tr>
           </thead>
           <tbody>
@@ -600,6 +612,7 @@ function InheritedAccounts(props: { mainId: number; sourceName: string }) {
                 <td>{a.stock_ledger_name || "—"}</td>
                 <td>{a.cogs_ledger_name || "—"}</td>
                 <td>{a.sales_ledger_name || "—"}</td>
+                <td>{a.services_sales_ledger_name || "Same as Sales Ledger"}</td>
               </tr>
             ))}
           </tbody>
@@ -632,7 +645,7 @@ function AccountGrid(props: {
       );
     });
   }, [visits]);
-  const empty: Picks = { stock: "", cogs: "", sales: "" };
+  const empty: Picks = { stock: "", cogs: "", sales: "", services: "" };
   if (companies.length === 0) return <p className="small">Loading companies…</p>;
   return (
     <>
@@ -647,6 +660,15 @@ function AccountGrid(props: {
             <th>Stock Ledger</th>
             <th>COGS/Expense Ledger</th>
             <th>Sales Ledger</th>
+            <th>
+              <label style={{ fontSize: "inherit" }}>
+                Services Sales Ledger
+                <Hint>
+                  Sales invoice and credit note lines whose item is a Service (job work included) post here. Blank:
+                  they post to the Sales Ledger.
+                </Hint>
+              </label>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -656,7 +678,7 @@ function AccountGrid(props: {
             const picks = props.picks[c.id] ?? empty;
             const data = ledgers[c.id];
             const pick = (key: keyof Picks) => {
-              const options = (data?.[key] ?? [])
+              const options = (data?.[key === "services" ? "sales" : key] ?? [])
                 .filter((l) => l.is_active || String(l.id) === picks[key])
                 .map((l) => ({ value: String(l.id), label: l.name }));
               return (
@@ -673,6 +695,7 @@ function AccountGrid(props: {
             const off = props.readOnly || locked.length > 0;
             // A Sales Ledger still blank may be set on a row in use (Sidharth, 2026-11-20).
             const salesOff = props.readOnly || (locked.length > 0 && !!row?.sales_ledger);
+            const servicesOff = props.readOnly || (locked.length > 0 && !!row?.services_sales_ledger);
             const wrap = (el: JSX.Element) => (off ? <span className="locked-field" {...({ inert: "" } as object)}>{el}</span> : el);
             return (
               <tr key={c.id}>
@@ -687,6 +710,13 @@ function AccountGrid(props: {
                 <td>{wrap(pick("stock"))}</td>
                 <td>{wrap(pick("cogs"))}</td>
                 <td>{salesOff ? <span className="locked-field" {...({ inert: "" } as object)}>{pick("sales")}</span> : pick("sales")}</td>
+                <td>
+                  {servicesOff ? (
+                    <span className="locked-field" {...({ inert: "" } as object)}>{pick("services")}</span>
+                  ) : (
+                    pick("services")
+                  )}
+                </td>
               </tr>
             );
           })}
@@ -695,7 +725,9 @@ function AccountGrid(props: {
       <p className="small">
         Stock Ledger holds the value of stock on hand. COGS/Expense takes the cost of stock goods when they are sold,
         stock used inside the company or written off, and the cost of items that keep no stock (stationery, services).
-        Sales Ledger takes the group's sales on sales invoices (an income ledger, such as one under Sales Accounts).
+        Sales Ledger takes the group's goods sold on sales invoices (an income ledger, such as one under Sales Accounts).
+        Services Sales Ledger takes the group's items whose Item Type is "Service" (job work too); left blank, they go to
+        the Sales Ledger.
       </p>
     </>
   );
