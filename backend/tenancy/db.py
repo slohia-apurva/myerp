@@ -23,6 +23,12 @@ _lock = threading.Lock()
 def tenant_database_settings(tenant: Tenant) -> dict:
     config = copy.deepcopy(connections.settings["default"])
     config["NAME"] = tenant.db_name
+    # A tenant connection closes at the end of each request instead of staying
+    # open for a minute in every server thread. With several groups open at once
+    # (Owner Console, migration trials) the kept connections added up per thread
+    # and filled the staging database's slots (2026-12-26, an item import stopped
+    # with "remaining connection slots are reserved"). The platform one stays kept.
+    config["CONN_MAX_AGE"] = 0
     if tenant.db_host:
         config["HOST"] = tenant.db_host
     if tenant.db_port:
