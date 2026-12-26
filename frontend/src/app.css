@@ -3746,10 +3746,9 @@ label.attach-kind .combo * {
 .grn-doc-h {
   margin: var(--print-gap) 0 var(--print-small-gap);
 }
-/* The Office Copy's postings start a page of their own (Sidharth, 2026-12-09). */
-.grn-office-page {
-  break-before: page;
-  margin-top: 16pt;
+/* The Office Copy's postings follow the goods on the same page (Sidharth, 2026-12-26). */
+.grn-office-postings {
+  margin-top: var(--print-gap);
 }
 .grn-office {
   font-weight: 700;

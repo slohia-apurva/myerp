@@ -109,7 +109,6 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         KeepTogether,
         LongTable,
         NextPageTemplate,
-        PageBreak,
         PageTemplate,
         Paragraph,
         Spacer,
@@ -1080,6 +1079,24 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     # spent for (buying/expense_against.py).
     for extra in o.get("linked_tables") or []:
         story_tail += [Spacer(1, 14), extra_box(extra)]
+    # Our Office Copy (Sidharth, 2026-12-09): the document as the party gets it
+    # plus its postings (posting/print_postings.office_page), right after the
+    # totals on the same page, not on a page of their own (Sidharth, 2026-12-26:
+    # "please put together").
+    if office := o.get("office"):
+        story_tail += [Spacer(1, 14), Paragraph("OFFICE COPY · POSTINGS", lab)]
+        if office.get("intro"):
+            story_tail += [
+                Paragraph(t(office["intro"]), style("oi", S.PARAGRAPH, 10, colour=MUTED))
+            ]
+        story_tail += [Spacer(1, S.GAP)]
+        if office["posting"]:
+            story_tail += [posting_box(office["posting"], office["second"])]
+        else:
+            none = Paragraph(t(office["no_posting"]), body)
+            story_tail += [Paragraph("LEDGER POSTING", lab), none]
+        for extra in office["tables"]:
+            story_tail += [Spacer(1, 14), extra_box(extra)]
     docs = imp.get("documents_labels") or []
     if is_import and (docs or imp.get("packing")):
         dl = []
@@ -1204,23 +1221,6 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         )
     )
     story_tail.append(end)
-    # Our Office Copy (Sidharth, 2026-12-09): the document as the party gets it,
-    # then a page of its postings (posting/print_postings.office_page).
-    if office := o.get("office"):
-        story_tail += [PageBreak(), Paragraph("OFFICE COPY · POSTINGS", lab)]
-        if office.get("intro"):
-            story_tail += [
-                Paragraph(t(office["intro"]), style("oi", S.PARAGRAPH, 10, colour=MUTED))
-            ]
-        story_tail += [Spacer(1, S.GAP)]
-        if office["posting"]:
-            story_tail += [posting_box(office["posting"], office["second"])]
-        else:
-            none = Paragraph(t(office["no_posting"]), body)
-            story_tail += [Paragraph("LEDGER POSTING", lab), none]
-        for extra in office["tables"]:
-            story_tail += [Spacer(1, 14), extra_box(extra)]
-
     # --- pages --------------------------------------------------------------------
     mark = _image(lh.get("mark"))
     watermark = {"draft": "DRAFT", "cancelled": "CANCELLED"}.get(o["status"], "")

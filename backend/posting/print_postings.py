@@ -106,11 +106,12 @@ def sheets(
     none_note: str = "",
     office: bool = False,
 ) -> list[dict]:
-    """Both boxes for a plain columnar print, after its own table. An Office Copy
-    (`office`) starts them on a page of their own, after the party's copy."""
+    """Both boxes for a plain columnar print, right after its own table. An Office
+    Copy (`office`) says so in the first box's title; the boxes follow on the same
+    page (Sidharth, 2026-12-26: "please put together")."""
     out = [ledger_sheet(posting, none_note), stock_sheet(company, kinds, pk, draft)]
     if office:
-        out[0] = {**out[0], "title": f"Office Copy · {out[0]['title']}", "new_page": True}
+        out[0] = {**out[0], "title": f"Office Copy · {out[0]['title']}"}
     return out
 
 
@@ -183,16 +184,15 @@ def office_page(
     kinds: list[str] | None = None,
     no_posting: str = "No ledger entry.",
 ) -> dict:
-    """`o["office"]` for buying.po_pdf.order_pdf: the page of postings our Office
-    Copy adds after the document as the party gets it."""
+    """`o["office"]` for buying.po_pdf.order_pdf: the postings our Office Copy adds
+    to the document as the party gets it, right after its totals."""
     state = {
         "draft": " Not yet posted: these lines are what Submit will post.",
         "cancelled": " Cancelled: these entries were reversed.",
     }.get(status, "")
     entries = [e for e in entries if e.get("ledger")]
     return {
-        "intro": "The pages before this are the document as the party gets it; this page "
-        "is for our office file only." + state,
+        "intro": "For our office file only: the party's copy leaves these postings out." + state,
         "posting": entries,
         "second": second,
         "no_posting": no_posting,

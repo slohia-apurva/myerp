@@ -9,8 +9,9 @@ import type { Place } from "./PurchaseOrders";
 
 /** The goods receipt's prints (Sidharth, 2026-11-15, previews 42 and 44):
  * - "Goods Receipt Note": A4, no rates or values, with a bin-wise storage summary;
- * - "Office Copy (with postings)" (Sidharth, 2026-12-09): the same note, then a page of its
- *   "Ledger Posting" and "Stock Entries" for our file (the note itself carries no values);
+ * - "Office Copy (with postings)" (Sidharth, 2026-12-09): the same note with its "Ledger
+ *   Posting" and "Stock Entries" for our file after the goods, before the signatures, on
+ *   the same page (Sidharth, 2026-12-26: "please put together"); the note carries no values;
  * - "Bin Sheets (A4)": one page per bin the receipt filled, to hang at the bin, with the
  *   bin's barcode and a QR code that opens "Bin contents" on a phone;
  * - "Bag Labels": one label per bag, 100 × 50 mm on a label printer or 24 to an A4 sheet;
@@ -160,8 +161,9 @@ export function GrnPrint({ id, kind, only }: { id: number; kind: PrintKind; only
       {kind === "note" && <ReceiptNote r={r} />}
       {kind === "office" && (
         <>
-          <ReceiptNote r={r} office />
-          {postings ? <OfficePostings r={r} postings={postings} /> : <ErrorNote error={error} />}
+          <ReceiptNote r={r} office>
+            {postings ? <OfficePostings r={r} postings={postings} /> : <ErrorNote error={error} />}
+          </ReceiptNote>
         </>
       )}
       {kind === "bins" && <BinSheets r={r} />}
@@ -187,7 +189,7 @@ const PAGE_RULES: Record<PrintKind, string> = {
 
 // Goods Receipt Note -----------------------------------------------------------------
 
-function ReceiptNote({ r, office = false }: { r: Receipt; office?: boolean }) {
+function ReceiptNote({ r, office = false, children }: { r: Receipt; office?: boolean; children?: ReactNode }) {
   const lh = r.letterhead;
   const sp = r.supplier_place ?? {};
   const rows = binRows(r);
@@ -369,6 +371,7 @@ function ReceiptNote({ r, office = false }: { r: Receipt; office?: boolean }) {
           <div className="po-pre">{r.notes}</div>
         </>
       )}
+      {children}
       <div className="grn-doc-sign">
         <div>
           Received By
@@ -386,17 +389,17 @@ function ReceiptNote({ r, office = false }: { r: Receipt; office?: boolean }) {
   );
 }
 
-/** The Office Copy's own page: what the receipt posted, as its screen shows it. */
+/** The Office Copy's postings, inside the note: what the receipt posted, as its screen shows it. */
 function OfficePostings({ r, postings }: { r: Receipt; postings: Postings }) {
   const { ledger, stock } = postings;
   const sum = (xs: string[]) => xs.reduce((s, v) => s + Number(v || 0), 0);
   const amt = (v: string | number) => (Number(v) ? Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "");
   const state = r.status === "draft" ? " Not yet posted: these lines are what Submit will post." : r.status === "cancelled" ? " Cancelled: these entries were reversed." : "";
   return (
-    <div className="grn-doc grn-office-page">
+    <div className="grn-office-postings">
       <div className="po-lab grn-doc-h">Office Copy · Postings</div>
       <div className="po-mut">
-        {r.number || "Draft"} · The pages before this are the note as it goes out; this page is for our office file only.{state}
+        For our office file only: the copy that goes out leaves these postings out.{state}
       </div>
       <div className="po-lab grn-doc-h">Ledger Posting</div>
       {ledger.rows.length ? (
