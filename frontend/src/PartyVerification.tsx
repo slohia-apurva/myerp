@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, upload } from "./api";
+import { api, upload, API_ROOT } from "./api";
 import { Field, Fields, PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
@@ -504,7 +504,7 @@ export function PartyVerificationPage({ companyId }: { companyId: number }) {
           owner={!!data?.is_owner}
           canSend={canEdit && !!data?.mail_ready && !busy}
           onSend={(id) => send({ parties: [id] })}
-          onExcel={(id) => openTab(`/api/${base}${id}/sheet/?download=1`)}
+          onExcel={(id) => openTab(`${API_ROOT}/${base}${id}/sheet/?download=1`)}
           onClose={(changed) => {
             setOpen(null);
             if (changed) setReload((x) => x + 1);

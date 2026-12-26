@@ -19,6 +19,8 @@ export default defineConfig({
     allowedHosts: [".localhost"],
     proxy: {
       "/api": { target: process.env.VITE_API_TARGET ?? "http://localhost:8000", changeOrigin: false },
+      // Another group opened at /g/<slug>/ (tenancy GroupPathMiddleware).
+      "^/g/[^/]+/api/": { target: process.env.VITE_API_TARGET ?? "http://localhost:8000", changeOrigin: false },
     },
   },
 });

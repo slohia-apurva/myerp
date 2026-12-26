@@ -3,7 +3,7 @@ import { FormEvent, Fragment, useCallback, useEffect, useState } from "react";
 import { MadeBy, MadeByNote } from "./InPlace";
 import { HoldBanner, useHold } from "./HoldBanner";
 import { useTransporterSearch } from "./Shipments";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, FieldTicks, PageHeader, Section } from "./Brand";
@@ -2132,7 +2132,7 @@ function LicenceListPanel({ orderId, onClose }: { orderId: number; onClose: () =
   const [invoice, setInvoice] = useState("");
   const [bl, setBl] = useState("");
   const url = (download: boolean) =>
-    `/api/v1/purchase-orders/${orderId}/licence-list/pdf/?${new URLSearchParams({ to, invoice, bl, ...(download ? { download: "1" } : {}) }).toString()}`;
+    `${API_ROOT}/v1/purchase-orders/${orderId}/licence-list/pdf/?${new URLSearchParams({ to, invoice, bl, ...(download ? { download: "1" } : {}) }).toString()}`;
   return (
     <Section title="Licence Item List For The Customs Agent">
       <Fields>

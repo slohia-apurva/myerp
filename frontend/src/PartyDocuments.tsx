@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, upload } from "./api";
+import { api, upload, API_ROOT } from "./api";
 import { Field, Fields, RequiredNote, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { renewalNote } from "./Companies";
@@ -114,7 +114,7 @@ export function PartyDocuments(props: {
                     ) : (
                       d.files.map((f) => (
                         <div key={f.id}>
-                          <a href={`/api/v1/party-document-files/${f.id}/`} target="myerp-print" rel="noreferrer">
+                          <a href={`${API_ROOT}/v1/party-document-files/${f.id}/`} target="myerp-print" rel="noreferrer">
                             {f.filename}
                           </a>{" "}
                           <span className="small">{sizeText(f.size)}</span>
@@ -261,7 +261,7 @@ function DocumentForm(props: {
         <Section title="Attachments">
           {kept.map((f) => (
             <div key={f.id} className="row">
-              <a href={`/api/v1/party-document-files/${f.id}/`} target="myerp-print" rel="noreferrer">
+              <a href={`${API_ROOT}/v1/party-document-files/${f.id}/`} target="myerp-print" rel="noreferrer">
                 {f.filename}
               </a>
               <span className="small">{sizeText(f.size)}</span>

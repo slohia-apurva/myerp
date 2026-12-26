@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { Barcode } from "./barcode";
 import { closeThisTab } from "./Create";
 import { ErrorNote } from "./ErrorNote";
@@ -499,7 +499,7 @@ function BinSheets({ r }: { r: Receipt }) {
                 <Barcode className="bin-sheet-bar" value={`LOC-${String(location).padStart(6, "0")}`} />
               </div>
               <div className="bin-sheet-qr">
-                <img src={`/api/v1/qr/?text=${encodeURIComponent(binLink(location))}`} alt={`QR code for ${bin}`} />
+                <img src={`${API_ROOT}/v1/qr/?text=${encodeURIComponent(binLink(location))}`} alt={`QR code for ${bin}`} />
                 Scan to see what is in this bin now
               </div>
             </div>
@@ -897,7 +897,7 @@ export function RetentionSamplePrint({
                 </div>
               </div>
               <div className="sample-label-body">
-                {x.batch && <img className="sample-label-qr" src={`/api/v1/qr/?text=${encodeURIComponent(batchLink(x.batch))}`} alt={`QR code for batch ${x.batch_number}`} />}
+                {x.batch && <img className="sample-label-qr" src={`${API_ROOT}/v1/qr/?text=${encodeURIComponent(batchLink(x.batch))}`} alt={`QR code for batch ${x.batch_number}`} />}
                 <div className="sample-label-facts">
                   <div className="sample-label-item">
                     <span>{x.item_name}</span>
@@ -950,7 +950,7 @@ function SmallSampleLabels({ party, sampledOn, labels, n }: { party: string; sam
             </b>
           </div>
           <div className="small-sample-body">
-            {x.batch && <img className="small-sample-qr" src={`/api/v1/qr/?text=${encodeURIComponent(batchLink(x.batch))}`} alt={`QR code for batch ${x.batch_number}`} />}
+            {x.batch && <img className="small-sample-qr" src={`${API_ROOT}/v1/qr/?text=${encodeURIComponent(batchLink(x.batch))}`} alt={`QR code for batch ${x.batch_number}`} />}
             <div className="small-sample-facts">
               <div className="small-label-line">
                 <b>{x.item_number}</b>

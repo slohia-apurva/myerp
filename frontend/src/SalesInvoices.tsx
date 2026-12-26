@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { HoldBanner, useHold } from "./HoldBanner";
 import { useTransporterSearch } from "./Shipments";
 import { StockEntries } from "./StockEntries";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
@@ -359,30 +359,30 @@ const at = (iso: string) => `${shortDate(iso)} at ${time(iso)}`;
 const when = (iso: string | null) => (iso ? at(iso) : "");
 const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" ? "pill warn" : "pill");
 const can = (session: SignedIn, action: string) => session.permissions.includes(`sales.${action}`);
-const pdf = (id: number, layout: string, download = false) => openTab(`/api/v1/sales-invoices/${id}/pdf/?layout=${layout}${download ? "&download=1" : ""}`);
+const pdf = (id: number, layout: string, download = false) => openTab(`${API_ROOT}/v1/sales-invoices/${id}/pdf/?layout=${layout}${download ? "&download=1" : ""}`);
 const printItems = (id: number, held = false, exported = false, loaded = 0, collection = false, declarations: { id: number; name: string }[] = [], challans: { id: number; number: string }[] = []) => {
   const notLoaded = loaded === 0 ? 'Fill "Pallet Load" and save it first' : undefined;
   return [
     // An overseas customer's invoice: the aligned Export Invoice and the buyer's Commercial Invoice.
     ...(exported
       ? [
-          { label: "Export Invoice", onClick: () => openTab(`/api/v1/sales-invoices/${id}/export-print/`) },
-          { label: "Commercial Invoice (for the buyer)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/export-print/?kind=commercial`) },
-          { label: "Packing List (by pallet)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/packing-list/`), disabled: !loaded, title: notLoaded },
-          { label: "Shipping Instructions (to the customs agent)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/shipping-instructions/`) },
-          ...(collection ? [{ label: "Bank Letter and Bill of Exchange", onClick: () => openTab(`/api/v1/sales-invoices/${id}/bank-letter/`) }] : []),
-          { label: "Unloading Sheet (for the buyer)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/unloading-sheet/`), disabled: !loaded, title: notLoaded },
+          { label: "Export Invoice", onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${id}/export-print/`) },
+          { label: "Commercial Invoice (for the buyer)", onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${id}/export-print/?kind=commercial`) },
+          { label: "Packing List (by pallet)", onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${id}/packing-list/`), disabled: !loaded, title: notLoaded },
+          { label: "Shipping Instructions (to the customs agent)", onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${id}/shipping-instructions/`) },
+          ...(collection ? [{ label: "Bank Letter and Bill of Exchange", onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${id}/bank-letter/`) }] : []),
+          { label: "Unloading Sheet (for the buyer)", onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${id}/unloading-sheet/`), disabled: !loaded, title: notLoaded },
           // Declarations from Masters › ImExp › Export Declarations that apply to this shipment.
           ...(declarations.length > 1
-            ? [{ label: `Declarations (all ${declarations.length})`, onClick: () => openTab(`/api/v1/sales-invoices/${id}/declarations/`) }]
+            ? [{ label: `Declarations (all ${declarations.length})`, onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${id}/declarations/`) }]
             : []),
           ...declarations.map((d) => ({
             label: `Declaration: ${d.name}`,
-            onClick: () => openTab(`/api/v1/sales-invoices/${id}/declarations/?only=${d.id}`),
+            onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${id}/declarations/?only=${d.id}`),
           })),
         ]
       : []),
-    { label: "Pallet Labels (A5, one per pallet)", onClick: () => openTab(`/api/v1/sales-invoices/${id}/pallet-labels/`), disabled: !loaded, title: notLoaded },
+    { label: "Pallet Labels (A5, one per pallet)", onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${id}/pallet-labels/`), disabled: !loaded, title: notLoaded },
     {
       label: "Tax Invoice (Original for Recipient)",
       onClick: () => pdf(id, "invoice"),
@@ -394,11 +394,11 @@ const printItems = (id: number, held = false, exported = false, loaded = 0, coll
     // Job work: the goods' challan, under their Delivery HSN with no tax.
     ...challans.map((c) => ({
       label: challans.length > 1 ? `Delivery Challan ${c.number} (goods, job work)` : "Delivery Challan (goods, job work)",
-      onClick: () => openTab(`/api/v1/delivery-notes/${c.id}/pdf/?layout=challan`),
+      onClick: () => openTab(`${API_ROOT}/v1/delivery-notes/${c.id}/pdf/?layout=challan`),
     })),
     { label: "e-Way Bill", onClick: () => pdf(id, "eway") },
     { label: "Office Copy (with postings)", onClick: () => pdf(id, "office") },
-    ...(held ? [{ label: "Held Stock Statement", onClick: () => openTab(`/api/v1/sales-invoices/${id}/held-stock/`) }] : []),
+    ...(held ? [{ label: "Held Stock Statement", onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${id}/held-stock/`) }] : []),
     { label: "Download PDF", onClick: () => pdf(id, "invoice", true) },
   ];
 };
@@ -1277,12 +1277,12 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                       </>
                     )}
                     {inv.needs_einvoice && !inv.portal_ready && (
-                      <button type="button" className="link" onClick={() => openTab(`/api/v1/sales-invoices/${inv.id}/json/`)}>
+                      <button type="button" className="link" onClick={() => openTab(`${API_ROOT}/v1/sales-invoices/${inv.id}/json/`)}>
                         Download e-Invoice JSON
                       </button>
                     )}
                     {challanEway && !inv.portal_ready && (
-                      <button type="button" className="link" onClick={() => openTab(`/api/v1/sales-invoices/${inv.id}/eway-json/`)}>
+                      <button type="button" className="link" onClick={() => openTab(`${API_ROOT}/v1/sales-invoices/${inv.id}/eway-json/`)}>
                         Download e-Way Bill JSON
                       </button>
                     )}
@@ -1322,8 +1322,8 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                         label="More"
                         title="For when the portal or its connection is down"
                         items={[
-                          ...(inv.needs_einvoice ? [{ label: "Download e-Invoice JSON", onClick: () => openTab(`/api/v1/sales-invoices/${inv.id}/json/`) }] : []),
-                          ...(challanEway ? [{ label: "Download e-Way Bill JSON", onClick: () => openTab(`/api/v1/sales-invoices/${inv.id}/eway-json/`) }] : []),
+                          ...(inv.needs_einvoice ? [{ label: "Download e-Invoice JSON", onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${inv.id}/json/`) }] : []),
+                          ...(challanEway ? [{ label: "Download e-Way Bill JSON", onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${inv.id}/eway-json/`) }] : []),
                           {
                             label: "Enter Portal Numbers",
                             onClick: () =>

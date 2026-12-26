@@ -48,8 +48,9 @@ MYERP_TENANT_DB_PREFIX = env("MYERP_TENANT_DB_PREFIX", "myerp_tenant_")
 # Work with no customer: health, and the Owner Console (tenancy/owner.py and
 # core/central.py), which must open on a fresh address before any customer exists.
 MYERP_TENANT_EXEMPT_PATHS = ("/api/health/", "/api/owner/", "/api/v1/central/", "/api/group/")
-# On an address with no subdomain (staging before a domain), the group chosen
-# at /api/group/<slug>/ is kept in this cookie; without it the fallback serves.
+# On an address with no subdomain (staging before a domain) another group opens
+# at /g/<slug>/ (tenancy.middleware.GroupPathMiddleware). Until 2026-12-26 the
+# choice sat in this cookie for every tab; /api/group/ now clears it.
 MYERP_GROUP_COOKIE = "myerp_group"
 
 INSTALLED_APPS = [
@@ -74,6 +75,9 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    # /g/<slug>/... opens that group on a shared address, per tab (above
+    # WhiteNoise, which must see /g/<slug>/ as the app's own "/").
+    "tenancy.middleware.GroupPathMiddleware",
     # Sends API answers gzipped when the browser accepts it: a form with every item
     # (12,000 after the ERPNext import) drops from about 2.4 MB to a tenth
     # (2026-11-24). Django pads the output against BREACH.

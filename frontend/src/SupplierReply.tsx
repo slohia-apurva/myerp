@@ -3,7 +3,7 @@
 // can "Accept Order" (with an expected dispatch date) or "Report an Issue", and
 // add comments later from the same link. Served by buying/supplier_link.py.
 import { useEffect, useState } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { ErrorNote } from "./ErrorNote";
 
 type Reply = { kind: string; name: string; at: string; dispatch_date: string | null; comment: string };
@@ -108,7 +108,7 @@ export function SupplierReplyPage({ token }: { token: string }) {
               {page.expected_date && ` · Expected ${dmy(page.expected_date)}`}
             </div>
           </div>
-          <a className="button link" href={`/api/${path}pdf/`} target="_blank" rel="noreferrer">
+          <a className="button link" href={`${API_ROOT}/${path}pdf/`} target="_blank" rel="noreferrer">
             Download PDF
           </a>
         </div>

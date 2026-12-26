@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { BatchLink } from "./BatchLink";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { PageHeader } from "./Brand";
@@ -116,7 +116,7 @@ const pillClass = (s: string) => (s === "open" || s === "picked" || s === "deliv
 const plain = (n: number) => String(Number(n.toFixed(3)));
 const can = (session: SignedIn, action: string) => session.permissions.includes(`sales.${action}`) || session.permissions.includes(`stock.${action}`);
 
-export const pickPdf = (id: number, download = false) => openTab(`/api/v1/pick-lists/${id}/pdf/${download ? "?download=1" : ""}`);
+export const pickPdf = (id: number, download = false) => openTab(`${API_ROOT}/v1/pick-lists/${id}/pdf/${download ? "?download=1" : ""}`);
 
 export function PickListsPage({ companyId, session }: { companyId: number; session: SignedIn }) {
   const view = Number(hashParam("view"));

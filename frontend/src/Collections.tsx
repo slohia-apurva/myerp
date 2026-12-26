@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
@@ -363,7 +363,7 @@ function CustomerPanel(props: { companyId: number; id: number; canAct: boolean; 
         <SidePanel title="Customer">{error ? <ErrorNote error={error} /> : <p className="small">Loading…</p>}</SidePanel>
       </div>
     );
-  const statement = `/api/v1/companies/${companyId}/accounts-receivable/customers/${id}/pdf/`;
+  const statement = `${API_ROOT}/v1/companies/${companyId}/accounts-receivable/customers/${id}/pdf/`;
   return (
     <div className="side-col" aria-label="Customer collections">
       <SidePanel title={p.name}>

@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
@@ -174,7 +174,7 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 /** A rate as typed, without trailing zeros: 85.200000000 → 85.2. */
 const plainRate = (v: string | null | undefined) => (v ? String(Number(v)) : "");
 /** "Print ▾": the Receipt Advice (for the customer) or our Receipt Voucher (selling/receipt_pdf.py). */
-const pdf = (id: number, voucher = false, download = false) => openTab(`/api/v1/receipts/${id}/pdf/?${voucher ? "layout=voucher&" : ""}${download ? "download=1" : ""}`);
+const pdf = (id: number, voucher = false, download = false) => openTab(`${API_ROOT}/v1/receipts/${id}/pdf/?${voucher ? "layout=voucher&" : ""}${download ? "download=1" : ""}`);
 const printItems = (id: number | null) => {
   const why = id ? undefined : "Save it first";
   return [
@@ -1439,7 +1439,7 @@ function ReceiptView({ companyId, id, can, owner }: { companyId: number; id: num
               query=""
               link={`v1/receipts/${r.id}/mail/`}
               title="Email Customer: Receipt Advice"
-              pdf={`/api/v1/receipts/${r.id}/pdf/`}
+              pdf={`${API_ROOT}/v1/receipts/${r.id}/pdf/`}
               onClose={() => setMailing(false)}
               onSent={(to) => {
                 setMailing(false);

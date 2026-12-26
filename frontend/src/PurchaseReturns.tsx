@@ -3,7 +3,7 @@ import { FormEvent, Fragment, useCallback, useEffect, useState } from "react";
 import { BatchLink } from "./BatchLink";
 import { useTransporterSearch } from "./Shipments";
 import { StockEntries } from "./StockEntries";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
@@ -141,7 +141,7 @@ const receiptLabel = (r: { number: string; receipt_date: string; challan_no: str
   [r.number, showDate(r.receipt_date), r.challan_no ? `Challan ${r.challan_no}` : ""].filter(Boolean).join(" · ");
 /** "Print ▾": the return challan as a PDF made on the server (buying/purchase_prints.py), in the
  * one print tab or downloaded; a new entry prints once it is saved. */
-const pdf = (id: number, download = false, office = false) => openTab(`/api/v1/purchase-returns/${id}/pdf/${download ? "?download=1" : office ? "?layout=office" : ""}`);
+const pdf = (id: number, download = false, office = false) => openTab(`${API_ROOT}/v1/purchase-returns/${id}/pdf/${download ? "?download=1" : office ? "?layout=office" : ""}`);
 const printItems = (id: number | null) => {
   const why = id ? undefined : "Save it first";
   return [

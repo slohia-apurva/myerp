@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
@@ -54,7 +54,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const pillClass = (status: string) => (status === "submitted" ? "pill on" : "pill");
 const signedBalance = (v: string) => (Number(v) < 0 ? `₹${money(-Number(v))} Cr` : `₹${money(v)} Dr`);
 /** "Print ▾": the Contra Voucher as a PDF made on the server, in the one print tab or downloaded. */
-const pdf = (id: number, download = false) => openTab(`/api/v1/contra-entries/${id}/pdf/${download ? "?download=1" : ""}`);
+const pdf = (id: number, download = false) => openTab(`${API_ROOT}/v1/contra-entries/${id}/pdf/${download ? "?download=1" : ""}`);
 const printItems = (id: number | null) => {
   const why = id ? undefined : "Save it first";
   return [

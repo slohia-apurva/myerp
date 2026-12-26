@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { api, download, type SignedIn } from "./api";
+import { api, download, type SignedIn, API_ROOT } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
@@ -121,7 +121,7 @@ const pillClass = (status: string) => (status === "submitted" ? "pill on" : "pil
 const amt = (v: string) => (Number(v) ? money(v) : "");
 /** "Print ▾": the Payment Advice (for the supplier) or our Payment Voucher, made on the server
  * (buying/payment_pdf.py), in the one print tab or downloaded. */
-const pdf = (id: number, voucher = false, download = false) => openTab(`/api/v1/payments/${id}/pdf/?${voucher ? "layout=voucher&" : ""}${download ? "download=1" : ""}`);
+const pdf = (id: number, voucher = false, download = false) => openTab(`${API_ROOT}/v1/payments/${id}/pdf/?${voucher ? "layout=voucher&" : ""}${download ? "download=1" : ""}`);
 const printItems = (id: number | null) => {
   const why = id ? undefined : "Save it first";
   return [
@@ -1049,7 +1049,7 @@ function PaymentView({ companyId, id, can, owner }: { companyId: number; id: num
               query=""
               link={`v1/payments/${p.id}/mail/`}
               title="Email Supplier: Payment Advice"
-              pdf={`/api/v1/payments/${p.id}/pdf/`}
+              pdf={`${API_ROOT}/v1/payments/${p.id}/pdf/`}
               onClose={() => setMailing(false)}
               onSent={(to) => {
                 setMailing(false);

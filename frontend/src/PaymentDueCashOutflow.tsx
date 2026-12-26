@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
@@ -389,7 +389,7 @@ export function PaymentDueCashOutflowPage({ companyId, canPay }: { companyId: nu
     }
     return [{ title, columns: shown.map((c) => c.label), rows: out, text: shown.map((c, i) => (c.num ? -1 : i)).filter((i) => i >= 0), right: shown.map((c) => !!c.num) }];
   }, [base, filters, shown, title, payments]);
-  const pdfUrl = (download = false) => `/api/${base}pdf/?${filters}${download ? "&download=1" : ""}`;
+  const pdfUrl = (download = false) => `${API_ROOT}/${base}pdf/?${filters}${download ? "&download=1" : ""}`;
   const menu: MenuItem[] = [
     { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !data },
     { label: "Download PDF", href: pdfUrl(true), disabled: !data },

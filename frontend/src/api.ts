@@ -58,11 +58,17 @@ function flatten(values: unknown[]): string[] {
   );
 }
 
+/** Where this tab's server lives: "/api", or "/g/<slug>/api" when the tab was
+ * opened on another group of a shared address (tenancy GroupPathMiddleware), so
+ * each tab keeps its own group. Every server address the screens build starts
+ * with it, never with a bare "/api". */
+export const API_ROOT = `${window.location.pathname.match(/^\/g\/[a-z0-9][a-z0-9-]*(?=\/)/)?.[0] ?? ""}/api`;
+
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export async function api<T>(path: string, body?: unknown, method?: Method): Promise<T> {
   const verb: Method = method ?? (body === undefined ? "GET" : "POST");
-  const res = await fetch(`/api/${path}`, {
+  const res = await fetch(`${API_ROOT}/${path}`, {
     method: verb,
     credentials: "same-origin",
     headers: {
@@ -98,7 +104,7 @@ export type Session = { signed_in: false; google_client_id: string } | SignedIn;
 
 /** POST a form with a file (multipart); errors as for `api`. */
 export async function upload<T>(path: string, form: FormData): Promise<T> {
-  const res = await fetch(`/api/${path}`, {
+  const res = await fetch(`${API_ROOT}/${path}`, {
     method: "POST",
     credentials: "same-origin",
     headers: { Accept: "application/json", "X-CSRFToken": csrfToken() },
@@ -112,7 +118,7 @@ export async function upload<T>(path: string, form: FormData): Promise<T> {
 
 /** POST a form (with a file) and save the file the server sends back. */
 export async function uploadForFile(path: string, form: FormData, filename: string): Promise<void> {
-  const res = await fetch(`/api/${path}`, {
+  const res = await fetch(`${API_ROOT}/${path}`, {
     method: "POST",
     credentials: "same-origin",
     headers: { "X-CSRFToken": csrfToken() },
@@ -132,7 +138,7 @@ export async function uploadForFile(path: string, form: FormData, filename: stri
 
 /** POST JSON and save the file the server sends back (a PDF, say). */
 export async function download(path: string, body: unknown, filename: string): Promise<void> {
-  const res = await fetch(`/api/${path}`, {
+  const res = await fetch(`${API_ROOT}/${path}`, {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken() },

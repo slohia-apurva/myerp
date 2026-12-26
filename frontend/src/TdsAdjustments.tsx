@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
@@ -68,7 +68,7 @@ const pillClass = (status: string) => (status === "submitted" ? "pill on" : "pil
 const kindOf = (total: number) => (total > 0 ? "Deduct short TDS" : total < 0 ? "Give back excess TDS" : "Set section only");
 /** "Print ▾": the adjustment as a PDF made on the server (buying/purchase_prints.py), in the
  * one print tab or downloaded; a new entry prints once it is saved. */
-const pdf = (id: number, download = false) => openTab(`/api/v1/tds-adjustments/${id}/pdf/${download ? "?download=1" : ""}`);
+const pdf = (id: number, download = false) => openTab(`${API_ROOT}/v1/tds-adjustments/${id}/pdf/${download ? "?download=1" : ""}`);
 const printItems = (id: number | null) => {
   const why = id ? undefined : "Save it first";
   return [

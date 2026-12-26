@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
@@ -79,7 +79,7 @@ const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour
 const PILL: Record<string, string> = { draft: "pill", submitted: "pill warn", received: "pill on", cancelled: "pill" };
 const moHref = (companyId: number, id: number) => `#/companies/${companyId}/manufacturing-orders?view=${id}`;
 const soHref = (companyId: number, id: number) => `#/companies/${companyId}/sales-orders?view=${id}`;
-const pdf = (id: number, download = false) => openTab(`/api/v1/material-requests/${id}/pdf/${download ? "?download=1" : ""}`);
+const pdf = (id: number, download = false) => openTab(`${API_ROOT}/v1/material-requests/${id}/pdf/${download ? "?download=1" : ""}`);
 const printItems = (id: number | null) => {
   const why = id ? undefined : "Save it first";
   return [
@@ -557,7 +557,7 @@ function MailBox({ id, onClose, onSent }: { id: number; onClose: () => void; onS
             <span className="fact-label">Attached</span>
             <label className="check">
               <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
-              <a href={`/api/v1/material-requests/${id}/pdf/`} target="myerp-print" rel="noreferrer">
+              <a href={`${API_ROOT}/v1/material-requests/${id}/pdf/`} target="myerp-print" rel="noreferrer">
                 {draft.file}
               </a>
             </label>

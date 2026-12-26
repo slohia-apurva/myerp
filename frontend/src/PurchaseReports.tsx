@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, download } from "./api";
+import { api, download, API_ROOT } from "./api";
 import { Chevron, PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns, type Column } from "./Columns";
@@ -629,7 +629,7 @@ export function PurchaseRegisterPage({ companyId }: { companyId: number }) {
     const text = shown.map((c, i) => (c.num ? -1 : i)).filter((i) => i >= 0);
     return [{ title, columns: shown.map((c) => c.label), rows, text, right: shown.map((c) => !!c.num) }];
   }, [base, filters, shown]);
-  const pdfUrl = (download = false) => `/api/${base}pdf/?${filters}${download ? "&download=1" : ""}`;
+  const pdfUrl = (download = false) => `${API_ROOT}/${base}pdf/?${filters}${download ? "&download=1" : ""}`;
   const menu: MenuItem[] = [
     { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !data },
     { label: "Download PDF", href: pdfUrl(true), disabled: !data },

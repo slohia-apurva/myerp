@@ -2,7 +2,7 @@ import { ItemLink } from "./ItemLink";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useTransporterSearch } from "./Shipments";
 import { StockEntries } from "./StockEntries";
-import { api, ApiError, type SignedIn } from "./api";
+import { api, ApiError, type SignedIn, API_ROOT } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
@@ -193,7 +193,7 @@ const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" 
 const plain = (n: number) => String(Number(n.toFixed(3)));
 const can = (session: SignedIn, action: string) => session.permissions.includes(`stock.${action}`);
 const today = () => new Date().toLocaleDateString("en-CA");
-const pdf = (id: number, download = false, office = false) => openTab(`/api/v1/customer-stock/${id}/pdf/${download ? "?download=1" : office ? "?layout=office" : ""}`);
+const pdf = (id: number, download = false, office = false) => openTab(`${API_ROOT}/v1/customer-stock/${id}/pdf/${download ? "?download=1" : office ? "?layout=office" : ""}`);
 const recordType = (kind: Kind) => (kind === "receipt" ? "stock_receipt" : "stock_delivery");
 
 export function CustomerStockPage({ companyId, session, kind }: { companyId: number; session: SignedIn; kind: Kind }) {

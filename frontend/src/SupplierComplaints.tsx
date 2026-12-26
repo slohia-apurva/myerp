@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { BatchLink } from "./BatchLink";
@@ -116,7 +116,7 @@ const OUTCOMES = [
 const SETTLES = new Set(["replaced", "debit_note", "returned", "rate_reduced"]);
 const value = (qty: string, rate: string) => Math.round(Number(qty || 0) * Number(rate || 0) * 100) / 100;
 /** "Print ▾": the complaint as a PDF made on the server, the same one that is mailed. */
-const pdf = (id: number, download = false) => openTab(`/api/v1/supplier-complaints/${id}/pdf/${download ? "?download=1" : ""}`);
+const pdf = (id: number, download = false) => openTab(`${API_ROOT}/v1/supplier-complaints/${id}/pdf/${download ? "?download=1" : ""}`);
 const printItems = (id: number | null) => {
   const why = id ? undefined : "Save it first";
   return [

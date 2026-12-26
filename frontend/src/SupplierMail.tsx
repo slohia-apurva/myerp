@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { Combobox } from "./Combobox";
 import { ErrorNote } from "./ErrorNote";
 import { Fold } from "./Master";
@@ -367,7 +367,7 @@ export function OrderMail({
           </label>
           <div className="field">
             <span className="fact-label">Attached</span>
-            <a href={`/api/v1/${path}/${orderId}/pdf/`} target="myerp-print" rel="noreferrer">
+            <a href={`${API_ROOT}/v1/${path}/${orderId}/pdf/`} target="myerp-print" rel="noreferrer">
               {draft.attachment}
             </a>
           </div>
@@ -700,7 +700,7 @@ export function HeldMail({ invoiceId, onClose, onSent }: { invoiceId: number; on
       </Fold>
     );
   const greeting = draft.to_options.find((o) => o.email === to[0]?.email)?.name || draft.greeting;
-  const pdfOf = (key: string) => (key === "invoice" ? `/api/v1/sales-invoices/${invoiceId}/pdf/` : `/api/v1/sales-invoices/${invoiceId}/held-stock/`);
+  const pdfOf = (key: string) => (key === "invoice" ? `${API_ROOT}/v1/sales-invoices/${invoiceId}/pdf/` : `${API_ROOT}/v1/sales-invoices/${invoiceId}/held-stock/`);
   const send = async () => {
     setBusy(true);
     setError("");

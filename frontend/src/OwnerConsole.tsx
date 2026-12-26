@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { api, ApiError, upload } from "./api";
+import { api, ApiError, upload, API_ROOT } from "./api";
 import { Logo, PageHeader, Section } from "./Brand";
 import { CentralListsPage, OwnerRequestsPage } from "./Central";
 import { ColumnSearch } from "./ColumnSearch";
@@ -530,7 +530,7 @@ function KycDocuments(props: { slug: string; docs: KycDoc[]; onChange: () => voi
               {doc ? (
                 <>
                   <td>
-                    <a href={`/api/${base}${doc.id}/`} target="_blank" rel="noreferrer">
+                    <a href={`${API_ROOT}/${base}${doc.id}/`} target="_blank" rel="noreferrer">
                       {doc.filename}
                     </a>
                     <div className="small">{bytes(doc.size)}</div>
@@ -628,7 +628,7 @@ function CustomerPage({ slug }: { slug: string }) {
                 type="button"
                 className="link"
                 title="On an address shared by several customers (no domain yet), open this customer's MyERP here; sign in as one of its users"
-                onClick={() => (window.location.href = `/api/group/${c.slug}/`)}
+                onClick={() => (window.location.href = `/g/${c.slug}/`)}
               >
                 Open This Customer
               </button>

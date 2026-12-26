@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { Chevron, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { ErrorNote } from "./ErrorNote";
@@ -86,7 +86,7 @@ export function BalanceSheetPage({ companyId }: { companyId: number }) {
   }, [companyId, asOn, compare]);
 
   const pdfUrl = (download = false) =>
-    `/api/v1/companies/${companyId}/balance-sheet/pdf/?${query({ in: scale, ...(download ? { download: "1" } : {}) })}`;
+    `${API_ROOT}/v1/companies/${companyId}/balance-sheet/pdf/?${query({ in: scale, ...(download ? { download: "1" } : {}) })}`;
   const printItems: MenuItem[] = [
     { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !data },
     { label: "Download PDF", href: pdfUrl(true), disabled: !data },
@@ -388,7 +388,7 @@ export function ProfitAndLossPage({ companyId }: { companyId: number }) {
   }, [companyId, from, to, compare]);
 
   const pdfUrl = (download = false) =>
-    `/api/v1/companies/${companyId}/profit-and-loss/pdf/?${query({ in: scale, ...(download ? { download: "1" } : {}) })}`;
+    `${API_ROOT}/v1/companies/${companyId}/profit-and-loss/pdf/?${query({ in: scale, ...(download ? { download: "1" } : {}) })}`;
   const printItems: MenuItem[] = [
     { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !data },
     { label: "Download PDF", href: pdfUrl(true), disabled: !data },
