@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { BatchLink } from "./BatchLink";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
@@ -324,7 +324,7 @@ export function PurchasePriceHistoryPage({ companyId }: { companyId: number }) {
     const rows = d.results.map((r) => shown.map((c) => c.text(r)));
     return [{ title, columns: shown.map((c) => c.label), rows, text: shown.map((c, i) => (c.num ? -1 : i)).filter((i) => i >= 0), right: shown.map((c) => !!c.num) }];
   }, [base, filters, shown]);
-  const pdfUrl = (download = false) => `/api/${base}pdf/?${filters}${download ? "&download=1" : ""}`;
+  const pdfUrl = (download = false) => `${API_ROOT}/${base}pdf/?${filters}${download ? "&download=1" : ""}`;
   const menu: MenuItem[] = [
     { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !data || !picked },
     { label: "Download PDF", href: pdfUrl(true), disabled: !data || !picked },

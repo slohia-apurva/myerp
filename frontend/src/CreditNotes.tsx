@@ -2,7 +2,7 @@ import { ItemLink } from "./ItemLink";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { BatchLink } from "./BatchLink";
 import { StockEntries } from "./StockEntries";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, FieldTicks, PageHeader } from "./Brand";
@@ -144,7 +144,7 @@ const shortDate = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").rev
 const at = (iso: string) => `${new Date(iso).toLocaleDateString("en-GB")} at ${new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
 const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" ? "pill warn" : "pill");
 const can = (session: SignedIn, action: string) => session.permissions.includes(`sales.${action}`);
-const pdf = (id: number, download = false, office = false) => openTab(`/api/v1/credit-notes/${id}/pdf/${download ? "?download=1" : office ? "?layout=office" : ""}`);
+const pdf = (id: number, download = false, office = false) => openTab(`${API_ROOT}/v1/credit-notes/${id}/pdf/${download ? "?download=1" : office ? "?layout=office" : ""}`);
 const printItems = (id: number) => [
   { label: "Credit Note", onClick: () => pdf(id) },
   { label: "Office Copy (with postings)", onClick: () => pdf(id, false, true) },
@@ -769,7 +769,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                 />
                 <div className="buttons">
                   {note.needs_einvoice && (
-                    <button type="button" className="link" disabled={!submitted} onClick={() => openTab(`/api/v1/credit-notes/${note.id}/json/`)}>
+                    <button type="button" className="link" disabled={!submitted} onClick={() => openTab(`${API_ROOT}/v1/credit-notes/${note.id}/json/`)}>
                       Download e-Invoice JSON
                     </button>
                   )}

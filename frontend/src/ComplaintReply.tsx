@@ -4,7 +4,7 @@
 // accept, will act", "We disagree" or "Need more details", with a message and
 // one file if they like. Served by buying/complaint_link.py.
 import { useEffect, useState } from "react";
-import { api, upload } from "./api";
+import { api, upload, API_ROOT } from "./api";
 import { ErrorNote } from "./ErrorNote";
 
 type Reply = { answer_label: string; who: string; at: string; text: string };
@@ -116,7 +116,7 @@ export function ComplaintReplyPage({ token }: { token: string }) {
               {page.reply_by && ` · Reply wanted by ${dmy(page.reply_by)}`}
             </div>
           </div>
-          <a className="button link" href={`/api/${path}pdf/`} target="_blank" rel="noreferrer">
+          <a className="button link" href={`${API_ROOT}/${path}pdf/`} target="_blank" rel="noreferrer">
             Download PDF
           </a>
         </div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { ErrorNote } from "./ErrorNote";
@@ -410,7 +410,7 @@ export function PurchaseMisPage({ companyId }: { companyId: number }) {
       { title: "Watch", columns: ["Watch", "Note", "Report"], rows: x.watch.map((w) => [w.label, w.text, REPORT_NAMES[w.report] ?? ""]), text: [0, 1, 2], right: [false, false, false] },
     ];
   }, [base, filters, comparedHead]);
-  const pdfUrl = (download = false) => `/api/${base}pdf/?${filters}${download ? "&download=1" : ""}`;
+  const pdfUrl = (download = false) => `${API_ROOT}/${base}pdf/?${filters}${download ? "&download=1" : ""}`;
   const menu: MenuItem[] = [{ label: "Print", onClick: () => openTab(pdfUrl()), disabled: !data }, { label: "Download PDF", href: pdfUrl(true), disabled: !data }, excelItem("Purchase MIS", scope, load, setError)];
 
   const pickPeriod = (v: string) => {

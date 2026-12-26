@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StockEntries } from "./StockEntries";
-import { api, ApiError, type SignedIn } from "./api";
+import { api, ApiError, type SignedIn, API_ROOT } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { BatchLink } from "./BatchLink";
@@ -190,7 +190,7 @@ const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" 
 const plain = (n: number) => String(Number(n.toFixed(3)));
 const can = (session: SignedIn, action: string) => session.permissions.includes(`production.${action}`);
 const today = () => new Date().toLocaleDateString("en-CA");
-const pdf = (kind: Kind, id: number, download = false) => openTab(`/api/v1/${TEXT[kind].list}/${id}/pdf/${download ? "?download=1" : ""}`);
+const pdf = (kind: Kind, id: number, download = false) => openTab(`${API_ROOT}/v1/${TEXT[kind].list}/${id}/pdf/${download ? "?download=1" : ""}`);
 const printItems = (kind: Kind, id: number) => [
   { label: TEXT[kind].slip, onClick: () => pdf(kind, id) },
   { label: "Download PDF", onClick: () => pdf(kind, id, true) },

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { closeThisTab } from "./Create";
 import { ErrorNote } from "./ErrorNote";
@@ -88,7 +88,7 @@ export function PartyReplyPage({ companyId, partyId }: { companyId: number; part
                 {use.size ? "Apply Changes And Mark Verified" : "Mark Verified Without Changes"}
               </button>
             )}
-            <button type="button" className="link" onClick={() => openTab(`/api/${path}file/?download=1`)}>
+            <button type="button" className="link" onClick={() => openTab(`${API_ROOT}/${path}file/?download=1`)}>
               Download Returned File
             </button>
             <button type="button" className="link" onClick={back}>

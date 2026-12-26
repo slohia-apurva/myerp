@@ -1,6 +1,6 @@
 import { ItemLink } from "./ItemLink";
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
@@ -170,8 +170,8 @@ const plain = (n: number) => String(Number(n.toFixed(3)));
 const can = (session: SignedIn, action: string) => session.permissions.includes(`production.${action}`);
 const today = () => new Date().toLocaleDateString("en-CA");
 const versionLabel = (v: { version: number; name: string; is_default: boolean }) => `${v.is_default ? "★ " : ""}Version ${v.version}${v.name ? ` · ${v.name}` : ""}`;
-const pdf = (id: number, download = false) => openTab(`/api/v1/manufacturing-orders/${id}/pdf/${download ? "?download=1" : ""}`);
-const pickList = (id: number) => openTab(`/api/v1/manufacturing-orders/${id}/pick-list/`);
+const pdf = (id: number, download = false) => openTab(`${API_ROOT}/v1/manufacturing-orders/${id}/pdf/${download ? "?download=1" : ""}`);
+const pickList = (id: number) => openTab(`${API_ROOT}/v1/manufacturing-orders/${id}/pick-list/`);
 const printItems = (companyId: number, id: number, picked: boolean) => [
   { label: "Manufacturing Order (Batch Sheet)", onClick: () => pdf(id) },
   { label: "Production Order (Operator Copy)", onClick: () => openTab(`${ordersBase(companyId)}?view=${id}&print=operator`) },

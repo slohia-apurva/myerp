@@ -1,7 +1,7 @@
 import { ItemLink } from "./ItemLink";
 import { useCallback, useEffect, useState } from "react";
 import { StockEntries } from "./StockEntries";
-import { api, ApiError, type SignedIn } from "./api";
+import { api, ApiError, type SignedIn, API_ROOT } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
@@ -99,7 +99,7 @@ const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" 
 const plain = (n: number) => String(Number(n.toFixed(3)));
 const can = (session: SignedIn, action: string) => session.permissions.includes(`stock.${action}`);
 const today = () => new Date().toLocaleDateString("en-CA");
-const pdf = (id: number, download = false) => openTab(`/api/v1/own-use/${id}/pdf/${download ? "?download=1" : ""}`);
+const pdf = (id: number, download = false) => openTab(`${API_ROOT}/v1/own-use/${id}/pdf/${download ? "?download=1" : ""}`);
 const printItems = (id: number) => [
   { label: "Issue Slip", onClick: () => pdf(id) },
   { label: "Download PDF", onClick: () => pdf(id, true) },

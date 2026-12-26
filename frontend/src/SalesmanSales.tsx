@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
@@ -286,7 +286,7 @@ export function SalesmanSalesPage({ companyId }: { companyId: number }) {
     rows.push(shown.map((c, i) => (i === 0 ? "Total" : totalOf(c.key, d))));
     return [{ title, columns: shown.map((c) => c.label), rows, text: [0], right: shown.map((c) => !!c.num) }];
   }, [url, filters, shown]);
-  const pdfUrl = (download = false) => `/api/${url}pdf/?${filters}${download ? "&download=1" : ""}`;
+  const pdfUrl = (download = false) => `${API_ROOT}/${url}pdf/?${filters}${download ? "&download=1" : ""}`;
   const menu: MenuItem[] = [
     { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !data },
     { label: "Download PDF", href: pdfUrl(true), disabled: !data },

@@ -1,7 +1,7 @@
 import { ItemLink } from "./ItemLink";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { CostFollowed } from "./StockEntries";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
@@ -150,7 +150,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const invoiceLabel = (i: { number: string; bill_no: string; bill_date: string | null }) => `${i.number} · Bill ${i.bill_no}${i.bill_date ? ` of ${showDate(i.bill_date)}` : ""}`;
 /** "Print ▾": the debit note as a PDF made on the server (buying/purchase_prints.py), in the
  * one print tab or downloaded; a new entry prints once it is saved. */
-const pdf = (id: number, download = false, office = false) => openTab(`/api/v1/debit-notes/${id}/pdf/${download ? "?download=1" : office ? "?layout=office" : ""}`);
+const pdf = (id: number, download = false, office = false) => openTab(`${API_ROOT}/v1/debit-notes/${id}/pdf/${download ? "?download=1" : office ? "?layout=office" : ""}`);
 const printItems = (id: number | null) => {
   const why = id ? undefined : "Save it first";
   return [

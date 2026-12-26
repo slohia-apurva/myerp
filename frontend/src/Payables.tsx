@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
@@ -305,13 +305,13 @@ export function PayablesPage({ companyId, canMail, canPay }: { companyId: number
     settings: [bills ? "Bills view" : "Suppliers view", ...scope.split(" · ").slice(1).filter((x) => !x.startsWith("As on"))].join(" · "),
   });
   const excel = excelItem(title, scope, load, setError);
-  const pdfUrl = (layout: string) => `/api/v1/companies/${companyId}/accounts-payable/pdf/?${filters}&layout=${layout}`;
+  const pdfUrl = (layout: string) => `${API_ROOT}/v1/companies/${companyId}/accounts-payable/pdf/?${filters}&layout=${layout}`;
   const managementItems: MenuItem[] = [
     { label: "Summary with Ageing", onClick: () => openTab(pdfUrl("summary")) },
     { label: "Summary with Bills", onClick: () => openTab(pdfUrl("bills")) },
   ];
   const statementUrl = (id: number, download = false) =>
-    `/api/v1/companies/${companyId}/accounts-payable/suppliers/${id}/pdf/?as_on=${asOn}&age_by=${ageBy}${download ? "&download=1" : ""}`;
+    `${API_ROOT}/v1/companies/${companyId}/accounts-payable/suppliers/${id}/pdf/?as_on=${asOn}&age_by=${ageBy}${download ? "&download=1" : ""}`;
 
   const t = data?.totals;
   const supplierRows = !bills ? ((data?.results ?? []) as SupplierRow[]) : [];

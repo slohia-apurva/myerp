@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api, ApiError, upload } from "./api";
+import { api, ApiError, upload, API_ROOT } from "./api";
 import { Combobox } from "./Combobox";
 import { ErrorNote } from "./ErrorNote";
 import { SidePanel } from "./Master";
@@ -25,7 +25,7 @@ type Listing = { can_change: boolean; kinds: [string, string][]; rows: Row[] };
 
 const MAX_SIZE = 10 * 1024 * 1024;
 const SHOWN_IMAGES = [".jpg", ".jpeg", ".png", ".webp"];
-const fileUrl = (row: Row) => `/api/v1/attachments/${row.id}/`;
+const fileUrl = (row: Row) => `${API_ROOT}/v1/attachments/${row.id}/`;
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx";
 const sizeText = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const when = (iso: string) =>

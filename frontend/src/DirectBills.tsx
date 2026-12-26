@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { HoldBanner, useHold } from "./HoldBanner";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
@@ -113,13 +113,13 @@ let nextKey = 1;
 const blank = (): Row => ({ key: nextKey++, pick: "", description: "", hsn: "", unit: "", qty: "1", rate: "", gst_rate: "" });
 /** "Print ▾" on every kind of purchase bill: the server's PDF (buying/invoice_pdf.py) in the
  * one print tab, or downloaded. A new bill prints once it is saved. */
-export const billPdf = (id: number, download = false) => openTab(`/api/v1/purchase-invoices/${id}/pdf/${download ? "?download=1" : ""}`);
+export const billPdf = (id: number, download = false) => openTab(`${API_ROOT}/v1/purchase-invoices/${id}/pdf/${download ? "?download=1" : ""}`);
 export const billPrintItems = (id: number | null, label = "Purchase Invoice", selfInvoice = false) => {
   const why = id ? undefined : "Save the bill first";
   return [
     { label, onClick: () => id && billPdf(id), disabled: !id, title: why },
     // A reverse charge bill of an unregistered or overseas supplier: our own Self Invoice (Sidharth, 2026-12-01).
-    ...(selfInvoice ? [{ label: "Self Invoice", onClick: () => id && openTab(`/api/v1/purchase-invoices/${id}/self-invoice/pdf/`), disabled: !id, title: why }] : []),
+    ...(selfInvoice ? [{ label: "Self Invoice", onClick: () => id && openTab(`${API_ROOT}/v1/purchase-invoices/${id}/self-invoice/pdf/`), disabled: !id, title: why }] : []),
     { label: "Download PDF", onClick: () => id && billPdf(id, true), disabled: !id, title: why },
   ];
 };

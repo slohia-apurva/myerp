@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { BatchLink } from "./BatchLink";
 import { ColumnSearch } from "./ColumnSearch";
@@ -298,7 +298,7 @@ export function StockAgeingPage({ companyId }: { companyId: number }) {
       { title: "Oldest Stock", columns: shown.map((c) => c.label), rows: d.results.map((r) => shown.map((c) => c.text(r))), text: [0], right: shown.map((c) => !!c.num) },
     ];
   }, [url, filters, shown]);
-  const pdfUrl = (download = false) => `/api/${url}pdf/?${filters}${download ? "&download=1" : ""}`;
+  const pdfUrl = (download = false) => `${API_ROOT}/${url}pdf/?${filters}${download ? "&download=1" : ""}`;
   const menu: MenuItem[] = [
     { label: "Print", onClick: () => openTab(pdfUrl()), disabled: !data },
     { label: "Download PDF", href: pdfUrl(true), disabled: !data },

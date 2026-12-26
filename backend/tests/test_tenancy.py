@@ -66,21 +66,42 @@ def test_fallback_tenant_serves_hosts_without_subdomain(logged_in, settings):
 
 def test_another_group_is_chosen_on_an_address_without_subdomain(logged_in, settings):
     """Staging has no domain yet: /api/group/<slug>/ opens another group on the
-    same address (Sidharth, 2026-12-03, the migration trial group)."""
+    same address (Sidharth, 2026-12-03, the migration trial group), at
+    /g/<slug>/ so each tab keeps its own group (Sidharth, 2026-12-26)."""
     settings.MYERP_FALLBACK_TENANT = "alpha"
     client = logged_in("beta")
     assert client.get("/api/group/nobody/", HTTP_HOST="localhost").status_code == 404
     went = client.get("/api/group/beta/", HTTP_HOST="localhost")
-    assert went.status_code == 302 and went.cookies["myerp_group"].value == "beta"
-    assert client.get("/api/whoami/", HTTP_HOST="localhost").json()["tenant"] == "beta"
+    assert went.status_code == 302 and went["Location"] == "/g/beta/"
+    assert went.cookies["myerp_group"]["max-age"] == 0  # the old shared choice is cleared
+    assert client.get("/g/nobody/api/whoami/", HTTP_HOST="localhost").status_code == 404
+    assert client.get("/g/beta", HTTP_HOST="localhost")["Location"] == "/g/beta/"
     # A subdomain still decides for itself.
     other = logged_in("alpha")
-    other.cookies["myerp_group"] = "beta"
     assert other.get("/api/whoami/", HTTP_HOST="alpha.localhost").json()["tenant"] == "alpha"
-    client.get("/api/group/default/", HTTP_HOST="localhost")
-    client.cookies["myerp_group"] = "gone"  # a group since deleted: the fallback serves
-    assert client.get("/api/health/", HTTP_HOST="localhost").status_code == 200
-    assert client.get("/api/whoami/", HTTP_HOST="localhost").status_code in (200, 401, 403)
+    back = client.get("/api/group/default/", HTTP_HOST="localhost")
+    assert back["Location"] == "/"
+    assert client.get("/g/beta/api/health/", HTTP_HOST="localhost").status_code == 200
+
+
+def test_two_groups_stay_apart_in_two_tabs(logged_in, settings):
+    """Both groups open side by side on one address: each has its own address
+    and its own sign-in cookie, so neither tab follows the other."""
+    from django.test import Client
+
+    settings.MYERP_FALLBACK_TENANT = "alpha"
+    browser = Client()  # one browser, so one cookie jar for every tab
+    for slug in ("alpha", "beta"):
+        browser.cookies[f"sessionid_{slug}"] = logged_in(slug).cookies["sessionid"].value
+    for slug in ("alpha", "beta"):
+        assert browser.get(f"/g/{slug}/api/whoami/", HTTP_HOST="localhost").json()["tenant"] == slug
+    # The address's own group has a sign-in of its own (none here).
+    assert browser.get("/api/whoami/", HTTP_HOST="localhost").status_code in (401, 403)
+    # Signing out of one group leaves the other signed in.
+    out = browser.post("/g/alpha/api/auth/logout/", HTTP_HOST="localhost")
+    assert "sessionid" not in out.cookies and "sessionid_alpha" in out.cookies
+    assert browser.get("/g/alpha/api/whoami/", HTTP_HOST="localhost").status_code in (401, 403)
+    assert browser.get("/g/beta/api/whoami/", HTTP_HOST="localhost").json()["tenant"] == "beta"
 
 
 def test_suspended_tenant_is_refused_with_a_plain_message(client, alpha):

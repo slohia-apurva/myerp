@@ -1,7 +1,7 @@
 import { FormEvent, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { pageZoom } from "./Zoom";
 import { createPortal } from "react-dom";
-import { api, download, upload, type SignedIn } from "./api";
+import { api, download, upload, type SignedIn, API_ROOT } from "./api";
 import { Section } from "./Brand";
 import { ErrorNote } from "./ErrorNote";
 
@@ -42,7 +42,7 @@ export function useExchange(props: {
   const [sheet, setSheet] = useState<PrintSheet | null>(null);
   const [error, setError] = useState("");
   const closeSheet = useCallback(() => setSheet(null), []);
-  const base = `/api/v1/exchange/${props.master}/`;
+  const base = `${API_ROOT}/v1/exchange/${props.master}/`;
   const query = (extra: Record<string, string>) => {
     const q = new URLSearchParams(extra);
     if (props.company) q.set("company", String(props.company));

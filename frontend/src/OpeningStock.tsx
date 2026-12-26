@@ -1,7 +1,7 @@
 import { ItemLink } from "./ItemLink";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { StockEntries } from "./StockEntries";
-import { api, ApiError, upload, type SignedIn } from "./api";
+import { api, ApiError, upload, type SignedIn, API_ROOT } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
@@ -94,7 +94,7 @@ const CRUMB = "Entry › Stock › Opening Stock";
 const shortDate = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "");
 const at = (iso: string) => `${shortDate(iso)} at ${new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
 const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" ? "pill warn" : "pill");
-const pdf = (id: number, download = false) => openTab(`/api/v1/opening-stock/${id}/pdf/${download ? "?download=1" : ""}`);
+const pdf = (id: number, download = false) => openTab(`${API_ROOT}/v1/opening-stock/${id}/pdf/${download ? "?download=1" : ""}`);
 const printItems = (e: Entry, base: string, ticked: number[]) => {
   const bags = e.packages ?? [];
   const only = ticked.length ? `&only=${ticked.join(",")}` : "";
@@ -516,7 +516,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
               <ActionsMenu
                 items={[
                   { label: "Import Lines from Excel…", onClick: () => fileInput.current?.click() },
-                  { label: "Download Blank Sheet", onClick: () => openTab(`/api/v1/companies/${companyId}/opening-stock/sheet/`) },
+                  { label: "Download Blank Sheet", onClick: () => openTab(`${API_ROOT}/v1/companies/${companyId}/opening-stock/sheet/`) },
                 ]}
               />
             )}

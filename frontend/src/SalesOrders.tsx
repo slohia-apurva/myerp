@@ -4,7 +4,7 @@ import { makeInvoiceFromPick } from "./SalesInvoices";
 import { HoldBanner, useHold } from "./HoldBanner";
 import { FormEvent, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTransporterSearch } from "./Shipments";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
@@ -450,10 +450,10 @@ export function SalesOrdersPage({ companyId, session }: { companyId: number; ses
 
 /** "Print ▾": the order's layouts (each in its own tab), then the PDF to save. */
 const printMenu = (id: number | null, foreign = false) => [
-  { label: "Sales order", onClick: () => id && openTab(`/api/v1/sales-orders/${id}/pdf/`) },
+  { label: "Sales order", onClick: () => id && openTab(`${API_ROOT}/v1/sales-orders/${id}/pdf/`) },
   // An order in the customer's currency prints a Proforma Invoice for their advance (Sidharth, 2026-12-17).
-  ...(foreign ? [{ label: "Proforma Invoice", onClick: () => id && openTab(`/api/v1/sales-orders/${id}/proforma/`) }] : []),
-  { label: "Download PDF", onClick: () => id && openTab(`/api/v1/sales-orders/${id}/pdf/?download=1`) },
+  ...(foreign ? [{ label: "Proforma Invoice", onClick: () => id && openTab(`${API_ROOT}/v1/sales-orders/${id}/proforma/`) }] : []),
+  { label: "Download PDF", onClick: () => id && openTab(`${API_ROOT}/v1/sales-orders/${id}/pdf/?download=1`) },
 ];
 
 /** "Create ▾" on a submitted order: the documents that follow from it, built one by one.
@@ -640,7 +640,7 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
                     Edit
                   </button>
                 )}
-                <button type="button" className="link" onClick={() => openTab(`/api/v1/sales-orders/${selected.id}/pdf/`)}>
+                <button type="button" className="link" onClick={() => openTab(`${API_ROOT}/v1/sales-orders/${selected.id}/pdf/`)}>
                   Print
                 </button>
               </div>

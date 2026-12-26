@@ -2287,9 +2287,12 @@ export const MANUAL: Chapter[] = [
         <p>
           While several customers share one web address (before MyERP has its
           own domain, as on the trial site), "Open This Customer" opens that
-          customer's MyERP on this address; sign in as one of its users. The
-          choice stays in the browser. To go back to the address's usual
-          customer, open the address with /api/group/default/ after it.
+          customer's MyERP on this address, at its own page (the address
+          ends in /g/ and the customer's short name); sign in as one of its
+          users. Each tab keeps the customer it was opened on, so two
+          customers can be open side by side in two tabs, each with its own
+          sign-in. Keep that page as a bookmark to come back to the customer;
+          the plain address always opens its usual customer.
         </p>
         <p>
           "KYC Documents" on the customer's page keeps their GST Registration

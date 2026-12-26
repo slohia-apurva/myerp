@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { BatchLink } from "./BatchLink";
@@ -104,7 +104,7 @@ export const inspectionsBase = (companyId: number) => `#/companies/${companyId}/
 const CRUMB = "Entry › Quality › Quality Inspection";
 const shortDate = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 const at = (iso: string) => `${shortDate(iso)} at ${new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
-const pdf = (id: number, download = false) => openTab(`/api/v1/quality-inspections/${id}/pdf/${download ? "?download=1" : ""}`);
+const pdf = (id: number, download = false) => openTab(`${API_ROOT}/v1/quality-inspections/${id}/pdf/${download ? "?download=1" : ""}`);
 const printItems = (id: number) => [
   { label: "Inspection Report", onClick: () => pdf(id) },
   { label: "Download PDF", onClick: () => pdf(id, true) },

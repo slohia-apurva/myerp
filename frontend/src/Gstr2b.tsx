@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, upload } from "./api";
+import { api, upload, API_ROOT } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
@@ -331,7 +331,7 @@ export function Gstr2bPage({ companyId }: { companyId: number }) {
     q.delete("view");
     if (settled) q.set("settled", "0");
     if (download) q.set("download", "1");
-    return `/api/${base}pdf/?${q}`;
+    return `${API_ROOT}/${base}pdf/?${q}`;
   };
   const load = useCallback(async (): Promise<PrintSheet["sheets"]> => {
     const d = await api<Recon>(`${base}?${filters}&view=bills&all=1`);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { FoldAll } from "./FoldAll";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { Chevron, LevelPicker, PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
 import { ErrorNote } from "./ErrorNote";
@@ -255,7 +255,7 @@ export function LedgerStatementPage({ companyId }: { companyId: number }) {
     const q = new URLSearchParams({ ledger, to });
     if (from) q.set("from", from);
     if (download) q.set("download", "1");
-    return `/api/v1/companies/${companyId}/ledger-statement/pdf/?${q}`;
+    return `${API_ROOT}/v1/companies/${companyId}/ledger-statement/pdf/?${q}`;
   };
   // "Choose Columns…" (Sidharth, 2026-12-22) picks and orders the columns on the screen; the
   // print keeps its approved layout.

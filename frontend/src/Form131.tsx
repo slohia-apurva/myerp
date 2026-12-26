@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { longDate, money } from "./Companies";
@@ -233,7 +233,7 @@ export function Form131Page({ companyId, session }: { companyId: number; session
                     </td>
                     <td>
                       {r.certificate ? (
-                        <button type="button" className="link" onClick={() => openTab(`/api/v1/form-131/${r.certificate}/pdf/`)}>
+                        <button type="button" className="link" onClick={() => openTab(`${API_ROOT}/v1/form-131/${r.certificate}/pdf/`)}>
                           Form 131 PDF
                         </button>
                       ) : (

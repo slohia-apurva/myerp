@@ -4,7 +4,7 @@ import { HoldBanner, useHold } from "./HoldBanner";
 import { BatchLink } from "./BatchLink";
 import { useTransporterSearch } from "./Shipments";
 import { StockEntries } from "./StockEntries";
-import { api, ApiError, type SignedIn } from "./api";
+import { api, ApiError, type SignedIn, API_ROOT } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
@@ -165,13 +165,13 @@ const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" 
 const plain = (n: number) => String(Number(n.toFixed(3)));
 const can = (session: SignedIn, action: string) => session.permissions.includes(`sales.${action}`) || session.permissions.includes(`stock.${action}`);
 const pdf = (id: number, layout: string, download = false) =>
-  openTab(`/api/v1/delivery-notes/${id}/pdf/?layout=${layout}${download ? "&download=1" : ""}`);
+  openTab(`${API_ROOT}/v1/delivery-notes/${id}/pdf/?layout=${layout}${download ? "&download=1" : ""}`);
 const printItems = (id: number, pallets = 0) => [
   { label: "Delivery Challan", onClick: () => pdf(id, "challan") },
   { label: "Packing List", onClick: () => pdf(id, "packing") },
   {
     label: "Pallet Labels (A5, one per pallet)",
-    onClick: () => openTab(`/api/v1/delivery-notes/${id}/pallet-labels/`),
+    onClick: () => openTab(`${API_ROOT}/v1/delivery-notes/${id}/pallet-labels/`),
     disabled: pallets === 0,
     title: pallets === 0 ? 'Fill "Pallet Load" and save first' : undefined,
   },

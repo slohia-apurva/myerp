@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { Combobox } from "./Combobox";
@@ -171,7 +171,7 @@ export function Gstr1Page({ companyId, canMark }: { companyId: number; canMark: 
     return sheets;
   }, [base, query]);
   const printing = usePrintMenu({ title, scope, load });
-  const jsonUrl = `/api/${base}json/?${query}`;
+  const jsonUrl = `${API_ROOT}/${base}json/?${query}`;
   const menu: MenuItem[] = [{ label: "Download GSTR-1 JSON", href: jsonUrl, disabled: !data }, ...printing.items, excelItem(title, scope, load, setError)];
 
   const t = data?.totals;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
@@ -167,7 +167,7 @@ export function CustomersGoneQuietPage({ companyId }: { companyId: number }) {
     const rows = d.results.map((r) => printed.map((c) => c.text(r)));
     return [{ title, columns: printed.map((c) => c.label), rows, text: printed.map((c, i) => (c.num ? -1 : i)).filter((i) => i >= 0), right: printed.map((c) => !!c.num) }];
   }, [url, filters, printed]);
-  const pdfUrl = (download = false) => `/api/${url}pdf/?${filters}${download ? "&download=1" : ""}`;
+  const pdfUrl = (download = false) => `${API_ROOT}/${url}pdf/?${filters}${download ? "&download=1" : ""}`;
   const salesmanName = data?.salesmen.find((x) => String(x.id) === salesman)?.name;
   const groupName = data?.groups.find((x) => String(x.id) === group)?.name;
   const schedule = useScheduleEmail({

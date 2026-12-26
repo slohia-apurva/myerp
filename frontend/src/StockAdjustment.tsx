@@ -1,7 +1,7 @@
 import { ItemLink } from "./ItemLink";
 import { useCallback, useEffect, useState } from "react";
 import { StockEntries } from "./StockEntries";
-import { api, ApiError, type SignedIn } from "./api";
+import { api, ApiError, type SignedIn, API_ROOT } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
@@ -112,7 +112,7 @@ const today = () => new Date().toLocaleDateString("en-CA");
 const shortDate = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "");
 const at = (iso: string) => `${shortDate(iso)} at ${new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
 const pillClass = (s: string) => (s === "submitted" ? "pill on" : s === "draft" ? "pill warn" : "pill");
-const pdf = (id: number, download = false) => openTab(`/api/v1/stock-adjustments/${id}/pdf/${download ? "?download=1" : ""}`);
+const pdf = (id: number, download = false) => openTab(`${API_ROOT}/v1/stock-adjustments/${id}/pdf/${download ? "?download=1" : ""}`);
 const net = (v: string | number) => {
   const n = Number(v);
   return n < 0 ? `−${money(-n)}` : money(n);

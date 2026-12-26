@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import { api, API_ROOT } from "./api";
 import { PageHeader, Section } from "./Brand";
 import { ColumnSearch } from "./ColumnSearch";
 import { useColumns } from "./Columns";
@@ -283,7 +283,7 @@ export function TdsRegisterPage({ companyId }: { companyId: number }) {
       .map((r, i) => [String(i + 1), r.section, r.new_section, TYPE_CODE[r.deductee_type] ?? "", r.pan || "PANNOTAVBL", r.supplier, dmy(r.date), rupees(r.base), rupees(r.tds), r.rate, Number(r.tds) ? dmy(r.date) : "", r.reason, "", "", "", r.number]);
     return [{ title: "Form 140 (26Q) Deductee Details", columns: cols, rows, text: [0, 1, 2, 3, 4, 5, 6, 10, 11, 12, 13, 14, 15], right: cols.map((_, i) => [7, 8, 9].includes(i)) }];
   }, [base, filters]);
-  const pdfUrl = (download = false) => `/api/${base}pdf/?${filters}${download ? "&download=1" : ""}`;
+  const pdfUrl = (download = false) => `${API_ROOT}/${base}pdf/?${filters}${download ? "&download=1" : ""}`;
   const change =
     <T,>(set: (v: T) => void) =>
     (v: T) => {

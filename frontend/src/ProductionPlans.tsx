@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type SignedIn } from "./api";
+import { api, type SignedIn, API_ROOT } from "./api";
 import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, FieldTicks, PageHeader } from "./Brand";
@@ -164,7 +164,7 @@ const can = (session: SignedIn, action: string) =>
 const today = () => new Date().toLocaleDateString("en-CA");
 const pdf = (id: number, short = false, download = false) =>
   openTab(
-    `/api/v1/production-plans/${id}/pdf/?${short ? "short=1&" : ""}${download ? "download=1" : ""}`,
+    `${API_ROOT}/v1/production-plans/${id}/pdf/?${short ? "short=1&" : ""}${download ? "download=1" : ""}`,
   );
 const STATES: Record<string, [string, string]> = {
   in_stock: ["In Stock", "pill on"],
