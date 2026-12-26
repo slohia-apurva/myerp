@@ -2350,6 +2350,55 @@ class PaymentLine(models.Model):
         return f"{self.invoice_id or self.opening_bill_id}: {self.amount}"
 
 
+class PaymentOrder(models.Model):
+    """Part of a payment's advance paid against one of the supplier's purchase
+    orders (Sidharth, 2026-12-26, preview mockups/order-advances/1). The
+    payment's `on_account` holds it with any untagged advance; the purchase
+    invoice billing that order adjusts it on Submit (PurchaseInvoiceAdvance).
+    Posts nothing of its own: the advance was debited to the supplier when
+    paid. Can be changed after Submit (Owner, "Tag to Order") until used."""
+
+    payment = models.ForeignKey(Payment, on_delete=models.CASCADE, related_name="orders")
+    position = models.PositiveSmallIntegerField()
+    order = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, related_name="advances")
+    amount = models.DecimalField(**MONEY, validators=[MinValueValidator(Decimal("0.01"))])
+    # A foreign currency supplier: the amount in its currency; `amount` is its
+    # rupees at the payment's bank rate.
+    fc_amount = models.DecimalField(**MONEY, null=True, blank=True)
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.payment_id} for {self.order_id}: {self.amount}"
+
+
+class PurchaseInvoiceAdvance(models.Model):
+    """An advance tagged to one of the bill's purchase orders, adjusted on the
+    bill (Sidharth, 2026-12-26, preview mockups/order-advances/1: all that is
+    left, up to the bill, can be lowered). On a draft a row is the person's
+    choice (0 = not now); a tag with no row is filled in full at Submit.
+    `amount` is what it settles of the bill (rupees at the bill's rate),
+    `advance_amount` what it uses of the advance (rupees at the advance's
+    rate); a difference is exchange gain or loss, posted with the bill."""
+
+    invoice = models.ForeignKey(
+        PurchaseInvoice, on_delete=models.CASCADE, related_name="order_advances"
+    )
+    position = models.PositiveSmallIntegerField()
+    advance = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="invoice_uses")
+    order = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, related_name="+")
+    amount = models.DecimalField(**MONEY, default=Decimal("0"))
+    advance_amount = models.DecimalField(**MONEY, default=Decimal("0"))
+    fc_amount = models.DecimalField(**MONEY, null=True, blank=True)
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.advance_id} on {self.invoice_id}: {self.amount}"
+
+
 class AdvanceReceipt(models.Model):
     """Part of a goods receipt line taken against a bill made before the goods
     came (Sidharth, 2026-12-11, preview service-po/3): its value clears "Bills

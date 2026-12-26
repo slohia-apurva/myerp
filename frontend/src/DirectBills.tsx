@@ -13,6 +13,7 @@ import { ActionsMenu } from "./Exchange";
 import { Fold, openTab } from "./Master";
 import { EntriesBox, ImportTotals, Totals, type Entry } from "./PurchaseInvoices";
 import { TdsBox, type TdsInfo } from "./Tds";
+import { OrderAdvancesBox, advancesBody, type AdvanceBox } from "./OrderAdvances";
 import { useReturns } from "./Refresh";
 import { AgainstFormBox, againstBody, draftsOf, type AgainstRow } from "./ExpenseAgainst";
 import { FoldAllBoxes } from "./FoldAll";
@@ -82,6 +83,8 @@ export type DirectBill = {
   dues?: { due_date: string; amount: string }[];
   total: string;
   tds?: TdsInfo;
+  /** Advances against the bill's purchase orders (preview order-advances/1). */
+  order_advances?: AdvanceBox | null;
   against?: AgainstRow[];
   reverse_charge?: boolean;
   reverse_charge_reason?: string;
@@ -204,6 +207,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
       : [blank()],
   );
   const [against, setAgainst] = useState(() => draftsOf(bill?.against));
+  const [advTyped, setAdvTyped] = useState<Record<string, string> | null>(null);
   const [saved, setSaved] = useState<DirectBill | null>(bill ?? null);
   const [draftId, setDraftId] = useState<number | null>(bill?.id ?? null);
   const [error, setError] = useState<unknown>("");
@@ -324,6 +328,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
       reverse_charge: rcmChoice ? rcmChoice === "yes" : null,
       reverse_charge_reason: rcmChoice ? rcmReason : "",
       rcm_input_credit: creditChoice ? creditChoice === "yes" : null,
+      ...advancesBody(saved?.order_advances, advTyped),
       lines: rows
         .filter((r) => r.pick)
         .map((r) => {
@@ -664,6 +669,7 @@ export function DirectFormTab(props: { companyId: number; bill?: DirectBill; can
             </Fold>
           )}
           {saved && <TdsBox<DirectBill> billId={saved.id} tds={saved.tds} total={saved.total} draft onChanged={setSaved} />}
+          {saved && <OrderAdvancesBox companyId={companyId} box={saved.order_advances} typed={advTyped} onType={setAdvTyped} />}
           {saved && (
             <EntriesBox entries={saved.entries ?? []} dues={saved.dues ?? []} draft currency={saved.currency}>
               <p className="small">No stock moves and "Goods Received but Bills not Received" is not touched.</p>

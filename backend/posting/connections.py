@@ -219,7 +219,14 @@ def _orders_of(receipts):
 
 
 def _po(o):
-    from buying.models import BillOfEntry, DebitNote, GoodsReceipt, PurchaseInvoice, PurchaseReturn
+    from buying.models import (
+        BillOfEntry,
+        DebitNote,
+        GoodsReceipt,
+        Payment,
+        PurchaseInvoice,
+        PurchaseReturn,
+    )
 
     receipts = list(
         GoodsReceipt.objects.filter(Q(orders=o) | Q(lines__order_line__order=o)).distinct()
@@ -252,6 +259,7 @@ def _po(o):
                 ("debit_note", DebitNote.objects.filter(invoice__in=invoices)),
             ],
         ),
+        ("Advances", [("payment", Payment.objects.filter(orders__order=o).distinct())]),
     ]
 
 
@@ -359,7 +367,13 @@ def _pi(inv):
         (
             "Paid and Adjusted",
             [
-                ("payment", Payment.objects.filter(lines__invoice=inv).distinct()),
+                (
+                    "payment",
+                    Payment.objects.filter(
+                        Q(lines__invoice=inv)
+                        | Q(invoice_uses__invoice=inv, invoice_uses__amount__gt=0)
+                    ).distinct(),
+                ),
                 ("tds_adjustment", TdsAdjustment.objects.filter(lines__invoice=inv)),
             ],
         ),
@@ -487,18 +501,22 @@ def _tdsa(a):
 
 
 def _pv(p):
-    from buying.models import PurchaseInvoice
+    from buying.models import PurchaseInvoice, PurchaseOrder
 
     return [], [
+        ("For Orders", [("purchase_order", PurchaseOrder.objects.filter(advances__payment=p))]),
         (
             "For Bills",
             [
                 (
                     "purchase_invoice",
-                    PurchaseInvoice.objects.filter(payment_lines__payment=p).distinct(),
+                    PurchaseInvoice.objects.filter(
+                        Q(payment_lines__payment=p)
+                        | Q(order_advances__advance=p, order_advances__amount__gt=0)
+                    ).distinct(),
                 )
             ],
-        )
+        ),
     ]
 
 

@@ -341,6 +341,16 @@ def _payments(company, as_on, out: list[Bill], ledgers, branch: int | None) -> N
         elif day <= as_on:
             b.paid += amount
             b.paid_notes.append(number)
+    # Advances against purchase orders adjusted on the bills (2026-12-26,
+    # preview order-advances/1): they settle the bill like a payment.
+    from buying import order_advances
+
+    for inv_id, _adv, adv_no, _inv_no, amount, _used in order_advances.adjustments(
+        list(by_inv), as_on
+    ):
+        b = by_inv[inv_id]
+        b.paid += amount
+        b.paid_notes.append(f"advance {adv_no}")
     advances = Payment.objects.filter(
         company=company,
         status=Payment.SUBMITTED,
@@ -374,6 +384,10 @@ def _payments(company, as_on, out: list[Bill], ledgers, branch: int | None) -> N
         elif day <= as_on:
             used[adv] += amount
             used_notes[adv].append(number)
+    for adv, inv_no, amount in order_advances.used_on_bills([p.pk for p in advances], as_on):
+        used[adv] += amount
+        used_notes[adv].append(inv_no)
+    against = order_advances.order_numbers([p.pk for p in advances])
     for p in advances:
         left = p.on_account - used[p.pk]
         if left <= 0:
@@ -384,7 +398,8 @@ def _payments(company, as_on, out: list[Bill], ledgers, branch: int | None) -> N
                 supplier=p.supplier,
                 invoice_id=None,
                 bill_no=p.number,
-                our_no="On Account",
+                our_no="On Account"
+                + (f" · against {', '.join(against[p.pk])}" if against[p.pk] else ""),
                 bill_date=p.pay_date,
                 amount=-p.on_account,
                 paid=-used[p.pk],

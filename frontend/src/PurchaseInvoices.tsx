@@ -23,6 +23,7 @@ import { Fold, hashParam, openTab, SidePanel, SideRows, listStart } from "./Mast
 import { RateLinesTable, type RateLine } from "./RateLines";
 import { SupplementaryFormTab, type SupplementaryBill } from "./SupplementaryBills";
 import { TdsBox, type TdsInfo } from "./Tds";
+import { OrderAdvancesBox, advancesBody, type AdvanceBox } from "./OrderAdvances";
 import { AgainstViewBox, type AgainstRow } from "./ExpenseAgainst";
 import { BillTypePicker, billPdf, billPrintItems, DirectFormTab, type DirectBill, type DirectLine } from "./DirectBills";
 import { useOnReturn, useReturns } from "./Refresh";
@@ -133,6 +134,8 @@ type Invoice = {
   entries?: Entry[];
   tds_total?: string;
   tds?: TdsInfo;
+  /** Advances against the bill's purchase orders (preview order-advances/1). */
+  order_advances?: AdvanceBox | null;
   /** GST reverse charge (Sidharth, 2026-12-01): the GST is ours to pay, not on the supplier's bill. */
   reverse_charge?: boolean;
   reverse_charge_reason?: string;
@@ -520,6 +523,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
   const [charges, setCharges] = useState<ChargeDraft[]>(() =>
     (inv?.charges ?? from?.charges ?? []).map((c) => ({ key: nextKey++, item: String(c.item), amount: c.fc_amount ?? c.amount, gst_rate: c.gst_rate, in_stock_cost: c.in_stock_cost })),
   );
+  const [advTyped, setAdvTyped] = useState<Record<string, string> | null>(null);
   const [saved, setSaved] = useState<Invoice | null>(inv);
   const [draftId, setDraftId] = useState<number | null>(inv?.id ?? null);
   const [error, setError] = useState<unknown>("");
@@ -611,6 +615,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
       charges: charges.filter((c) => c.item).map((c) => ({ item: Number(c.item), amount: c.amount || "0", gst_rate: c.gst_rate || "0", in_stock_cost: c.in_stock_cost })),
       submit,
       bill_check_reason: billCheckReason,
+      ...advancesBody(saved?.order_advances, advTyped),
     };
     try {
       const done = draftId
@@ -912,6 +917,7 @@ function InvoiceForm(props: { companyId: number; title: string; invoice: Invoice
             </Fold>
           )}
           {saved && <TdsBox<Invoice> billId={saved.id} tds={saved.tds} total={saved.total} draft onChanged={setSaved} />}
+          {saved && <OrderAdvancesBox companyId={companyId} box={saved.order_advances} typed={advTyped} onType={setAdvTyped} />}
           {saved && <EntriesBox entries={saved.entries ?? []} dues={saved.dues ?? []} draft currency={saved.currency} />}
           <Fold title="Notes" open={!!notes}>
             <Fields>
@@ -1481,6 +1487,7 @@ function InvoiceView({ companyId, id, can }: { companyId: number; id: number; ca
             </Fold>
           )}
           <TdsBox<Invoice> billId={inv.id} companyId={companyId} tds={inv.tds} total={inv.total} draft={draft && can("create")} onChanged={setInv} />
+          <OrderAdvancesBox companyId={companyId} box={inv.order_advances} submitted={!draft} />
           <EntriesBox entries={inv.entries ?? []} dues={inv.dues ?? []} draft={draft} currency={inv.currency} />
           {inv.notes && (
             <Fold title="Notes" open>

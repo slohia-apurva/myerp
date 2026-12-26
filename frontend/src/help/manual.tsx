@@ -6701,6 +6701,20 @@ export const MANUAL: Chapter[] = [
           order against its licence number and S.No, so the agent files the bill
           of entry under the right licence lines.
         </p>
+        <h3>Advances against the order</h3>
+        <p>
+          When the supplier is paid an advance for the order, a submitted
+          order's "Create ▾" has "Advance Payment" (for people who make
+          payments): it opens a new payment with the order filled in, at the
+          share the order's credit term asks "with the order", or blank to
+          type. The "Advances" box in the right column lists each payment made
+          against the order, what its bills adjusted ("adjusted on …") and what
+          is left, with "Advance Due", "Paid" and "Left To Adjust"; "Advance
+          Paid" shows once the advance due is paid. The purchase invoice of the
+          order's goods adjusts the advance when it is submitted. If the order
+          is closed or cancelled, what is left becomes a plain "On Account"
+          advance again.
+        </p>
         <Note>
           Who may do what follows the role: "Purchase" may make, change and
           submit orders; cancelling needs an Owner or a role with "cancel" for
@@ -7569,6 +7583,23 @@ export const MANUAL: Chapter[] = [
             list, "Print" beside "Open" prints the selected bill. "Scan
             e-invoice QR", bills before the goods come and imports' bills come
             in later pieces of work.
+          </li>
+          <li>
+            "Advance Against Order" shows, once the bill is saved, the advances
+            paid against the purchase orders of its goods receipts (or of the
+            order lines it bills straight from the order), each with what is
+            "Left" of it. "Adjust Now ₹" starts at all that is left, up to what
+            the bill leaves to pay after TDS, and can be lowered (0 means not
+            now). Submit adjusts it: nothing more is posted, because the advance
+            was debited to the supplier when it was paid, but the bill is
+            settled by it, so Accounts Payable, Payment Due and Cash Outflow
+            show only what is "Still To Pay". The print shows "Less advance"
+            and "Still to pay" under the totals. A foreign currency advance is
+            adjusted in its currency; the difference between its rate and the
+            bill's goes to "Exchange Gain or Loss" with the bill. Cancelling the
+            bill frees the advance again. The box also says when the supplier
+            has money "On Account" for no particular order: set that off from
+            Accounts Payable.
           </li>
         </ul>
         <Note>
@@ -8598,6 +8629,25 @@ export const MANUAL: Chapter[] = [
             the supplier's oldest bills ticked. A voucher either uses advances
             or pays a new one On Account, not both. An advance cannot be
             cancelled while a voucher uses it: cancel that voucher first.
+          </li>
+          <li>
+            "Advance Against Orders" lists the supplier's submitted purchase
+            orders that are not cancelled or closed, with "Order Value",
+            "Billed" and "Advance Earlier". Type an amount in "Advance Now ₹"
+            to pay an advance against that order (an order whose credit term
+            asks for an advance "with the order" shows that share under the
+            box). It posts like any advance (Dr supplier, Cr bank), but it is
+            kept for that order: it is not offered under "Advances To Use", and
+            the purchase invoice of that order's goods adjusts it on Submit.
+            One payment can carry advances for several orders and an "On
+            Account" part for no particular order. A purchase order's "Create
+            ▾" has "Advance Payment", which opens a new payment with the order
+            and its advance share filled in. On a submitted payment the Owner
+            can change the orders with "Tag to Order" (it posts nothing), down
+            to no less than what bills have adjusted. When an order is closed
+            or cancelled, what is left of its advance is a plain "On Account"
+            advance again. A payment cannot be cancelled while a submitted bill
+            adjusts its advance: cancel that bill first.
           </li>
           <li>
             A supplier with a foreign currency ledger (USD import suppliers) is

@@ -569,6 +569,11 @@ urlpatterns = [
         payments.PaymentPostingView.as_view(),
         name="payment-posting",
     ),
+    path(
+        "payments/<int:pk>/orders/",
+        payments.PaymentOrdersView.as_view(),
+        name="payment-orders",
+    ),
     path("payments/<int:pk>/pdf/", payments.PaymentPdfView.as_view(), name="payment-pdf"),
     path("payments/<int:pk>/mail/", payments.PaymentMailView.as_view(), name="payment-mail"),
     path(

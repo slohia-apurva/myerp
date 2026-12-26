@@ -153,6 +153,49 @@ type LicencePick = {
   on_order_fc: string;
 };
 
+type OrderAdvances = {
+  rows: { payment: number; number: string; draft: boolean; date: string; currency: string; paid: string; adjusted: string; bills: string[]; left: string }[];
+  paid: string;
+  left: string;
+  advance_percent: string | null;
+  advance_due: string | null;
+  advance_paid: boolean;
+  released: boolean;
+};
+
+/** The "Advances" box: payments made against the order, what its bills adjusted and what is left. */
+function AdvancesPanel({ companyId, a, symbol }: { companyId: number; a: OrderAdvances; symbol: string }) {
+  const open = (id: number) => openTab(`#/companies/${companyId}/payments?view=${id}`);
+  return (
+    <SidePanel title="Advances" tag={a.advance_paid ? "Advance Paid" : undefined}>
+      {a.rows.length === 0 && <p className="small">No advance paid against this order.</p>}
+      {a.rows.map((r) => (
+        <div key={r.payment} className="side-row">
+          <span>
+            <a href={`#/companies/${companyId}/payments?view=${r.payment}`} onClick={(e) => (e.preventDefault(), open(r.payment))}>
+              {r.number || "Draft payment"}
+            </a>
+            <span className="small">{` ${r.date.split("-").reverse().join("-")}${r.bills.length ? ` · adjusted on ${r.bills.join(", ")}` : ""}`}</span>
+          </span>
+          <span>
+            {symbol}
+            {money(r.paid)}
+            {Number(r.adjusted) > 0 && <span className="small">{` · left ${money(r.left)}`}</span>}
+          </span>
+        </div>
+      ))}
+      <SideRows
+        rows={[
+          ["Advance Due", a.advance_due ? `${a.advance_percent}% · ${symbol}${money(a.advance_due)}` : ""],
+          ["Paid", a.rows.length ? `${symbol}${money(a.paid)}` : ""],
+          ["Left To Adjust", Number(a.left) ? `${symbol}${money(a.left)}` : ""],
+        ]}
+      />
+      {a.released && Number(a.paid) > 0 && <p className="small">The order is closed: what is left is On Account again.</p>}
+    </SidePanel>
+  );
+}
+
 export type PurchaseOrder = OrderInsurance & {
   asset_lines?: AssetLine[];
   /** "Bill Only" lines still to bill, and a draft bill already made for them (2026-12-10). */
@@ -223,6 +266,8 @@ export type PurchaseOrder = OrderInsurance & {
   line_count: number;
   supplier_status: string;
   supplier_status_label: string;
+  // Advances paid against the order (buying/order_advances.py, preview order-advances/1).
+  advances?: OrderAdvances;
   supplier_response?: SupplierResponse;
   lines?: Line[];
   charges?: Charge[];
@@ -2314,7 +2359,17 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               </button>
             )}
             {(order.status === "ordered" || order.status === "part_received") && (
-              <ActionsMenu label="Create" main items={createFromOrder(companyId, order.id, drafts, order, setError)} />
+              <ActionsMenu
+                label="Create"
+                main
+                items={[
+                  ...createFromOrder(companyId, order.id, drafts, order, setError),
+                  // An advance against the order (preview order-advances/1): for those who make payments.
+                  ...(session.user.is_owner || session.permissions.includes("accounts.create")
+                    ? [draftOr(companyId, drafts, "payment", { label: "Advance Payment", onClick: () => openTab(`#/companies/${companyId}/payments?form=new&supplier=${order.supplier}&order=${order.id}`) })]
+                    : []),
+                ]}
+              />
             )}
           </>
         }
@@ -2598,6 +2653,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
             note=""
           />
           <PaymentPanel term={terms.find((t) => t.id === order.credit_term)} />
+          {order.advances && (order.advances.rows.length > 0 || order.advances.advance_due) && <AdvancesPanel companyId={companyId} a={order.advances} symbol={order.currency_symbol} />}
           <SidePanel title="Activity">
             <ChangeLog company={companyId} type="purchase_order" id={order.id} stamp={JSON.stringify(order) + files} />
           </SidePanel>
