@@ -22,6 +22,11 @@ previews 1-2) takes no goods: it claims all or part of the bill's charges
 goods' cost comes off the stock still on hand, the share for goods already
 used to "Purchase Price Difference"; any other charge goes back to its own
 expense ledger. The input GST on it is reversed.
+
+A note "Cash discount" (Sidharth, 2026-12-26) is typed like a rate note (a
+lower rate on lines billed and kept) but the goods' cost stays as it was: the
+difference is income, to "Discount Received" (under Other Income), and the
+input GST on it is reversed.
 """
 
 from __future__ import annotations
@@ -63,6 +68,9 @@ KIND = "debit_note"
 ZERO = Decimal("0")
 RUPEE = Decimal("1")
 RATE = "rate"
+CASH = "cash"
+# Notes typed as a lower rate on lines billed and kept.
+REPRICED = (RATE, CASH)
 CHARGES = "charges"
 BILL_ONLY = bill_only_notes.BILL_ONLY
 
@@ -116,6 +124,7 @@ def _line_out(ln: DebitNoteLine, note: DebitNote) -> dict:
         "return_line": ln.return_line_id,
         "return_number": ln.return_line.ret.number if ln.return_line_id else "",
         "new_rate": _plain(ln.new_rate) if ln.new_rate is not None else None,
+        "discount_pct": _plain(ln.discount_pct) if ln.discount_pct is not None else None,
         "in_stock": _plain(min(rates.in_stock(ln.invoice_line), left))
         if ln.return_line_id is None
         else None,
@@ -372,6 +381,8 @@ def _entries(note: DebitNote) -> list[dict]:
             gl = bill_only_notes.plan(note, preview=True)
         elif note.reason == RATE:
             gl = _rate_plan(note, preview=True)[0]
+        elif note.reason == CASH:
+            gl = _cash_plan(note, preview=True)
         elif note.reason == CHARGES:
             gl = _charge_plan(note, preview=True)[0]
         else:
@@ -395,6 +406,14 @@ class LineSerializer(serializers.Serializer):
     return_line = serializers.IntegerField(required=False, allow_null=True)
     new_rate = serializers.DecimalField(
         max_digits=18, decimal_places=6, min_value=Decimal("0"), required=False, allow_null=True
+    )
+    discount_pct = serializers.DecimalField(
+        max_digits=7,
+        decimal_places=4,
+        min_value=Decimal("0"),
+        max_value=Decimal("100"),
+        required=False,
+        allow_null=True,
     )
     qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal("0"))
 
@@ -425,8 +444,8 @@ class NoteSerializer(serializers.Serializer):
 
 def _charges(inv: PurchaseInvoice, data: dict) -> list[DebitNoteCharge]:
     given = [c for c in data.get("charges") or [] if c["amount"]]
-    if given and data.get("reason") == RATE:
-        raise ValidationError({"charges": ["A rate note takes no charges."]})
+    if given and data.get("reason") in REPRICED:
+        raise ValidationError({"charges": ["A rate or cash discount note takes no charges."]})
     out = []
     for n, c in enumerate(given, start=1):
         item = Item.objects.filter(pk=c["item"], purchase_charge=True).first()
@@ -520,6 +539,9 @@ def _save(note: DebitNote, data: dict) -> None:
         _fill(note, inv, data, [], _claims(inv, data, note))
         return
     rates.regular_bill(inv)
+    if data.get("reason") == CASH:
+        _fill(note, inv, data, _cash_lines(inv, data.get("lines") or []))
+        return
     if data.get("reason") == RATE:
         rows = [
             DebitNoteLine(
@@ -597,6 +619,49 @@ def _save(note: DebitNote, data: dict) -> None:
     if errors:
         raise ValidationError({"lines": errors})
     _fill(note, inv, data, rows, _charges(inv, data))
+
+
+def _cash_lines(inv: PurchaseInvoice, lines: list[dict]) -> list[DebitNoteLine]:
+    """A cash discount: per line the % off the bill rate on the qty kept."""
+    rows, errors = [], []
+    for n, line in enumerate(lines, start=1):
+        qty, pct = line.get("qty") or ZERO, line.get("discount_pct") or ZERO
+        if not qty or not pct:
+            continue
+        il = inv.lines.select_related("item", "unit").filter(pk=line["invoice_line"]).first()
+        if il is None:
+            errors.append(f"Line {n}: pick a line of {inv.number}.")
+            continue
+        kept = rates.kept_qty(il)
+        if qty > kept:
+            errors.append(
+                f"Line {n}: only {_plain(kept)} {il.unit.short_name} of {il.item.name} "
+                "was billed and kept."
+            )
+            continue
+        taxable = money(qty * il.rate * pct / 100)
+        cgst, sgst, igst = _gst(taxable, il.gst_rate, inv.interstate)
+        rows.append(
+            DebitNoteLine(
+                position=len(rows) + 1,
+                invoice_line=il,
+                item=il.item,
+                unit=il.unit,
+                qty=qty,
+                rate=il.rate,
+                discount_pct=pct,
+                new_rate=(il.rate * (100 - pct) / 100).quantize(Decimal("0.000001")),
+                taxable=taxable,
+                gst_rate=il.gst_rate,
+                cgst=cgst,
+                sgst=sgst,
+                igst=igst,
+                amount=taxable + cgst + sgst + igst,
+            )
+        )
+    if errors:
+        raise ValidationError({"lines": errors})
+    return rows
 
 
 def _fill(
@@ -752,6 +817,35 @@ def _rate_plan(note: DebitNote, preview: bool = False):
     return gl, revalue, per_line
 
 
+def _cash_plan(note: DebitNote, preview: bool = False):
+    """A cash discount: Dr the supplier; Cr "Discount Received" (income, the
+    goods' cost unchanged); Cr the input GST; Round Off."""
+    lines = list(note.lines.select_related("item"))
+    inv = note.invoice
+    back, note.tds_total = tds.note_lines(note, preview)
+    gl = [
+        GLLine(
+            note.supplier,
+            debit=note.total - note.tds_total,
+            remarks=_less_tds(f"Against bill {inv.bill_no}: cash discount".strip(), note),
+        ),
+        *back,
+        # An item not eligible for GST input had its GST in the cost; that
+        # part is income too, not Input GST.
+        GLLine(
+            system_ledger(note.company, accounts.DISCOUNT_RECEIVED, preview),
+            credit=note.taxable_total + gst_input.blocked_gst(lines),
+            remarks="Cash discount allowed by the supplier",
+        ),
+        *rates.gst_lines(note, rates.DOWN, preview, lines),
+    ]
+    if note.round_off:
+        gl.append(
+            _side(system_ledger(note.company, accounts.ROUND_OFF, preview), -note.round_off, "")
+        )
+    return gl
+
+
 def _charge_plan(note: DebitNote, preview: bool = False):
     """Charges claimed back: Dr the supplier; Cr each charge booked to expense
     to its own ledger; a charge in the goods' cost comes off the stock still
@@ -838,16 +932,31 @@ def _submit_charges(note: DebitNote, user) -> None:
     recost.finish(KIND, note.pk, getattr(note, "cost_follow", None))
 
 
-def _submit_rate(note: DebitNote, user) -> None:
+def _check_kept(note: DebitNote) -> list[DebitNoteLine]:
     lines = list(note.lines.select_related("item", "invoice_line"))
     if not lines:
-        raise ValidationError({"lines": ["Type the agreed rate on at least one line."]})
+        raise ValidationError({"lines": ["Type the agreed rate or discount on at least one line."]})
     for ln in lines:
         kept = rates.kept_qty(ln.invoice_line)
         if ln.qty > kept:
             raise ValidationError(
                 {"lines": [f"{ln.item.name}: only {_plain(kept)} was billed and kept."]}
             )
+    return lines
+
+
+def _submit_cash(note: DebitNote, user) -> None:
+    _check_kept(note)
+    note.number = numbering.next_document_number(
+        note.company, KIND, note.note_date, note.branch, doc=note
+    )
+    note.save(update_fields=["number"])
+    voucher = Voucher(note.company, note.branch, note.note_date, KIND, note.pk, note.number, user)
+    service.post(voucher, gl=_cash_plan(note))
+
+
+def _submit_rate(note: DebitNote, user) -> None:
+    lines = _check_kept(note)
     note.number = numbering.next_document_number(
         note.company, KIND, note.note_date, note.branch, doc=note
     )
@@ -885,6 +994,10 @@ def _submit(note: DebitNote, user) -> None:
         return
     if note.reason == RATE:
         _submit_rate(note, user)
+        _done(note, user)
+        return
+    if note.reason == CASH:
+        _submit_cash(note, user)
         _done(note, user)
         return
     if note.reason == CHARGES:
@@ -1232,13 +1345,13 @@ class NoteDraftFromView(APIView):
                         }
                     )
                 return Response({**_draft_for(inv, lines), "reason": BILL_ONLY})
-            if q.get("reason") == RATE:
+            if q.get("reason") in REPRICED:
                 rates.regular_bill(inv)
                 if not (lines := rates.draft_lines(inv)):
                     raise ValidationError(
                         {"detail": "Nothing on this bill is left to change the rate of."}
                     )
-                return Response({**_draft_for(inv, lines), "reason": RATE})
+                return Response({**_draft_for(inv, lines), "reason": q["reason"]})
             if q.get("reason") == CHARGES:
                 charge_bill(inv)
                 if not (claims := claim_lines(inv)):

@@ -1219,6 +1219,10 @@ function InvoiceView({ companyId, id, can, owner = false }: { companyId: number;
                           onClick: () => openTab(`#/companies/${companyId}/debit-notes?form=new&invoice=${inv.id}&reason=rate`),
                         },
                         {
+                          label: "Debit Note (cash discount)",
+                          onClick: () => openTab(`#/companies/${companyId}/debit-notes?form=new&invoice=${inv.id}&reason=cash`),
+                        },
+                        {
                           label: "Debit Note (charges claimed back)",
                           disabled: !(inv.charges ?? []).length,
                           title: (inv.charges ?? []).length ? undefined : "This bill has no charges",

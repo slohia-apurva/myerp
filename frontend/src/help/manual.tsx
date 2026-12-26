@@ -8480,6 +8480,16 @@ export const MANUAL: Chapter[] = [
           Bill instead (see Purchase invoices).
         </p>
         <p>
+          A cash discount the supplier allows on a bill takes the "Reason" "Cash
+          discount" (or the invoice's "Create ▾" › "Debit Note (cash
+          discount)"). Every line of the bill is listed at the quantity billed
+          and kept; type the "Cash Discount %" once in "Cash Discount % on Every
+          Line", or per line (lines left blank are not on the note). "Submit"
+          debits the supplier, reverses the input GST on the discount and books
+          the discount to "Discount Received" under Other Income. The cost of
+          the goods does not change.
+        </p>
+        <p>
           A bill without goods receipt takes a debit note too, for goods not
           kept in stock such as printing cylinders, plates and dies (services
           take none). Use the bill's "Create ▾" › "Debit Note": the "Reason"
@@ -8559,7 +8569,7 @@ export const MANUAL: Chapter[] = [
             other charges are shared by value. Change an amount, "Remove" a
             line, or "Add charge" (for example return freight we paid, which is
             credited back to that charge's expense ledger). GST is worked out on
-            the charges too. A "Rate charged higher" note has no charges; a
+            the charges too. A "Rate charged higher" or "Cash discount" note has no charges; a
             "Charges claimed back" note has its own "Charges Claimed Back" box
             (see above).
           </li>

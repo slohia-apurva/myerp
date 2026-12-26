@@ -83,6 +83,7 @@ def draft_lines(inv: PurchaseInvoice) -> list[dict]:
                 "qty": _plain(kept),
                 "rate": _plain(il.rate),
                 "new_rate": _plain(il.rate),
+                "discount_pct": None,
                 "gst_rate": _plain(il.gst_rate),
             }
         )
