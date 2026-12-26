@@ -1180,7 +1180,13 @@ def _make_one(user, company, supplier, paid_from, data, bills, account, draft) -
                 "reference": draft.reference,
                 "cheque_date": draft.cheque_date,
                 "narration": draft.narration,
-                "on_account": draft.fc_on_account if foreign(draft) else draft.on_account,
+                # The untagged part; the order tags go back as they were.
+                "on_account": (draft.fc_on_account if foreign(draft) else draft.on_account)
+                - order_advances.typed(list(draft.orders.all()), foreign(draft)),
+                "orders": [
+                    {"order": t.order_id, "amount": t.fc_amount if foreign(draft) else t.amount}
+                    for t in draft.orders.all()
+                ],
                 "lines": lines,
                 "advances": [
                     {"advance": u.advance_id, "amount": u.fc_amount if foreign(draft) else u.amount}

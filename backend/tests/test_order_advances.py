@@ -185,3 +185,29 @@ def test_tag_to_order_on_a_submitted_advance(ready, owner, buyer, accountant, al
     bill = _ap_bill(owner, g, f"pi-{inv['id']}")
     assert bill["paid"] == "0.00"
     assert call(owner, "post", f"payments/{adv['id']}/orders/", {"orders": less}).status_code == 200
+
+
+def test_make_payment_into_a_saved_draft_keeps_its_order_tags(ready, owner, accountant, alpha):
+    import datetime
+
+    from core.models import LedgerOpeningBill
+
+    g = ready
+    draft = _pay(
+        accountant, g, [], on_account="5000", orders=[{"order": g["po"], "amount": "10000.00"}]
+    )
+    assert draft.status_code == 201, draft.json()
+    draft = draft.json()
+    with use_tenant(alpha):
+        old = LedgerOpeningBill.objects.create(
+            ledger_id=g["local"], ref="DT/77", bill_date=TODAY - datetime.timedelta(days=30),
+            amount=D("8000"), side="cr",
+        )  # fmt: skip
+    body = {"pay_date": TODAY.isoformat(), "paid_from": g["bank"], "mode": "neft",
+            "bills": [f"ob-{old.pk}"]}  # fmt: skip
+    made = call(accountant, "post", f"{_url(g)}make/", body)
+    assert made.status_code == 200, made.json()
+    got = call(accountant, "get", f"payments/{draft['id']}/").json()
+    assert [(t["number"], t["amount"]) for t in got["orders"]] == [(g["po_number"], "10000.00")]
+    assert got["untagged"] == "5000.00" and got["on_account"] == "15000.00"
+    assert [ln["bill_no"] for ln in got["lines"]] == ["DT/77"]
