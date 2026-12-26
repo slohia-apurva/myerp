@@ -1056,6 +1056,9 @@ class DebitNote(models.Model):
         ("returned", "Goods returned"),
         ("rate", "Rate charged higher"),
         ("charges", "Charges claimed back"),
+        # A cash discount (Sidharth, 2026-12-26): lines as a rate note, but the
+        # difference is income ("Discount Received"), the goods' cost unchanged.
+        ("cash", "Cash discount"),
         # A bill without goods receipt, goods not kept in stock (Sidharth,
         # 2026-12-11, preview service-po/2): per line a lower rate or pieces sent back.
         ("bill_only", "Bill without goods receipt"),
@@ -1138,6 +1141,9 @@ class DebitNoteLine(models.Model):
         related_name="debit_lines",
     )
     new_rate = models.DecimalField(**QTY, null=True, blank=True)
+    # A cash discount note (2026-12-26): the % off the bill rate on `qty`;
+    # `new_rate` is the bill rate less it.
+    discount_pct = models.DecimalField(max_digits=7, decimal_places=4, null=True, blank=True)
     item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
     unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+")
     qty = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.000001"))])

@@ -45,7 +45,7 @@ ZERO = Decimal("0")
 ALL_LIMIT = 5000
 NEAR = Decimal("1")  # rupees a GSTR-2B credit note may differ by and still agree
 TABS = {"notes", "returns"}
-KINDS = {"all", "returned", "rate", "charges"}
+KINDS = {"all", "returned", "rate", "cash", "charges"}
 GROUPS = {"note", "supplier", "reason", "month"}
 KIND_NAMES = dict(DebitNote.REASONS)
 RETURN_REASONS = dict(PurchaseReturn.REASONS)
@@ -453,7 +453,9 @@ def register_data(company, params) -> dict:
 
 def summary(a: dict) -> dict:
     live = [x for x in a["notes"] if x["status"] == DebitNote.SUBMITTED]
-    kinds = {k: sum(1 for x in live if x["kind"] == k) for k in ("returned", "rate", "charges")}
+    kinds = {
+        k: sum(1 for x in live if x["kind"] == k) for k in ("returned", "rate", "cash", "charges")
+    }
     due = [r for r in a["returns"] if r["due"] > 0]
     missing = [x for x in live if x["b2"] == "missing"]
     differs = [x for x in live if x["b2"] == "differs"]
@@ -555,7 +557,7 @@ def _shape(a: dict):
 
 class NoteRegisterView(APIView):
     """GET companies/<id>/purchase-returns-debit-notes/?tab=notes|returns&from=&to=
-    &kind=all|returned|rate|charges&supplier=&branch=&by=note|supplier|reason|month
+    &kind=all|returned|rate|cash|charges&supplier=&branch=&by=note|supplier|reason|month
     &cancelled=1&page=&sort= and the column searches. ?all=1: every row.
     ?lines=<debit note id>: that note's lines."""
 
@@ -621,6 +623,7 @@ KIND_LABELS = {
     "all": "All debit notes",
     "returned": "Goods returned",
     "rate": "Rate charged higher",
+    "cash": "Cash discount",
     "charges": "Charges claimed back",
 }
 BY_NAMES = {"note": "Note", "supplier": "Supplier", "reason": "Reason", "month": "Month"}
@@ -699,7 +702,10 @@ def register_pdf(company, params) -> bytes:
         pairs_table(
             [
                 ("Debit notes", str(s["notes"])),
-                ("Returns · rate · charges", f"{k['returned']} · {k['rate']} · {k['charges']}"),
+                (
+                    "Returns · rate · cash discount · charges",
+                    f"{k['returned']} · {k['rate']} · {k['cash']} · {k['charges']}",
+                ),
                 ("Taxable", printout.indian(s["taxable"])),
                 ("GST reversed", printout.indian(s["gst"])),
                 ("TDS taken back", printout.indian(s["tds"])),

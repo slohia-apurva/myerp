@@ -78,7 +78,7 @@ type Summary = {
   taxable: string;
   gst: string;
   tds: string;
-  kinds: { returned: number; rate: number; charges: number };
+  kinds: { returned: number; rate: number; cash: number; charges: number };
   returns: number;
   due: string;
   due_returns: number;
@@ -104,6 +104,7 @@ const KINDS = [
   { value: "all", label: "All debit notes" },
   { value: "returned", label: "Goods returned" },
   { value: "rate", label: "Rate charged higher" },
+  { value: "cash", label: "Cash discount" },
   { value: "charges", label: "Charges claimed back" },
 ];
 const GROUPS = [
@@ -520,7 +521,7 @@ export function PurchaseReturnsDebitNotesPage({ companyId }: { companyId: number
             <span className="stat-label">Taxable ₹</span>
             <span className="stat-value">{rupees(s.taxable)}</span>
             <span className="stat-note">
-              {s.kinds.returned} returned · {s.kinds.rate} rate · {s.kinds.charges} charges
+              {s.kinds.returned} returned · {s.kinds.rate} rate · {s.kinds.cash} cash discount · {s.kinds.charges} charges
             </span>
           </div>
           <div className="stat">
@@ -711,7 +712,7 @@ export function PurchaseReturnsDebitNotesPage({ companyId }: { companyId: number
         </div>
       )}
       <p className="small no-print">
-        "Debit Notes" lists every submitted debit note in the dates: goods returned (with its purchase return), rate charged higher, and charges claimed back, with the taxable value, the GST reversed (CGST and SGST, or IGST) and the TDS taken back from the bill. "GSTR-2B" shows whether the supplier's credit note for it was found in an
+        "Debit Notes" lists every submitted debit note in the dates: goods returned (with its purchase return), rate charged higher, cash discounts and charges claimed back, with the taxable value, the GST reversed (CGST and SGST, or IGST) and the TDS taken back from the bill. "GSTR-2B" shows whether the supplier's credit note for it was found in an
         uploaded GSTR-2B. "Purchase Returns" lists every return with its items, qty, value, transporter and e-way bill, and the debit notes that settle it; a return with something still to debit has "Make Debit Note" ("Open Saved Draft" when one exists). Group By can be Note, Supplier, Reason or Month. Click ▸ to see a note's lines.
       </p>
     </section>

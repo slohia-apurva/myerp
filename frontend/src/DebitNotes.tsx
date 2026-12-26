@@ -26,7 +26,8 @@ import { FoldAllBoxes } from "./FoldAll";
  * Purchase Return, debited against the supplier's bill at the bill's rate and GST. Submit
  * debits the supplier, clears the returned goods from "Goods Received but Bills not
  * Received" and reverses the input GST. A note "Rate charged higher" (preview 78) takes a lower
- * agreed rate off goods billed and kept instead. A note "Charges claimed back" (2026-12-04) takes
+ * agreed rate off goods billed and kept instead; a note "Cash discount" (2026-12-26) a % off the bill
+ * rate, booked to "Discount Received" with the goods' cost unchanged. A note "Charges claimed back" (2026-12-04) takes
  * only the bill's charges, such as freight the supplier agreed to bear. Served by
  * buying/debit_notes.py. */
 
@@ -136,9 +137,10 @@ type InvoiceRow = { id: number; number: string; bill_no: string; bill_date: stri
 const REASONS = [
   { value: "returned", label: "Goods returned" },
   { value: "rate", label: "Rate charged higher" },
+  { value: "cash", label: "Cash discount" },
   { value: "charges", label: "Charges claimed back" },
 ];
-const reasonQuery = (why: string | null) => (why === "rate" || why === "charges" ? `&reason=${why}` : "");
+const reasonQuery = (why: string | null) => (why === "rate" || why === "cash" || why === "charges" ? `&reason=${why}` : "");
 
 const base = (companyId: number) => `#/companies/${companyId}/debit-notes`;
 const showDate = (iso: string | null) => (iso ? longDate(iso) : "");
@@ -365,7 +367,8 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
   const [invoice, setInvoice] = useState(String(note?.invoice ?? props.from?.invoice ?? ""));
   const [noteDate, setNoteDate] = useState(note?.note_date ?? today());
   const [reason, setReason] = useState(note?.reason ?? props.from?.reason ?? "returned");
-  const isRate = reason === "rate";
+  const isCash = reason === "cash";
+  const isRate = reason === "rate" || isCash;
   const isCharges = reason === "charges";
   const isBillOnly = reason === "bill_only";
   const [supNo, setSupNo] = useState(note?.supplier_note_no ?? "");
@@ -440,7 +443,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
     return head.interstate ? { taxable, c: 0, s: 0, i: t } : { taxable, c: r2(t / 2), s: r2(t - r2(t / 2)), i: 0 };
   });
   const both = [...calc, ...ccalc];
-  const rated = rateCalc(lines, "down", head.interstate);
+  const rated = rateCalc(lines, "down", head.interstate, isCash);
   const taxable = isRate ? rated.taxable : r2(both.reduce((s, x) => s + x.taxable, 0));
   const cgst = isRate ? rated.cgst : r2(both.reduce((s, x) => s + x.c, 0));
   const sgst = isRate ? rated.sgst : r2(both.reduce((s, x) => s + x.s, 0));
@@ -473,7 +476,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
             .map((l) => ({
               invoice_line: l.invoice_line,
               qty: l.qty,
-              new_rate: l.new_rate,
+              ...(isCash ? { discount_pct: l.discount_pct || null } : { new_rate: l.new_rate }),
             }))
         : lines
             .filter((l) => num(l.qty) > 0)
@@ -664,11 +667,31 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
               </>
             ) : isRate ? (
               <>
-                <RateLinesTable lines={lines} way="down" interstate={head.interstate} onChange={changeRate} />
+                {isCash && (
+                  <div className="buttons">
+                    <label>
+                      <b>Cash Discount % on Every Line</b>{" "}
+                      <input
+                        className="num-in small-in"
+                        inputMode="decimal"
+                        onChange={(e) => setLines((ls) => ls.map((l) => ({ ...l, discount_pct: e.target.value })))}
+                        aria-label="Cash discount % on every line"
+                      />
+                    </label>
+                  </div>
+                )}
+                <RateLinesTable lines={lines} way="down" percent={isCash} interstate={head.interstate} onChange={changeRate} />
+                {isCash ? (
+                  <p className="small">
+                    Every line of the bill is listed at the quantity billed and kept. Type the "Cash Discount %" once for every line, or per line; lines left blank are not on the note. The
+                    discount goes to "Discount Received" (Other Income) and the input GST on it is reversed; the cost of the goods does not change.
+                  </p>
+                ) : (
                 <p className="small">
                   Every line of the bill is listed at the quantity billed and kept. Type the "Agreed Rate" on the lines whose price came down; lines left at the bill rate are not on the note. Qty can
                   be lowered when only part of it gets the new rate. GST % comes from the bill.
                 </p>
+                )}
               </>
             ) : (
               <>
@@ -918,6 +941,7 @@ function NoteView({ companyId, id, can }: { companyId: number; id: number; can: 
               <span className={pillClass(note.status)}>{note.status_label}</span>
               <span className="tag">Bill {note.bill_no}</span>
               {note.reason === "rate" && <span className="tag">Rate charged higher</span>}
+              {note.reason === "cash" && <span className="tag">Cash discount</span>}
               {note.reason === "charges" && <span className="tag">Charges claimed back</span>}
               {note.reason === "bill_only" && <span className="tag">Bill without goods receipt</span>}
               {(note.returns ?? []).map((n) => (
@@ -972,8 +996,8 @@ function NoteView({ companyId, id, can }: { companyId: number; id: number; can: 
           <Fold title="Items" open>
             {note.reason === "bill_only" ? (
               <BillOnlyLinesTable lines={note.lines ?? []} interstate={note.interstate} />
-            ) : note.reason === "rate" ? (
-              <RateLinesTable lines={note.lines ?? []} way="down" interstate={note.interstate} />
+            ) : note.reason === "rate" || note.reason === "cash" ? (
+              <RateLinesTable lines={note.lines ?? []} way="down" percent={note.reason === "cash"} interstate={note.interstate} />
             ) : (
               <div className="table-scroll">
                 <table className="grid po-lines">
