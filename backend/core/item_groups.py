@@ -39,7 +39,11 @@ ACCOUNT_FIELDS = {
     "stock_ledger": "Stock Ledger",
     "cogs_ledger": "COGS/Expense Ledger",
     "sales_ledger": "Sales Ledger",
+    "services_sales_ledger": "Services Sales Ledger",
 }
+# Ledgers that may still be set on a company's row once it is in use, while blank:
+# setting one only decides where later sales go (Sidharth, 2026-11-20 and 2026-12-26).
+OPEN_WHILE_BLANK = ("sales_ledger", "services_sales_ledger")
 
 
 class AccountRowSerializer(serializers.Serializer):
@@ -55,6 +59,9 @@ class AccountRowSerializer(serializers.Serializer):
     sales_ledger = serializers.PrimaryKeyRelatedField(
         queryset=Ledger.objects.all(), allow_null=True, required=False
     )
+    services_sales_ledger = serializers.PrimaryKeyRelatedField(
+        queryset=Ledger.objects.all(), allow_null=True, required=False
+    )
 
 
 def _account_rows(group: ItemGroup) -> list[dict]:
@@ -62,7 +69,7 @@ def _account_rows(group: ItemGroup) -> list[dict]:
     group, else its main group's (read only, inherited)."""
     top = root_group(group)
     rows = ItemGroupAccount.objects.filter(group=top).select_related(
-        "company", "stock_ledger", "cogs_ledger", "sales_ledger"
+        "company", "stock_ledger", "cogs_ledger", "sales_ledger", "services_sales_ledger"
     )
     out = []
     for r in rows.order_by("company__name"):
@@ -76,6 +83,10 @@ def _account_rows(group: ItemGroup) -> list[dict]:
                 "cogs_ledger_name": r.cogs_ledger.name if r.cogs_ledger_id else "",
                 "sales_ledger": r.sales_ledger_id,
                 "sales_ledger_name": r.sales_ledger.name if r.sales_ledger_id else "",
+                "services_sales_ledger": r.services_sales_ledger_id,
+                "services_sales_ledger_name": (
+                    r.services_sales_ledger.name if r.services_sales_ledger_id else ""
+                ),
                 "locked": account_uses(top, r.company),
             }
         )
@@ -160,7 +171,7 @@ def _check_account_ledger(company: Company, field: str, ledger: Ledger | None) -
         raise ValidationError(
             {"accounts_in": [f"{label}: {ledger.name} must be under Stock-in-Hand."]}
         )
-    if field == "sales_ledger":
+    if field in ("sales_ledger", "services_sales_ledger"):
         if ledger.group.nature != "income":
             raise ValidationError(
                 {"accounts_in": [f"{label}: {ledger.name} must be an income ledger."]}
@@ -202,11 +213,11 @@ def _save_accounts(group: ItemGroup, rows: list[dict]) -> None:
         if not why:
             continue
         new = clean.get(company_id)
-        # A Sales Ledger still blank may be set on a row in use.
+        # A Sales Ledger or Services Sales Ledger still blank may be set on a row in use.
         same = new is not None and all(
             getattr(row, f"{f}_id") == (new.get(f).pk if new.get(f) else None)
             for f in ACCOUNT_FIELDS
-            if not (f == "sales_ledger" and row.sales_ledger_id is None)
+            if not (f in OPEN_WHILE_BLANK and getattr(row, f"{f}_id") is None)
         )
         if not same:
             raise ValidationError(
