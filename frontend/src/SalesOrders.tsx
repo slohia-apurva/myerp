@@ -16,7 +16,7 @@ import { longDate, money } from "./Companies";
 import { announceSaved, closeThisTab, creatable, itemCreatable, useCreated, type Creatable } from "./Create";
 import { useCreditTerms } from "./CreditTerms";
 import { ErrorNote } from "./ErrorNote";
-import { ActionsMenu, usePrintMenu } from "./Exchange";
+import { ActionsMenu, usePrintMenu, type MenuItem } from "./Exchange";
 import { Cells, ListHeads, type Column } from "./Columns";
 import { PagedTotalRow, useEntryList } from "./EntryList";
 import { Pager } from "./Pager";
@@ -26,7 +26,7 @@ import { OrderMail } from "./SupplierMail";
 import { type PickBrief } from "./PickLists";
 import { useOnReturn, useReturns } from "./Refresh";
 import { useKept } from "./Keep";
-import { Connections } from "./Connections";
+import { Connections, draftOr, useSavedDrafts } from "./Connections";
 import { priceExpired, RateBox, RateSource, useExpiredPrices } from "./RateLock";
 import { ExportLicenceBoxes, ExportLicencePicker, LineLicenceNote, partsOf, useExportLicences, type ExportSummary, type LineLicences, type Part } from "./ExportLicences";
 import { FoldAllBoxes } from "./FoldAll";
@@ -91,7 +91,55 @@ type Charge = {
   sgst: string;
   igst: string;
 };
+type OrderAdvances = {
+  rows: { receipt: number; number: string; draft: boolean; date: string; currency: string; received: string; adjusted: string; invoices: string[]; left: string }[];
+  received: string;
+  left: string;
+  currency: string;
+  advance_percent: string | null;
+  advance_due: string | null;
+  advance_received: boolean;
+  released: boolean;
+};
+
+/** The "Advances" box (preview order-advances/2): receipts taken against the order, what its invoices
+ * adjusted and what is left (selling/order_advances.py). */
+function AdvancesPanel({ companyId, a }: { companyId: number; a: OrderAdvances }) {
+  const href = (id: number) => `#/companies/${companyId}/receipts?view=${id}`;
+  const symbol = a.currency && a.currency !== "INR" ? `${a.currency} ` : "₹";
+  return (
+    <SidePanel title="Advances" tag={a.advance_received ? "Advance Received" : undefined}>
+      {a.rows.length === 0 && <p className="small">No advance received against this order.</p>}
+      {a.rows.map((r) => (
+        <div key={r.receipt} className="side-row">
+          <span>
+            <a href={href(r.receipt)} onClick={(e) => (e.preventDefault(), openTab(href(r.receipt)))}>
+              {r.number || "Draft receipt"}
+            </a>
+            <span className="small">{` ${r.date.split("-").reverse().join("-")}${r.invoices.length ? ` · adjusted on ${r.invoices.join(", ")}` : ""}`}</span>
+          </span>
+          <span>
+            {r.currency !== "INR" ? `${r.currency} ` : "₹"}
+            {money(r.received)}
+            {Number(r.adjusted) > 0 && <span className="small">{` · left ${money(r.left)}`}</span>}
+          </span>
+        </div>
+      ))}
+      <SideRows
+        rows={[
+          ["Advance Due", a.advance_due ? `${a.advance_percent}% · ${symbol}${money(a.advance_due)}` : ""],
+          ["Received", a.rows.length ? money(a.received) : ""],
+          ["Left To Adjust", Number(a.left) ? money(a.left) : ""],
+        ]}
+      />
+      {a.released && Number(a.received) > 0 && <p className="small">The order is closed: what is left is On Account again.</p>}
+    </SidePanel>
+  );
+}
+
 type SalesOrder = {
+  /** Advances received against the order (selling/order_advances.py, preview order-advances/2). */
+  advances?: OrderAdvances;
   /** Export orders: what the lines take from advance and EPCG licences. */
   export_licences?: ExportSummary;
   /** Sold in the customer's currency (USD …); the other amounts are rupees at the booking rate. */
@@ -1576,6 +1624,8 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
   const can = (p: string) => session.permissions.includes(`sales.${p}`);
   const [order, setOrder] = useState<SalesOrder | null>(null);
   const partyHold = useHold(companyId, order?.status === "draft" ? order.customer : null);
+  // Follow-on drafts already saved ("Open Saved Draft"): an advance receipt against the order.
+  const drafts = useSavedDrafts(companyId, "sales_order", order && order.status !== "draft" ? order.id : null, order);
   const [error, setError] = useState<unknown>("");
   const [cancelling, setCancelling] = useState(false);
   const [closingAll, setClosingAll] = useState(false);
@@ -1763,7 +1813,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               <ActionsMenu
                 label="Create"
                 main
-                items={nextDocs(livePick || !can("create") ? null : makePick, makeNote, can("submit") ? planShort : null, can("submit") && (order.bill_not_sent || order.not_sent_draft) ? billNotSent : null).map((item) => {
+                items={([] as MenuItem[]).concat(nextDocs(livePick || !can("create") ? null : makePick, makeNote, can("submit") ? planShort : null, can("submit") && (order.bill_not_sent || order.not_sent_draft) ? billNotSent : null).map((item) => {
                   // A pick list still being picked, or a delivery note saved as a draft, is opened
                   // rather than a second one started (Sidharth, 2026-11-28).
                   const draftNote = notes.find((n) => n.status === "draft");
@@ -1774,7 +1824,17 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                   if (item.label === "Sales Invoice" && order.not_sent_draft)
                     return { label: "Open Saved Draft: Sales Invoice", onClick: () => openTab(`#/companies/${companyId}/sales-invoices?view=${order.not_sent_draft}`) };
                   return item;
-                })}
+                }),
+                  // An advance against the order (preview order-advances/2): for those who make receipts.
+                  session.user.is_owner || session.permissions.includes("accounts.create")
+                    ? [
+                        draftOr(companyId, drafts, "receipt", {
+                          label: "Advance Receipt",
+                          onClick: () => openTab(`#/companies/${companyId}/receipts?form=new&customer=${order.customer}&order=${order.id}`),
+                        }),
+                      ]
+                    : [],
+                )}
               />
             )}
           </>
@@ -2178,6 +2238,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
             }
           />
           <PaymentPanel term={terms.find((t) => t.id === order.credit_term)} on="sales invoice" />
+          {order.advances && (order.advances.rows.length > 0 || order.advances.advance_due) && <AdvancesPanel companyId={companyId} a={order.advances} />}
           <SidePanel title="Activity">
             <ChangeLog company={companyId} type="sales_order" id={order.id} stamp={JSON.stringify(order) + files} />
           </SidePanel>

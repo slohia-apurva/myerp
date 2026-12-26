@@ -69,7 +69,7 @@ from core.tds_sections import check_section, current_sections, label
 from posting import accounts, service
 from posting import api as posting_api
 from posting.service import GLLine, Voucher, gl_balance
-from selling import receivables
+from selling import order_advances, receivables
 from selling.api import _company
 from selling.models import CreditNote, Receipt, ReceiptAdvanceUse, ReceiptLine, SalesInvoice
 from tenancy.context import tenant_atomic
@@ -214,6 +214,9 @@ class ReceiptSerializer(serializers.Serializer):
     )
     lines = LineSerializer(many=True, required=False, default=list)
     advances = AdvanceSerializer(many=True, required=False, default=list)
+    # Advance against sales orders (2026-12-26, preview order-advances/2):
+    # `on_account` is then only the part for no particular order.
+    orders = order_advances.TagSerializer(many=True, required=False, default=list)
     # A foreign currency customer: the bank's rate, Purpose Code, FIRC / e-BRC.
     exchange_rate = serializers.DecimalField(
         max_digits=18, decimal_places=9, required=False, allow_null=True, default=None
@@ -407,6 +410,9 @@ def _save(r: Receipt, data: dict) -> None:
     r.on_account = data.get("on_account") or ZERO
     if r.on_account < 0:
         raise ValidationError({"on_account": ["On Account cannot be less than 0."]})
+    # Advance against orders: held in the advance with any untagged part.
+    tags = order_advances.tags(r, data.get("orders") or [], None)
+    r.on_account += order_advances.typed(tags, False)
     lines = _lines(r, data.get("lines") or [])
     uses = _uses(r, data.get("advances") or [])
     received = sum((ln.amount for ln in lines), ZERO)
@@ -422,6 +428,7 @@ def _save(r: Receipt, data: dict) -> None:
     r.lines.all().delete()
     ReceiptLine.objects.bulk_create(lines)
     _keep_uses(r, uses)
+    order_advances.save_tags(r, tags)
 
 
 def _check_uses(
@@ -488,7 +495,9 @@ def open_advances(company, customer, day, receipt: Receipt | None = None) -> lis
         fc = a.currency != "INR"
         earlier = _used_elsewhere(a, receipt, fc=fc)
         got = a.fc_on_account if fc else a.on_account
-        left = got - earlier
+        # What its sales order tags keep (and invoices adjusted) is not free.
+        kept = order_advances.held(a, fc)
+        left = got - earlier - kept
         if left <= 0:
             continue
         drafts = (
@@ -513,7 +522,7 @@ def open_advances(company, customer, day, receipt: Receipt | None = None) -> lis
                 "received": money(got),
                 "currency": a.currency,
                 "rate": a.exchange_rate if fc else None,
-                "used_earlier": money(earlier),
+                "used_earlier": money(earlier + kept),
                 "used_on": ", ".join(sorted({_line_bill_no(ln) for ln in used_on})),
                 "left": money(left),
                 "in_draft": [
@@ -552,7 +561,8 @@ def _uses(r: Receipt, wanted: list[dict]) -> list[ReceiptAdvanceUse]:
             raise ValidationError({"advances": [f"{a.number}: Use Now must be more than 0."]})
         if a.currency != r.currency:
             raise ValidationError({"advances": [f"{a.number} came in {a.currency}."]})
-        left = (a.fc_on_account if fc else a.on_account) - _used_elsewhere(a, r, fc=fc)
+        kept = order_advances.held(a, fc)
+        left = (a.fc_on_account if fc else a.on_account) - _used_elsewhere(a, r, fc=fc) - kept
         if amount > left:
             raise ValidationError(
                 {
@@ -564,7 +574,7 @@ def _uses(r: Receipt, wanted: list[dict]) -> list[ReceiptAdvanceUse]:
             )
         if fc:  # its rupees at the advance's own rate; all of what is left clears it
             inr = (
-                a.on_account - _used_elsewhere(a, r)
+                a.on_account - _used_elsewhere(a, r) - order_advances.held(a)
                 if amount == left
                 else _inr(amount, a.exchange_rate)
             )
@@ -600,6 +610,8 @@ def _save_fc(r: Receipt, data: dict) -> None:
     r.fc_on_account = data.get("on_account") or ZERO
     if r.fc_on_account < 0:
         raise ValidationError({"on_account": ["On Account cannot be less than 0."]})
+    tags = order_advances.tags(r, data.get("orders") or [], r.exchange_rate)
+    r.fc_on_account += order_advances.typed(tags, True)
     lines = _lines(r, data.get("lines") or [])
     uses = _uses(r, data.get("advances") or [])
     r.fc_bank_charges = sum((ln.fc_charges for ln in lines), ZERO)
@@ -627,6 +639,7 @@ def _save_fc(r: Receipt, data: dict) -> None:
     r.lines.all().delete()
     ReceiptLine.objects.bulk_create(lines)
     _keep_uses(r, uses)
+    order_advances.save_tags(r, tags)
 
 
 def _side(ledger: Ledger, value: Decimal, remarks: str) -> GLLine:
@@ -647,6 +660,8 @@ def _fc_plan(r: Receipt) -> list[GLLine]:
     what = f"Received {what} against {bills}" if bills else "Received on account"
     if r.fc_on_account:
         what += f"; {cur} {money(r.fc_on_account)} on account"
+    if orders := ", ".join(r.orders.values_list("order__number", flat=True)):
+        what += f" (against {orders})"
     how = " ".join(x for x in [MODE_LABELS.get(r.mode, ""), r.reference] if x)
     gl = []
     if r.total:
@@ -697,6 +712,8 @@ def _plan(r: Receipt) -> list[GLLine]:
     lines = list(r.lines.select_related("invoice", "opening_bill"))
     bills = ", ".join(_line_bill_no(ln) for ln in lines)
     what = f"Received against {bills}" if bills else "Received on account"
+    if orders := ", ".join(r.orders.values_list("order__number", flat=True)):
+        what += f"; advance against {orders}"
     if bills and r.on_account:
         what += f"; {money(r.on_account)} on account"
     if r.tds_total:
@@ -808,6 +825,7 @@ def _cancel(r: Receipt, user, reason: str) -> None:
     if using:
         names = ", ".join(sorted({u.receipt.number or "a draft receipt" for u in using}))
         raise ValidationError({"detail": f"Its advance is used on {names}; cancel that first."})
+    order_advances.receipt_guard(r)
     if r.status == Receipt.SUBMITTED and _plan(r):
         service.cancel(KIND, r.pk, user)
     r.status = Receipt.CANCELLED
@@ -850,6 +868,13 @@ def _out(r: Receipt, lines: bool = True) -> dict:
         "drawn_on": r.drawn_on,
         "narration": r.narration,
         "on_account": r.on_account,
+        # The part of the advance for no particular order, as typed: in the
+        # currency for a foreign customer.
+        "untagged": money(
+            (r.fc_on_account if foreign(r) else r.on_account)
+            - order_advances.typed(list(r.orders.all()), foreign(r))
+        ),
+        "orders": order_advances.tags_out(r),
         "tds_total": r.tds_total,
         "total": r.total,
         "settled": r.total + r.tds_total + r.advance_used,
@@ -1135,6 +1160,29 @@ class ReceiptCancelView(APIView):
         return Response(_fresh(r))
 
 
+class ReceiptOrdersView(APIView):
+    """POST {orders: [{order, amount}]}: "Tag to Order" on a submitted receipt
+    (Owner; it posts nothing): which sales orders its advance is against, each
+    at least what invoices adjusted of it."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, VIEW)
+        r = _receipt(request, pk, lock=True)
+        if not request.user.is_owner:
+            raise PermissionDenied("Only the Owner may tag a submitted receipt to orders.")
+        if r.status != Receipt.SUBMITTED:
+            raise ValidationError({"detail": "Tag a submitted receipt; a draft is saved as usual."})
+        if not r.on_account:
+            raise ValidationError({"detail": "This receipt has no advance On Account."})
+        s = order_advances.TagSerializer(data=request.data.get("orders") or [], many=True)
+        s.is_valid(raise_exception=True)
+        order_advances.retag(r, list(s.validated_data))
+        return Response(_fresh(r))
+
+
 class ReceiptFircView(APIView):
     """POST {firc_no}: the FIRC / e-BRC No of a foreign currency receipt, which
     the bank often issues days after the money came in; typed on a submitted
@@ -1267,6 +1315,11 @@ class ReceiptBillsView(APIView):
                         day,
                         Receipt.objects.filter(pk=receipt_id).first() if receipt_id else None,
                     ),
+                    "orders": order_advances.open_orders(
+                        company,
+                        customer,
+                        Receipt.objects.filter(pk=receipt_id).first() if receipt_id else None,
+                    ),
                     "total_due": money(sum((b.balance for b in every), ZERO)),
                     "overdue": money(sum((b.overdue for b in bills), ZERO)),
                     "advance": money(-sum((b.balance for b in every if b.balance < 0), ZERO)),
@@ -1354,7 +1407,13 @@ class MakeReceiptView(APIView):
                     "cheque_date": draft.cheque_date,
                     "drawn_on": draft.drawn_on,
                     "narration": draft.narration,
-                    "on_account": draft.fc_on_account if foreign(draft) else draft.on_account,
+                    # The untagged part; the order tags go back as they were.
+                    "on_account": (draft.fc_on_account if foreign(draft) else draft.on_account)
+                    - order_advances.typed(list(draft.orders.all()), foreign(draft)),
+                    "orders": [
+                        {"order": t.order_id, "amount": t.fc_amount if foreign(draft) else t.amount}
+                        for t in draft.orders.all()
+                    ],
                     "exchange_rate": draft.exchange_rate,
                     "purpose_code": draft.purpose_code,
                     "firc_no": draft.firc_no,

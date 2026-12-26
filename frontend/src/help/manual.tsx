@@ -8790,6 +8790,28 @@ export const MANUAL: Chapter[] = [
             minus line until it is set against invoices.
           </li>
           <li>
+            "Advance Against Orders" lists the customer's submitted sales
+            orders that are not cancelled or closed (an order On Hold too),
+            with "Order Value", "Invoiced" and "Advance Earlier". Type an
+            amount in "Advance Now ₹" to take an advance against that order (an
+            order that asks for an advance, by its credit term "with the order"
+            or the "Advance %" of its export terms, shows that share under the
+            box). It posts like any advance (Dr bank, Cr customer), but it is
+            kept for that order: it is not offered under "Advances To Use", and
+            the sales invoice of that order's goods adjusts it on Submit. One
+            receipt can carry advances for several orders and an "On Account"
+            part for no particular order. A sales order's "Create ▾" has
+            "Advance Receipt", which opens a new receipt with the order and its
+            advance share filled in. On a submitted receipt the Owner can change
+            the orders with "Tag to Order" (it posts nothing), down to no less
+            than what invoices have adjusted. When an order is closed or
+            cancelled, what is left of its advance is a plain "On Account"
+            advance again. On Accounts Receivable the advance line names its
+            orders ("On Account · against …"). A receipt cannot be cancelled
+            while a submitted invoice adjusts its advance: cancel that invoice
+            first.
+          </li>
+          <li>
             Cash of ₹2,00,000 or more from one customer in a day is not allowed
             (Income-tax Act s.269ST): "Submit" refuses it. The limit is kept as
             a dated rule, so a change in the law is a new rule, not a change to
@@ -9650,6 +9672,22 @@ export const MANUAL: Chapter[] = [
           an order nothing has gone against, and cancels its pick list too.
           "Duplicate" makes a new draft from the order.
         </p>
+        <h3>Advances against the order</h3>
+        <p>
+          When the customer pays an advance for the order, a submitted order's
+          "Create ▾" has "Advance Receipt" (for people who make receipts): it
+          opens a new receipt with the order filled in, at the share the order
+          asks for (its credit term's part "with the order", or the "Advance %"
+          of its export terms), or blank to type. "Open Saved Draft: …" shows
+          instead when a draft receipt for the order is already saved. The
+          "Advances" box in the right column lists each receipt taken against
+          the order, what its invoices adjusted ("adjusted on …") and what is
+          left, with "Advance Due", "Received" and "Left To Adjust"; "Advance
+          Received" shows once the advance due is in. The sales invoice of the
+          order's goods adjusts the advance when it is submitted. If the order
+          is closed or cancelled, what is left becomes a plain "On Account"
+          advance again.
+        </p>
         <h3>Purchase orders for shortages</h3>
         <p>
           Submit also runs the Stock Check (see "Stock Check") for the order's
@@ -10194,6 +10232,28 @@ export const MANUAL: Chapter[] = [
           tax; "Round Off" with the rounding to the rupee. The cost the delivery
           note set aside in "Goods Delivered but Bills not Made" moves to the
           item group's "COGS/Expense Ledger".
+        </p>
+        <h3>Advance Against Order</h3>
+        <p>
+          The "Advance Against Order" box shows the advances received against
+          the sales orders of the invoice's goods (see "Receipts"), each with
+          what is "Left" of it. On a draft, "Adjust Now ₹" starts at all that is
+          left, up to the invoice total, and can be lowered (0 means not now).
+          Submit adjusts it: nothing more is posted, because the advance was
+          credited to the customer when it came in, but the invoice is settled
+          by it, so Accounts Receivable and the receipt form show only what is
+          "Still To Receive". The Tax Invoice print shows "Less advance received
+          …" and "Balance to Pay" under the totals, and its UPI QR asks for that
+          balance. A foreign currency advance is adjusted in its currency; the
+          difference between its rate and the invoice's goes to "Exchange Gain
+          or Loss" with the invoice. Cancelling the invoice frees the advance
+          again; or the Owner clicks "Cancel adjustment" under it on the
+          submitted invoice, which frees that advance and makes the invoice due
+          again by that much without posting anything (refused when receipts
+          already settle the invoice, or when the adjustment posted an exchange
+          difference: then cancel the invoice). The box also says when the
+          customer has money "On Account" for no particular order: set that off
+          from Accounts Receivable.
         </p>
         <h3>e-Invoice and e-Way Bill</h3>
         <p>
