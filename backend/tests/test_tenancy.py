@@ -178,3 +178,10 @@ def test_session_names_the_group(logged_in):
     beta = logged_in("beta").get("/api/auth/session/", HTTP_HOST="beta.localhost").json()
     assert alpha["group"]["slug"] == "alpha"
     assert beta["group"]["slug"] == "beta"
+
+
+def test_tenant_connections_close_after_each_request(alpha):
+    """Kept tenant connections filled staging's slots with two groups open."""
+    from tenancy.db import tenant_database_settings
+
+    assert tenant_database_settings(alpha)["CONN_MAX_AGE"] == 0
