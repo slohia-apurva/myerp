@@ -2562,8 +2562,8 @@ export const MANUAL: Chapter[] = [
             The check shows how many parties are new, how many customers and
             suppliers were joined into one party, how many are already in MyERP,
             and the rows to fix, each with its file, row number and ERPNext
-            name: a GSTIN that is not valid, two suppliers with the same GSTIN,
-            a PIN code that is not in the list, a group or payment terms that
+            name: a GSTIN that is not valid, a customer and a supplier of the
+            same name with different GSTINs, a PIN code that is not in the list, a group or payment terms that
             MyERP does not have. "Download Problems" saves the list. Fix them in
             ERPNext (and export again) or in the files, and click "Check Again".
             When nothing is left to fix, click "Import".
@@ -2573,7 +2573,11 @@ export const MANUAL: Chapter[] = [
           A customer and a supplier with the same GSTIN (or, with no GSTIN, the
           same name) become one party with a customer ledger and a supplier
           ledger; in a company the supplier ledger is named with "(Supplier)"
-          after it. A party already in MyERP with the same GSTIN or name is
+          after it. Two or more customers (or suppliers) with the same GSTIN,
+          such as one firm's units with their own names in ERPNext, are joined
+          into the first of them: one party, each unit's address named after
+          the unit, and the old entries of every unit come to that one ledger.
+          A party already in MyERP with the same GSTIN or name is
           matched, not made again: only its empty fields are filled in, and its
           own values stay. Running the import again is safe; it changes nothing
           that is already there.

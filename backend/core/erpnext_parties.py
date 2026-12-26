@@ -10,6 +10,9 @@ row meets the form's checks.
 
 - A customer and a supplier with the same GSTIN (or, without one, the same
   name) are one firm: ONE party with a customer ledger and a supplier ledger.
+- ERPNext customers (or suppliers) with the same GSTIN are one firm's units:
+  they join the first one, bringing their addresses, and the entries
+  import finds the party from any of their ERPNext names.
 - A party already in MyERP (found by an earlier run of this import, else by
   GSTIN, else by name) is matched, not made again: its empty fields are filled
   and its own values kept. Running the import twice changes nothing.
@@ -57,7 +60,7 @@ CUSTOMER = {
     "id": ("id", "name"),
     "name": ("customer name", "customer_name"),
     "group": ("customer group", "customer_group"),
-    "gstin": ("gstin", "gstin/uin", "gst_in"),
+    "gstin": ("gstin", "gstin/uin", "gstin / uin", "gst_in"),
     "category": ("gst category", "gst_category"),
     "pan": ("pan", "pan no", "pan_no"),
     "terms": ("default payment terms template", "payment terms template", "payment_terms"),
@@ -78,7 +81,7 @@ ADDRESS = {
     "state": ("state/province", "state"),
     "pincode": ("postal code", "pincode", "pin code"),
     "country": ("country",),
-    "gstin": ("gstin", "party gstin", "gstin/uin"),
+    "gstin": ("gstin", "party gstin", "gstin/uin", "gstin / uin"),
     "state_number": ("gst state number", "gst_state_number"),
     "billing": ("preferred billing address", "is primary address", "is_primary_address"),
     "shipping": ("preferred shipping address", "is shipping address", "is_shipping_address"),
@@ -146,6 +149,10 @@ class Plan:
     category: str = ""
     customer: Side | None = None
     supplier: Side | None = None
+    # More ERPNext customers or suppliers with this GSTIN (one firm's units,
+    # e.g. "Coffee Day Global Limited - Pune" and "- Chennai"): joined here,
+    # so their addresses and entries come to this one party.
+    also: list[Side] = field(default_factory=list)
     addresses: list[dict] = field(default_factory=list)
     contacts: list[dict] = field(default_factory=list)
     problems: list[tuple[str, int, str]] = field(default_factory=list)
@@ -216,6 +223,7 @@ def read(
     by_name: dict[str, Plan] = {}
     owner: dict[tuple[str, str], Plan] = {}  # ("customer", ERPNext ID) -> plan
     left_out: dict[str, int] = {}
+    joined = {"customer": 0, "supplier": 0}
 
     for side, fmt, label in (
         ("customer", CUSTOMER, "Customer"),
@@ -256,17 +264,13 @@ def read(
                     problems.append((label, excel_row, name, bad))
                     continue
                 if gstin in seen_gstin:
-                    other_row, other = seen_gstin[gstin]
-                    problems.append(
-                        (
-                            label,
-                            excel_row,
-                            name,
-                            f'GSTIN {gstin} is already on {side} "{other}" (row {other_row}). '
-                            f"Two ERPNext {side}s are one party: keep one, "
-                            "disable the other in ERPNext.",
-                        )
-                    )
+                    # Sidharth 2026-12-26: one firm's units are one party.
+                    plan = by_gstin[gstin]
+                    plan.also.append(Side(erp_id, mapped, "", label, excel_row))
+                    joined[side] += 1
+                    owner[(side, _key(erp_id))] = plan
+                    if erp_id != name:
+                        owner.setdefault((side, _key(name)), plan)
                     continue
                 seen_gstin[gstin] = (excel_row, name)
             plan = by_gstin.get(gstin) if gstin else None
@@ -349,6 +353,10 @@ def read(
             country = _cell(head, at, "country") or "India"
             gstin = _cell(head, at, "gstin").upper().replace(" ", "")
             label = (_cell(head, at, "type") or _cell(head, at, "title") or "Address")[:55]
+            link = _key(_cell(row, links, "name"))
+            if any(_key(s.erp_id) == link for s in plan.also):
+                # A joined unit's address is named after the unit.
+                label = (_cell(head, at, "title") or label)[:55]
             taken = {a["label"].lower() for a in plan.addresses}
             k = 2
             base = label
@@ -466,6 +474,13 @@ def read(
         notes.append(f"{skipped} disabled customers or suppliers left out, as asked.")
     for group, n in left_out.items():
         notes.append(f'{n} in "{group}" left out, as the name map says.')
+    for side, n in joined.items():
+        if n:
+            notes.append(
+                f"{n} {side}{'s' if n != 1 else ''} share a GSTIN with another {side} and "
+                "were joined to it: one party, with their addresses, and their entries "
+                "come to its ledger."
+            )
     return plans, problems, notes, skipped
 
 
@@ -607,7 +622,7 @@ def save_plan(request, plan: Plan, companies, terms_map: dict) -> str:
             serializer.is_valid(raise_exception=True)
             change_ledger(request, ledger, serializer.validated_data)
     if party is not None:
-        for side in (plan.customer, plan.supplier):
+        for side in (plan.customer, plan.supplier, *plan.also):
             if side is not None:
                 MigrationLink.objects.update_or_create(
                     source=SOURCE,
