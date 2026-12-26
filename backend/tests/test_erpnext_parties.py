@@ -215,7 +215,8 @@ def test_problems_are_listed_and_nothing_is_saved(setup, alpha):
     assert '"Individual"' in problems[("Customer", "Rahul Sharma")]
     assert '"Unknown Terms"' in problems[("Customer", "Good One")]
     assert "PIN code" in problems[("Customer", "Fine")]
-    assert "already on supplier" in problems[("Supplier", "Shree Packaging Industries")]
+    # Same GSTIN: one firm, joined rather than refused (Sidharth, 2026-12-26).
+    assert ("Supplier", "Shree Packaging Industries") not in problems
     with use_tenant(alpha):
         assert not Party.objects.exists()
 
@@ -254,3 +255,54 @@ def test_needs_migration_tools_and_import_rights(setup, alpha):
     alpha.migration_tools = False
     alpha.save()
     assert send(client, [one], customers=rows).status_code == 403
+
+
+def test_erpnext_gstin_heading_with_spaces_is_read():
+    """ERPNext's own export heads the column "GSTIN / UIN" (found on
+    Sidharth's export, 2026-12-26): without it every party came in with no
+    GSTIN and customers were not joined to suppliers of the same firm."""
+    from core.erpnext_parties import read
+
+    head = ["ID", "Customer Name", "Customer Group", "GSTIN / UIN"]
+    sup = ["ID", "Supplier Name", "Supplier Group", "GSTIN / UIN"]
+    files = {
+        "customer": [("Customer", [head, ["CUST-00001", "ABC Foods", "Commercial", FOODS]])],
+        "supplier": [("Supplier", [sup, ["VEN-00001", "ABC Foods Pvt", "", FOODS]])],
+    }
+    plans, problems, _, _ = read(files, {})
+    assert problems == []
+    assert len(plans) == 1
+    assert plans[0].gstin == FOODS
+    assert plans[0].customer and plans[0].supplier
+
+
+def test_customers_with_one_gstin_join_one_party(setup, alpha):
+    """One firm's units in ERPNext (same GSTIN, own names) become one party
+    with each unit's address, and every ERPNext name finds it (Sidharth,
+    2026-12-26)."""
+    client, one, two = setup
+    customers = [
+        ["CUST-00001", "Cafe Group - Bengaluru", "", FOODS, "Registered Regular", 0, ""],
+        ["CUST-00002", "Cafe Group - Mysuru", "", FOODS, "Registered Regular", 0, ""],
+    ]
+    addresses = [
+        ["A1", "Cafe Group - Bengaluru", "Billing", "1 MG Road", "", "Bengaluru", "Karnataka",
+         "560001", "India", FOODS, 1, 1, "Customer", "CUST-00001"],
+        ["A2", "Cafe Group - Mysuru", "Billing", "2 MG Road", "", "Bengaluru", "Karnataka",
+         "560001", "India", FOODS, 1, 1, "Customer", "CUST-00002"],
+    ]  # fmt: skip
+    r = send(client, [one], customers=customers, addresses=addresses, commit=True)
+    assert r.status_code == 200, r.content
+    body = r.json()
+    assert body["errors"] == [] and body["saved"]
+    assert body["parties"] == 1
+    assert any("joined" in n for n in body["notes"])
+    with use_tenant(alpha):
+        party = Party.objects.get(gstin=FOODS)
+        assert sorted(a.label for a in party.addresses.all()) == [
+            "Billing",
+            "Cafe Group - Mysuru",
+        ]
+        links = MigrationLink.objects.filter(source="erpnext", record_type="party")
+        assert {x.name for x in links.filter(record_id=party.pk)} == {"CUST-00001", "CUST-00002"}
+        assert Ledger.objects.filter(party=party).count() == 1

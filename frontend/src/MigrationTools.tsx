@@ -475,7 +475,8 @@ function ErpnextParties(props: { onClose: () => void }) {
           Leave Out Disabled Customers And Suppliers
         </label>
         <p className="small">
-          The same customer and supplier (same GSTIN) become ONE party with a customer ledger and a supplier ledger. A
+          The same customer and supplier (same GSTIN) become ONE party with a customer ledger and a supplier ledger.
+          Customers (or suppliers) sharing one GSTIN, such as one firm's units, join the first of them. A
           party already in MyERP with the same GSTIN or name is matched, not made again; its empty fields are filled,
           its own values are kept. Customer and vendor numbers: ERPNext's ID is kept when it is a code (CUST-00123);
           otherwise MyERP numbers them. The ERPNext name is kept on the party so the entries import can find it.
