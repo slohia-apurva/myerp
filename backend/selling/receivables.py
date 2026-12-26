@@ -212,6 +212,16 @@ def _receipts(company, a: Asked, out: list[Bill], ledgers) -> None:
                 if tds:
                     b.tds += tds
                     b.tds_notes.append(f"TDS {section} {money(tds)}".replace("  ", " "))
+    # Advances against sales orders adjusted on the invoices (2026-12-26,
+    # preview order-advances/2): they settle the invoice like a receipt.
+    from selling import order_advances
+
+    for inv_id, _adv, adv_no, _inv_no, amount, _used in order_advances.adjustments(
+        list(by_inv), a.as_on
+    ):
+        b = by_inv[inv_id]
+        b.paid += amount
+        b.paid_notes.append(f"advance {adv_no}")
     advances = Receipt.objects.filter(
         company=company,
         status=Receipt.SUBMITTED,
@@ -243,6 +253,10 @@ def _receipts(company, a: Asked, out: list[Bill], ledgers) -> None:
         elif day <= a.as_on:
             used[adv] += amount
             used_notes[adv].append(number)
+    for adv, inv_no, amount in order_advances.used_on_invoices([r.pk for r in advances], a.as_on):
+        used[adv] += amount
+        used_notes[adv].append(inv_no)
+    against = order_advances.order_numbers([r.pk for r in advances])
     for r in advances:
         if r.on_account - used[r.pk] <= 0:
             continue
@@ -252,7 +266,8 @@ def _receipts(company, a: Asked, out: list[Bill], ledgers) -> None:
                 supplier=r.customer,
                 invoice_id=None,
                 bill_no=r.number,
-                our_no="On Account",
+                our_no="On Account"
+                + (f" · against {', '.join(against[r.pk])}" if against[r.pk] else ""),
                 bill_date=r.receipt_date,
                 amount=-r.on_account,
                 paid=-used[r.pk],
@@ -310,7 +325,8 @@ def bill_row(b: Bill, labels: list[str]) -> dict:
         "salesman": c.salesman.name if c.salesman_id else "",
         "invoice_no": b.bill_no,
         "opening": b.invoice_id is None,
-        "po": "" if b.invoice_id is None else b.our_no,
+        # An advance against sales orders names them (order_advances.py).
+        "po": b.our_no if b.invoice_id or " · against " in b.our_no else "",
         "invoice_date": b.bill_date,
         "due_date": b.due_date,
         "amount": money(b.amount),

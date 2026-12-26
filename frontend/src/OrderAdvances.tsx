@@ -7,7 +7,9 @@ import { Fold, openTab } from "./Master";
 /** "Advance Against Order" on a purchase invoice (Sidharth, 2026-12-26, preview mockups/order-advances/1):
  * advances paid against the bill's purchase orders. On a draft each shows what is left of it and
  * "Adjust Now", filled with all that is left up to what the bill leaves to pay; it can be lowered.
- * Submit adjusts it (buying/order_advances.py): nothing more posts, the bill is only settled. */
+ * Submit adjusts it (buying/order_advances.py): nothing more posts, the bill is only settled.
+ * The same box on a sales invoice (side "customer", preview mockups/order-advances/2): advances received
+ * against its sales orders, up to the invoice (selling/order_advances.py). */
 
 export type AdvanceRow = {
   advance: number;
@@ -43,8 +45,11 @@ export function OrderAdvancesBox(props: {
   /** The Owner's "Cancel adjustment" on a submitted bill: where to post it, and the bill it returns. */
   cancelUrl?: string;
   onCancelled?: (bill: unknown) => void;
+  /** A supplier's bill (payments, purchase orders) or a customer's invoice (receipts, sales orders). */
+  side?: "supplier" | "customer";
 }) {
-  const { companyId, box, typed, onType, submitted, cancelUrl, onCancelled } = props;
+  const { companyId, box, typed, onType, submitted, cancelUrl, onCancelled, side = "supplier" } = props;
+  const customer = side === "customer";
   const [asking, setAsking] = useState<string | null>(null);
   const [error, setError] = useState<unknown>("");
   if (!box) return null;
@@ -61,8 +66,10 @@ export function OrderAdvancesBox(props: {
   const cur = box.currency === "INR" ? "₹" : box.currency;
   const value = (r: AdvanceRow) => (typed ? (typed[advanceKey(r)] ?? r.amount) : r.amount);
   const adjusted = box.rows.reduce((n, r) => n + Number(value(r) || 0), 0);
-  const openPayment = (id: number) => openTab(`#/companies/${companyId}/payments?view=${id}`);
-  const openOrder = (id: number) => openTab(`#/companies/${companyId}/purchase-orders?view=${id}`);
+  const vouchers = customer ? "receipts" : "payments";
+  const orders = customer ? "sales-orders" : "purchase-orders";
+  const openPayment = (id: number) => openTab(`#/companies/${companyId}/${vouchers}?view=${id}`);
+  const openOrder = (id: number) => openTab(`#/companies/${companyId}/${orders}?view=${id}`);
   const span = submitted ? 2 : 3;
   return (
     <Fold title="Advance Against Order" open summary={adjusted ? `${cur} ${money(String(adjusted))} adjusted` : "none"}>
@@ -84,13 +91,13 @@ export function OrderAdvancesBox(props: {
               {box.rows.map((r) => (
                 <tr key={advanceKey(r)}>
                   <td>
-                    <a href={`#/companies/${companyId}/payments?view=${r.advance}`} onClick={(e) => (e.preventDefault(), openPayment(r.advance))}>
+                    <a href={`#/companies/${companyId}/${vouchers}?view=${r.advance}`} onClick={(e) => (e.preventDefault(), openPayment(r.advance))}>
                       {r.number}
                     </a>
                     <div className="small">{`${dmy(r.date)} · ${r.mode}`}</div>
                   </td>
                   <td>
-                    <a href={`#/companies/${companyId}/purchase-orders?view=${r.order}`} onClick={(e) => (e.preventDefault(), openOrder(r.order))}>
+                    <a href={`#/companies/${companyId}/${orders}?view=${r.order}`} onClick={(e) => (e.preventDefault(), openOrder(r.order))}>
                       {r.order_number}
                     </a>
                   </td>
@@ -116,7 +123,7 @@ export function OrderAdvancesBox(props: {
                     )}
                     {cancelUrl && asking === advanceKey(r) && (
                       <div className="no-print small">
-                        The advance is free again on its order and this bill is due again by this much. Nothing is posted.
+                        The advance is free again on its order and this {customer ? "invoice" : "bill"} is due again by this much. Nothing is posted.
                         <div className="buttons">
                           <button type="button" className="link" onClick={() => setAsking(null)}>
                             Keep it
@@ -133,7 +140,7 @@ export function OrderAdvancesBox(props: {
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={span - 1}>Net Payable (after TDS)</td>
+                <td colSpan={span - 1}>{customer ? "Invoice Total" : "Net Payable (after TDS)"}</td>
                 <td className="num" colSpan={2}>
                   {money(box.net)}
                 </td>
@@ -146,7 +153,7 @@ export function OrderAdvancesBox(props: {
               </tr>
               <tr>
                 <td colSpan={span - 1}>
-                  <b>Still To Pay</b>
+                  <b>{customer ? "Still To Receive" : "Still To Pay"}</b>
                 </td>
                 <td className="num" colSpan={2}>
                   <b>{money(String(Number(box.net) - adjusted))}</b>
@@ -157,10 +164,17 @@ export function OrderAdvancesBox(props: {
         </div>
       )}
       <p className="small">
-        {submitted
-          ? "Adjusted on Submit: nothing more was posted (the advance was debited to the supplier when paid). Accounts Payable shows only what is still to pay on this bill."
-          : "Advances paid against this bill's purchase orders. Adjust Now starts at all that is left, up to what the bill leaves to pay; it can be lowered (0 = not now). Submit adjusts it: nothing more posts, the bill is only settled."}
-        {box.untagged && ` Also ${cur} ${money(box.untagged)} On Account with this supplier for no particular order: set it off from Accounts Payable.`}
+        {customer
+          ? submitted
+            ? "Adjusted on Submit: nothing more was posted (the advance was credited to the customer when it came in). Accounts Receivable shows only what is still to receive on this invoice."
+            : "Advances received against this invoice's sales orders. Adjust Now starts at all that is left, up to the invoice; it can be lowered (0 = not now). Submit adjusts it: nothing more posts, the invoice is only settled."
+          : submitted
+            ? "Adjusted on Submit: nothing more was posted (the advance was debited to the supplier when paid). Accounts Payable shows only what is still to pay on this bill."
+            : "Advances paid against this bill's purchase orders. Adjust Now starts at all that is left, up to what the bill leaves to pay; it can be lowered (0 = not now). Submit adjusts it: nothing more posts, the bill is only settled."}
+        {box.untagged &&
+          (customer
+            ? ` Also ${cur} ${money(box.untagged)} On Account from this customer for no particular order: set it off from Accounts Receivable.`
+            : ` Also ${cur} ${money(box.untagged)} On Account with this supplier for no particular order: set it off from Accounts Payable.`)}
       </p>
     </Fold>
   );

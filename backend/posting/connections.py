@@ -522,7 +522,7 @@ def _pv(p):
 
 def _so(o):
     from manufacturing.models import ManufacturingOrder
-    from selling.models import CreditNote, SalesInvoice
+    from selling.models import CreditNote, Receipt, SalesInvoice
 
     notes = list(o.delivery_notes.all())
     invoices = SalesInvoice.objects.filter(delivery_notes__in=notes)
@@ -557,6 +557,7 @@ def _so(o):
                 ("receipt", _receipts_for(invoices)),
             ],
         ),
+        ("Advances", [("receipt", Receipt.objects.filter(orders__order=o).distinct())]),
     ]
 
 
@@ -616,7 +617,10 @@ def _si(inv):
 def _receipts_for(invoices):
     from selling.models import Receipt
 
-    return Receipt.objects.filter(lines__invoice__in=invoices).distinct()
+    return Receipt.objects.filter(
+        Q(lines__invoice__in=invoices)
+        | Q(invoice_uses__invoice__in=invoices, invoice_uses__amount__gt=0)
+    ).distinct()
 
 
 def _jv(e):
@@ -639,13 +643,22 @@ def _jv(e):
 
 
 def _rv(r):
-    from selling.models import SalesInvoice
+    from selling.models import SalesInvoice, SalesOrder
 
     return [], [
+        ("For Orders", [("sales_order", SalesOrder.objects.filter(advances__receipt=r))]),
         (
             "For Invoices",
-            [("sales_invoice", SalesInvoice.objects.filter(receipt_lines__receipt=r).distinct())],
-        )
+            [
+                (
+                    "sales_invoice",
+                    SalesInvoice.objects.filter(
+                        Q(receipt_lines__receipt=r)
+                        | Q(order_advances__advance=r, order_advances__amount__gt=0)
+                    ).distinct(),
+                )
+            ],
+        ),
     ]
 
 

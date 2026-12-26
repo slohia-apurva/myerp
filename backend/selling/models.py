@@ -1141,6 +1141,56 @@ class ReceiptAdvanceUse(models.Model):
         return f"{self.advance_id} used on {self.receipt_id}: {self.amount}"
 
 
+class ReceiptOrder(models.Model):
+    """Part of a receipt's advance taken against one of the customer's sales
+    orders (Sidharth, 2026-12-26, preview mockups/order-advances/2). The
+    receipt's `on_account` holds it with any untagged advance; the sales
+    invoice billing that order adjusts it on Submit (SalesInvoiceAdvance).
+    Posts nothing of its own: the advance was credited to the customer when it
+    came in. Can be changed after Submit (Owner, "Tag to Order") until used."""
+
+    receipt = models.ForeignKey(Receipt, on_delete=models.CASCADE, related_name="orders")
+    position = models.PositiveSmallIntegerField()
+    order = models.ForeignKey(SalesOrder, on_delete=models.PROTECT, related_name="advances")
+    amount = models.DecimalField(**MONEY, validators=[MinValueValidator(Decimal("0.01"))])
+    # A foreign currency customer: the amount in its currency; `amount` is its
+    # rupees at the receipt's bank rate.
+    fc_amount = models.DecimalField(**MONEY, null=True, blank=True)
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.receipt_id} for {self.order_id}: {self.amount}"
+
+
+class SalesInvoiceAdvance(models.Model):
+    """An advance tagged to one of the invoice's sales orders, adjusted on the
+    invoice (Sidharth, 2026-12-26, preview mockups/order-advances/2: all that
+    is left, up to the invoice, can be lowered). On a draft a row is the
+    person's choice (0 = not now); a tag with no row is filled in full at
+    Submit. `amount` is what it settles of the invoice (rupees at the
+    invoice's rate), `advance_amount` what it uses of the advance (rupees at
+    the advance's rate); a difference is exchange gain or loss, posted with
+    the invoice."""
+
+    invoice = models.ForeignKey(
+        SalesInvoice, on_delete=models.CASCADE, related_name="order_advances"
+    )
+    position = models.PositiveSmallIntegerField()
+    advance = models.ForeignKey(Receipt, on_delete=models.PROTECT, related_name="invoice_uses")
+    order = models.ForeignKey(SalesOrder, on_delete=models.PROTECT, related_name="+")
+    amount = models.DecimalField(**MONEY, default=Decimal("0"))
+    advance_amount = models.DecimalField(**MONEY, default=Decimal("0"))
+    fc_amount = models.DecimalField(**MONEY, null=True, blank=True)
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self) -> str:
+        return f"{self.advance_id} on {self.invoice_id}: {self.amount}"
+
+
 class ReceiptLine(models.Model):
     """One bill received against, in full or in part: a sales invoice, or an
     opening bill from the old books. `amount` came into the bank; `tds` is what

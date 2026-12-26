@@ -68,7 +68,7 @@ from core.price_lists import TYPED
 from posting import accounts, service
 from posting import api as posting_api
 from posting.service import GLLine, Voucher
-from selling import discount, export_licences
+from selling import discount, export_licences, order_advances
 from selling.api import _charges, _company, _split, charges_gst, place_state
 from selling.models import (
     DeliveryNote,
@@ -347,6 +347,8 @@ def invoice_out(inv: SalesInvoice, lines: bool = True) -> dict:
         from selling.credit_notes import invoice_credited
 
         data["credit_notes"] = invoice_credited(inv)
+        # Advances against its sales orders (order_advances.py).
+        data["order_advances"] = order_advances.invoice_box(inv)
         rows = inv.lines.select_related("item", "unit", "note_line__order_line", "note_line__note")
         data["lines"] = [_line_out(ln) for ln in rows]
         data["charges"] = [_charge_out(c) for c in inv.charges.select_related("item")]
@@ -1109,7 +1111,8 @@ def _gl(inv: SalesInvoice) -> list[GLLine]:
         gdnb = accounts.system_ledger(company, accounts.GOODS_DELIVERED_NOT_BILLED)
         note = ", ".join(n.number for n in notes_of(inv))
         gl.append(GLLine(gdnb, credit=cost, remarks=f"Goods of {note} billed"[:200]))
-    return gl
+    # A foreign currency advance against the order, adjusted at its own rate.
+    return gl + order_advances.gl_lines(inv)
 
 
 def refused(inv: SalesInvoice, user) -> Response | None:
@@ -1193,6 +1196,8 @@ def _submit(inv: SalesInvoice, user) -> None:
         in_place.check_invoice(inv, user)
     if refusal := ledgers_refusal(inv, user):
         raise accounts.AccountsMissing(refusal)
+    # Advances against the invoice's sales orders: what it adjusts is fixed now.
+    order_advances.fix(inv)
     inv.number = numbering.next_document_number(
         inv.company, KIND, inv.invoice_date, inv.bill_from or inv.branch, doc=inv
     )
@@ -1339,6 +1344,9 @@ def _posting_preview(inv: SalesInvoice) -> dict:
             f"The cost (₹{_money(cost - from_stock)}, FIFO) was set aside by the delivery note; "
             "the invoice moves it to Cost of Goods Sold. "
         )
+    rows += [
+        posting_api.ledger_row(g.ledger, g.debit, g.credit) for g in order_advances.gl_lines(inv)
+    ]
     if short:
         note = f"Not enough stock to cost {', '.join(short)} now. " + note
     return posting_api.preview(rows, note)
@@ -1799,6 +1807,7 @@ class InvoiceDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         _save(inv, data, request.user)
+        order_advances.take_choices(inv, request.data)
         if data.get("submit"):
             if answer := refused(inv, request.user):
                 return answer
@@ -1837,6 +1846,26 @@ class InvoiceCancelView(APIView):
         if not reason:
             raise ValidationError({"reason": ["Say why it is cancelled."]})
         _cancel(inv, request.user, reason)
+        return Response(_fresh(inv))
+
+
+class InvoiceAdvanceCancelView(APIView):
+    """POST {advance, order}: the Owner's "Cancel adjustment" of an advance on
+    a submitted invoice (order_advances.cancel_adjustment)."""
+
+    permission_classes = [Signed]
+
+    @tenant_atomic()
+    def post(self, request, pk: int):
+        _check(request, "view")
+        if not request.user.is_owner:
+            raise PermissionDenied("Only the Owner may cancel an adjustment.")
+        inv = _invoice(request, pk, lock=True)
+        try:
+            advance, order = int(request.data.get("advance")), int(request.data.get("order"))
+        except (TypeError, ValueError):
+            raise ValidationError({"detail": "Say which advance and order."}) from None
+        order_advances.cancel_adjustment(inv, advance, order)
         return Response(_fresh(inv))
 
 
@@ -2073,8 +2102,18 @@ def print_data(inv: SalesInvoice) -> dict:
     ]
     data["meta_inline"], data["meta_wide"], data["payment_beside"] = True, ("IRN",), True
     data["lines"] = _print_lines(data["lines"], inv)
+    # Advances against the invoice's sales orders, adjusted on Submit
+    # (order_advances.py): the customer pays only what is left.
+    to_pay = inv.total
+    if adjusted := order_advances.invoice_text(inv):
+        after = []
+        for label, amount in adjusted:
+            after.append((label, f"-{_money(amount)}", False))
+            to_pay -= amount
+        after.append(("Balance to Pay", f"₹{_money(to_pay)}", True))
+        data["after_total"] = after
     data["payment"] = payment.details(
-        inv.company, inv.total, inv.number or "", abroad=is_export(party)
+        inv.company, to_pay, inv.number or "", abroad=is_export(party)
     )
     data["signed_qr"] = inv.signed_qr
     # Until the IRN is in, the QR's place says so (an e-invoice must carry it).

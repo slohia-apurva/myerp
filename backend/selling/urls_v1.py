@@ -354,6 +354,7 @@ urlpatterns = [
     path("receipts/<int:pk>/", receipts.ReceiptDetailView.as_view(), name="receipt"),
     path("receipts/<int:pk>/cancel/", receipts.ReceiptCancelView.as_view(), name="receipt-cancel"),
     path("receipts/<int:pk>/firc/", receipts.ReceiptFircView.as_view(), name="receipt-firc"),
+    path("receipts/<int:pk>/orders/", receipts.ReceiptOrdersView.as_view(), name="receipt-orders"),
     path(
         "receipts/<int:pk>/ledger-posting/",
         receipts.ReceiptPostingView.as_view(),
@@ -507,6 +508,11 @@ urlpatterns = [
         "sales-invoices/<int:pk>/submit/",
         invoices.InvoiceSubmitView.as_view(),
         name="sales-invoice-submit",
+    ),
+    path(
+        "sales-invoices/<int:pk>/advances/cancel/",
+        invoices.InvoiceAdvanceCancelView.as_view(),
+        name="sales-invoice-advance-cancel",
     ),
     path(
         "sales-invoices/<int:pk>/cancel/",

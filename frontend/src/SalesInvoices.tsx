@@ -29,6 +29,7 @@ import { ApiError } from "./api";
 import { InvoicePalletLoad, type InvoiceLoad } from "./PalletLoad";
 import { useItemSearch } from "./ItemSearch";
 import { Hint } from "./Hint";
+import { OrderAdvancesBox, advancesBody, type AdvanceBox } from "./OrderAdvances";
 
 /** Entry > Sales > Sales Invoice: the tax invoice for one or more submitted delivery notes of a
  * customer (Sidharth, 2026-11-20, previews 14a/14b in mockups/sales). Quantities are what the notes
@@ -265,6 +266,8 @@ type Invoice = {
   submitted_by_name: string;
   lines?: Line[];
   charges?: Charge[];
+  /** Advances received against the invoice's sales orders (preview order-advances/2). */
+  order_advances?: AdvanceBox | null;
   credit_notes?: { id: number; number: string; status: string; status_label: string; kind_label: string; note_date: string; total: string }[];
 };
 /** The docket's tracking behind the invoice (shipping/tracking.py); `events` and the
@@ -695,6 +698,8 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
   const [notes, setNotes] = useState("");
   const [more, setMore] = useState<MoreNote[] | null>(null);
   const [goods, setGoods] = useState<Record<number, GoodsValue>>({});
+  // "Adjust Now" figures typed on a draft (null = untouched: Submit takes all that is left).
+  const [advTyped, setAdvTyped] = useState<Record<string, string> | null>(null);
   const [openLine, setOpenLine] = useState<number | null>(null);
   const [problems, setProblems] = useState<Problem[] | null>(null);
   const portalFile = useRef<HTMLInputElement>(null);
@@ -728,6 +733,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
     setDate(i.invoice_date);
     setNotes(i.notes);
     setMore(null);
+    setAdvTyped(null);
     setGoods(Object.fromEntries((i.goods ?? []).map((n) => [n.id, goodsValueOf(n)])));
     setTransport(transportOf(i));
     setEditTransport(shipParam.current && i.status === "submitted");
@@ -807,6 +813,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
         delivery_notes: noteIds ?? inv.delivery_notes.map((n) => n.id),
         ...(pickIds ? { pick_lists: pickIds } : {}),
         goods: (inv.goods ?? []).filter((n) => goods[n.id]).map((n) => goodsBody(n, goods[n.id])),
+        ...advancesBody(inv.order_advances, advTyped),
         submit,
       };
       const got = await api<Invoice>(`v1/sales-invoices/${id}/`, body, "PATCH");
@@ -1811,6 +1818,19 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
               </Fields>
             </Fold>
           )}
+          <OrderAdvancesBox
+            companyId={companyId}
+            side="customer"
+            box={inv.order_advances}
+            typed={mayEdit ? advTyped : undefined}
+            onType={mayEdit ? setAdvTyped : undefined}
+            submitted={submitted}
+            cancelUrl={session.user.is_owner && submitted ? `v1/sales-invoices/${inv.id}/advances/cancel/` : undefined}
+            onCancelled={(x) => {
+              take(x as Invoice);
+              setSaved((k) => k + 1);
+            }}
+          />
           <LedgerPosting url={`v1/sales-invoices/${inv.id}/ledger-posting/`} stamp={`${saved}-${inv.status}`} />
           <StockEntries companyId={companyId} kind="sales_invoice" id={inv.id} stamp={`${saved}-${inv.status}`} />
           <Connections companyId={companyId} kind="sales_invoice" id={inv.id} stamp={`${saved}-${inv.status}`} create={inv.status === "submitted" ? { credit_note: () => void makeCreditNote(companyId, inv.id).catch(setError) } : undefined} />

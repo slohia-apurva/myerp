@@ -333,6 +333,10 @@ def _order_out(o: SalesOrder, lines: bool = True) -> dict:
         for row in data["lines"]:
             row["customer_code"] = codes.get(row["item"], "")
         data["charges"] = [_charge_out(c) for c in o.charges.all()]
+        if o.status != SalesOrder.DRAFT:  # advances received against it (order_advances.py)
+            from selling.order_advances import order_box
+
+            data["advances"] = order_box(o)
         data["mail_contacts"] = _mail_contacts(o)
         data["addresses"] = _addresses_out(o)
         data["letterhead"] = _letterhead(o.company)

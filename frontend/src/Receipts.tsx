@@ -76,7 +76,24 @@ type Bills = {
   fc_total_due?: string | null;
   fc_advance?: string | null;
   advances?: OpenAdvance[];
+  orders?: OpenOrder[];
 };
+/** A sales order an advance can be received against (2026-12-26, preview order-advances/2). */
+type OpenOrder = {
+  order: number;
+  number: string;
+  date: string;
+  currency: string;
+  customer_po_no: string;
+  total: string;
+  billed: string;
+  advance_earlier: string;
+  advance_percent: string | null;
+  advance_due: string | null;
+  term: string;
+};
+/** Part of the advance against one order, with what invoices adjusted of it. */
+type OrderTag = { order: number; number: string; date: string; amount: string; inr: string; adjusted: string; left: string; released: boolean };
 /** An earlier "On Account" receipt of the customer with something left to use (preview receipt-advances/1). */
 type OpenAdvance = {
   advance: number;
@@ -138,6 +155,8 @@ type Receipt = {
   drawn_on: string;
   narration: string;
   on_account: string;
+  untagged?: string;
+  orders?: OrderTag[];
   tds_total: string;
   total: string;
   settled: string;
@@ -352,6 +371,27 @@ function ReceiptList({ companyId, canCreate }: { companyId: number; canCreate: b
 
 type UsedAdvance = Receipt["advances"][number];
 
+/** "Advance against order …" rows: the part of the advance kept for a sales order (adjusted on its invoice). */
+function OrderRows({ orders, fc, span }: { orders: OrderTag[]; fc: boolean; span: number }) {
+  return (
+    <>
+      {orders.map((t) => (
+        <tr key={`so-${t.order}`}>
+          <td colSpan={5}>
+            <b>Advance against order {t.number}</b> <span className="small">adjusted on its sales invoice</span>
+          </td>
+          <td className="num">
+            <b>{money(fc ? t.amount : t.inr)}</b>
+          </td>
+          <td colSpan={span} />
+        </tr>
+      ))}
+    </>
+  );
+}
+
+const tagged = (orders: OrderTag[], fc: boolean) => orders.reduce((n, t) => n + Number(fc ? t.amount : t.inr), 0);
+
 /** "Less advance …" rows under the invoices: earlier advances used, not money in now. */
 function AdvanceRows({ advances, fc, span }: { advances: UsedAdvance[]; fc: boolean; span: number }) {
   return (
@@ -369,10 +409,11 @@ function AdvanceRows({ advances, fc, span }: { advances: UsedAdvance[]; fc: bool
   );
 }
 
-function ReceivedTable({ lines, onAccount, currency = "INR", advances = [] }: { lines: Line[]; onAccount: string; currency?: string; advances?: UsedAdvance[] }) {
+function ReceivedTable(props: { lines: Line[]; onAccount: string; currency?: string; advances?: UsedAdvance[]; orders?: OrderTag[] }) {
+  const { lines, onAccount, currency = "INR", advances = [], orders = [] } = props;
   const sum = (k: keyof Line) => lines.reduce((n, l) => n + Number(l[k] || 0), 0);
   const used = advances.reduce((n, a) => n + Number(a.amount), 0);
-  if (currency !== "INR") return <FcReceivedTable lines={lines} onAccount={onAccount} cur={currency} advances={advances} />;
+  if (currency !== "INR") return <FcReceivedTable lines={lines} onAccount={onAccount} cur={currency} advances={advances} orders={orders} />;
   return (
     <div className="table-scroll">
       <table className="grid po-lines">
@@ -426,6 +467,7 @@ function ReceivedTable({ lines, onAccount, currency = "INR", advances = [] }: { 
               <td colSpan={2} />
             </tr>
           )}
+          <OrderRows orders={orders} fc={false} span={2} />
           <AdvanceRows advances={advances} fc={false} span={2} />
         </tbody>
         <tfoot>
@@ -436,7 +478,7 @@ function ReceivedTable({ lines, onAccount, currency = "INR", advances = [] }: { 
             <td className="num">{money(sum("amount"))}</td>
             <td className="num">{money(sum("cn"))}</td>
             <td className="num">{money(sum("received_earlier"))}</td>
-            <td className="num">{money(sum("received_now") + Number(onAccount || 0) - used)}</td>
+            <td className="num">{money(sum("received_now") + Number(onAccount || 0) + tagged(orders, false) - used)}</td>
             <td className="num">{money(sum("tds"))}</td>
             <td className="num">{money(sum("still_due"))}</td>
           </tr>
@@ -448,7 +490,7 @@ function ReceivedTable({ lines, onAccount, currency = "INR", advances = [] }: { 
 
 /** The same for a foreign currency receipt: every figure in the customer's currency, the banks' charges
  * where the TDS would be. */
-function FcReceivedTable({ lines, onAccount, cur, advances }: { lines: Line[]; onAccount: string; cur: string; advances: UsedAdvance[] }) {
+function FcReceivedTable({ lines, onAccount, cur, advances, orders }: { lines: Line[]; onAccount: string; cur: string; advances: UsedAdvance[]; orders: OrderTag[] }) {
   const sum = (k: keyof Line) => lines.reduce((n, l) => n + Number(l[k] || 0), 0);
   const used = advances.reduce((n, a) => n + Number(a.fc_amount || 0), 0);
   return (
@@ -505,6 +547,7 @@ function FcReceivedTable({ lines, onAccount, cur, advances }: { lines: Line[]; o
               <td colSpan={2} />
             </tr>
           )}
+          <OrderRows orders={orders} fc span={2} />
           <AdvanceRows advances={advances} fc span={2} />
         </tbody>
         <tfoot>
@@ -515,7 +558,7 @@ function FcReceivedTable({ lines, onAccount, cur, advances }: { lines: Line[]; o
             <td className="num">{money(sum("fc_amount"))}</td>
             <td />
             <td className="num">{money(sum("fc_received_earlier"))}</td>
-            <td className="num">{money(sum("fc_received_now") + Number(onAccount || 0) - used)}</td>
+            <td className="num">{money(sum("fc_received_now") + Number(onAccount || 0) + tagged(orders, true) - used)}</td>
             <td className="num">{money(sum("fc_charges"))}</td>
             <td className="num">{money(sum("fc_still_due"))}</td>
           </tr>
@@ -588,9 +631,12 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
   const [narration, setNarration] = useState(r?.narration ?? "");
   const rFc = !!r && r.currency !== "INR";
   const [onAccount, setOnAccount] = useState(() => {
-    const v = rFc ? r?.fc_on_account : r?.on_account;
+    const v = r?.untagged ?? (rFc ? r?.fc_on_account : r?.on_account);
     return Number(v ?? 0) ? String(v) : "";
   });
+  // Advance against sales orders, by order id; "?order=<id>" from the order's "Create ▾ › Advance Receipt".
+  const [orderAdv, setOrderAdv] = useState<Record<string, string>>(() => Object.fromEntries((r?.orders ?? []).map((t) => [String(t.order), t.amount])));
+  const [fromOrder, setFromOrder] = useState(() => (r ? "" : (hashParam("order") ?? "")));
   // A foreign currency customer: the bank's rate, Purpose Code and FIRC / e-BRC No.
   const [rate, setRate] = useState(rFc ? plainRate(r?.exchange_rate) : "");
   const [purpose, setPurpose] = useState(r?.purpose_code ?? "");
@@ -663,11 +709,19 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
     setPicks(next);
     setUse({ [setOff]: r2(Number(a.left) - left).toFixed(2) });
   }, [bills, setOff, fc, cur]);
+  // From a sales order: that order with the advance it asks for (else blank to type).
+  useEffect(() => {
+    if (!fromOrder || !bills) return;
+    const o = bills.orders?.find((x) => String(x.order) === fromOrder);
+    setFromOrder("");
+    if (o) setOrderAdv({ [fromOrder]: o.advance_due ? Math.max(0, Number(o.advance_due) - Number(o.advance_earlier)).toFixed(2) : "" });
+  }, [bills, fromOrder]);
   const pickCustomer = (v: string) => {
     if (v === customer) return;
     setCustomer(v);
     setPicks({});
     setUse({});
+    setOrderAdv({});
   };
   const tick = (b: OpenBill, on: boolean) =>
     setPicks((prev) => {
@@ -708,8 +762,10 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
       }, 0),
     [use, bills],
   );
-  // What comes in now: the invoices and On Account less the advances used. 0 with an advance = a set-off only.
-  const total = r2(received + num(onAccount) - usedTotal);
+  const ordersTotal = useMemo(() => Object.values(orderAdv).reduce((n, v) => n + num(v), 0), [orderAdv]);
+  // What comes in now: the invoices, On Account and advances against orders, less the advances used.
+  // 0 with an advance = a set-off only.
+  const total = r2(received + num(onAccount) + ordersTotal - usedTotal);
   const setOffOnly = total === 0 && usedTotal > 0 && !chargesTotal;
   const useAdvance = (a: OpenAdvance, on: boolean) =>
     setUse((prev) => {
@@ -743,6 +799,9 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
       drawn_on: mode === "cheque" ? drawnOn : "",
       narration,
       on_account: onAccount || "0",
+      orders: Object.entries(orderAdv)
+        .filter(([, v]) => Number(v) > 0)
+        .map(([k, v]) => ({ order: Number(k), amount: v })),
       lines,
       advances: Object.entries(use).map(([k, v]) => ({ advance: Number(k), amount: v || "0" })),
       ...(fc ? { exchange_rate: rate || null, purpose_code: purpose, firc_no: firc } : {}),
@@ -961,6 +1020,7 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
                 change={change}
                 onAccount={onAccount}
                 setOnAccount={setOnAccount}
+                tagged={ordersTotal}
                 rate={num(rate)}
                 received={received}
                 usedFc={usedTotal}
@@ -1099,6 +1159,59 @@ function ReceiptForm(props: { companyId: number; title: string; r: Receipt | nul
               balance again, so an invoice is never settled twice.
             </p>}
           </Fold>
+          {bills && ((bills.orders ?? []).length > 0 || ordersTotal > 0) && (
+            <Fold title="Advance Against Orders" open summary={ordersTotal ? `${fc ? cur : "₹"} ${money(String(r2(ordersTotal)))}` : `${(bills.orders ?? []).length} open`}>
+              <div className="table-scroll">
+                <table className="grid po-lines">
+                  <thead>
+                    <tr>
+                      <th>Order</th>
+                      <th>Date</th>
+                      <th className="num">Order Value</th>
+                      <th className="num">Invoiced</th>
+                      <th className="num">Advance Earlier</th>
+                      <th className="num">Advance Now {fc ? cur : "₹"}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(bills.orders ?? []).map((o) => (
+                      <tr key={o.order} className={num(orderAdv[String(o.order)]) > 0 ? "selected" : undefined}>
+                        <td>
+                          <a href={`#/companies/${companyId}/sales-orders?view=${o.order}`} target="_blank" rel="noreferrer">
+                            {o.number}
+                          </a>
+                          {o.customer_po_no && <div className="small">Your PO {o.customer_po_no}</div>}
+                          {o.term && <div className="small">Credit Term "{o.term}"</div>}
+                        </td>
+                        <td className="nowrap">{dmy(o.date)}</td>
+                        <td className="num">
+                          {o.currency !== "INR" && `${o.currency} `}
+                          {money(o.total)}
+                        </td>
+                        <td className="num">{amt(o.billed)}</td>
+                        <td className="num">{amt(o.advance_earlier)}</td>
+                        <td className="num">
+                          <input
+                            className="num"
+                            inputMode="decimal"
+                            aria-label={`Advance now against ${o.number}`}
+                            value={orderAdv[String(o.order)] ?? ""}
+                            placeholder="0.00"
+                            onChange={(e) => setOrderAdv((prev) => ({ ...prev, [String(o.order)]: e.target.value }))}
+                          />
+                          {o.advance_due && <div className="small">{`${o.advance_percent}% with the order: ${money(o.advance_due)}`}</div>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="small">
+                The customer's submitted orders not cancelled or closed. An amount typed against an order is an advance for that order: it is kept for it, and the sales invoice of
+                its goods adjusts it on Submit. It posts like any advance (Dr bank, Cr customer). "On Account" under the invoices is an advance for no particular order.
+              </p>
+            </Fold>
+          )}
           {draftId && <LedgerPosting url={`v1/receipts/${draftId}/ledger-posting/`} stamp={saved} />}
         </div>
         <DocSide type="receipt" id={draftId}>
@@ -1137,6 +1250,8 @@ function FcBillsTable(props: {
   change: (key: string, part: Partial<Pick>) => void;
   onAccount: string;
   setOnAccount: (v: string) => void;
+  /** Advances against sales orders typed below, in the currency. */
+  tagged: number;
   rate: number;
   received: number;
   charges: number;
@@ -1152,10 +1267,10 @@ function FcBillsTable(props: {
     const fcSettled = num(p.amount) + num(p.charges);
     return n + (r2(fcSettled) === num(b.fc_balance ?? "0") ? Number(b.balance) : r2(fcSettled * Number(b.rate || 0)));
   }, 0);
-  const intoBank = r2(props.received + num(props.onAccount) - props.usedFc);
+  const intoBank = r2(props.received + num(props.onAccount) + props.tagged - props.usedFc);
   const inBank = r2(intoBank * rate);
   const charged = r2(props.charges * rate);
-  const advance = r2(num(props.onAccount) * rate);
+  const advance = r2((num(props.onAccount) + props.tagged) * rate);
   const diff = r2(inBank + charged - booked - advance + props.usedInr); // + a gain
   return (
     <>
@@ -1507,8 +1622,17 @@ function ReceiptView({ companyId, id, can, owner }: { companyId: number; id: num
             </dl>
           </Fold>
           <Fold title="Invoices Received" open summary={fc ? `${r.currency} ${money(r.fc_total)}` : `₹${money(r.total)}`}>
-            <ReceivedTable lines={r.lines ?? []} onAccount={fc ? r.fc_on_account : r.on_account} currency={r.currency} advances={r.advances} />
+            <ReceivedTable
+              lines={r.lines ?? []}
+              onAccount={r.untagged ?? (fc ? r.fc_on_account : r.on_account)}
+              currency={r.currency}
+              advances={r.advances}
+              orders={r.orders ?? []}
+            />
           </Fold>
+          {((r.orders ?? []).length > 0 || (owner && r.status === "submitted" && Number(r.on_account) > 0)) && (
+            <OrderTags companyId={companyId} r={r} owner={owner} onDone={setR} />
+          )}
           <LedgerPosting url={`v1/receipts/${r.id}/ledger-posting/`} stamp={r.status} />
           <Connections companyId={companyId} kind="receipt" id={r.id} stamp={r.status} />
         </div>
@@ -1520,5 +1644,139 @@ function ReceiptView({ companyId, id, can, owner }: { companyId: number; id: num
         </DocSide>
       </div>
     </section>
+  );
+}
+
+/** The orders the advance is against, with what invoices adjusted of each; the Owner's "Tag to Order"
+ * changes them on a submitted receipt (it posts nothing), each at least what invoices adjusted. */
+function OrderTags({ companyId, r, owner, onDone }: { companyId: number; r: Receipt; owner: boolean; onDone: (r: Receipt) => void }) {
+  const [editing, setEditing] = useState<Record<string, string> | null>(null);
+  const [orders, setOrders] = useState<OpenOrder[]>([]);
+  const [error, setError] = useState<unknown>("");
+  const cur = r.currency && r.currency !== "INR" ? r.currency : "₹";
+  const tags = r.orders ?? [];
+  const start = async () => {
+    setError("");
+    try {
+      const b = await api<Bills>(`v1/companies/${companyId}/receipts/bills/?customer=${r.customer}&receipt=${r.id}`);
+      setOrders(b.orders ?? []);
+      setEditing(Object.fromEntries(tags.map((t) => [String(t.order), t.amount])));
+    } catch (err) {
+      setError(err);
+    }
+  };
+  const save = async () => {
+    setError("");
+    try {
+      const body = {
+        orders: Object.entries(editing ?? {})
+          .filter(([, v]) => Number(v) > 0)
+          .map(([k, v]) => ({ order: Number(k), amount: v })),
+      };
+      const done = await api<Receipt>(`v1/receipts/${r.id}/orders/`, body);
+      setEditing(null);
+      onDone(done);
+      announceSaved("receipt_saved", { id: r.id, name: done.number });
+    } catch (err) {
+      setError(err);
+    }
+  };
+  // The orders to offer: open ones, and those already tagged (a closed one keeps its line).
+  const rows: { order: number; number: string; date: string; total?: string }[] = [
+    ...tags.map((t) => ({ order: t.order, number: t.number, date: t.date })),
+    ...orders.filter((o) => !tags.some((t) => t.order === o.order)).map((o) => ({ order: o.order, number: o.number, date: o.date, total: o.total })),
+  ];
+  const soHref = (id: number) => `#/companies/${companyId}/sales-orders?view=${id}`;
+  return (
+    <Fold title="Advance Against Orders" open summary={tags.length ? `${tags.length} ${tags.length === 1 ? "order" : "orders"}` : "none"}>
+      <ErrorNote error={error} />
+      {editing === null ? (
+        <>
+          {tags.length === 0 ? (
+            <p className="small">This advance is for no particular order.</p>
+          ) : (
+            <div className="table-scroll">
+              <table className="grid po-lines">
+                <thead>
+                  <tr>
+                    <th>Order</th>
+                    <th>Date</th>
+                    <th className="num">Advance {cur}</th>
+                    <th className="num">Adjusted {cur}</th>
+                    <th className="num">Left {cur}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tags.map((t) => (
+                    <tr key={t.order}>
+                      <td>
+                        <a href={soHref(t.order)} onClick={(e) => (e.preventDefault(), openTab(soHref(t.order)))}>
+                          {t.number}
+                        </a>
+                        {t.released && <div className="small">order closed: what is left is On Account again</div>}
+                      </td>
+                      <td className="nowrap">{dmy(t.date)}</td>
+                      <td className="num">{money(t.amount)}</td>
+                      <td className="num">{amt(t.adjusted)}</td>
+                      <td className="num">{money(t.left)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {owner && r.status === "submitted" && Number(r.on_account) > 0 && (
+            <div className="buttons no-print">
+              <button type="button" className="link" onClick={start}>
+                Tag to Order
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="table-scroll">
+            <table className="grid po-lines">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Date</th>
+                  <th className="num">Order Value</th>
+                  <th className="num">Advance {cur}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((o) => (
+                  <tr key={o.order}>
+                    <td>{o.number}</td>
+                    <td className="nowrap">{dmy(o.date)}</td>
+                    <td className="num">{o.total ? money(o.total) : ""}</td>
+                    <td className="num">
+                      <input
+                        className="num"
+                        inputMode="decimal"
+                        aria-label={`Advance against ${o.number}`}
+                        value={editing[String(o.order)] ?? ""}
+                        placeholder="0.00"
+                        onChange={(e) => setEditing((prev) => ({ ...(prev ?? {}), [String(o.order)]: e.target.value }))}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="small">Nothing is posted again. The rest of the advance stays On Account for no particular order.</p>
+          <div className="buttons">
+            <button type="button" className="link" onClick={() => setEditing(null)}>
+              Cancel
+            </button>
+            <button type="button" onClick={save}>
+              Save Tags
+            </button>
+          </div>
+        </>
+      )}
+    </Fold>
   );
 }
