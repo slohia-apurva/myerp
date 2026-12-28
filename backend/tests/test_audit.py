@@ -182,3 +182,23 @@ def test_entries_cannot_be_changed(alpha, company):
             entry.save()
         with pytest.raises(RuntimeError):
             entry.delete()
+
+
+def test_snapshot_reads_a_shared_record_once():
+    """Extras of one snapshot share a look-up cache, so a ledger's many party
+    details read the party once (parties import was slow, 2026-12-28)."""
+    from audit import recorder
+
+    calls = []
+
+    def load():
+        calls.append(1)
+        return "party"
+
+    assert recorder.once("k", load) == "party"  # outside a snapshot: no cache
+    token = recorder._snapshot_cache.set({})
+    try:
+        assert [recorder.once("k", load) for _ in range(5)] == ["party"] * 5
+    finally:
+        recorder._snapshot_cache.reset(token)
+    assert len(calls) == 2

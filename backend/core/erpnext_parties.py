@@ -52,6 +52,7 @@ from core.models import (
 from tenancy.context import require_tenant, tenant_atomic
 
 SOURCE = "erpnext"
+IMPORT_LOCK = 7_240_001  # advisory lock id: one parties import at a time
 PART_SIZE = 100  # parties per request: each saves a ledger or two per company
 CODE_RE = re.compile(r"[A-Za-z]{1,10}[-/][A-Za-z0-9/-]*\d")
 
@@ -696,6 +697,14 @@ def run(request, files: dict, options: dict, companies, commit: bool) -> dict:
     counts = {"new": 0, "matched": 0, "joined": 0}
     try:
         with tenant_atomic():
+            if commit:
+                # One import at a time (2026-12-28: a second run of the same
+                # part, from another tab, collided with the first). A second
+                # run waits here, then finds the first one's parties.
+                from django.db import connections
+
+                with connections[require_tenant().db_alias].cursor() as cursor:
+                    cursor.execute("SELECT pg_advisory_xact_lock(%s)", [IMPORT_LOCK])
             for plan in mine:
                 side = plan.first
                 try:

@@ -1638,9 +1638,29 @@ def snapshot(record: models.Model) -> Snapshot:
         label = spec.labels.get(f.name) or LABELS.get(f.name) or plain
         out[f.name] = (label, _shown(f, record, spec.formats))
     if record.pk is not None:
-        for name, (label, read) in spec.extras.items():
-            out[name] = (label, read(record))
+        # One look-up cache per snapshot: many extras read the same related
+        # record (every party detail of a ledger reads its party), so it is
+        # fetched once, not once per extra (2026-12-28, parties import).
+        token = _snapshot_cache.set({})
+        try:
+            for name, (label, read) in spec.extras.items():
+                out[name] = (label, read(record))
+        finally:
+            _snapshot_cache.reset(token)
     return out
+
+
+_snapshot_cache: ContextVar[dict | None] = ContextVar("audit_snapshot_cache", default=None)
+
+
+def once(key, load: Callable[[], Any]) -> Any:
+    """``load()`` once per snapshot for this key (just ``load()`` outside one)."""
+    cache = _snapshot_cache.get()
+    if cache is None:
+        return load()
+    if key not in cache:
+        cache[key] = load()
+    return cache[key]
 
 
 def _empty(value) -> bool:

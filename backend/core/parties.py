@@ -967,7 +967,12 @@ def party_extras() -> dict:
 
     def read(getter):
         def value(ledger):
-            party = Party.objects.filter(pk=ledger.party_id).first()
+            from audit.recorder import once
+
+            party = once(
+                ("party", ledger.party_id),
+                lambda: Party.objects.filter(pk=ledger.party_id).first(),
+            )
             return getter(party) if party is not None else None
 
         return value
