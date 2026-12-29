@@ -1593,8 +1593,8 @@ export const MANUAL: Chapter[] = [
         <p>
           The list shows 25 items at a time, so it opens at once even with
           thousands of items, in name order. Inactive items are hidden: tick
-          "Show Inactive Items" under the list to see them too, at the end of
-          the list and marked "inactive" (the tick is remembered in this
+          "Show Inactive Items" under the list to see them too, in A to Z order
+          with the others and marked "inactive" (the tick is remembered in this
           browser). Under the list, "Showing 1–25 of 12,457 items" says where
           you are, and "‹ Previous", the page numbers and "Next ›" move between
           pages. To find an item, type in the search boxes above the column
@@ -1610,7 +1610,7 @@ export const MANUAL: Chapter[] = [
           To sort the list, click a column heading: the whole list (not just the
           page you see) is sorted by it, A to Z or smallest first, marked ▲.
           Click again for Z to A or largest first, marked ▼. The other headings
-          show a grey ⇅. Inactive items still come last, and "In Stock" cannot
+          show a grey ⇅. Inactive items sort with the others, and "In Stock" cannot
           be sorted. Your sort is kept under your sign-in.
         </p>
         <p>
@@ -3542,7 +3542,7 @@ export const MANUAL: Chapter[] = [
           "store"), click a heading to sort by it (click again for Z to A), and
           pick the columns you want with "Actions" › "Choose Columns…" ("Email"
           and "Notes" can be added). Disabled people are hidden until you tick
-          "Show Inactive People".
+          "Show Inactive People", which shows them in A to Z order with the others.
         </p>
         <p>
           Click a person in the list to see their details on the right, with
@@ -4235,7 +4235,8 @@ export const MANUAL: Chapter[] = [
             "Group / Ledger" to find a ledger by name, bank account number, or
             customer or vendor number (CUST-00012); every word typed must
             appear. Disabled ledgers are hidden: tick "Show Inactive Ledgers"
-            under the list to see them, last in each group. Beside each group is
+            under the list to see them, in A to Z order with the others in each
+            group and marked "inactive". Beside each group is
             "+ Ledger", and beside each ledger "Edit" (or "View" if you may only
             look) and "Duplicate"; each opens in a new browser tab. When you
             open the ledgers of one group (from "Ledger groups"), that group and
@@ -4729,7 +4730,8 @@ export const MANUAL: Chapter[] = [
           again for Z to A), and pick the columns you want with "Actions" ›
           "Choose Columns…" ("City", "Phone", "Contact Person", "Email" and
           "Notes" can be added). Disabled transporters are hidden until you tick
-          "Show Inactive Transporters". The "Transporter" boxes on orders,
+          "Show Inactive Transporters", which shows them in A to Z order with the
+          others. The "Transporter" boxes on orders,
           receipts, delivery notes, invoices and stock entries, and "Preferred
           Transporter" on a customer or supplier, look the transporter up as you
           type: they show the first 50, so type part of a name or GSTIN to find

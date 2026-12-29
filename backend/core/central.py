@@ -878,7 +878,7 @@ class TenantDetailView(OwnerView):
 class CustomerListView(OwnerView):
     """GET central/customers/: one page of 25 customers with their usage, and the
     totals over every customer. Column searches: name, slug, contact. Suspended
-    customers only with ?inactive=1, and then last."""
+    customers only with ?inactive=1, in A to Z order with the rest."""
 
     def get(self, request):
         _platform_admin(request)
@@ -898,7 +898,6 @@ class CustomerListView(OwnerView):
         shown = [t for t in rows.order_by("name", "pk")]
         if params.get("inactive") != "1":
             shown = [t for t in shown if t.status == Tenant.Status.ACTIVE]
-        shown.sort(key=lambda t: t.status != Tenant.Status.ACTIVE)
         count = len(shown)
         pages = max(1, -(-count // paging.PAGE_SIZE))
         try:

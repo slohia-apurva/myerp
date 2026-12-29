@@ -67,11 +67,12 @@ def test_customer_page_and_suspend_with_a_reason(alpha, settings, buyer, world):
     )
     assert done.json()["status"] == "Suspended"
     assert buyer.get("/api/auth/session/", HTTP_HOST=HOST).status_code == 403
-    # Suspended customers leave the list unless asked for, and then come last.
+    # Suspended customers leave the list unless asked for, and then sit in A to Z order.
     listed = boss.get("/api/v1/central/customers/", HTTP_HOST=HOST).json()
     assert "alpha" not in [r["slug"] for r in listed["results"]]
     listed = boss.get("/api/v1/central/customers/?inactive=1", HTTP_HOST=HOST).json()
-    assert listed["results"][-1]["slug"] == "alpha"
+    in_order = list(Tenant.objects.order_by("name", "pk").values_list("slug", flat=True))
+    assert [r["slug"] for r in listed["results"]] == in_order[:25]
 
     boss.patch("/api/v1/central/tenants/alpha/", {"status": "active"}, **patch)
     boss.patch("/api/v1/central/tenants/alpha/", {"migration_tools": False}, **patch)

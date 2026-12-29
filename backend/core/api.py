@@ -1076,7 +1076,7 @@ def _ledger_pages(ledgers, params) -> dict:
     one page of 25 of them (?pages=GROUP:N,GROUP:N picks a page; the first otherwise).
     ?name= keeps the ledgers whose name, account number or customer or vendor number
     holds every word typed. Disabled ledgers are left out unless ?inactive=1, and
-    then come last in their group."""
+    then sit in A to Z order with the rest of their group (Sidharth, 2026-12-29)."""
     from django.db.models import Case, DecimalField, F, Sum, Value, When, Window
     from django.db.models.functions import RowNumber
 
@@ -1104,7 +1104,7 @@ def _ledger_pages(ledgers, params) -> dict:
         at=Window(
             RowNumber(),
             partition_by=[F("group_id")],
-            order_by=[F("is_active").desc(), F("name").asc(), F("pk").asc()],
+            order_by=[F("name").asc(), F("pk").asc()],  # inactive in A to Z order too
         )
     )
     window = Q(pk__in=[])

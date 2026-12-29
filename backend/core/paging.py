@@ -6,7 +6,8 @@ other lists use this.
 A list's GET with ?page=N answers {count, page, pages, page_size, results}:
 * each column search box sends its text under the column's search name, and
   every word typed must appear in one of that column's fields;
-* inactive rows are left out unless ?inactive=1, and then come last;
+* inactive rows are left out unless ?inactive=1, and then sit in A to Z order with
+  the active ones (Sidharth, 2026-12-29), the screen marking them inactive;
 * ?sort=key sorts A to Z by that column, ?sort=-key Z to A, empty values last.
 """
 
@@ -56,7 +57,7 @@ def one_page(
     if field:
         expr = F(field)
         by = [expr.desc(nulls_last=True) if key.startswith("-") else expr.asc(nulls_last=True)]
-    rows = rows.order_by("-is_active", *by, *then)
+    rows = rows.order_by(*by, *then)
     count = rows.count()
     last = max(1, -(-count // PAGE_SIZE))
     try:

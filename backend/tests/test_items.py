@@ -624,15 +624,17 @@ def test_items_list_searches_group_and_gst_rate(accountant, unit, alpha):
     assert names("sales_unit=zz") == []
 
 
-def test_inactive_items_hidden_or_last(accountant, unit):
+def test_inactive_items_hidden_or_in_name_order(accountant, unit):
     made = make(accountant, unit, name="Almond", units=[]).json()
     make(accountant, unit, name="Basil", units=[])
     call(accountant, "patch", f"items/{made['id']}/", {"is_active": False})
-    # hidden unless "Show Inactive Items" is ticked; then at the end
+    # hidden unless "Show Inactive Items" is ticked; then in A to Z order with the
+    # active ones, not at the end (Sidharth, 2026-12-29)
     rows = call(accountant, "get", "items/?page=1").json()["results"]
     assert [i["name"] for i in rows] == ["Basil"]
     rows = call(accountant, "get", "items/?page=1&inactive=1").json()["results"]
-    assert [i["name"] for i in rows] == ["Basil", "Almond"]
+    assert [i["name"] for i in rows] == ["Almond", "Basil"]
+    assert [i["is_active"] for i in rows] == [False, True]
 
 
 def test_items_list_sorts_by_a_column(accountant, unit, alpha):
@@ -652,13 +654,13 @@ def test_items_list_sorts_by_a_column(accountant, unit, alpha):
         rows = call(accountant, "get", f"items/?page=1&inactive=1&{query}").json()["results"]
         return [i["name"] for i in rows]
 
-    assert names("") == ["Almond", "Basil", "Cumin", "Aardvark"]
+    assert names("") == ["Aardvark", "Almond", "Basil", "Cumin"]
     assert names("sort=-name") == ["Cumin", "Basil", "Almond", "Aardvark"]
-    assert names("sort=hsn") == ["Almond", "Cumin", "Basil", "Aardvark"]
-    # numbers sort as numbers: 5, 12, 18
+    assert names("sort=hsn") == ["Aardvark", "Almond", "Cumin", "Basil"]  # same HSN: by name
+    # numbers sort as numbers: 5, 12, 18 (Aardvark has no rate: last)
     assert names("sort=gst") == ["Almond", "Cumin", "Basil", "Aardvark"]
     assert names("sort=-gst") == ["Basil", "Cumin", "Almond", "Aardvark"]
-    assert names("sort=nonsense") == ["Almond", "Basil", "Cumin", "Aardvark"]
+    assert names("sort=nonsense") == ["Aardvark", "Almond", "Basil", "Cumin"]
 
 
 def test_a_picker_asks_for_the_items_it_needs_not_the_whole_catalogue(accountant, unit):

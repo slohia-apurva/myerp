@@ -217,7 +217,11 @@ def test_the_ledgers_list_comes_a_page_at_a_time(as_user, company, alpha):
     ]
     with_off = call(accountant, "get", f"{path}&inactive=1&pages={expenses.pk}:9").json()
     last = with_off["groups"][str(expenses.pk)]
-    assert last["page"] == 2 and last["results"][-1]["name"] == "Expense 01"
+    assert last["page"] == 2 and last["results"][-1]["name"] == "Expense 30"
+    # a disabled ledger sits in A to Z order with the rest (Sidharth, 2026-12-29)
+    with_off = call(accountant, "get", f"{path}&inactive=1").json()
+    first = with_off["groups"][str(expenses.pk)]["results"][0]
+    assert (first["name"], first["is_active"]) == ("Expense 01", False)
 
     found = call(accountant, "get", f"{path}&name=expense%201").json()
     assert found["count"] == 11  # Expense 10 to 19 and 21 (01 is disabled)
