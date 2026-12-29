@@ -54,7 +54,7 @@ from core.models import (
     QualityCheckList,
     Unit,
 )
-from core.numbering import follow_numbers, next_number
+from core.numbering import follow_numbers, item_numbers, item_series, next_number
 from core.tds_sections import check_section, current_sections
 from tenancy.context import tenant_atomic
 from tenancy.models import HsnCode
@@ -758,7 +758,7 @@ def _save_item(item: Item, data: dict, user=None) -> Item:
         raise ValidationError(exc.message_dict) from exc
     if not item.item_number:
         item.item_number = next_number(
-            "item", lambda n: Item.objects.filter(item_number=n).exists()
+            item_series(item), lambda n: Item.objects.filter(item_number=n).exists()
         )
     item.save()
     if rows is not None:
@@ -1076,7 +1076,8 @@ def _certifications_from(text: str) -> list[int]:
 
 
 def _follow_item_numbers(ctx) -> None:
-    follow_numbers("item", Item.objects.values_list("item_number", flat=True))
+    for key in ("item", "service_item"):
+        follow_numbers(key, item_numbers(key))
 
 
 def _queryset():

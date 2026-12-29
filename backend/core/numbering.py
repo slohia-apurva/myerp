@@ -18,6 +18,7 @@ DEFAULTS = {
     "customer": "CUST-",
     "vendor": "VEND-",
     "item": "ITEM-",
+    "service_item": "SER-",
     "bom": "BOM-",
     "fixed_asset": "FA-",
 }
@@ -27,13 +28,51 @@ def format_number(series: NumberSeries, n: int) -> str:
     return f"{series.prefix}{n:0{series.width}d}"
 
 
+def item_series(item) -> str:
+    """Goods and services count apart: IT-… for goods, SER-… for services
+    (Sidharth, 2026-12-29), as in ERPNext before."""
+    return "service_item" if item.item_type == Item.SERVICE else "item"
+
+
+def item_numbers(key: str):
+    """The numbers a series of items moves on past. Goods look at every item
+    code, as before. Services look only at codes in their own prefix: many
+    services came from ERPNext with IT- codes, and those must not turn the
+    service series into IT-."""
+    if key != "service_item":
+        return Item.objects.values_list("item_number", flat=True)
+    prefix = series_for(key).prefix
+    return Item.objects.filter(item_number__startswith=prefix).values_list("item_number", flat=True)
+
+
+# A series made for the first time carries on after the numbers its records
+# already hold (services came across from ERPNext as SER-0153 and so on).
+SEEDS = {
+    "service_item": lambda series: Item.objects.filter(
+        item_number__startswith=series.prefix
+    ).values_list("item_number", flat=True)
+}
+
+
+def series_for(key: str, lock: bool = True) -> NumberSeries:
+    """The series row, made on first use. With `lock` (inside tenant_atomic)
+    the row is locked so two saves cannot hand out the same number."""
+    rows = NumberSeries.objects.select_for_update() if lock else NumberSeries.objects
+    series = rows.filter(key=key).first()
+    if series is None:
+        series, made = NumberSeries.objects.get_or_create(
+            key=key, defaults={"prefix": DEFAULTS.get(key, "")}
+        )
+        if made and key in SEEDS:
+            _follow(series, SEEDS[key](series))
+    return series
+
+
 def next_number(key: str, taken=lambda number: False) -> str:
     """The next free number of this series. Call inside tenant_atomic: the
     row lock keeps two saves from getting the same one. `taken` skips numbers
     someone already typed in by hand."""
-    series, _ = NumberSeries.objects.select_for_update().get_or_create(
-        key=key, defaults={"prefix": DEFAULTS.get(key, "")}
-    )
+    series = series_for(key)
     while True:
         series.last += 1
         number = format_number(series, series.last)
@@ -52,9 +91,10 @@ def follow_numbers(key: str, numbers) -> None:
     here carries on after the highest. When no record holds a number of the
     series' own pattern any more, the series takes the pattern most of the
     records have. Call inside tenant_atomic."""
-    series, _ = NumberSeries.objects.select_for_update().get_or_create(
-        key=key, defaults={"prefix": DEFAULTS.get(key, "")}
-    )
+    _follow(series_for(key), numbers)
+
+
+def _follow(series: NumberSeries, numbers) -> None:
     count: dict[tuple[str, int], int] = {}
     top: dict[tuple[str, int], int] = {}
     for number in numbers:
