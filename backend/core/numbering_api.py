@@ -23,13 +23,14 @@ from core.api import EDIT, VIEW, Signed, _check, _company
 from core.companies import visible_companies
 from core.locks import refuse_key_changes
 from core.locks import register as register_in_use
-from core.models import Branch, ItemGroup, NumberCounter, NumberFormat, NumberSeries, Party
+from core.models import Branch, ItemGroup, NumberCounter, NumberFormat, Party
 from tenancy.context import tenant_atomic
 
 MASTER_LABELS = {
     "customer": "Customer numbers",
     "vendor": "Supplier numbers",
-    "item": "Item numbers",
+    "item": "Item numbers (goods)",
+    "service_item": "Item numbers (services)",
     "bom": "BOM numbers",
 }
 EXAMPLE_YEAR = "2026-27"
@@ -50,9 +51,7 @@ def _say(exc: ValueError, field: str = "prefix"):
 def _masters() -> list[dict]:
     out = []
     for key, label in MASTER_LABELS.items():
-        series, _ = NumberSeries.objects.get_or_create(
-            key=key, defaults={"prefix": numbering.DEFAULTS.get(key, "")}
-        )
+        series = numbering.series_for(key, lock=False)
         out.append(
             {
                 "key": key,
@@ -80,9 +79,7 @@ class MasterSeriesView(APIView):
         _check(request, EDIT)
         if key not in MASTER_LABELS:
             raise NotFound("No such number series.")
-        series = NumberSeries.objects.select_for_update().filter(key=key).first()
-        if series is None:
-            series = NumberSeries.objects.create(key=key, prefix=numbering.DEFAULTS.get(key, ""))
+        series = numbering.series_for(key)
         serializer = MasterSeriesSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

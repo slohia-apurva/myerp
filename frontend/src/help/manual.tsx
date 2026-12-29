@@ -1584,7 +1584,8 @@ export const MANUAL: Chapter[] = [
       <>
         <p>
           Items are one catalogue shared by every company in the group. Each
-          item gets a number such as ITEM-00001. The list shows the item number,
+          item gets a number such as ITEM-00001; an item whose "Item Type" is
+          "Service" gets one from its own series, such as SER-00001. The list shows the item number,
           name, group, HSN, stock unit and today's GST rate. Click an item and
           its "Item Details" and "Activity" (the change log) show in the panels
           on the right, with "View", "Edit" and "Duplicate" buttons under "Item
@@ -2521,7 +2522,8 @@ export const MANUAL: Chapter[] = [
           "Item number". An item already in MyERP with the same code, or the
           same name, gets the code and the file's details instead of a second
           copy. New items made in MyERP afterwards carry on the same series:
-          after IT-012465 comes IT-012466.
+          after IT-012465 comes IT-012466. Services count on their own, so
+          after the service SER-0153 comes SER-0154.
         </p>
         <p>
           What comes across: item code, item name, item group, brand, default
@@ -4022,8 +4024,10 @@ export const MANUAL: Chapter[] = [
         </p>
         <h3>Master numbers</h3>
         <p>
-          Customer numbers, supplier numbers and item numbers (for example
-          CUST-00001) each have a prefix and a number of digits. Click "Edit" to
+          Customer numbers, supplier numbers, item numbers and BOM numbers (for
+          example CUST-00001) each have a prefix and a number of digits. Items
+          have two series: "Item numbers (goods)" and "Item numbers (services)"
+          (SER-), chosen by the item's "Item Type", so nobody picks one. Click "Edit" to
           change the prefix or digits, which applies to numbers made from then
           on, or to raise the "Last number used" so that new numbers carry on
           from your old system. It can only go up.

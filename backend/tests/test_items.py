@@ -442,6 +442,48 @@ def test_maintain_stock_is_separate_from_goods_or_service(accountant, unit):
     assert goods["item_type"] == "goods" and goods["maintain_stock"] is False
 
 
+def test_services_count_apart_from_goods(alpha, accountant, unit, company):
+    """Goods take IT-/ITEM- numbers, services SER- numbers (Sidharth, 2026-12-29).
+    A first service carries on after SER- codes already brought in from ERPNext."""
+    from core.models import Item, NumberSeries
+
+    goods = make(accountant, unit).json()
+    assert goods["item_number"] == "ITEM-00001"
+    with use_tenant(alpha):
+        # Brought in from ERPNext: most services with IT- codes, some with SER-,
+        # and an expense item marked Goods with a SER- code.
+        for number, name, kind in [
+            ("IT-012600", "Old courier", Item.SERVICE),
+            ("IT-012601", "Old repairs", Item.SERVICE),
+            ("SER-0153", "Old freight", Item.SERVICE),
+            ("SER-0160", "Old electricity", Item.GOODS),
+        ]:
+            kept = Item.objects.get(pk=goods["id"])
+            kept.pk, kept.item_number, kept.name, kept.item_type = None, number, name, kind
+            kept.save()
+        assert not NumberSeries.objects.filter(key="service_item").exists()
+    service = make(
+        accountant, unit, name="Loading", item_type="service", units=[], delivery_hsn="0910"
+    ).json()
+    assert service["item_number"] == "SER-0161"
+    more = make(accountant, unit, name="Turmeric", units=[]).json()
+    assert more["item_number"] == "ITEM-00002"
+    masters = call(accountant, "get", f"companies/{company}/numbering/").json()["masters"]
+    shown = {m["key"]: (m["label"], m["next"]) for m in masters}
+    assert shown["service_item"] == ("Item numbers (services)", "SER-0162")
+    assert shown["item"] == ("Item numbers (goods)", "ITEM-00003")
+    # After an import both series move on; the services stay SER- although
+    # most services hold IT- codes.
+    from core.items import _follow_item_numbers
+    from tenancy.context import tenant_atomic
+
+    with use_tenant(alpha), tenant_atomic():
+        _follow_item_numbers(None)
+        got = {s.key: (s.prefix, s.last) for s in NumberSeries.objects.all()}
+    assert got["item"] == ("ITEM-", 2)  # goods keep their own series
+    assert got["service_item"] == ("SER-", 161)
+
+
 def test_sales_and_purchase_tab_fields(accountant, unit):
     made = make(
         accountant,
