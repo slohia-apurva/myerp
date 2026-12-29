@@ -401,6 +401,9 @@ const printItems = (id: number, held = false, exported = false, loaded = 0, coll
     })),
     { label: "e-Way Bill", onClick: () => pdf(id, "eway") },
     { label: "Office Copy (with postings)", onClick: () => pdf(id, "office") },
+    // A 100 × 50 mm sticker for the envelope the invoice is posted in (Sidharth, 2026-12-29).
+    { label: "Envelope Label (billing address)", onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${id}/envelope-label/?address=billing`) },
+    { label: "Envelope Label (despatch address)", onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${id}/envelope-label/?address=despatch`) },
     ...(held ? [{ label: "Held Stock Statement", onClick: () => openTab(`${API_ROOT}/v1/sales-invoices/${id}/held-stock/`) }] : []),
     { label: "Download PDF", onClick: () => pdf(id, "invoice", true) },
   ];

@@ -10567,6 +10567,21 @@ export const MANUAL: Chapter[] = [
           note cannot be cancelled until the note is. If the e-invoice was made,
           cancel it on the portal too (allowed within 24 hours).
         </p>
+        <h3>Envelope label</h3>
+        <p>
+          To post the invoice to the customer, "Print ▾" › "Envelope Label
+          (billing address)" prints one 100 × 50 mm sticker with the customer's
+          name and the invoice's billing address; "Envelope Label (despatch
+          address)" prints the ship-to address instead (the billing address when
+          the invoice has no other). The city and PIN code are in bold, with the
+          state, and the country in capitals for a customer abroad. "Kind Attn:"
+          names the customer's contact ticked for "Accounting" on the billing
+          label, or for "Shipping" on the despatch label, else the primary
+          contact, with designation and phone; with no contact the line is left
+          out. A small "From:" line at the bottom gives our billing address and
+          the invoice number. Load 100 × 50 mm labels in the label printer, or
+          set the paper size to 100 × 50 mm when printing.
+        </p>
         <h3>Find the sales invoices</h3>
         <p>
           Click "Entry", point at "Sales" and click "Sales Invoice". Pick

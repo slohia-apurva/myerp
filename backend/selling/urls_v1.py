@@ -15,6 +15,7 @@ from selling import (
     delivery_match,
     einvoice_api,
     einvoice_status,
+    envelope_label,
     export_invoice,
     export_letters,
     gross_margin,
@@ -621,6 +622,11 @@ urlpatterns = [
         "sales-invoices/<int:pk>/unloading-sheet/",
         invoice_pallets.InvoiceUnloadingView.as_view(),
         name="sales-invoice-unloading-sheet",
+    ),
+    path(
+        "sales-invoices/<int:pk>/envelope-label/",
+        envelope_label.InvoiceEnvelopeLabelView.as_view(),
+        name="sales-invoice-envelope-label",
     ),
     path(
         "sales-invoices/<int:pk>/pallet-labels/",
