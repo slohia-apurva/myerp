@@ -6475,7 +6475,10 @@ export const MANUAL: Chapter[] = [
             item line, type the asset's name or "FA-" number: the picker offers
             the company's fixed assets after the items, and an Owner can add a
             new one with "Create fixed asset …" (the Fixed Assets screen opens
-            in a new tab and the asset comes back to the order once saved). The
+            in a new tab and the asset comes back to the order once saved).
+            When nothing matches what is typed, the list ends with two lines:
+            'Create "…"' makes a new item, 'Create fixed asset "…"' a new
+            fixed asset. The
             line becomes a "Fixed Asset" line, shown after the item lines. Type
             the description for the supplier, the "HSN / SAC" (4 to 8 digits)
             and pick the unit and the GST rate, as an asset has no item master
