@@ -117,8 +117,8 @@ def test_the_people_list_comes_a_page_at_a_time(accountant, alpha):  # noqa: F81
     first = call(accountant, "get", "sales-people/?page=1").json()
     assert (first["count"], first["pages"], len(first["results"])) == (29, 2, 25)
     assert first["results"][0]["name"] == "Person 02"
-    last = call(accountant, "get", "sales-people/?page=2&inactive=1").json()
-    assert last["results"][-1]["name"] == "Person 01"  # disabled: last
+    shown = call(accountant, "get", "sales-people/?page=1&inactive=1").json()
+    assert shown["results"][0]["name"] == "Person 01"  # disabled: still in A to Z order
 
     stores = call(accountant, "get", "sales-people/?page=1&works=store").json()
     assert [p["name"] for p in stores["results"]] == ["Person 10", "Person 20", "Person 30"]

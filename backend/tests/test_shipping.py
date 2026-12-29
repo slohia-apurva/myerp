@@ -586,8 +586,8 @@ def test_the_transporters_list_comes_a_page_at_a_time(owner, company, b2b, alpha
         "Delhivery B2B"
     ]
     assert call(owner, "get", f"{path}&service=freight").json()["count"] == 1
-    off = call(owner, "get", f"companies/{company}/courier-accounts/?page=2&inactive=1").json()
-    assert off["results"][-1]["name"] == "Carrier 01"
+    off = call(owner, "get", f"companies/{company}/courier-accounts/?page=1&inactive=1").json()
+    assert off["results"][0]["name"] == "Carrier 01"  # disabled: still in A to Z order
     by_name = call(owner, "get", f"{path}&sort=-name").json()
     assert by_name["results"][0]["name"] == "Delhivery B2B"
 
