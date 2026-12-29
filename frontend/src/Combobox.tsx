@@ -6,7 +6,11 @@ import { FloatingList } from "./FloatingList";
  * search: more text the typing matches but which is not shown (a phone's bare digits). */
 export type Option = { value: string; label: string; indent?: number; hint?: string; mark?: string; search?: string };
 
+// Two different values, as each row's value is also its React key: one shared value
+// left old 'Create "…"' rows behind while typing (Purchase Order item picker, 2026-12-29).
 const CREATE = "\u0000create";
+const CREATE_HERE = "\u0000create-here";
+const isCreate = (v: string) => v === CREATE || v === CREATE_HERE;
 const LIMIT = 50;
 
 /** A type-to-search picker for masters (groups, states, terms, parties...).
@@ -60,7 +64,7 @@ export function Combobox(props: {
     });
     const exact = all.some((o) => o.label.toLowerCase() === typedName.toLowerCase());
     if (props.create && typedName && !exact) found.push({ value: CREATE, label: `Create "${typedName}"` });
-    if (props.createHere && typedName && !exact) found.push({ value: CREATE, label: `${props.createHere.label} "${typedName}"` });
+    if (props.createHere && typedName && !exact) found.push({ value: CREATE_HERE, label: `${props.createHere.label} "${typedName}"` });
     return found;
   }, [all, typedName, typed, props.create, props.createHere]);
 
@@ -69,8 +73,8 @@ export function Combobox(props: {
   const visible = useMemo(() => {
     if (shown.length <= LIMIT) return shown;
     const head = shown.slice(0, LIMIT);
-    const last = shown[shown.length - 1];
-    if (last.value === CREATE) head.push(last);
+    // Keep the "Create …" rows (there can be two) under the first LIMIT matches.
+    head.push(...shown.slice(LIMIT).filter((o) => isCreate(o.value)));
     const picked = shown.find((o) => o.value === value);
     if (picked && !head.includes(picked)) head.unshift(picked);
     return head;
@@ -102,7 +106,7 @@ export function Combobox(props: {
     setTyped(false);
   };
   const pick = (o: Option) => {
-    if (o.value === CREATE && props.createHere) props.createHere.pick(typedName);
+    if (o.value === CREATE_HERE && props.createHere) props.createHere.pick(typedName);
     else if (o.value === CREATE && props.create) {
       waiting.current = true;
       openCreate(props.create, typedName);
@@ -169,7 +173,7 @@ export function Combobox(props: {
               key={o.value || "empty"}
               role="option"
               aria-selected={o.value === value}
-              className={`${i === cursor ? "on" : ""} ${o.value === value ? "chosen" : ""} ${o.value === CREATE ? "create" : ""}`}
+              className={`${i === cursor ? "on" : ""} ${o.value === value ? "chosen" : ""} ${isCreate(o.value) ? "create" : ""}`}
               style={{ paddingLeft: 12 + (typed ? 0 : (o.indent ?? 0) * 16) }}
               tabIndex={-1}
               onMouseDown={(e) => e.preventDefault()}
