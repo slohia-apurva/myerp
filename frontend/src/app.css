@@ -294,6 +294,12 @@ td {
   text-align: left;
   padding: 8px 10px;
   border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+/* Rows of every list and report sit in the middle of their line, level with the row's
+   buttons (Sidharth, 2026-12-29). Entry lines with boxes keep their boxes level at the
+   top, since a note under one box would push the others down. */
+table.po-lines td {
   vertical-align: top;
 }
 tr.inactive td {
