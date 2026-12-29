@@ -110,7 +110,7 @@ function useParts(order: Order) {
     ...(order.lines ?? []).map((l) => ({ ...l, key: `l${l.id}` })),
     ...(order.asset_lines ?? []).map((a) => {
       const [first, ...rest] = (a.description || a.asset_name).split("\n");
-      return { ...a, key: `a${a.id}`, item_name: first, item_number: "", supplier_code: "", description: rest.join("\n").trim(), discount_pct: "0" };
+      return { ...a, key: `a${a.id}`, item_name: first, item_number: "", supplier_code: "", batch_number: "", description: rest.join("\n").trim(), discount_pct: "0" };
     }),
   ];
   const charges = order.charges ?? [];
@@ -175,6 +175,7 @@ function useParts(order: Order) {
               {l.item_number ? ` · ${l.item_number}` : ""}
             </b>
             {l.supplier_code && <div className="po-desc">Your code {l.supplier_code}</div>}
+            {l.batch_number && <div className="po-desc">Batch No {l.batch_number}</div>}
             {l.description && <div className="po-desc">{l.description}</div>}
           </td>
           <td>{l.hsn}</td>
