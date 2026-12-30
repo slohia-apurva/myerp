@@ -211,3 +211,30 @@ def test_make_payment_into_a_saved_draft_keeps_its_order_tags(ready, owner, acco
     assert [(t["number"], t["amount"]) for t in got["orders"]] == [(g["po_number"], "10000.00")]
     assert got["untagged"] == "5000.00" and got["on_account"] == "15000.00"
     assert [ln["bill_no"] for ln in got["lines"]] == ["DT/77"]
+
+
+def test_a_fully_billed_order_takes_no_advance(ready, owner, buyer, accountant, alpha):
+    """Sidharth, 2026-12-30: money goes either against the order or against its
+    bill. Once bills cover the whole order it is not offered on the Payment and
+    cannot be tagged; "100%" never reads "1E+2%"."""
+    from buying.models import PurchaseInvoiceLine
+    from buying.order_advances import percent
+
+    assert percent(D("100.000000")) == "100"
+    g = ready
+    draft, inv = _draft_bill(buyer, g)
+    body = _body(g, draft, bill_total=inv["total"], submit=True)
+    done = call(buyer, "patch", f"purchase-invoices/{inv['id']}/", body)
+    assert done.status_code == 200, done.json()
+    assert done.json()["status"] == "submitted"
+    with use_tenant(alpha):
+        billed = sum(
+            PurchaseInvoiceLine.objects.filter(invoice_id=inv["id"]).values_list(
+                "amount", flat=True
+            )
+        )
+        PurchaseOrder.objects.filter(pk=g["po"]).update(total=billed)
+    form = call(accountant, "get", f"{_url(g)}bills/?supplier={g['local']}").json()
+    assert form["orders"] == []
+    no = _pay(owner, g, [], orders=[{"order": g["po"], "amount": "1000.00"}])
+    assert no.status_code == 400 and "fully billed" in str(no.json())

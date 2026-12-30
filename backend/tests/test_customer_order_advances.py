@@ -204,3 +204,31 @@ def test_a_euro_advance_is_adjusted_at_its_own_rate(sent, seller, accountant):
             (fx.pk, D("0"), D("200")),
         ]
         assert gl_balance(fx) == 0
+
+
+def test_a_fully_invoiced_order_takes_no_advance(sent, seller, accountant):
+    """Sidharth, 2026-12-30: money is taken either against the order or against
+    its invoice. Once invoices cover the whole order it is not offered on the
+    Receipt (and cannot be tagged), and "100%" reads as such, never "1E+2%"."""
+    from selling.order_advances import percent
+
+    assert (percent(D("100.000000")), percent(D("12.50")), percent(D("0"))) == ("100", "12.5", None)
+    w = sent
+    inv = _draft_invoice(seller, w)
+    done = call(seller, "post", f"sales-invoices/{inv['id']}/submit/", {})
+    assert done.status_code == 200, done.json()
+    with use_tenant(w["tenant"]):
+        from selling.models import SalesInvoiceLine, SalesOrder
+
+        billed = sum(
+            SalesInvoiceLine.objects.filter(invoice_id=inv["id"]).values_list("amount", flat=True)
+        )
+        SalesOrder.objects.filter(pk=w["so"]).update(total=billed + 1)
+    form = call(accountant, "get", f"{_url(w)}bills/?customer={w['customer']}").json()
+    assert [o["number"] for o in form["orders"]] == [w["so_number"]]  # 1 rupee still to bill
+    with use_tenant(w["tenant"]):
+        SalesOrder.objects.filter(pk=w["so"]).update(total=billed)
+    form = call(accountant, "get", f"{_url(w)}bills/?customer={w['customer']}").json()
+    assert form["orders"] == []
+    no = _receive(accountant, w, [], orders=[{"order": w["so"], "amount": "1000"}])
+    assert no.status_code == 400 and "fully invoiced" in str(no.json())
