@@ -34,6 +34,11 @@ def print_data(o: SalesOrder) -> dict:
     data = _fresh(o)
     items = {i.pk: i for i in Item.objects.filter(pk__in=[ln["item"] for ln in data["lines"]])}
     data["lines"] = [print_units.in_stock_unit(ln, items[ln["item"]]) for ln in data["lines"]]
+    # Each line reads as the item master has it (Sidharth, 2026-12-30): name and
+    # code, then the Sales Description. The Bill and Hold "Customer Item …" line
+    # stays on our purchase papers and labels, never on what the customer gets.
+    for ln in data["lines"]:
+        ln.pop("held_as", None)
     ab = data.get("addresses") or {}
     if not ab.get("ship_to") and ab.get("customer"):
         ab["ship_to"] = {**ab["customer"], "name": o.customer.name}

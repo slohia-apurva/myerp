@@ -641,7 +641,7 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
     for i, x in enumerate(lines):
         number = f" · {t(x['item_number'])}" if x.get("item_number") else ""
         text = f"<b>{t(x['item_name'])}{number}</b>"
-        if code := x.get("supplier_code") or x.get("customer_code"):
+        if code := x.get("supplier_code"):
             text += f"<br/><font size={S.NOTE} color='#3E4C59'>Your code {t(code)}</font>"
         if x.get("held_as"):
             text += f"<br/><font size={S.NOTE} color='#3E4C59'>{t(x['held_as'])}</font>"
@@ -652,6 +652,10 @@ def order_pdf(o: dict, copy_label: str = "", prefix: list | None = None, story_o
         if x.get("description"):
             d = t(x["description"]).replace("\n", "<br/>")
             text += f"<br/><font size={S.NOTE} color='#3E4C59'>{d}</font>"
+        # Sales prints (Sidharth, 2026-12-30): the customer's own item code, from
+        # the item master's Customer Names, on the line after the description.
+        if code := x.get("customer_code"):
+            text += f"<br/><font size={S.NOTE} color='#3E4C59'>Your Item Code {t(code)}</font>"
         r = rate(x["rate"])
         if fc and x.get("fc_rate") is not None:
             # The exchange rate shows how the rupee rate came (Sidharth, 2026-12-09).
