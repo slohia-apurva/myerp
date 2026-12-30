@@ -6638,7 +6638,11 @@ export const MANUAL: Chapter[] = [
           (pick another from the list to change it). Files stay with the order
           after Submit, and more can still be added later. Adding or removing a
           file is written to the order's Activity, which sits below in the same
-          column. Anyone who may make orders may add files; others, such as
+          column. On a computer this column stays in view while you scroll the
+          form, and scrolls by itself: with the mouse over the right side only
+          the column moves, and with the mouse over the form only the form
+          moves, so the paper stays beside the lines you are typing. Anyone who
+          may make orders may add files; others, such as
           "Storekeeper", only see and open them. If the company has ticked this
           entry under "Attachment Needed to Submit" (Companies › "Attachments"),
           "Submit" is refused until at least one file is added; the draft is
