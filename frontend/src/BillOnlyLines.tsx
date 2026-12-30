@@ -1,5 +1,5 @@
 import { Combobox } from "./Combobox";
-import { money } from "./Companies";
+import { money, rateText } from "./Companies";
 
 /** Debit Note lines on a bill without goods receipt (Sidharth, 2026-12-11, preview
  * service-po/2): goods not kept in stock. Each line claims a lower "Rate" (agreed rate on
@@ -68,7 +68,7 @@ export function BillOnlyLinesTable(props: { lines: BillOnlyLine[]; interstate: b
                   </span>
                 </td>
                 <td className="num nowrap">
-                  {Number(l.billed_qty)} {l.unit_name} × {money(l.rate)}
+                  {Number(l.billed_qty)} {l.unit_name} × {rateText(l.rate)}
                 </td>
                 <td>
                   {l.to_come ? (

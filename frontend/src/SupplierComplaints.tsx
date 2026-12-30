@@ -5,7 +5,7 @@ import { ChangeLog } from "./Audit";
 import { BatchLink } from "./BatchLink";
 import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
-import { longDate, money } from "./Companies";
+import { longDate, money, rateText } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
@@ -590,7 +590,7 @@ function ComplaintForm(props: { companyId: number; title: string; complaint: Com
                             {l && <input className="num" inputMode="decimal" aria-label={`Affected qty of ${b.item_name}`} value={l.qty} onChange={(e) => change(b.invoice_line, { qty: e.target.value })} />}
                           </td>
                           <td>{b.unit_name}</td>
-                          <td className="num">{money(b.rate)}</td>
+                          <td className="num">{rateText(b.rate)}</td>
                           <td className="num">{l ? money(value(l.qty, l.rate)) : ""}</td>
                           <td>{l && <input aria-label={`Problem with ${b.item_name}`} maxLength={300} value={l.problem} onChange={(e) => change(b.invoice_line, { problem: e.target.value })} placeholder="What was wrong" />}</td>
                         </tr>
@@ -1112,7 +1112,7 @@ function ComplaintView({ companyId, id, can }: { companyId: number; id: number; 
                         <td className="num">{l.billed_qty}</td>
                         <td className="num">{l.qty}</td>
                         <td>{l.unit_name}</td>
-                        <td className="num">{money(l.rate)}</td>
+                        <td className="num">{rateText(l.rate)}</td>
                         <td className="num">{money(l.value)}</td>
                         <td>{l.problem}</td>
                       </tr>

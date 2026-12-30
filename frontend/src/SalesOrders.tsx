@@ -12,7 +12,7 @@ import { TermsText } from "./Terms";
 import { useItemSearch } from "./ItemSearch";
 import { usePeopleSearch } from "./SalesPeople";
 import { Combobox } from "./Combobox";
-import { longDate, money } from "./Companies";
+import { longDate, money, rateText } from "./Companies";
 import { announceSaved, closeThisTab, creatable, itemCreatable, useCreated, type Creatable } from "./Create";
 import { useCreditTerms } from "./CreditTerms";
 import { ErrorNote } from "./ErrorNote";
@@ -2081,8 +2081,8 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                         <td className="num">{l.qty}</td>
                         <td>{l.unit_name}</td>
                         <td className="num">
-                          {viewFc ? l.fc_rate : money(l.rate)}
-                          {viewFc && <div className="small">₹{money(l.rate)} at {order.exchange_rate}</div>}
+                          {viewFc ? l.fc_rate : rateText(l.rate)}
+                          {viewFc && <div className="small">₹{rateText(l.rate)} at {order.exchange_rate}</div>}
                           {l.rate_source && <div className={priceExpired(l.rate_source) ? "small rate-from expired" : "small"}>{l.rate_source}</div>}
                         </td>
                         <td className="num">

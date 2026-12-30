@@ -6,7 +6,7 @@ import { DocSide, keptDraft } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
-import { longDate, money } from "./Companies";
+import { longDate, money, rateText } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
@@ -719,7 +719,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
                           <td className="po-item">
                             <ItemLink id={l.item} name={l.item_name} newTab />
                             <span className="small">
-                              {l.item_number && `${l.item_number} · `}HSN {l.hsn} · billed {Number(l.billed_qty)} {l.unit_name} at ₹{money(l.rate)}
+                              {l.item_number && `${l.item_number} · `}HSN {l.hsn} · billed {Number(l.billed_qty)} {l.unit_name} at ₹{rateText(l.rate)}
                             </span>
                           </td>
                           <td className="nowrap">{l.return_number}</td>
@@ -728,7 +728,7 @@ function NoteForm(props: { companyId: number; title: string; note: Note | null; 
                             <input className="num-in" inputMode="decimal" value={l.qty} onChange={(e) => changeLine(i, e.target.value)} aria-label="Debit quantity" />
                           </td>
                           <td>{l.unit_name}</td>
-                          <td className="num">{money(l.rate)}</td>
+                          <td className="num">{rateText(l.rate)}</td>
                           <td className="num">{money(String(calc[i].taxable))}</td>
                           <td className="num">{Number(l.gst_rate)}</td>
                           <td className="num">{money(String(r2(calc[i].c + calc[i].s + calc[i].i)))}</td>
@@ -1026,7 +1026,7 @@ function NoteView({ companyId, id, can }: { companyId: number; id: number; can: 
                         <td className="nowrap">{l.return_number}</td>
                         <td className="num">{Number(l.qty)}</td>
                         <td>{l.unit_name}</td>
-                        <td className="num">{money(l.rate)}</td>
+                        <td className="num">{rateText(l.rate)}</td>
                         <td className="num">{money(l.taxable ?? "0")}</td>
                         <td className="num">{Number(l.gst_rate)}</td>
                         <td className="num">{money(String(r2(num(l.cgst) + num(l.sgst) + num(l.igst))))}</td>

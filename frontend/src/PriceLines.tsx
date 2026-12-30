@@ -5,7 +5,7 @@ import { type Item } from "./Items";
 import { unitLabel, useUnits, type Unit } from "./Units";
 import { useReturns } from "./Refresh";
 import { useItemSearch } from "./ItemSearch";
-import { longDate, money } from "./Companies";
+import { longDate, rateText } from "./Companies";
 
 /** One rate: an item (or, on an item's own page, a customer) in one unit, from a
  * quantity, from a date. Shared by price lists, a customer's Item Prices and an
@@ -371,7 +371,7 @@ function PriceLines(props: Parameters<typeof PriceTable>[0]) {
                       <StatusPill r={r} rows={rows} />
                     </div>
                   </td>
-                  <td className="num">{r.rate ? money(r.rate) : ""}</td>
+                  <td className="num">{r.rate ? rateText(r.rate) : ""}</td>
                   {!readOnly && (
                     <td className="row-edit">
                       <button type="button" className="link" onClick={() => setOpen((o) => new Set(o).add(i))}>

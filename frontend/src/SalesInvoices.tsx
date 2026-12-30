@@ -8,7 +8,7 @@ import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
-import { money } from "./Companies";
+import { money, rateText } from "./Companies";
 import { announceSaved, canAddMasters, closeThisTab, creatable, useCreated } from "./Create";
 import { ErrorNote, SaveErrorPopup } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
@@ -1589,7 +1589,7 @@ function InvoiceView({ companyId, id, session }: { companyId: number; id: number
                       </td>
                       <td className="num">{l.qty}</td>
                       <td>{l.unit_name}</td>
-                      <td className="num">{money(l.rate)}</td>
+                      <td className="num">{rateText(l.rate)}</td>
                       <td className="num">
                         {money(l.taxable)}
                         {Number(l.discount) > 0 && <div className="small">less {l.discount_pct}%</div>}

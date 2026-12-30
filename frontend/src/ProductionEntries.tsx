@@ -6,7 +6,7 @@ import { ChangeLog } from "./Audit";
 import { Field, Fields, FieldTicks, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { usePeopleSearch } from "./SalesPeople";
-import { money } from "./Companies";
+import { money, rateText } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
@@ -724,7 +724,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                         <td className="num">{u.qty}</td>
                         <td>{u.unit_name}</td>
                         {mayEdit && <td className="num">{Number(u.left) < 0 ? <b className="error">{u.left}</b> : u.left}</td>}
-                        <td className="num">{u.customer_goods ? "Qty only" : money(u.rate)}</td>
+                        <td className="num">{u.customer_goods ? "Qty only" : rateText(u.rate)}</td>
                         <td className="num">{u.customer_goods ? "" : money(u.cost)}</td>
                       </tr>
                     ))}
@@ -748,7 +748,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                   {now && (
                     <p className="small">
                       From the BOM, for {plain(made)} {unit}:{" "}
-                      {now.byproducts.map((b) => `${b.item_name} ${plain(Number(b.per_unit) * made)} ${b.unit_name} at ₹${money(b.rate)}`).join("; ")}
+                      {now.byproducts.map((b) => `${b.item_name} ${plain(Number(b.per_unit) * made)} ${b.unit_name} at ₹${rateText(b.rate)}`).join("; ")}
                     </p>
                   )}
                   {putRows(bps, setBps, true)}
@@ -787,7 +787,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                       <td className="num">{Number(m.difference) > 0 ? `+${m.difference}` : m.difference}</td>
                       <td>{m.unit_name}</td>
                       <td>{m.said && <span className={m.said === "Gain" ? "pill on" : "pill warn"}>{m.said}</span>}</td>
-                      <td className="num">{m.customer_goods ? "Qty only" : money(m.rate)}</td>
+                      <td className="num">{m.customer_goods ? "Qty only" : rateText(m.rate)}</td>
                       <td className="num">{m.customer_goods ? "" : signed(m.value)}</td>
                     </tr>
                   ))}

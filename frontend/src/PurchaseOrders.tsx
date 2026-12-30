@@ -12,7 +12,7 @@ import { CountryPicker } from "./Pin";
 import { useItemSearch } from "./ItemSearch";
 import { usePeopleSearch } from "./SalesPeople";
 import { Combobox } from "./Combobox";
-import { longDate, money } from "./Companies";
+import { longDate, money, rateText } from "./Companies";
 import { announceSaved, closeThisTab, creatable, itemCreatable, openCreate, useCreated, type Creatable } from "./Create";
 import { useCreditTerms, type CreditTerm } from "./CreditTerms";
 import { ErrorNote } from "./ErrorNote";
@@ -2549,7 +2549,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                       <td>{l.hsn}</td>
                       <td className="num">{l.qty}</td>
                       <td>{l.unit_name}</td>
-                      <td className="num">{money(l.rate)}</td>
+                      <td className="num">{rateText(l.rate)}</td>
                       <td className="num">{l.discount_pct === "0" ? "" : l.discount_pct}</td>
                       <td className="num">{money(l.taxable)}</td>
                       <td className="num">{l.gst_rate}</td>
@@ -2579,7 +2579,7 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
                       <td>{a.hsn}</td>
                       <td className="num">{a.qty}</td>
                       <td>{a.unit_name}</td>
-                      <td className="num">{money(a.rate)}</td>
+                      <td className="num">{rateText(a.rate)}</td>
                       <td />
                       <td className="num">{money(a.taxable)}</td>
                       <td className="num">{a.gst_rate}</td>

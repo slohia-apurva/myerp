@@ -7,7 +7,7 @@ import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
-import { money } from "./Companies";
+import { money, rateText } from "./Companies";
 import { announceSaved, closeThisTab, itemCreatable, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
@@ -764,7 +764,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                         <td>{packed(l)}</td>
                         <td className="num">{l.qty}</td>
                         <td>{l.unit_name}</td>
-                        <td className="num">{l.customer_name ? "" : money(l.rate)}</td>
+                        <td className="num">{l.customer_name ? "" : rateText(l.rate)}</td>
                         <td className="num">{l.customer_name ? "" : money(l.amount)}</td>
                       </tr>
                     ))}

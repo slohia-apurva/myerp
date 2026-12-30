@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { api, API_ROOT } from "./api";
 import { ErrorNote } from "./ErrorNote";
+import { rateText } from "./Companies";
 
 type Reply = { kind: string; name: string; at: string; dispatch_date: string | null; comment: string };
 type Page = {
@@ -135,7 +136,7 @@ export function SupplierReplyPage({ token }: { token: string }) {
                   <td className="num nowrap">
                     {l.qty} {l.unit_name}
                   </td>
-                  <td className="num rate">{money(l.rate)}</td>
+                  <td className="num rate">{rateText(l.rate)}</td>
                   <td className="num">{money(l.taxable)}</td>
                 </tr>
               ))}

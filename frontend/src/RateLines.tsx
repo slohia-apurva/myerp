@@ -1,4 +1,4 @@
-import { money } from "./Companies";
+import { money, rateText } from "./Companies";
 
 /** The lines of a rate change on a bill already entered (Sidharth, 2026-11-16, previews 78/79):
  * a Debit Note "Rate charged higher" (way "down") or a Supplementary Bill (way "up"). Each line
@@ -116,7 +116,7 @@ export function RateLinesTable(props: {
                   </span>
                 </td>
                 <td className="num">{Number(l.billed_qty)}</td>
-                <td className="num">{money(l.rate)}</td>
+                <td className="num">{rateText(l.rate)}</td>
                 <td className="num">
                   {percent ? (
                     onChange ? (

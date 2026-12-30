@@ -7,7 +7,7 @@ import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
 import { useItemSearch } from "./ItemSearch";
-import { money } from "./Companies";
+import { money, rateText } from "./Companies";
 import { announceSaved, closeThisTab, itemCreatable, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
@@ -910,7 +910,7 @@ function EntryView({ companyId, id, session }: { companyId: number; id: number; 
                             <td>{n === 0 ? sh ? <span className="error">Shortage</span> : "Gain" : ""}</td>
                             <td className={sh ? "num error" : "num"}>{sh ? `−${q3(b.qty)}` : q3(b.qty)}</td>
                             <td>{l.unit_name}</td>
-                            <td className="num">{money(b.rate)}</td>
+                            <td className="num">{rateText(b.rate)}</td>
                             <td className={sh ? "num error" : "num"}>{sh ? `−${money(b.amount)}` : money(b.amount)}</td>
                           </tr>
                         );
