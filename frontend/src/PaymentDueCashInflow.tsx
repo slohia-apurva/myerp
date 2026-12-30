@@ -128,6 +128,14 @@ function LineRows({ companyId, url, columns, weeks }: { companyId: number; url: 
   );
 }
 
+/** A week's first day under its bar ("30 Dec–5 Jan" → "30 Dec", "6–12 Jan" →
+ * "6 Jan"), so 14 labels fit side by side; the whole week shows on hover. */
+function weekStart(label: string): string {
+  const [from, to] = label.split("–");
+  if (to === undefined || /[A-Za-z]/.test(from)) return from;
+  return `${from} ${to.split(" ").pop()}`;
+}
+
 /** Money coming in by week: one bar per kind. */
 function WeekBars({ chart }: { chart: Summary["chart"] }) {
   const W = 640;
@@ -159,7 +167,8 @@ function WeekBars({ chart }: { chart: Summary["chart"] }) {
                 </rect>
               ))}
               <text x={left + slot * i + slot / 2} y={pad + H + 16} fontSize="10.5" textAnchor="middle" fill="#3e4c59">
-                {c.label}
+                <title>{c.label}</title>
+                {weekStart(c.label)}
               </text>
             </g>
           );
