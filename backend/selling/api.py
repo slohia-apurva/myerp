@@ -386,7 +386,7 @@ def _planned(o: SalesOrder, lines: list[dict]) -> tuple[list[dict], list[dict], 
     """The draft purchase orders and stock transfers Submit (or "Purchase Orders
     for Shortages") made for this order, its shortage notes, and on each stock
     line its Expected (in the line's unit) and what covers a shortage."""
-    pos = list(o.purchase_orders.select_related("supplier").prefetch_related("lines"))
+    pos = list(o.purchase_orders.select_related("supplier").prefetch_related("lines__item"))
     by_item = {}
     for po in pos:
         if po.status == "cancelled":
@@ -459,6 +459,13 @@ def _planned(o: SalesOrder, lines: list[dict]) -> tuple[list[dict], list[dict], 
             "status_label": po.get_status_display(),
             "supplier_name": po.supplier.name,
             "expected_date": po.expected_date,
+            # Lines at rate 0 on a draft (no supplier price): it cannot be
+            # submitted until the rate is put in (Sidharth, 2026-12-30).
+            "no_rate": (
+                [ln.item.name for ln in po.lines.all() if ln.rate == 0]
+                if po.status == "draft"
+                else []
+            ),
         }
         for po in pos
     ]

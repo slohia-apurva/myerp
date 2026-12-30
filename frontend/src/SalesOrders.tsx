@@ -221,7 +221,16 @@ type SalesOrder = {
   pick_lists?: PickBrief[];
   delivery_notes?: { id: number; number: string; status: string; status_label: string }[];
   /** Draft purchase orders made for its shortages (Sidharth, 2026-11-21). */
-  purchase_orders?: { id: number; number: string; status: string; status_label: string; supplier_name: string; expected_date: string | null }[];
+  purchase_orders?: {
+    id: number;
+    number: string;
+    status: string;
+    status_label: string;
+    supplier_name: string;
+    expected_date: string | null;
+    /** Items at rate 0 on this draft (no supplier price); it cannot be submitted so (2026-12-30). */
+    no_rate?: string[];
+  }[];
   shortages?: Shortage[];
   /** Draft stock transfers made for its shortages (Sidharth, 2026-11-22, preview 9b). */
   stock_transfers?: { id: number; number: string; status: string; status_label: string; from_branch_name: string; expected_date: string | null }[];
@@ -1932,6 +1941,23 @@ function OrderView({ companyId, id, session }: { companyId: number; id: number; 
               </button>
             </div>
           )}
+          {pos
+            .filter((p) => (p.no_rate ?? []).length > 0)
+            .map((p) => (
+              <div key={`no-rate-${p.id}`} className="use-note pick-note no-rate-note">
+                <span>
+                  <b>Rate Missing on Purchase Order</b>
+                  <span className="waiting-sub">
+                    The draft order to {p.supplier_name} has no rate for {(p.no_rate ?? []).join(", ")}. It cannot be
+                    submitted until the rate is put in, or the supplier's price is set for{" "}
+                    {(p.no_rate ?? []).length === 1 ? "it" : "them"}.
+                  </span>
+                </span>
+                <button type="button" className="link" onClick={() => openTab(poHref(p.id))}>
+                  Open Purchase Order
+                </button>
+              </div>
+            ))}
           {!draft && order.status !== "cancelled" && shortages.length > 0 && (
             <ShortageTable shortages={shortages} poHref={poHref} moHref={moHref} mrHref={mrHref} stHref={stHref} />
           )}

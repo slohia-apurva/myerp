@@ -754,6 +754,9 @@ def _save_order(o: PurchaseOrder, data: dict) -> None:
             problems.append(f"{unit_row.unit} is counted in whole numbers.")
         if line["rate"] < 0:
             problems.append("The rate cannot be below zero.")
+        elif line["rate"] == 0 and o.pk and o.status != PurchaseOrder.DRAFT:
+            # A submitted order never holds a line at rate 0 (Sidharth, 2026-12-30).
+            problems.append("Put in the rate; an order cannot be submitted at rate 0.")
         if not 0 <= line["discount_pct"] <= 100:
             problems.append("The discount is between 0 and 100%.")
         source = TYPED
@@ -1003,6 +1006,25 @@ def _charges(
     return out
 
 
+def refuse_zero_rates(o: PurchaseOrder) -> None:
+    """Stop a Submit while any line's rate is 0 (Sidharth, 2026-12-30): a draft
+    made by a sales order for an item with no supplier price comes in at 0, and
+    must not reach the supplier so. "Line n: …" gives the popup "Go to line"."""
+    problems = [
+        f"Line {n}: {ln.item.name} has no rate. Put in the rate, or set the supplier's "
+        "price for it and pick the item again."
+        for n, ln in enumerate(o.lines.select_related("item").order_by("position"), start=1)
+        if ln.rate == 0
+    ]
+    problems += [
+        f"Fixed asset line {n}: {ln.description or 'the asset'} has no rate. Put in the rate."
+        for n, ln in enumerate(o.asset_lines.order_by("position"), start=1)
+        if ln.rate == 0
+    ]
+    if problems:
+        raise ValidationError({"lines": problems})
+
+
 def _submit(o: PurchaseOrder, user) -> None:
     if not user.can(SUBMIT):
         raise PermissionDenied("Your role may save drafts but not submit them.")
@@ -1019,6 +1041,7 @@ def _submit(o: PurchaseOrder, user) -> None:
         o.supplier.party, o.lines.select_related("item", "unit").order_by("position"),
         o.order_date, PriceList.BUYING, o.supplier,
     )  # fmt: skip
+    refuse_zero_rates(o)
     fiscal.assert_open(o.company, o.order_date)
     if o.insured_by == PurchaseOrder.US and o.insurance_policy is None:
         raise ValidationError({"insurance_policy": ["Pick the policy the goods travel under."]})

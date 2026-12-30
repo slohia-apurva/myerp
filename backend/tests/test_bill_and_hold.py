@@ -345,3 +345,23 @@ def test_sale_and_ca_stock_items_make_the_order_bill_and_hold(owner, held):  # n
     assert "on a separate order: it is held for the customer, not sent" in str(
         mixed.json()["lines"]
     )
+
+
+def test_a_po_line_with_no_rate_warns_on_the_order_and_stops_submit(owner, held):  # noqa: F811
+    """Sidharth, 2026-12-30: a draft PO made for an item with no supplier price
+    comes in at rate 0; the sales order says so and the PO cannot be submitted."""
+    w = held
+    lines = [{"item": w["tea"], "unit": w["case"], "qty": "10", "rate": "2280"}]
+    so = call(owner, "post", url(w), order(w, lines=lines, submit=True)).json()
+    [po] = so["purchase_orders"]
+    assert po["no_rate"] == []
+    with use_tenant(w["tenant"]):
+        PurchaseOrder.objects.get(pk=po["id"]).lines.update(rate=0)
+    seen = call(owner, "get", f"sales-orders/{so['id']}/").json()
+    assert seen["purchase_orders"][0]["no_rate"] == ["Green Tea 100 g"]
+    stopped = call(owner, "post", f"purchase-orders/{po['id']}/submit/")
+    assert stopped.status_code == 400
+    assert stopped.json()["lines"] == [
+        "Line 1: Green Tea 100 g has no rate. Put in the rate, or set the supplier's price for it "
+        "and pick the item again."
+    ]

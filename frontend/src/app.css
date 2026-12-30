@@ -4593,7 +4593,8 @@ table.pick .col-search input {
   margin-bottom: 10px;
 }
 /* Sales Order: Waiting for Stock band + Shortages Planned on Submit table (Sidharth 2026-12-19). */
-.waiting-note b {
+.waiting-note b,
+.no-rate-note b {
   display: block;
   font-size: 15px;
 }
