@@ -129,6 +129,14 @@ def credit_note(customer: Ledger, total: Decimal) -> str:
 # Reading --------------------------------------------------------------------------
 
 
+def customer_codes(party_id: int) -> dict[int, str]:
+    """The customer's own code for each item, from the item master's Customer
+    Names: printed under the line's description on sales prints."""
+    return dict(
+        PartyItemName.objects.filter(party=party_id).exclude(code="").values_list("item_id", "code")
+    )
+
+
 def despatch_label(o: SalesOrder) -> str:
     """ "Sankrail-2 › Finished Goods", or the branch alone."""
     return f"{o.branch.name} › {o.area.name}" if o.area_id else o.branch.name
@@ -325,11 +333,7 @@ def _order_out(o: SalesOrder, lines: bool = True) -> dict:
     if lines:
         held = stock.on_hand([ln.item_id for ln in o.lines.all()], o.branch, o.area)
         data["lines"] = [_line_out(ln, held) for ln in o.lines.all()]
-        codes = dict(
-            PartyItemName.objects.filter(party=o.customer.party_id)
-            .exclude(code="")
-            .values_list("item_id", "code")
-        )
+        codes = customer_codes(o.customer.party_id)
         for row in data["lines"]:
             row["customer_code"] = codes.get(row["item"], "")
         data["charges"] = [_charge_out(c) for c in o.charges.all()]

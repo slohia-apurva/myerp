@@ -365,3 +365,49 @@ def test_a_po_line_with_no_rate_warns_on_the_order_and_stops_submit(owner, held)
         "Line 1: Green Tea 100 g has no rate. Put in the rate, or set the supplier's price for it "
         "and pick the item again."
     ]
+
+
+def test_sales_prints_show_name_code_and_sales_description(owner, held):  # noqa: F811
+    """Sidharth, 2026-12-30: a sales print line reads as the item master has it,
+    name and code, then the Sales Description, then the customer's own item code
+    (Customer Names); the Bill and Hold "Customer Item …" line stays on our
+    purchase papers only."""
+    import os
+
+    from buying.po_pdf import order_pdf
+    from core.models import PartyItemName
+    from selling import customer_mail, delivery
+    from selling import invoices as inv_api
+
+    w = held
+    with use_tenant(w["tenant"]):
+        Item.objects.filter(pk=w["tea"]).update(sales_description="Packed in 50 GSM paper")
+        PartyItemName.objects.create(item_id=w["tea"], party_id=w["party"], code="OHF-GT-10")
+    lines = [{"item": w["tea"], "unit": w["case"], "qty": "10", "rate": "2280"}]
+    so = call(owner, "post", url(w), order(w, lines=lines, submit=True)).json()
+    [po] = so["purchase_orders"]
+    call(owner, "post", f"purchase-orders/{po['id']}/submit/")
+    [done] = receive_po(owner, w, po["id"])["bill_and_hold"]
+    with use_tenant(w["tenant"]):
+        from selling.models import SalesOrder
+
+        data = customer_mail.print_data(SalesOrder.objects.get(pk=so["id"]))
+        [line] = data["lines"]
+        assert "held_as" not in line and line["description"] == "Packed in 50 GSM paper"
+        assert line["customer_code"] == "OHF-GT-10"
+        if out := os.environ.get("MYERP_PREVIEW_PDF"):
+            with open(out, "wb") as f:
+                f.write(order_pdf(data))
+        [line] = inv_api.print_data(SalesInvoice.objects.get(pk=done["invoice"]))["lines"]
+        assert "held_as" not in line and line["customer_code"] == "OHF-GT-10"
+        assert line["description"].startswith("Packed in 50 GSM paper")
+        note = delivery.note_out(DeliveryNote.objects.get(pk=done["delivery_note"]))
+        [line] = note["lines"]
+        cell = delivery._item_cell({**line, "customer_code": "OHF-GT-10"})
+        assert cell == (
+            f"{line['item_name']} · {line['item_number']}\nPacked in 50 GSM paper\n"
+            "Your Item Code OHF-GT-10"
+        )
+        pdf = delivery.note_pdf(DeliveryNote.objects.get(pk=done["delivery_note"]))
+        assert pdf.content[:4] == b"%PDF"
+        assert "Customer Item" not in cell

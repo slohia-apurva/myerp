@@ -45,7 +45,7 @@ from posting import api as posting_api
 from posting.models import StockLot
 from posting.service import GLLine, StockLine, Voucher
 from selling import discount, export_licences, job_work_eway, pallets, picking, stock
-from selling.api import _company, _split, order_status
+from selling.api import _company, _split, customer_codes, order_status
 from selling.models import (
     DeliveryNote,
     DeliveryNoteBin,
@@ -113,9 +113,14 @@ def _bin_out(b: DeliveryNoteBin, factor: Decimal) -> dict:
 
 
 def _item_cell(ln: dict) -> str:
-    """The item on the challan, with the customer's own item code for Bill and Hold."""
-    name = ln.get("goods_name") or ln["item_name"]
-    return f"{name} · {ln['held_as']}" if ln.get("held_as") else name
+    """The item on the challan as the item master has it (Sidharth, 2026-12-30):
+    name and code, then the order line's Sales Description, then the customer's
+    own item code, each on its own line. A job-work line names the goods instead."""
+    if ln.get("goods_name"):
+        return ln["goods_name"]
+    name = f"{ln['item_name']} · {ln['item_number']}" if ln.get("item_number") else ln["item_name"]
+    code = ln.get("customer_code") and f"Your Item Code {ln['customer_code']}"
+    return "\n".join(x for x in [name, (ln.get("description") or "").strip(), code] if x)
 
 
 def _line_out(ln: DeliveryNoteLine, note: DeliveryNote) -> dict:
@@ -131,6 +136,7 @@ def _line_out(ln: DeliveryNoteLine, note: DeliveryNote) -> dict:
         "item_name": ln.item.name,
         "item_number": ln.item.item_number,
         "held_as": held_as(ln.item),
+        "description": ol.description,
         # "Not Sent": an item kept out of stock (a printing cylinder left with the
         # printer), billed but never picked or sent (Sidharth, 2026-12-10).
         "not_sent": not ln.item.maintain_stock,
@@ -1202,6 +1208,9 @@ def note_pdf(n: DeliveryNote, layout: str = "challan"):
     from core import printout
 
     data = _fresh(n)
+    codes = customer_codes(n.customer.party_id)
+    for ln in data["lines"]:
+        ln["customer_code"] = codes.get(ln["item"], "")
     packing = layout == "packing"
     ship = data["ship_address"] or {}
     transport = " · ".join(

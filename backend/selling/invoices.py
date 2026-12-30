@@ -2050,7 +2050,7 @@ def print_data(inv: SalesInvoice) -> dict:
     """The invoice in the shape of the sales order print (buying.po_pdf)."""
     from core.models import TermsSet
     from core.terms import terms_for
-    from selling.api import _addresses_out, ship_place
+    from selling.api import _addresses_out, customer_codes, ship_place
     from selling.export_licences import is_export
 
     data = _fresh(inv)
@@ -2102,6 +2102,13 @@ def print_data(inv: SalesInvoice) -> dict:
     ]
     data["meta_inline"], data["meta_wide"], data["payment_beside"] = True, ("IRN",), True
     data["lines"] = _print_lines(data["lines"], inv)
+    # Name and code, then the Sales Description, then the customer's own item
+    # code: no Bill and Hold "Customer Item …" line on the customer's invoice
+    # (Sidharth, 2026-12-30).
+    codes = customer_codes(inv.customer.party_id)
+    for ln in data["lines"]:
+        ln.pop("held_as", None)
+        ln["customer_code"] = codes.get(ln["item"], "")
     # Advances against the invoice's sales orders, adjusted on Submit
     # (order_advances.py): the customer pays only what is left.
     to_pay = inv.total
