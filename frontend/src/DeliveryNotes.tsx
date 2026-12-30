@@ -9,7 +9,7 @@ import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { PageHeader, Section } from "./Brand";
 import { Combobox } from "./Combobox";
-import { money } from "./Companies";
+import { money, rateText } from "./Companies";
 import { announceSaved, canAddMasters, closeThisTab, creatable, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
@@ -763,7 +763,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                         <td className="num">{l.picked}</td>
                         <td className="num">{over ? <b className="error">{plain(sent)}</b> : <b>{plain(sent)}</b>}</td>
                         <td>{l.unit_name}</td>
-                        <td className="num">{money(l.rate)}</td>
+                        <td className="num">{rateText(l.rate)}</td>
                         <td className="num">{money(taxableOf(l))}</td>
                         {submitted && <td className="num">{money(l.cost)}</td>}
                         <td className="nowrap">

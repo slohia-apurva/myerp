@@ -400,6 +400,12 @@ export const money = (v: string | number) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+// Rates keep their decimals (up to 6, as stored), at least 2: 0.435 stays 0.435, 12.5 shows 12.50.
+export const rateText = (v: string | number) =>
+  Number(v).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
+  });
 export const longDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", {
     day: "numeric",

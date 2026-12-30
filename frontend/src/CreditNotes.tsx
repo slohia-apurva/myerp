@@ -7,7 +7,7 @@ import { DocSide } from "./Attachments";
 import { ChangeLog } from "./Audit";
 import { Field, Fields, FieldTicks, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
-import { money } from "./Companies";
+import { money, rateText } from "./Companies";
 import { announceSaved, closeThisTab, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
@@ -673,7 +673,7 @@ function NoteView({ companyId, id, session }: { companyId: number; id: number; s
                             )}
                           </td>
                         )}
-                        {isRate && <td className="num">{money(x.rate)}</td>}
+                        {isRate && <td className="num">{rateText(x.rate)}</td>}
                         <td className="num">{money(x.taxable)}</td>
                         <td className="num">{l.gst_rate}</td>
                         <td className="num">{money(x.tax)}</td>

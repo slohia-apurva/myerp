@@ -4,7 +4,7 @@ import { DocSide } from "./Attachments";
 import { PageHeader } from "./Brand";
 import { BatchLink } from "./BatchLink";
 import { Combobox } from "./Combobox";
-import { longDate, money } from "./Companies";
+import { longDate, money, rateText } from "./Companies";
 import { closeThisTab } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
@@ -305,7 +305,7 @@ function EntryView({ companyId, id }: { companyId: number; id: number }) {
                       </td>
                       <td className="num">{qty(x.qty)}</td>
                       <td>{x.unit}</td>
-                      <td className="num">{money(x.rate)}</td>
+                      <td className="num">{rateText(x.rate)}</td>
                       <td className="num">{money(x.amount)}</td>
                       {tax && <td className="num">{amount(x.tax_amount)}</td>}
                     </tr>

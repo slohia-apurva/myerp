@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { BatchLink } from "./BatchLink";
-import { money } from "./Companies";
+import { money, rateText } from "./Companies";
 import { Fold } from "./Master";
 
 type Row = {
@@ -197,7 +197,7 @@ function Moves({ data }: { data: Data }) {
                 <td>{r.unit}</td>
                 {r.valued ? (
                   <>
-                    <td className="num">{money(r.rate)}</td>
+                    <td className="num">{rateText(r.rate)}</td>
                     <td className="num">{money(r.value)}</td>
                   </>
                 ) : (

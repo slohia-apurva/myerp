@@ -12,7 +12,7 @@ import { BillCheckBox, BillCheckPopup, billCheckOf, CHALLAN_WORDS } from "./Bill
 import { ChangeLog } from "./Audit";
 import { Field, Fields, PageHeader } from "./Brand";
 import { Combobox } from "./Combobox";
-import { longDate, money } from "./Companies";
+import { longDate, money, rateText } from "./Companies";
 import { announceSaved, canAddMasters, closeThisTab, creatable, useCreated } from "./Create";
 import { ErrorNote } from "./ErrorNote";
 import { ActionsMenu, usePrintMenu } from "./Exchange";
@@ -1713,7 +1713,7 @@ function ReceiptView({ companyId, id }: { companyId: number; id: number }) {
                       <td className="po-item">
                         <ItemLink id={l.item} name={l.item_name} /> <span className="small-inline">{l.item_number}</span>
                         <span className="small">
-                          {`${l.order_number} line ${l.order_position} · Rate ${sym}${money(l.rate)}`}
+                          {`${l.order_number} line ${l.order_position} · Rate ${sym}${rateText(l.rate)}`}
                           {Number(l.charges_value) ? ` · charges ₹${money(l.charges_value)}` : ""}
                         </span>
                       </td>
