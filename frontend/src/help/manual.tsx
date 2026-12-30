@@ -6373,7 +6373,11 @@ export const MANUAL: Chapter[] = [
             it has any items. Click "Close" to leave it for later; open it again
             from the list ("Edit") to finish it. Click "Submit" to give the
             order its number and send it; an order needs at least one item to be
-            submitted. After "Submit" the page stays open on the submitted
+            submitted, and every line needs a rate. A line at rate 0 (for
+            example on a draft a sales order made for an item with no supplier
+            price) stops "Submit" with a popup naming the line, with "Go to
+            line": put in the rate, or set the supplier's price and pick the
+            item again. After "Submit" the page stays open on the submitted
             order, saying "Submitted as …" with the time; "Close" closes it.
           </li>
         </ol>
@@ -9730,7 +9734,10 @@ export const MANUAL: Chapter[] = [
           "↳", one step in per level, and an item where nothing could be made
           gets a red line saying what to set. An order that waits shows a short
           "Waiting for Stock" band with how many items are in stock now; the box "Purchase Orders" counts the drafts made for the
-          order. In "Items", "Expected" shows what the branch will have once its
+          order. When a draft purchase order has an item with no rate (the
+          supplier has no price set for it), a "Rate Missing on Purchase
+          Order" band names the supplier and the items, with "Open Purchase
+          Order"; that order cannot be submitted until the rate is put in. In "Items", "Expected" shows what the branch will have once its
           orders go out and come in, and "Covered By" shows the draft purchase
           order or "Draft ST" (the stock transfer), "Draft MO" for an item the
           branch manufactures, or "In stock". An item the branch makes gets a

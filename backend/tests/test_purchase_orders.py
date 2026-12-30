@@ -334,6 +334,31 @@ def test_an_expired_supplier_price_gives_rate_0_and_stops_submit(buyer, world, a
     assert stopped.json()["existing"]["kind"] == "ledger"
 
 
+def test_a_line_at_rate_0_saves_as_a_draft_but_stops_submit(buyer, world):
+    """Sidharth, 2026-12-30: an order never goes to the supplier at rate 0."""
+    url = f"companies/{world['company']}/purchase-orders/"
+    tea = {"item": world["tea"], "unit": world["kg"], "qty": "500", "rate": "180"}
+    box = {"item": world["box"], "unit": world["pack"], "qty": "33", "rate": "0"}
+    made = call(buyer, "post", url, order(world, lines=[tea, box]))
+    assert made.status_code == 201, made.json()
+    stopped = call(buyer, "post", f"purchase-orders/{made.json()['id']}/submit/")
+    assert stopped.status_code == 400
+    assert stopped.json()["lines"] == [
+        "Line 2: Tea Box has no rate. Put in the rate, or set the supplier's price for it "
+        "and pick the item again."
+    ]
+    box["rate"] = "12"
+    sent = call(buyer, "post", url, order(world, lines=[tea, box], submit=True))
+    assert sent.status_code == 201, sent.json()
+    # Edited after Submit, a line still cannot drop to 0.
+    po = sent.json()
+    lines = [{**tea, "id": po["lines"][0]["id"]}, {**box, "id": po["lines"][1]["id"], "rate": "0"}]
+    body = order(world, lines=lines, reason="Supplier can send more")
+    edited = call(buyer, "patch", f"purchase-orders/{po['id']}/", body)
+    assert edited.status_code == 400
+    assert "Line 2: Put in the rate" in edited.json()["lines"][0]
+
+
 def test_the_form_gets_suppliers_branches_and_items(buyer, world):
     setup = call(buyer, "get", f"companies/{world['company']}/purchase-orders/setup/").json()
     assert {s["name"] for s in setup["suppliers"]} == {
