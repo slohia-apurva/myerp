@@ -2728,9 +2728,19 @@ table thead tr.col-search-none > th {
     flex-direction: column;
     gap: 10px;
   }
+  /* The right column stays in view under the green band and scrolls by itself, apart
+     from the form (Sidharth, 2026-12-30, preview mockups/independent-scroll/1). */
   .doc-page > .doc-side {
     grid-column: 2;
     grid-row: 1 / span 20;
+    position: sticky;
+    top: calc(var(--stick-top, 0px) + 12px);
+    max-height: calc(100 * var(--vh, 1vh) - var(--stick-top, 0px) - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .doc-page > .doc-side > * {
+    flex: none;
   }
   /* Narrower form beside the files: line headings may wrap so the lines still fit. */
   .doc-page:has(> .doc-side) .side-main table th {
