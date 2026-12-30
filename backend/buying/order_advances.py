@@ -725,6 +725,31 @@ def bill_text(inv: PurchaseInvoice) -> list[tuple[str, Decimal]]:
     ]
 
 
+def left_on_orders(company, as_on: datetime.date) -> list[tuple]:
+    """(advance id, advance number, order id, rupees left) for each tag on an
+    open order by `as_on`: what the order's bills have still to adjust. Payment
+    Due and Cash Outflow takes it off that order (2026-12-30)."""
+    tags = list(
+        PaymentOrder.objects.filter(
+            payment__company=company,
+            payment__status=Payment.SUBMITTED,
+            payment__pay_date__lte=as_on,
+        )
+        .exclude(order__status__in=RELEASED)
+        .values_list("payment_id", "payment__number", "order_id", "amount")
+    )
+    used: dict[tuple, Decimal] = defaultdict(lambda: ZERO)
+    for adv, oid, amount in _uses(
+        advance_id__in={t[0] for t in tags}, invoice__posting_date__lte=as_on
+    ).values_list("advance_id", "order_id", "advance_amount"):
+        used[(adv, oid)] += amount or ZERO
+    return [
+        (adv, number, oid, amount - used[(adv, oid)])
+        for adv, number, oid, amount in tags
+        if amount - used[(adv, oid)] > 0
+    ]
+
+
 def order_numbers(payment_ids: list[int]) -> dict[int, list[str]]:
     """The orders each advance is against (Accounts Payable's note)."""
     out: dict[int, list[str]] = defaultdict(list)

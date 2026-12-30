@@ -12085,6 +12085,14 @@ export const MANUAL: Chapter[] = [
             next month (30 April for March).
           </li>
           <li>
+            Advances already paid come off. An advance against a purchase
+            order comes off that order: first goods received but not billed,
+            then what is still to come (its advance part first). A plain "On
+            Account" advance comes off the supplier's bills, then receipts,
+            then orders. The line says "less advance" with the payment number
+            and amount, and a line the advance covers in full is left out.
+          </li>
+          <li>
             An MSME supplier (one with an "MSME / Udyam registration" in its
             documents) must be paid within 45 days of the goods, so its dates
             never fall later than that; "MSME Past 45 Days" shows its bills
@@ -12470,6 +12478,14 @@ export const MANUAL: Chapter[] = [
             the credit days after "Delivery By"; untick "Include Open Orders" to
             leave them out). An estimate whose date has passed falls in the first
             week.
+          </li>
+          <li>
+            Advances already received come off. An advance against a sales
+            order comes off that order: first its goods delivered but not
+            billed, then what is still to send. A plain "On Account" advance
+            comes off the customer's invoices due, then deliveries, then
+            orders. The line says "less advance" with the receipt number and
+            amount, and a line the advance covers in full is left out.
           </li>
           <li>
             The boxes at the top give "Overdue ₹", "Due This Week ₹", "Next 4

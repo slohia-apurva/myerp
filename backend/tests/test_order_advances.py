@@ -238,3 +238,26 @@ def test_a_fully_billed_order_takes_no_advance(ready, owner, buyer, accountant, 
     assert form["orders"] == []
     no = _pay(owner, g, [], orders=[{"order": g["po"], "amount": "1000.00"}])
     assert no.status_code == 400 and "fully billed" in str(no.json())
+
+
+def test_cash_outflow_takes_off_advances_already_paid(ready, owner, buyer):
+    """Sidharth 2026-12-30: advances already paid no longer show as still to pay
+    on Payment Due and Cash Outflow."""
+    g = ready
+
+    def lines():
+        got = call(buyer, "get", f"companies/{g['company']}/payment-due-cash-outflow/?all=1")
+        assert got.status_code == 200, got.json()
+        return [x for x in got.json()["results"] if x["kind"] != "tds"]
+
+    [x] = lines()
+    assert (x["kind"], x["amount"]) == ("unbilled", "158208.00")
+    adv = _pay(owner, g, [], submit=True, orders=[{"order": g["po"], "amount": "50000.00"}])
+    assert adv.status_code == 201, adv.json()
+    [x] = lines()
+    assert x["amount"] == "108208.00"
+    assert "less advance" in x["how"] and adv.json()["number"] in x["how"]
+    # A plain On Account advance for the rest leaves nothing to pay.
+    free = _pay(owner, g, [], submit=True, on_account="108208.00")
+    assert free.status_code == 201, free.json()
+    assert lines() == []

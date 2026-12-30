@@ -19,6 +19,10 @@ What the company must pay suppliers and the government, week by week from a day
 An MSME supplier (an active "MSME / Udyam registration" in its documents) must be
 paid within 45 days of the goods, so its dates never fall later than that.
 
+Advances already paid come off (2026-12-30, take_advances): one against a
+purchase order off that order's unbilled receipts, then its open lines; a plain
+On Account one off the supplier's bills, then receipts, then orders.
+
 Bills and TDS whose date has passed are "Overdue"; an estimate whose date has
 passed falls in the first week. Lines due after the weeks asked for are "Later".
 Cash and Bank is the balance of the company's cash and bank ledgers on the day;
@@ -170,8 +174,65 @@ def _line(**kw) -> dict:
     return kw
 
 
-def _bill_lines(company, start, branch, supplier, group, msme) -> list[dict]:
+def take_advances(
+    lines: list[dict], tagged: list[tuple], free: dict, bill_kind: str, party_key: str
+) -> list[dict]:
+    """Money already paid in advance comes off what is still to pay (Sidharth,
+    2026-12-30: an order whose advance came in still showed in full).
+
+    `tagged`: (advance id, number, order id, rupees left) of advances against
+    orders (order_advances.left_on_orders); each comes off its own order's
+    lines: goods in but not billed first, then still on order, earliest first.
+    `free`: {party ledger id: [(number, rupees)]} of plain On Account advances;
+    they come off that party's lines: bills first, then not billed, then
+    orders, earliest first. Lines brought to nothing are left out."""
+
+    def off(pool: list[dict], number: str, amount: Decimal) -> None:
+        for x in pool:
+            if amount <= 0:
+                return
+            take = min(x["amount"], amount)
+            if take <= 0:
+                continue
+            x["amount"] -= take
+            amount -= take
+            x["how"] += f" · less advance {number} {printout.indian(_money(take))}"
+
+    rank = {bill_kind: 0, UNBILLED: 1, ORDER: 2}
+
+    def first(x: dict):
+        return (rank[x["kind"]], x["due"], x["id"])
+
+    for _adv, number, oid, left in tagged:
+        pool = [x for x in lines if x.get("order_id") == oid and x["kind"] in (UNBILLED, ORDER)]
+        off(sorted(pool, key=first), number, left)
+    for party, advances in free.items():
+        pool = sorted((x for x in lines if x[party_key] == party and x["kind"] in rank), key=first)
+        for number, amount in advances:
+            off(pool, number, amount)
+    return [x for x in lines if x["kind"] not in rank or x["amount"] > 0]
+
+
+def free_advances(bills, tagged: list[tuple], prefix: str) -> dict:
+    """{party ledger id: [(number, rupees)]}: each On Account advance among
+    `bills` (keys `prefix`-<id>) less what its order tags still hold."""
+    held: dict[int, Decimal] = defaultdict(lambda: ZERO)
+    for adv, _number, _oid, left in tagged:
+        held[adv] += left
+    out: dict[int, list] = defaultdict(list)
+    for b in bills:
+        if not b.key.startswith(prefix) or b.balance >= 0:
+            continue
+        left = -b.balance - held[int(b.key[len(prefix) :])]
+        if left > 0:
+            out[b.supplier.pk].append((b.bill_no, left))
+    return out
+
+
+def _bill_lines(company, start, branch, supplier, group, msme, seen=None) -> list[dict]:
     bills = payables.open_bills(company, start, branch=branch, supplier=supplier, group=group)
+    if seen is not None:
+        seen.extend(bills)
     terms = {
         pk: name
         for pk, name in PurchaseInvoice.objects.filter(
@@ -315,6 +376,7 @@ def _unbilled_lines(company, start, branch, supplier, within, msme) -> tuple[lis
                     against=r.number,
                     against_kind="receipt",
                     against_id=r.pk,
+                    order_id=o.pk,
                     bill_no="",
                     note="no bill yet",
                     date=r.receipt_date,
@@ -397,6 +459,7 @@ def _order_lines(company, start, branch, supplier, within, msme) -> tuple[list[d
                     against=o.number,
                     against_kind="order",
                     against_id=o.pk,
+                    order_id=o.pk,
                     bill_no="",
                     note=f"due {_dmy(o.expected_date)}" if o.expected_date else "",
                     date=o.order_date if advance else o.expected_date,
@@ -479,14 +542,20 @@ def all_lines(company, start, weeks, params) -> tuple[list[dict], dict]:
     shown = {k for k, tick in KIND_TICKS.items() if params.get(tick, "1") != "0"}
     lines: list[dict] = []
     foreign = {"receipts": 0, "orders": 0}
+    bills: list = []
     if BILL in shown:
-        lines += _bill_lines(company, start, branch, supplier, group, msme)
+        lines += _bill_lines(company, start, branch, supplier, group, msme, bills)
     if UNBILLED in shown:
         got, foreign["receipts"] = _unbilled_lines(company, start, branch, supplier, within, msme)
         lines += got
     if ORDER in shown:
         got, foreign["orders"] = _order_lines(company, start, branch, supplier, within, msme)
         lines += got
+    from buying import order_advances
+
+    tagged = order_advances.left_on_orders(company, start)
+    free = free_advances(bills, tagged, "pv-")
+    lines = take_advances(lines, tagged, free, BILL, "supplier_id")
     if TDS in shown:
         lines += _tds_lines(company, start, branch, supplier, within)
     order = {k: n for n, k in enumerate(KINDS)}

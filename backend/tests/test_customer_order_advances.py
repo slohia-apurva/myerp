@@ -232,3 +232,37 @@ def test_a_fully_invoiced_order_takes_no_advance(sent, seller, accountant):
     assert form["orders"] == []
     no = _receive(accountant, w, [], orders=[{"order": w["so"], "amount": "1000"}])
     assert no.status_code == 400 and "fully invoiced" in str(no.json())
+
+
+def test_cash_inflow_takes_off_advances_already_received(sent, seller, accountant):
+    """Sidharth 2026-12-30: an order whose advance came in still showed in full
+    on Payment Due and Cash Inflow."""
+    w = sent
+
+    def mine():
+        got = call(seller, "get", f"companies/{w['company']}/payment-due-cash-inflow/")
+        assert got.status_code == 200, got.json()
+        [row] = got.json()["results"]
+        lines = call(
+            seller, "get", f"companies/{w['company']}/payment-due-cash-inflow/?lines={row['id']}"
+        ).json()["results"]
+        return D(row["total"]), lines
+
+    before, lines = mine()
+    assert before > D("15000")
+    # Against the order: off the order's goods delivered, not billed.
+    adv = _receive(accountant, w, [], submit=True, orders=[{"order": w["so"], "amount": "10000"}])
+    assert adv.status_code == 201, adv.json()
+    total, lines = mine()
+    assert total == before - D("10000")
+    note = next(x for x in lines if x["kind"] == "unbilled")
+    assert "less advance" in note["how"] and adv.json()["number"] in note["how"]
+    # A plain On Account advance comes off the same customer too.
+    free = _receive(accountant, w, [], submit=True, on_account="5000")
+    assert free.status_code == 201, free.json()
+    assert free.json()["on_account"] == "5000.00"
+    assert mine()[0] == before - D("15000")
+    # A draft is not money in.
+    draft = _receive(accountant, w, [], submit=False, on_account="1000")
+    assert draft.status_code == 201, draft.json()
+    assert mine()[0] == before - D("15000")
