@@ -1826,11 +1826,14 @@ export const MANUAL: Chapter[] = [
             customer, the rest stays our own stock for later sale. Once it is
             set, the bag labels and A4 label sheet of a goods receipt carry a
             boxed line "For &lt;customer&gt; · Customer Item &lt;code&gt;" under
-            our item, and the Purchase Order, Goods Receipt Note, Bin Sheets,
-            Purchase Invoice, Sales Order, Delivery Challan and Sales Invoice
-            print "Customer Item &lt;code&gt; (&lt;name&gt;)" under the item.
-            Below are "Customer Names" (as "Supplier Names", for customers) and
-            "Customer Prices".
+            our item, and the Purchase Order, Goods Receipt Note, Bin Sheets and
+            Purchase Invoice print "Customer Item &lt;code&gt; (&lt;name&gt;)"
+            under the item. The customer's own papers (Sales Order, Delivery
+            Challan, Sales Invoice) leave that line out: each item there shows
+            its name and code, then its "Sales Description", then "Your Item
+            Code &lt;code&gt;" when the customer's code is filled in under
+            "Customer Names". Below are "Customer Names" (as "Supplier Names",
+            for customers) and "Customer Prices".
           </li>
           <li>
             Under "Manufacturing", the "Pack Details" printed on the Work Order:
