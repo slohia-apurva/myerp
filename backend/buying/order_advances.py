@@ -50,6 +50,17 @@ def money(v) -> Decimal:
     return Decimal(v).quantize(PAISE, rounding=ROUND_HALF_UP)
 
 
+def percent(share: Decimal) -> str | None:
+    """A percent as people write it: "100", "50", "12.5" (never "1E+2")."""
+    return format(share.normalize(), "f") if share else None
+
+
+def fully_billed(total: Decimal, billed: Decimal) -> bool:
+    """An order whose bills already cover its whole value: money for it now
+    goes against those bills, not as an advance on the order."""
+    return total > 0 and billed >= total
+
+
 def _fc(p: Payment) -> bool:
     return p.currency != "INR"
 
@@ -102,7 +113,7 @@ def tags(p: Payment, wanted: list[dict], rate: Decimal | None) -> list[PaymentOr
     for n, w in enumerate(wanted, start=1):
         o = (
             PurchaseOrder.objects.filter(pk=w["order"], company=p.company, supplier=p.supplier)
-            .only("pk", "number", "status")
+            .only("pk", "number", "status", "total")
             .first()
         )
         if o is None or o.status not in TAGGABLE:
@@ -110,6 +121,14 @@ def tags(p: Payment, wanted: list[dict], rate: Decimal | None) -> list[PaymentOr
                 {
                     "orders": [
                         f"Line {n}: pick a submitted, open purchase order of {p.supplier.name}."
+                    ]
+                }
+            )
+        if fully_billed(o.total, _billed([o.pk])[o.pk]):
+            raise ValidationError(
+                {
+                    "orders": [
+                        f"{o.number} is fully billed: take the money against its bills instead."
                     ]
                 }
             )
@@ -254,8 +273,13 @@ def open_orders(company, supplier, payment: Payment | None = None) -> list[dict]
     for oid, inr, fc in done.values_list("order_id", "amount", "fc_amount"):
         earlier[oid] += fc if fc is not None else inr
     billed = _billed(ids)
+    mine: set[int] = set()
+    if payment is not None and payment.pk:
+        mine = set(payment.orders.values_list("order_id", flat=True))
     out = []
     for o in rows:
+        if fully_billed(o.total, billed[o.pk]) and o.pk not in mine:
+            continue
         share = advance_share(o)
         out.append(
             {
@@ -266,7 +290,7 @@ def open_orders(company, supplier, payment: Payment | None = None) -> list[dict]
                 "total": str(money(o.total)),
                 "billed": str(money(billed[o.pk])),
                 "advance_earlier": str(money(earlier[o.pk])),
-                "advance_percent": str(share.normalize()) if share else None,
+                "advance_percent": percent(share),
                 "advance_due": str(money(o.total * share / 100)) if share else None,
                 "term": o.credit_term.name if o.credit_term_id else "",
             }
@@ -320,7 +344,7 @@ def order_box(o: PurchaseOrder) -> dict:
         "rows": rows,
         "paid": str(money(paid)),
         "left": str(money(left_total)),
-        "advance_percent": str(share.normalize()) if share else None,
+        "advance_percent": percent(share),
         "advance_due": str(due) if due is not None else None,
         "advance_paid": bool(due is not None and paid >= due),
         "released": o.status in RELEASED,

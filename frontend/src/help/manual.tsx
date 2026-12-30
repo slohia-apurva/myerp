@@ -8672,7 +8672,8 @@ export const MANUAL: Chapter[] = [
           <li>
             "Advance Against Orders" lists the supplier's submitted purchase
             orders that are not cancelled or closed, with "Order Value",
-            "Billed" and "Advance Earlier". Type an amount in "Advance Now ₹"
+            "Billed" and "Advance Earlier". An order already billed in full is
+            left out: money for it is paid against its bills. Type an amount in "Advance Now ₹"
             to pay an advance against that order (an order whose credit term
             asks for an advance "with the order" shows that share under the
             box). It posts like any advance (Dr supplier, Cr bank), but it is
@@ -8826,7 +8827,9 @@ export const MANUAL: Chapter[] = [
           <li>
             "Advance Against Orders" lists the customer's submitted sales
             orders that are not cancelled or closed (an order On Hold too),
-            with "Order Value", "Invoiced" and "Advance Earlier". Type an
+            with "Order Value", "Invoiced" and "Advance Earlier". An order
+            already invoiced in full is left out: money for it is received
+            against its invoices. Type an
             amount in "Advance Now ₹" to take an advance against that order (an
             order that asks for an advance, by its credit term "with the order"
             or the "Advance %" of its export terms, shows that share under the
