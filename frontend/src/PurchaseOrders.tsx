@@ -619,6 +619,11 @@ function OrderList({ companyId, session }: { companyId: number; session: SignedI
                     Edit
                   </button>
                 )}
+                {canCreate && (
+                  <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?form=copy-${selected.id}`)}>
+                    Duplicate
+                  </button>
+                )}
                 <button type="button" className="link" onClick={() => openTab(`${base(companyId)}?print=${selected.id}`)}>
                   Print
                 </button>
