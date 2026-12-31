@@ -6258,8 +6258,10 @@ export const MANUAL: Chapter[] = [
           "Print"; click it again to close the panel. "Edit" shows in that box
           only while the order can still be changed (a draft, or a submitted
           order with no goods receipt against it yet) and opens it for changes.
-          Double-click an order or press Enter to open it. "Duplicate" is on the
-          order's own page. Print and PDF of the list are under "Actions"; they
+          Double-click an order or press Enter to open it. "Duplicate", in that
+          box and on the order's own page, starts a new draft order copied from
+          it (supplier, items and charges), dated today, with no number until
+          it is submitted. Print and PDF of the list are under "Actions"; they
           hold every order found, not just the page shown.
         </p>
         <h3>Make a purchase order</h3>
@@ -9415,7 +9417,9 @@ export const MANUAL: Chapter[] = [
           the top right uses the Sales module and your role may see sales. The
           list works like the purchase order list: "Open (drafts and ordered)"
           shows first, every column has its own "Search" box, and clicking an
-          order shows its details at the right with "Open" and "Print".
+          order shows its details at the right with "Open", "Duplicate" and
+          "Print". "Duplicate" (also on the order's own page) starts a new draft
+          order copied from it, ready to change and submit.
         </p>
         <h3>Make a sales order</h3>
         <ol>
