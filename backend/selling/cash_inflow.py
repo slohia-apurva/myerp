@@ -16,7 +16,10 @@ weeks ahead, in three kinds:
 Invoices whose date has passed are "Overdue"; an estimate whose date has passed
 falls in the first week. Lines due after the weeks asked for are "Later". Money
 received (selling/receipts.py, with the customer's TDS) comes off the invoices
-as on Accounts Receivable. "Pays In (avg)" (2026-12-19) is how many days each
+as on Accounts Receivable. Advances already received come off (2026-12-30):
+one against an order off that order's not-billed deliveries, then its open
+lines; a plain On Account one off the customer's invoices, then deliveries,
+then orders (cash_outflow.take_advances). "Pays In (avg)" (2026-12-19) is how many days each
 customer actually took over the last 12 months: from the invoice (or opening
 bill) date to the date of each receipt that settled it, weighted by the amount
 settled (money, TDS and advances set); "Avg Days to Pay" is the same over all
@@ -45,6 +48,7 @@ from core import print_mark, printout
 from core import print_sizes as S
 from core.api import Signed
 from core.models import CreditTermPart, Ledger, SalesPerson
+from selling import order_advances
 from selling import receivables as rc
 from selling.api import VIEW, _check, _company
 from selling.models import (
@@ -121,9 +125,11 @@ def _gross(line) -> Decimal:
     return total / line.qty if line.qty else ZERO
 
 
-def _invoice_lines(company, start, a: rc.Asked) -> list[dict]:
+def _invoice_lines(company, start, a: rc.Asked, seen=None) -> list[dict]:
     out = []
     bills = rc.open_bills(company, a)
+    if seen is not None:
+        seen.extend(bills)
     terms = dict(
         SalesInvoice.objects.filter(
             pk__in=[b.invoice_id for b in bills if b.invoice_id]
@@ -208,6 +214,7 @@ def _unbilled_lines(company, start, a: rc.Asked) -> list[dict]:
                 "doc": n.number,
                 "doc_page": "delivery-notes",
                 "doc_id": n.pk,
+                "order_id": n.order_id,
                 "date": n.note_date,
                 "due": n.note_date + datetime.timedelta(days=days),
                 "amount": co._round(g["value"]),
@@ -251,6 +258,7 @@ def _order_lines(company, start, a: rc.Asked) -> list[dict]:
                 "doc": o.number,
                 "doc_page": "sales-orders",
                 "doc_id": o.pk,
+                "order_id": o.pk,
                 "date": o.delivery_date,
                 "due": sent + datetime.timedelta(days=days),
                 "amount": co._round(g["value"]),
@@ -271,9 +279,16 @@ def all_lines(company, start, weeks, params) -> list[dict]:
         overdue=False,
         over_limit=False,
     )
-    lines = _invoice_lines(company, start, a) + _unbilled_lines(company, start, a)
+    bills: list = []
+    lines = _invoice_lines(company, start, a, bills) + _unbilled_lines(company, start, a)
     if params.get("orders", "1") != "0":
         lines += _order_lines(company, start, a)
+    # Advances already received come off (2026-12-30): those against an order
+    # off that order, plain On Account ones off the customer's invoices first.
+    tagged = order_advances.left_on_orders(company, start)
+    lines = co.take_advances(
+        lines, tagged, co.free_advances(bills, tagged, "rv-"), INVOICE, "customer_id"
+    )
     for x in lines:
         x["late"] = 0
         if x["due"] < start and x["kind"] == INVOICE:
