@@ -12494,7 +12494,8 @@ export const MANUAL: Chapter[] = [
             Purchase). Receipts (with the customer's TDS) are taken off as on
             Accounts Receivable. "Avg Days to Pay" is the same days as "Pays
             In" over all customers, beside the average credit terms. "Money
-            Coming In by Week" draws each kind; "Watch" names money over 90 days
+            Coming In by Week" draws each kind, each week named by its first
+            day (point at it for the whole week); "Watch" names money over 90 days
             overdue, customers over their credit limit, "Slow payer" customers
             and the biggest week.
           </li>
