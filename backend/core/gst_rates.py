@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.api import VIEW, Signed, _check
-from core.tds_sections import current_sections, label
+from core.tds_sections import codes, current_sections, label
 from tenancy.models import GstRate
 
 
@@ -66,6 +66,7 @@ class TdsSectionListView(APIView):
                     "code": s.code,
                     "name": s.name,
                     "new_code": s.new_code,
+                    "payment_code": codes(s),
                     "label": label(s),
                     "for_goods": s.for_goods,
                 }

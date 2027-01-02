@@ -8,7 +8,7 @@ import { Fold } from "./Master";
 /** TDS (Sidharth, 2026-11-16, previews 86a/86b): the central list of sections,
  * the pickers on suppliers, items and ledgers, and the "TDS" box on every purchase bill. */
 
-export type TdsSection = { code: string; new_code: string; name: string; label: string; for_goods: boolean };
+export type TdsSection = { code: string; new_code: string; payment_code: string; name: string; label: string; for_goods: boolean };
 
 export type TdsRow = {
   line_kind: string;
@@ -180,7 +180,7 @@ export function TdsBox<T>(props: { billId: number; companyId?: number; tds?: Tds
       )}
       <ErrorNote error={error} />
       <p className="small">
-        From 1 April 2026 a section shows its Income-tax Act 2025 number first, with the old one in brackets, as "393(1) Sl. 6(i) (194C)"; a bill
+        From 1 April 2026 a section shows its payment code first (the challan's number), then its Income-tax Act 2025 number, with the old one in brackets, as "1024/1023 · 393(1) Sl. 6(i) (194C)"; a bill
         dated before that keeps the old number. Each line's section comes from its item or ledger (goods: 194Q when the company deducts it; else none) and can be changed or
         cleared here. MyERP checks the section's limits (one bill, and the supplier's year so far) and the rate for the deductee type; no PAN means the
         higher rate. The supplier is credited with the bill total less TDS.
