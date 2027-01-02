@@ -344,12 +344,13 @@ function ItemList({ session, company, partyCompanyId }: { session: SignedIn; com
     setSelected(null);
   };
   const yes = (on: boolean) => (on ? "Yes" : "");
-  // The TDS Section column shows the new number beside the old one kept on the item.
+  // The TDS Section column shows the payment code and new number beside the old one kept on the item.
   const tdsSections = useTdsSections();
   const tdsShown = (code?: string) => {
     if (!code) return "";
     const sec = tdsSections.find((s) => s.code === code);
-    return sec?.new_code ? `${code} · ${sec.new_code}` : code;
+    if (!sec?.new_code) return code;
+    return [sec.payment_code, code, sec.new_code].filter(Boolean).join(" · ");
   };
   // Every column the list can show; each person picks theirs with "Choose Columns…" (Sidharth, 2026-11-24).
   const columns = useColumns<Item>("items", [

@@ -7538,7 +7538,14 @@ export const MANUAL: Chapter[] = [
             item or expense ledger; for goods, "194Q" when the company ticks
             "Deduct TDS on purchase of goods (194Q)"; otherwise none. On a draft
             you can change or clear a line's "Section" in the box; it is saved
-            at once and kept when the bill is saved again. MyERP takes the
+            at once and kept when the bill is saved again. From 1 April 2026
+            every section shows its payment code first, the number the challan
+            and the TDS return use, then its Income-tax Act 2025 number and the
+            old section: for example "1009 · 393(1) Sl. 2(ii) Rent: land,
+            building, furniture, fittings (old 194I(b))" and "1024/1023 · 393(1)
+            Sl. 6(i) Contractors …" (1024 for companies and firms, 1023 for
+            individuals and HUF). Typing "1009" or "1024" in any "TDS Section"
+            picker, or in an import file, finds the section. MyERP takes the
             section's rates and limits from the central "TDS Sections" list as
             on the bill's date and works TDS out on the amount before GST ("On ₹
             (Before GST)"): a bill whose lines in a section pass the one-bill

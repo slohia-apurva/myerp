@@ -100,7 +100,7 @@ def _section_text(code: str, day: datetime.date) -> tuple[str, str]:
     pay = sec.payment_code
     if sec.payment_code_individual and sec.payment_code_individual != pay:
         pay = f"{pay or '?'} (companies, firms) / {sec.payment_code_individual} (individuals, HUF)"
-    return tds_sections.label(sec), pay
+    return tds_sections.label(sec, with_code=False), pay
 
 
 def tds_ledgers(company: Company) -> dict[str, Ledger]:
