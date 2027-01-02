@@ -62,6 +62,24 @@ export function Combobox(props: {
       const hay = `${o.label} ${o.hint ?? ""} ${o.search ?? ""}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
+    // Best matches first, so a short name is never lost under many longer ones: typing "service"
+    // listed 67 "Finished Goods > FG-Service > …" groups (matched only through their parent) ahead
+    // of "Service Items", which fell in the "19 more" (Sidharth 2027-01-02). Order within a rank is kept.
+    const q = typedName.toLowerCase();
+    if (q) {
+      const rank = (o: Option) => {
+        const label = o.label.toLowerCase();
+        const name = label.split(" > ").pop() ?? label;
+        if (label === q || name === q) return 0;
+        if (name.startsWith(q)) return 1;
+        if (words.every((w) => name.split(/[^a-z0-9]+/).some((part) => part.startsWith(w)))) return 2;
+        if (words.every((w) => name.includes(w))) return 3;
+        return 4;
+      };
+      const ranked = found.map((o, i) => ({ o, i, r: rank(o) }));
+      ranked.sort((a, b) => a.r - b.r || a.i - b.i);
+      found.splice(0, found.length, ...ranked.map((x) => x.o));
+    }
     const exact = all.some((o) => o.label.toLowerCase() === typedName.toLowerCase());
     if (props.create && typedName && !exact) found.push({ value: CREATE, label: `Create "${typedName}"` });
     if (props.createHere && typedName && !exact) found.push({ value: CREATE_HERE, label: `${props.createHere.label} "${typedName}"` });
