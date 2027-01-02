@@ -73,7 +73,10 @@ export const MANUAL: Chapter[] = [
           you pick a group, state, currency, credit term, salesman or an
           existing customer or supplier, click the box and start typing: the
           list narrows to what matches (type any part of the name, in any
-          order). Use the up and down arrow keys and Enter, or click the one you
+          order). The closest names come first: a name that is exactly what you
+          typed, then names that start with it, then the rest, so a short name
+          such as "Service Items" is never hidden under a long list. Use the up
+          and down arrow keys and Enter, or click the one you
           want. Press Esc to close the list without changing it. The arrow
           points up and turns green while the list is open, and is faded on a
           box that is locked.
